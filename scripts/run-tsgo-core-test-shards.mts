@@ -10,12 +10,14 @@ import { isDirectRunUrl } from "./lib/direct-run.mjs";
 import { withDistArtifactOwnership } from "./lib/dist-artifact-ownership.mts";
 import { resolveLocalCheckEnv } from "./lib/local-check-runtime.mts";
 import { resolveRepoRoot } from "./lib/repo-root.mjs";
+import { buildTsgoCoreTestTypedRuntimeDist } from "./lib/tsgo-core-test-dist-build.mts";
 import {
   expandTsgoExecutionGraphs,
   TSGO_ROOT_TEST_SHARDS,
   selectTsgoCoreTestShards,
   selectChangedTsgoCoreTestShards,
   orderChangedTsgoCoreTestShards,
+  selectDistDependentTsgoCoreTestConfigs,
   selectChangedCiTsgoGraphs,
   resolveChangedCiTsgoInputs,
   resolveCiTsgoGraphs,
@@ -77,6 +79,14 @@ async function runTsgoCoreTestShards(
   // The batch owns outputs once; its existing compiler concurrency stays intact
   // without children waiting to reacquire their parent's lock.
   const resultCode = await withDistArtifactOwnership(repoRoot, async () => {
+    // A shard owning a dist-dependent test resolves `../../dist/*.js` imports, so
+    // build the typed runtime dist entries first or those imports report TS2307.
+    if (selectDistDependentTsgoCoreTestConfigs(executionGraphs).length > 0) {
+      const buildCode = await buildTsgoCoreTestTypedRuntimeDist(env);
+      if (buildCode !== 0) {
+        return buildCode;
+      }
+    }
     const queue = executionGraphs.map((shard, index) => ({
       ...shard,
       evidenceId: `${id}:${index}`,
