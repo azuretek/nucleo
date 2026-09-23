@@ -28,6 +28,10 @@ import {
   resolveOpenAIDefaultBaseUrl,
 } from "./base-url.js";
 import {
+  shouldResolveDynamicModelThroughCodex,
+  shouldUseCodexResponsesHooks,
+} from "./codex-route-selection.js";
+import {
   applyOpenAIConfig,
   OPENAI_CODEX_DEFAULT_MODEL,
   OPENAI_DEFAULT_MODEL,
@@ -54,10 +58,6 @@ import {
   OPENAI_GPT_6_ASTRA_MODEL_ID,
   OPENAI_GPT_6_MODEL_IDS,
   OPENAI_PROVIDER_MODERN_MODEL_IDS,
-  isOpenAIChatGPTModernModelId,
-  isOpenAIPlatformOnlyRouteModelId,
-  isOpenAIProviderModernModelId,
-  isOpenAISubscriptionOnlyRouteModelId,
   normalizeOpenAIModelRouteId,
 } from "./model-route-contract.js";
 import { buildOpenAICodexProviderHooks, runOpenAICodexLogin } from "./openai-chatgpt-provider.js";
@@ -126,45 +126,6 @@ function resolveAuthoredOpenAICompletionsRoute(params: {
     normalizeOptionalString(providerConfig.baseUrl) ??
     resolveOpenAIDefaultBaseUrl(process.env);
   return { api: "openai-completions", baseUrl };
-}
-
-function shouldUseCodexResponsesHooks(params?: {
-  api?: ProviderRuntimeModel["api"] | null;
-  baseUrl?: string;
-}): boolean {
-  if (params?.api === "openai-chatgpt-responses") {
-    return true;
-  }
-  return typeof params?.baseUrl === "string" && isOpenAICodexBaseUrl(params.baseUrl);
-}
-
-function shouldResolveDynamicModelThroughCodex(ctx: ProviderResolveDynamicModelContext): boolean {
-  if (shouldUseCodexResponsesHooks(ctx.providerConfig)) {
-    return true;
-  }
-  if (
-    ctx.providerConfig?.api === "openai-responses" ||
-    ctx.providerConfig?.api === "openai-completions" ||
-    (ctx.providerConfig?.baseUrl && !isOpenAICodexBaseUrl(ctx.providerConfig.baseUrl))
-  ) {
-    return false;
-  }
-  // The auth planner owns profile ordering and projects the selected physical
-  // route into providerConfig before materialization. Until then, only a
-  // one-route model contract may choose a transport.
-  if (isOpenAIPlatformOnlyRouteModelId(ctx.modelId)) {
-    return false;
-  }
-  if (isOpenAISubscriptionOnlyRouteModelId(ctx.modelId)) {
-    return true;
-  }
-  // A first-party id the ChatGPT catalog does not list (gpt-5.4-nano) has no
-  // subscription route to project onto; under the codex runtime it would
-  // otherwise become ChatGPT-only and reject the operator's API key.
-  if (isOpenAIProviderModernModelId(ctx.modelId) && !isOpenAIChatGPTModernModelId(ctx.modelId)) {
-    return false;
-  }
-  return ctx.agentRuntimeId === "codex";
 }
 
 const OPENAI_GPT_FORWARD_COMPAT_CASES = [
