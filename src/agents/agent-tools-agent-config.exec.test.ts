@@ -9,11 +9,14 @@ import "./test-helpers/fast-coding-tools.js";
 import "./test-helpers/fast-openclaw-tools.js";
 import { createTempDirTracker } from "../../test/helpers/temp-dir.js";
 import type { OpenClawConfig } from "../config/config.js";
+import { resolveSystemEventQueueKey } from "../infra/system-event-ownership.js";
+import { peekSystemEvents, resetSystemEventsForTest } from "../infra/system-events.js";
 import { setActivePluginRegistry } from "../plugins/runtime.js";
 import { createSessionConversationTestRegistry } from "../test-utils/session-conversation-registry.js";
 import { createOpenClawCodingTools } from "./agent-tools.js";
 import { getFinishedSession } from "./bash-process-registry.js";
 import { resetProcessRegistryForTests } from "./bash-process-registry.test-support.js";
+import { createExecTool } from "./bash-tools.exec-run.js";
 import { pinExecToolTarget } from "./exec-tool-target-pinning.js";
 import { resolveExecToolConfig } from "./lazy-exec-tool.js";
 
@@ -476,5 +479,62 @@ describe("Agent-specific exec tool defaults", () => {
     });
     const details = result?.details as { status?: string } | undefined;
     expect(details?.status).toBe("completed");
+  });
+  describe("literal session keys in an explicit multi-agent roster", () => {
+    const config: OpenClawConfig = {
+      tools: { exec: { host: "gateway", mode: "full" } },
+      agents: { ownership: "explicit", entries: { main: {}, research: {} } },
+    };
+
+    it("runs exec for the run's resolved owner", async () => {
+      const tools = createOpenClawCodingTools({
+        config,
+        agentId: "research",
+        sessionKey: "global",
+        exec: { notifyOnExit: false },
+        ...createTempAgentDirs("literal-key-owner"),
+      });
+      const result = await requireExecTool(tools).execute("call-literal-key-owner", {
+        command: "echo literal-key-owner",
+        yieldMs: 1000,
+      });
+      expect(result.details).toMatchObject({ status: "completed" });
+      expect(result.content[0]).toMatchObject({
+        text: expect.stringContaining("literal-key-owner"),
+      });
+    });
+
+    it("queues a background completion for the run's owner, not another agent", async () => {
+      resetSystemEventsForTest();
+      const tools = createOpenClawCodingTools({
+        config,
+        agentId: "research",
+        sessionKey: "global",
+        exec: { backgroundMs: 0, notifyOnExit: true },
+        ...createTempAgentDirs("literal-key-background"),
+      });
+      const result = await requireExecTool(tools).execute("call-literal-key-background", {
+        command: "echo literal-key-background",
+        background: true,
+      });
+      const sessionId = (result.details as { sessionId?: string }).sessionId;
+      if (!sessionId) {
+        throw new Error("Expected a background process session");
+      }
+      await vi.waitFor(() =>
+        expect(getFinishedSession(sessionId)).toMatchObject({ terminalStatus: "completed" }),
+      );
+      const ownerQueue = resolveSystemEventQueueKey("global", "research");
+      await vi.waitFor(() =>
+        expect(peekSystemEvents(ownerQueue).join("\n")).toContain("literal-key-background"),
+      );
+      expect(peekSystemEvents(resolveSystemEventQueueKey("global", "main"))).toEqual([]);
+    });
+
+    it("still refuses a literal key that carries no owner", () => {
+      expect(() => createExecTool({ config, sessionKey: "global" })).toThrow(
+        /has no explicit owner/,
+      );
+    });
   });
 });
