@@ -605,33 +605,55 @@ function* prepareArtifactPreservingCopy(
   expectedSourceContent?: SqliteFileContent,
 ): Generator<CopyRequest, PreparedSqliteReadOnlyLocation, void> {
   const canonicalPath = fs.realpathSync.native(pathname);
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      const journalMode = readSourceJournalMode(canonicalPath, expectedSourceIdentity);
-      // Stable malformed bytes still belong to SQLite's diagnostic path. The
-      // private copy checks bytes, sidecars, and mode before a reader opens it.
-      return yield* createStableReadOnlyCopyInTempDirectory(
-        canonicalPath,
-        journalMode,
-        typeof stagingRoot === "object" ? stagingRoot.directory : undefined,
-        typeof stagingRoot === "string" ? stagingRoot : undefined,
-        expectedSourceIdentity,
-        expectedSourceContent,
-      );
-    } catch (error) {
-      if (typeof stagingRoot === "object") {
-        discardPreparedCopyPayload(stagingRoot.directory, error);
+  // Every retry copies into one private staging directory, so a source that keeps
+  // changing adds no directory per attempt. A caller-provided destination stays the
+  // caller's; a directory allocated here is removed when no attempt publishes.
+  const callerDirectory = typeof stagingRoot === "object" ? stagingRoot.directory : undefined;
+  let ownedDirectory: string | undefined;
+  let published = false;
+  try {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        const journalMode = readSourceJournalMode(canonicalPath, expectedSourceIdentity);
+        if (callerDirectory === undefined && ownedDirectory === undefined) {
+          // The sync allocator already wraps an allocation failure with its
+          // staging-root diagnosis; wrapping it again would nest two copies of it.
+          ownedDirectory = createSqliteSnapshotStagingDirectorySync(
+            typeof stagingRoot === "string" ? stagingRoot : undefined,
+          );
+        }
+        // Stable malformed bytes still belong to SQLite's diagnostic path. The
+        // private copy checks bytes, sidecars, and mode before a reader opens it.
+        const prepared = yield* createStableReadOnlyCopyInTempDirectory(
+          canonicalPath,
+          journalMode,
+          callerDirectory ?? ownedDirectory,
+          undefined,
+          expectedSourceIdentity,
+          expectedSourceContent,
+        );
+        published = true;
+        return prepared;
+      } catch (error) {
+        const directory = callerDirectory ?? ownedDirectory;
+        if (directory !== undefined) {
+          discardPreparedCopyPayload(directory, error);
+        }
+        if (!(error instanceof SqliteSourceChangedError)) {
+          throw error;
+        }
+        if (attempt + 1 >= MAX_SNAPSHOT_ATTEMPTS) {
+          throw new SqliteSourceChangedError(error.reason, {
+            cause: error,
+            attempts: MAX_SNAPSHOT_ATTEMPTS,
+          });
+        }
+        waitForSnapshotRetrySync(attempt);
       }
-      if (!(error instanceof SqliteSourceChangedError)) {
-        throw error;
-      }
-      if (attempt + 1 >= MAX_SNAPSHOT_ATTEMPTS) {
-        throw new SqliteSourceChangedError(error.reason, {
-          cause: error,
-          attempts: MAX_SNAPSHOT_ATTEMPTS,
-        });
-      }
-      waitForSnapshotRetrySync(attempt);
+    }
+  } finally {
+    if (ownedDirectory !== undefined && !published) {
+      removeTempDirectory(ownedDirectory);
     }
   }
 }
