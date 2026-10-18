@@ -145,8 +145,8 @@ describe("configureProgramHelp", () => {
   });
 
   it.each([
-    ["abc1234", "OpenClaw 9.9.9-test (abc1234)"],
-    [null, "OpenClaw 9.9.9-test"],
+    ["abc1234", "Núcleo 9.9.9-test (abc1234)"],
+    [null, "Núcleo 9.9.9-test"],
   ])("prints version with commit %s and exits immediately", (commit, expectedVersion) => {
     process.argv = ["node", "openclaw", "--version"];
     resolveCommitHashMock.mockReturnValue(commit);

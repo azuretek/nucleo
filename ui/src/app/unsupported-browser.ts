@@ -16,7 +16,7 @@ export function showUnsupportedBrowser(): void {
   panel.className = "unsupported-browser__panel";
   const brand = document.createElement("p");
   brand.className = "unsupported-browser__brand";
-  brand.textContent = "OpenClaw";
+  brand.textContent = "Núcleo";
   const copyElements = {
     title: document.createElement("h1"),
     description: document.createElement("p"),

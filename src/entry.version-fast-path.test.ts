@@ -52,8 +52,8 @@ it("skips host handling when container-targeted", () => {
 });
 
 it.each([
-  ["abc1234", undefined, "OpenClaw 9.9.9-test (abc1234)"],
-  [null, undefined, "OpenClaw 9.9.9-test"],
+  ["abc1234", undefined, "Núcleo 9.9.9-test (abc1234)"],
+  [null, undefined, "Núcleo 9.9.9-test"],
   [null, "pretty", undefined],
   [null, "json", undefined],
 ] as const)("handles commit %s with %s diagnostics", async (commit, consoleStyle, expected) => {

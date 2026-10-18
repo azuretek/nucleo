@@ -131,7 +131,7 @@ describe("OpenClaw shell document title", () => {
 
     shell.syncDocumentTitle();
 
-    expect(document.title).toBe("Chat — OpenClaw");
+    expect(document.title).toBe("Chat · Núcleo");
   });
 
   it.each(["OpenClaw", "Northstar"])(
@@ -142,7 +142,9 @@ describe("OpenClaw shell document title", () => {
       );
       shell.routeState = { routeId: "usage" };
       shell.syncDocumentTitle();
-      expect(document.title).toBe(`Usage — ${brandName} · edge`);
+      expect(document.title).toBe(
+        `Usage · ${brandName === "OpenClaw" ? "Núcleo" : brandName} · edge`,
+      );
 
       shell.routeState = { routeId: "custodian" };
       shell.syncDocumentTitle();
@@ -163,7 +165,7 @@ describe("OpenClaw shell document title", () => {
 
     shell.syncDocumentTitle();
 
-    expect(document.title).toBe("Quarterly launch plan — OpenClaw");
+    expect(document.title).toBe("Quarterly launch plan · Núcleo");
   });
 
   it("updates the active title without rendering the shell for session publications", async () => {
@@ -182,7 +184,7 @@ describe("OpenClaw shell document title", () => {
       await settleShell(shell);
     }
 
-    expect(document.title).toBe("Revised launch plan — OpenClaw");
+    expect(document.title).toBe("Revised launch plan · Núcleo");
     expect(renderShell).not.toHaveBeenCalled();
   });
 
@@ -214,7 +216,7 @@ describe("OpenClaw shell document title", () => {
     replacement.sessions.patchRowLocal(background.key, { derivedTitle: "Replacement title" });
     await vi.advanceTimersByTimeAsync(20);
     await settleShell(shell);
-    expect(document.title).toBe("Replacement title — OpenClaw");
+    expect(document.title).toBe("Replacement title · Núcleo");
 
     shell.disconnect();
     shell.element.remove();
@@ -237,7 +239,7 @@ describe("OpenClaw shell document title", () => {
 
     shell.syncDocumentTitle();
 
-    expect(document.title).toBe("Molty — OpenClaw");
+    expect(document.title).toBe("Molty · Núcleo");
   });
 
   it("falls back to the session display name when the main agent is missing", () => {
@@ -255,7 +257,7 @@ describe("OpenClaw shell document title", () => {
 
     shell.syncDocumentTitle();
 
-    expect(document.title).toBe("Fallback thread — OpenClaw");
+    expect(document.title).toBe("Fallback thread · Núcleo");
   });
 
   it("prefixes the pending approval count", () => {
@@ -264,7 +266,7 @@ describe("OpenClaw shell document title", () => {
 
     shell.syncDocumentTitle();
 
-    expect(document.title).toBe("(2) Usage — OpenClaw");
+    expect(document.title).toBe("(2) Usage · Núcleo");
   });
 
   it.each(["reconnecting", "offline", "reload-required"] as const)(
@@ -276,12 +278,12 @@ describe("OpenClaw shell document title", () => {
 
       shell.syncDocumentTitle();
 
-      expect(document.title).toBe("Usage — OpenClaw");
+      expect(document.title).toBe("Usage · Núcleo");
 
       context.gateway.snapshot.phase = "connected";
       shell.syncDocumentTitle();
 
-      expect(document.title).toBe("(2) Usage — OpenClaw");
+      expect(document.title).toBe("(2) Usage · Núcleo");
     },
   );
 });

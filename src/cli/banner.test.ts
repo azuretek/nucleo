@@ -49,8 +49,8 @@ async function captureBanner() {
 
 describe("formatCliBannerLine", () => {
   it.each([
-    ["off", "🦞 OpenClaw 2026.3.7 (abc1234)"],
-    ["default", "🦞 OpenClaw 2026.3.7 (abc1234) — All your chats, one OpenClaw."],
+    ["off", "🦞 Núcleo 2026.3.7 (abc1234)"],
+    ["default", "🦞 Núcleo 2026.3.7 (abc1234) · All your chats, one OpenClaw."],
   ] as const)("formats %s tagline mode", (mode, expected) => {
     expect(formatBanner({ mode })).toBe(expected);
   });
@@ -66,7 +66,7 @@ describe("formatCliBannerLine", () => {
 
   it("drops decorative emoji for generic Linux terminals", () => {
     Object.defineProperty(process, "platform", { configurable: true, value: "linux" });
-    expect(formatBanner()).toBe("OpenClaw 2026.3.7 (abc1234)");
+    expect(formatBanner()).toBe("Núcleo 2026.3.7 (abc1234)");
   });
 });
 

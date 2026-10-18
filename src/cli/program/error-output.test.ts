@@ -138,7 +138,7 @@ describe("formatCliParseErrorOutput", () => {
     [
       "system heartbeat last --unknown",
       "",
-      'OpenClaw does not recognize option "--unknown".',
+      'Núcleo does not recognize option "--unknown".',
       isSystemMachineOutput,
     ],
   ] as const)(
@@ -206,9 +206,9 @@ describe("formatCliParseErrorOutput", () => {
     });
 
     expect(error).toMatchObject({
-      message: 'OpenClaw does not know the command "pairng".',
+      message: 'Núcleo does not know the command "pairng".',
       humanOutput:
-        'OpenClaw does not know the command "pairng".\nDid you mean this?\n  openclaw pairing\n  openclaw pair\nTry: openclaw --help\nPlugin command? openclaw plugins list\nDocs: https://docs.openclaw.ai/cli\n',
+        'Núcleo does not know the command "pairng".\nDid you mean this?\n  openclaw pairing\n  openclaw pair\nTry: openclaw --help\nPlugin command? openclaw plugins list\nDocs: https://docs.openclaw.ai/cli\n',
     });
   });
 
@@ -219,7 +219,7 @@ describe("formatCliParseErrorOutput", () => {
       commandNames: ["list"],
     });
 
-    expect(error.message).toBe('OpenClaw sessions has no command "lst".');
+    expect(error.message).toBe('Núcleo sessions has no command "lst".');
     expect(error.humanOutput).toContain("Did you mean this?\n  openclaw sessions list\n");
   });
 
@@ -228,13 +228,13 @@ describe("formatCliParseErrorOutput", () => {
       "unknown command 'list'",
       "webhooks list",
       ["webhooks"],
-      'OpenClaw webhooks has no command "list".\nTry: openclaw webhooks --help\nDocs: https://docs.openclaw.ai/cli\n',
+      'Núcleo webhooks has no command "list".\nTry: openclaw webhooks --help\nDocs: https://docs.openclaw.ai/cli\n',
     ],
     [
       "unknown option '--wat'",
       "channels status --wat",
       undefined,
-      'OpenClaw does not recognize option "--wat".\nTry: openclaw channels status --help\n',
+      'Núcleo does not recognize option "--wat".\nTry: openclaw channels status --help\n',
     ],
   ] as const)("renders %s within the active command tree", (raw, args, commandPath, expected) => {
     expect(
@@ -255,7 +255,7 @@ describe("formatCliParseErrorOutput", () => {
     expect(error).toMatchObject({ code: "commander.unknownCommand", exitCode: 1 });
     expect(stdout).toBe("");
     expect(output).toBe(
-      'OpenClaw sessions has no command "lst".\nDid you mean this?\n  openclaw sessions list\nTry: openclaw sessions --help\nDocs: https://docs.openclaw.ai/cli\n',
+      'Núcleo sessions has no command "lst".\nDid you mean this?\n  openclaw sessions list\nTry: openclaw sessions --help\nDocs: https://docs.openclaw.ai/cli\n',
     );
   });
 

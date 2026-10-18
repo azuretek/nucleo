@@ -485,10 +485,13 @@ export function formatDocumentTitle(options: {
   attentionCount?: number;
   brandName?: string;
 }): string {
-  const brandName = options.brandName ?? "OpenClaw";
-  const base = options.context.endsWith(brandName)
-    ? options.context
-    : `${options.context} — ${brandName}`;
+  // The default theme brand is the upstream product name; the title shows Núcleo in its place.
+  const brandName =
+    options.brandName && options.brandName !== "OpenClaw" ? options.brandName : "Núcleo";
+  const base =
+    options.context.endsWith(brandName) || options.context.endsWith("OpenClaw")
+      ? options.context
+      : `${options.context} · ${brandName}`;
   if (options.attentionCount && options.attentionCount > 0) {
     return `(${options.attentionCount}) ${base}`;
   }

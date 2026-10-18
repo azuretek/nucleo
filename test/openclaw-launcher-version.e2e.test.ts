@@ -56,7 +56,7 @@ it.each(["checkout", "complete", "fail"] as const)(
     const failed = mode === "fail";
     expect(result).toMatchObject({
       status: failed ? 1 : 0,
-      stdout: failed ? "" : "OpenClaw 2026.8.1 (1234567)\n",
+      stdout: failed ? "" : "Núcleo 2026.8.1 (1234567)\n",
     });
     const marker = path.join(fixtureRoot, ".openclaw-lifecycle-pending");
     if (failed) {
