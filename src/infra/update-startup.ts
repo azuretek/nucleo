@@ -655,7 +655,7 @@ async function runGatewayUpdateCheckOwned(
       }).then((result) => {
         releaseUrl = result.target?.url ?? "";
         return {
-          tag: githubReleaseNoticeTag(channel),
+          tag: githubReleaseNoticeTag(channel, currentVersion),
           version: result.target?.version ?? null,
           ...(result.error ? { error: result.error } : {}),
         };
