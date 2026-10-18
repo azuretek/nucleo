@@ -41,6 +41,11 @@ import {
 } from "./update-check-lifecycle.js";
 import { resolveNpmChannelTag, type UpdateCheckResult } from "./update-check.js";
 import { devUpdateTargetFromGitTarget } from "./update-dev-target.js";
+import {
+  fetchGithubReleaseTarget,
+  githubReleaseNoticeTag,
+  resolveUpdateGithubRepo,
+} from "./update-github-releases.js";
 import { prepareStartupUpdateInstall, withUpdateInstallStatus } from "./update-install-status.js";
 import type { StartupInstallStatus } from "./update-install-status.types.js";
 import { owesAutomaticPluginRetry, UPDATE_OWED_STEP_HISTORY } from "./update-run-owed-step.js";
@@ -630,8 +635,25 @@ async function runGatewayUpdateCheckOwned(
   }
 
   const channel = configuredChannel;
-  const resolved: Awaited<ReturnType<typeof resolveNpmChannelTag>> =
-    shouldRunAutoUpdate || channel !== "stable"
+  // A distribution that ships its own releases names them as the update source, so its notices
+  // never point at the upstream npm package.
+  const githubRepo = resolveUpdateGithubRepo();
+  let releaseUrl = "";
+  const resolved: Awaited<ReturnType<typeof resolveNpmChannelTag>> = githubRepo
+    ? await fetchGithubReleaseTarget({
+        repo: githubRepo,
+        channel,
+        currentVersion: VERSION,
+        signal: params.signal,
+      }).then((result) => {
+        releaseUrl = result.target?.url ?? "";
+        return {
+          tag: githubReleaseNoticeTag(channel),
+          version: result.target?.version ?? null,
+          ...(result.error ? { error: result.error } : {}),
+        };
+      })
+    : shouldRunAutoUpdate || channel !== "stable"
       ? await resolveNpmChannelTag({ channel, signal: params.signal })
       : {
           tag: "latest",
@@ -685,10 +707,13 @@ async function runGatewayUpdateCheckOwned(
     const shouldNotify =
       state.lastNotifiedVersion !== resolved.version || state.lastNotifiedTag !== tag;
     if (shouldNotify) {
-      const updateNotice = `update available (${tag}): v${resolved.version} (current v${VERSION}). Run: ${formatCliCommand("openclaw update")}`;
-      const note = telemetryUpdate?.note
-        ? sanitizeTerminalText(telemetryUpdate.note).trim().slice(0, 500)
-        : undefined;
+      const updateNotice = githubRepo
+        ? `update available (${tag}): v${resolved.version} (current v${VERSION}). Release: ${releaseUrl || `https://github.com/${githubRepo}/releases`}`
+        : `update available (${tag}): v${resolved.version} (current v${VERSION}). Run: ${formatCliCommand("openclaw update")}`;
+      const note =
+        !githubRepo && telemetryUpdate?.note
+          ? sanitizeTerminalText(telemetryUpdate.note).trim().slice(0, 500)
+          : undefined;
       params.log.info(note ? `${updateNotice} Note: ${note}` : updateNotice);
       nextState.lastNotifiedVersion = resolved.version;
       nextState.lastNotifiedTag = tag;
@@ -702,7 +727,16 @@ async function runGatewayUpdateCheckOwned(
       });
     }
 
-    if (shouldRunAutoUpdate && (channel === "stable" || channel === "beta")) {
+    // Releases from a repository are images, replaced by whoever runs them, so there is nothing
+    // for the package updater to apply.
+    if (githubRepo && shouldRunAutoUpdate) {
+      params.log.info("auto-update skipped: updates are releases of " + githubRepo, {
+        version: resolved.version,
+        tag,
+      });
+    }
+
+    if (!githubRepo && shouldRunAutoUpdate && (channel === "stable" || channel === "beta")) {
       const applyAfterMs =
         channel === "stable"
           ? resolveStableAutoApplyAtMs({ nextState, nowMs: now, version: resolved.version, tag })
@@ -731,7 +765,10 @@ async function runGatewayUpdateCheckOwned(
     // same-version update converges plugins and retries owed steps through the existing handoff.
     // The registry must name this exact version so the handoff can resolve its tag.
     const retryChannel =
-      cmp === 0 && shouldRunAutoUpdate && (channel === "stable" || channel === "beta")
+      cmp === 0 &&
+      !githubRepo &&
+      shouldRunAutoUpdate &&
+      (channel === "stable" || channel === "beta")
         ? channel
         : undefined;
     const retryOwed =
