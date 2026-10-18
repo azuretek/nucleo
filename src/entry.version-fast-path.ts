@@ -2,6 +2,7 @@
 import { formatErrorStackWithMessage } from "@openclaw/normalization-core/error-coercion";
 import { isRootVersionInvocation } from "./cli/argv.js";
 import { resolveCliContainerTarget } from "./cli/container-target.js";
+import { formatProductVersion } from "./nucleo-version.js";
 
 export function tryHandleRootVersionFastPath(argv: string[]): boolean {
   if (resolveCliContainerTarget(argv)) {
@@ -30,7 +31,8 @@ export function tryHandleRootVersionFastPath(argv: string[]): boolean {
   Promise.all([import("./version.js"), import("./infra/git-commit.js")])
     .then(([{ VERSION }, { resolveCommitHash }]) => {
       const commit = resolveCommitHash({ moduleUrl: import.meta.url });
-      console.log(commit ? `Núcleo ${VERSION} (${commit})` : `Núcleo ${VERSION}`);
+      const shown = formatProductVersion(VERSION);
+      console.log(commit ? `${shown} (${commit})` : shown);
       process.exitCode = 0;
     })
     .catch(onError);

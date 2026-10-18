@@ -4,6 +4,7 @@ import { isRich, theme } from "../../../packages/terminal-core/src/theme.js";
 import { resolveCommitHash } from "../../infra/git-commit.js";
 import { formatConsoleDiagnosticBlock } from "../../logging/json-console-line.js";
 import { ALLOWED_LOG_LEVELS, tryParseLogLevel } from "../../logging/levels.js";
+import { formatProductVersion } from "../../nucleo-version.js";
 import { ExitError } from "../../runtime.js";
 import { escapeRegExp } from "../../utils.js";
 import { isRootVersionInvocation } from "../argv.js";
@@ -83,7 +84,7 @@ export function configureProgramHelp(
   program
     .name(CLI_NAME)
     .description("")
-    .version(ctx.programVersion)
+    .version(formatProductVersion(ctx.programVersion))
     .option(
       "--container <name>",
       "Run the CLI inside a running Podman/Docker container named <name> (default: env OPENCLAW_CONTAINER)",

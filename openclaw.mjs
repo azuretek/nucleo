@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { access } from "node:fs/promises";
 import module from "node:module";
@@ -30,6 +29,7 @@ import {
   SUPPORTED_NODE_VERSION_RANGE,
 } from "./node-version.mjs";
 import { forwardToReleaseLauncher } from "./release-launcher-forward.mjs";
+import { formatProductVersion } from "./src/nucleo-version.ts";
 
 watchCliRespawnParent();
 
@@ -418,7 +418,8 @@ function tryOutputLauncherVersion(argv) {
     }
     const version = resolveLauncherVersion();
     const commit = resolveLauncherCommit();
-    process.stdout.write(commit ? `Núcleo ${version} (${commit})\n` : `Núcleo ${version}\n`);
+    const shown = formatProductVersion(version);
+    process.stdout.write(commit ? `${shown} (${commit})\n` : `${shown}\n`);
     return true;
   } catch {
     return false;
