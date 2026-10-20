@@ -46,6 +46,7 @@ import { createPluginServiceNodeInvoker } from "./service-nodes.js";
 import { withPluginServiceScheduler } from "./service-scheduler-binding.js";
 import { createPluginServiceSchedulerRunner } from "./service-scheduler-context.js";
 import { createPluginServiceScheduler } from "./service-scheduler.js";
+import { createPluginServiceTokenImporterV1 } from "./service-token-import.js";
 import { encodeStartupTraceSegment } from "./startup-trace-segment.js";
 import type { OpenClawPluginServiceContextV3 } from "./types.js";
 
@@ -535,6 +536,17 @@ async function startPreparedPluginServices({
           isStopping: () => ownedService.owner.closed || ownedService.stopRequested,
         })
       : undefined;
+    const tokenImporter =
+      service.authTokenImportV1 && record
+        ? createPluginServiceTokenImporterV1({
+            target: service.authTokenImportV1,
+            registry,
+            record,
+            lease,
+            stateDir: STATE_DIR,
+            isStopping: () => ownedService.owner.closed || ownedService.stopRequested,
+          })
+        : undefined;
 
     const scopeTraceName = (name: string) =>
       `${traceName}.${name.split(".").map(encodeStartupTraceSegment).join(".")}`;
@@ -561,6 +573,7 @@ async function startPreparedPluginServices({
       stateDir: STATE_DIR,
       logger: pluginRuntimeLoaderLogger,
       serviceHealth: health,
+      ...(tokenImporter ? { importAuthTokenV1: tokenImporter } : {}),
       ...(getCron ? { getCron } : {}),
       ...(mcpEvents ? { mcpEvents } : {}),
       ...(nodeInvoker

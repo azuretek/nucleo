@@ -9,15 +9,15 @@ import { clearModelAuthStatusUsageCache } from "./server-methods/models-auth-sta
 
 export async function refreshModelAuthStateAfterMutation(
   getRuntimeConfig: () => OpenClawConfig,
-  agentId: string,
+  agentId?: string,
 ): Promise<void> {
   // The first CLI login can move the shared store after this Gateway pinned its owner.
   await reloadSharedAuthStoreOwnership();
   clearModelAuthStatusUsageCache();
   await refreshActiveProviderAuthRuntimeSnapshot();
   const config = getRuntimeConfig();
-  const sharedTarget = resolveSharedMainAuthLoginTarget(config, agentId);
-  if (sharedTarget) {
+  // A shared-store import names no agent: it belongs to every configured agent, not a default.
+  if (agentId === undefined || resolveSharedMainAuthLoginTarget(config, agentId)) {
     // The shared owner is no longer a model agent. Join its configured consumers instead.
     await Promise.all(
       listAgentIds(config).map((id) =>

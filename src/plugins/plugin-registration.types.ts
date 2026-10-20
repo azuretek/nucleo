@@ -375,6 +375,8 @@ export type OpenClawPluginServiceHealth = {
 };
 
 export type OpenClawPluginServiceContext = {
+  /** V1: imports access material into this service's declared token-only target. */
+  importAuthTokenV1?: (credential: { token: string; expires: number }) => Promise<void>;
   config: OpenClawConfig;
   workspaceDir?: string;
   stateDir: string;
@@ -498,6 +500,8 @@ export type OpenClawPluginServiceContext = {
 export type OpenClawPluginService = {
   apiVersion?: 1;
   id: string;
+  /** Explicit provider-owned target, requiring token configuration and exclusive auth order. */
+  authTokenImportV1?: { provider: string; profileId: string };
   validateCronEventOptions?: (options: Readonly<Record<string, unknown>>) => undefined;
   /** Path within this plugin's config to its operator-selected catalog IDs. */
   catalogExports?: { allowlistPath: readonly string[] };

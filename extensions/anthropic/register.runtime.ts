@@ -62,6 +62,7 @@ import {
   createClaudeSessionNodeInvokePolicies,
   registerClaudeSessionDiscovery,
 } from "./session-catalog-registration.js";
+import { registerClaudeSubscriptionKeeper } from "./subscription-keeper.js";
 import { fetchAnthropicUsage, resolveAnthropicUsageAuth } from "./usage.js";
 
 // Registration needs descriptors, not auth persistence or external credential discovery.
@@ -608,6 +609,7 @@ export function buildAnthropicProvider(): ProviderPlugin {
 }
 
 export function registerAnthropicPlugin(api: OpenClawPluginApi): void {
+  registerClaudeSubscriptionKeeper(api);
   const version = createClaudeCodeVersionProbe(api);
   const identity = createClaudeCodeVersionRequirement({
     openStore: () =>
