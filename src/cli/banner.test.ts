@@ -48,6 +48,16 @@ async function captureBanner() {
 }
 
 describe("formatCliBannerLine", () => {
+  it("shows the explicit product version beside the upstream version in the Gateway banner", () => {
+    expect(
+      formatCliBannerLine("2026.9.8", {
+        ...bannerOptions,
+        mode: "off",
+        env: { ...bannerOptions.env, NUCLEO_VERSION: " 0.0.1-dev.141 " },
+      }),
+    ).toBe("🦞 Núcleo 0.0.1-dev.141 (OpenClaw 2026.9.8) (abc1234)");
+  });
+
   it.each([
     ["off", "🦞 Núcleo 2026.3.7 (abc1234)"],
     ["default", "🦞 Núcleo 2026.3.7 (abc1234) · All your chats, one OpenClaw."],

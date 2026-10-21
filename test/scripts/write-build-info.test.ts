@@ -26,6 +26,23 @@ const resolve = (
 ) =>
   resolveBuildInfo({ rootDir: createPackage(), env, execFileSync, now: () => new Date(timestamp) });
 
+it("persists the separate product version without changing upstream provenance", () => {
+  const rootDir = tempDirs.make("openclaw-build-info-");
+  fs.writeFileSync(path.join(rootDir, "package.json"), '{"version":"2026.9.8"}\n');
+  const output = writeBuildInfo({
+    rootDir,
+    execFileSync: unavailableGit,
+    env: { NUCLEO_VERSION: " 0.0.1-dev.104 ", GIT_COMMIT: sha },
+  });
+  const info = JSON.parse(fs.readFileSync(output, "utf8"));
+  expect(info.nucleoVersion).toBe("0.0.1-dev.104");
+  expect(info.version).toBe("2026.9.8");
+  expect(info.buildId).toMatch(/^2026\.9\.8-/u);
+  expect(JSON.parse(fs.readFileSync(path.join(rootDir, "package.json"), "utf8")).version).toBe(
+    "2026.9.8",
+  );
+});
+
 it.each([false, true])("writes normalized provenance (release=%s)", (release) => {
   const rootDir = createPackage();
   const execFileSync = vi.fn((_command: string, _args: string[]): string => unavailableGit());

@@ -22,6 +22,7 @@ type ExecFileSync = (
 
 export type BuildInfo = {
   version: string | null;
+  nucleoVersion?: string;
   commit: string | null;
   builtAt: string;
   /** Last change to the bundled model catalog; older hosted catalogs are ignored. */
@@ -154,6 +155,7 @@ export function resolveBuildInfo(options: ResolveBuildInfoOptions = {}): BuildIn
 
   return {
     version: readPackageVersion(rootDir),
+    ...(env.NUCLEO_VERSION?.trim() ? { nucleoVersion: env.NUCLEO_VERSION.trim() } : {}),
     commit,
     builtAt,
     modelCatalogUpdatedAt: resolveModelCatalogUpdatedAt(rootDir, execFileSyncImpl, builtAt),
