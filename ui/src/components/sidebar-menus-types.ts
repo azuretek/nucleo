@@ -52,6 +52,7 @@ export interface SidebarMenusOwner extends SidebarRouteView {
   readonly connected: boolean;
   readonly connectionStatus: GatewayStatus | null;
   readonly gatewayVersion: string | null;
+  readonly productVersion?: string | null;
   readonly onRetryConnect?: () => void;
   sidebarAgentsMode: "chip" | "roster";
   navigationView: SidebarNavigationView;

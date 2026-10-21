@@ -99,6 +99,7 @@ export async function prepareControlUiBootstrapConfig(
   ]);
   const { identity, agentId: assistantAgentId, avatarProjection } = assistant;
   const avatarMeta = controlUiAvatarResolutionMeta(avatarProjection.resolution);
+  const serverVersion = resolveRuntimeServiceVersion(process.env);
   const bootstrapConfig = {
     preferences,
     basePath,
@@ -108,13 +109,13 @@ export async function prepareControlUiBootstrapConfig(
     assistantAvatarStatus: avatarMeta.avatarStatus,
     assistantAvatarReason: avatarMeta.avatarReason,
     ...(assistantAgentId ? { assistantAgentId } : {}),
-    serverVersion: resolveRuntimeServiceVersion(process.env),
+    serverVersion,
     serverBuildId:
       config?.gateway?.controlUi?.root === undefined
         ? (resolveRuntimeServiceBuildId() ?? undefined)
         : undefined,
     devGitBranch: devGitBranch ?? undefined,
-    ...resolveControlUiBootstrapPresentation(config),
+    ...resolveControlUiBootstrapPresentation(config, serverVersion),
     terminalEnabled,
     cliAgentsEnabled: config?.gateway?.cliAgents?.enabled !== false,
     pluginAssetsRequireAuth: opts?.auth !== undefined && opts.auth.mode !== "none",

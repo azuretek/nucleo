@@ -303,6 +303,7 @@ export function readShellView(host: ShellViewHost) {
     pinnedAgentIds: navigationSnapshot.pinnedAgentIds,
     themeMode: context.theme.mode,
     gatewayVersion: config.serverVersion ?? gatewaySnapshot.hello?.server?.version ?? null,
+    productVersion: config.productVersion ?? null,
     devGitBranch: config.devGitBranch,
     watchUpdateProgress: callbacks.watchUpdateProgress,
     onOpenPalette: host.openPalette,

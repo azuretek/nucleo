@@ -187,6 +187,7 @@ export function ShellSettingsSidebar(props: {
       activeHash: host.routeState.location?.hash ?? "",
       lastError: gatewaySnapshot.lastError,
       gatewayVersion: config.serverVersion ?? gatewaySnapshot.hello?.server?.version ?? "",
+      productVersion: config.productVersion ?? null,
       searchSchemaReady,
       onRetrySearchSchema: () => {
         // The receipt presents failure; consume unexpected activation rejection here too.

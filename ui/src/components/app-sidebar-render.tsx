@@ -383,7 +383,8 @@ export function renderAppSidebarFooterBar(host: AppSidebarRenderHost): SolidJSX.
     watchedSessions: [],
   }));
   const gateway = () => readSidebarNativeGateway(host);
-  const buildSubtitle = () => formatSidebarBuildSubtitle(CONTROL_UI_BUILD_INFO);
+  const buildSubtitle = () =>
+    host.productVersion ?? formatSidebarBuildSubtitle(CONTROL_UI_BUILD_INFO);
   const gatewayPrimaryTag = () => (gateway()?.isPrimary ? t("nav.gateway.primaryTag") : null);
   const identityMenuLabel = () => t("profilePage.identity.menuButtonLabel", { name: selfLabel() });
   const connected = () => host.gatewayStatus?.kind === "connected";

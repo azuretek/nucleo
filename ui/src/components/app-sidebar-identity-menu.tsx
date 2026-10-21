@@ -84,6 +84,7 @@ export type SidebarIdentityMenuParams = {
   nativeGatewaySnapshot: NativeGatewaysSnapshot | null;
   basePath: string;
   gatewayVersion: string | null;
+  productVersion?: string | null;
   updateAvailable: boolean;
   profileViewer?: PresenceViewer;
   canRetryConnection: boolean;
@@ -403,6 +404,7 @@ export function renderSidebarIdentityMenu(params: SidebarIdentityMenuParams): So
                 variant="identity"
                 basePath={params.basePath}
                 gatewayVersion={params.gatewayVersion}
+                productVersion={params.productVersion ?? null}
                 menuAttributes={menuAttributes}
                 copyButtonRef={controls.ref()}
               />
