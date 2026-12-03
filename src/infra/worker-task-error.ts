@@ -1,0 +1,43 @@
+/** Where a pool-raised failure happened: which pool, and how long the task waited and ran. */
+export type WorkerTaskTiming = { pool: string; queuedMs: number; runMs: number };
+
+export class WorkerTaskError extends Error {
+  readonly pool?: string;
+  readonly queuedMs?: number;
+  readonly runMs?: number;
+
+  constructor(
+    message: string,
+    readonly code: "unavailable" | "timeout" | "failed" | "overloaded",
+    timing?: WorkerTaskTiming,
+  ) {
+    // The timing is part of the message so every log of this error names its pool.
+    super(
+      timing
+        ? `${message} (pool=${timing.pool}, queued ${timing.queuedMs} ms, running ${timing.runMs} ms)`
+        : message,
+    );
+    this.name = "WorkerTaskError";
+    if (timing) {
+      this.pool = timing.pool;
+      this.queuedMs = timing.queuedMs;
+      this.runMs = timing.runMs;
+    }
+  }
+}
+
+/** A pool-raised failure names the pool and splits queue wait from run time. */
+export function createWorkerTaskTimingError(
+  pool: string,
+  task: { enqueuedAt: number; startedAt?: number },
+  message: string,
+  code: WorkerTaskError["code"],
+): WorkerTaskError {
+  const now = performance.now();
+  const startedAt = task.startedAt ?? now;
+  return new WorkerTaskError(message, code, {
+    pool,
+    queuedMs: Math.round(startedAt - task.enqueuedAt),
+    runMs: Math.round(now - startedAt),
+  });
+}

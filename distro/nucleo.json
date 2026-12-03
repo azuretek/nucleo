@@ -32,6 +32,18 @@
   ],
   "patches": [
     {
+      "n": 35,
+      "pr": null,
+      "branch": "nucleo/worker-task-observability",
+      "runner": "repo",
+      "subject": "log every worker task's pool, queue wait and run time",
+      "featureOrFix": "every worker-pool task logs its pool, queue wait, run time, outcome and requesting session; every gateway response line names its session and splits start-queue wait from handler time; a pool-raised WorkerTaskError names its pool and splits queued from running milliseconds",
+      "tests": [
+        "src/infra/worker-task-pool.timing.test.ts",
+        "src/gateway/worker-task-log.test.ts"
+      ]
+    },
+    {
       "n": 34,
       "pr": null,
       "branch": "nucleo/stop-cancellation",

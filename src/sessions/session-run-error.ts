@@ -8,6 +8,7 @@ import {
 } from "../config/sessions/session-accessor.js";
 import { appendSessionTranscriptReportNative } from "../config/sessions/session-accessor.sqlite-transcript-reports.js";
 import { withSessionTranscriptWriteAssertion } from "../config/sessions/transcript-write-context.js";
+import { WorkerTaskError } from "../infra/worker-task-pool.js";
 import { redactSensitiveText } from "../logging/redact.js";
 import { STATE_CONTENTION_SUMMARY } from "./session-run-error-presentation.js";
 
@@ -17,6 +18,25 @@ const RUN_FAILED_BEFORE_REPLY_TRANSCRIPT_TYPE = "run-failed-before-reply";
 function sanitizeSessionRunError(error: unknown): string {
   const text = renderUserFacingText(error, { errorContext: true }).replace(/\s+/g, " ").trim();
   return redactSensitiveText(text, { mode: "tools" });
+}
+
+/** The pool and queue/run split of a worker failure anywhere in the error's cause chain. */
+export function readWorkerTaskFailureTiming(
+  error: unknown,
+): { pool: string; queuedMs: number; runMs: number } | undefined {
+  let current: unknown = error;
+  for (let depth = 0; depth < 8 && current instanceof Error; depth++) {
+    if (
+      current instanceof WorkerTaskError &&
+      current.pool !== undefined &&
+      current.queuedMs !== undefined &&
+      current.runMs !== undefined
+    ) {
+      return { pool: current.pool, queuedMs: current.queuedMs, runMs: current.runMs };
+    }
+    current = current.cause;
+  }
+  return undefined;
 }
 
 /** Shared failure receipt; optional settlement joins the receipt's synchronous transaction. */
@@ -30,6 +50,7 @@ export async function recordGatewaySessionRunFailure(params: {
 }): Promise<void> {
   const { runId } = params;
   const error = truncateUtf16Safe(sanitizeSessionRunError(params.error), 512) || "unknown error";
+  const workerTiming = readWorkerTaskFailureTiming(params.error);
   const append = params.settleStartupSession
     ? appendSessionTranscriptReportNative
     : appendSessionTranscriptReport;
@@ -55,7 +76,12 @@ export async function recordGatewaySessionRunFailure(params: {
                 ? STATE_CONTENTION_SUMMARY
                 : `This turn ended before a reply: ${error}`,
             display: true,
-            details: { runId, error, ...(params.errorKind ? { errorKind: params.errorKind } : {}) },
+            details: {
+              runId,
+              error,
+              ...(params.errorKind ? { errorKind: params.errorKind } : {}),
+              ...(workerTiming ? { worker: workerTiming } : {}),
+            },
           };
         },
       }),
