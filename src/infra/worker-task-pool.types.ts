@@ -6,6 +6,8 @@ import type { WorkerNativeSectionState } from "./worker-task-native-sections.js"
 
 export type WorkerTaskPoolOptions<Output> = {
   workerUrl: URL;
+  /** Names the pool in task logs and errors; defaults to the worker file name. */
+  name?: string;
   workerOptions?: Omit<WorkerOptions, "eval">;
   /** Shallow per-Worker overrides; resources stay owned until confirmed Worker exit. */
   prepareWorker?: () => {

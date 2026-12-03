@@ -29,6 +29,7 @@ const modelContextReads = new WorkerTaskPool<
   SessionTranscriptWorkerReply<"model-context" | "sqlite-target">
 >({
   workerUrl,
+  name: "Session model context",
   prepareWorker: prepareSqliteReadWorker,
   workerOptions: { resourceLimits: { maxOldGenerationSizeMb: 512 } },
   // Preserve context-read admission order and avoid multiplying large SQLite scans.
@@ -41,6 +42,7 @@ const sessionEntries = new WorkerTaskPool<
   SessionTranscriptWorkerReply<"session-entry" | "session-reset-recall">
 >({
   workerUrl,
+  name: "Session entries",
   prepareWorker: prepareSqliteReadWorker,
   workerOptions: { resourceLimits: { maxOldGenerationSizeMb: 512 } },
   maxWorkers: 1,
@@ -53,6 +55,7 @@ const branchSummaries = new WorkerTaskPool<
   SessionTranscriptWorkerReply<"branch-summaries">
 >({
   workerUrl,
+  name: "Session branch summaries",
   prepareWorker: prepareSqliteReadWorker,
   workerOptions: { resourceLimits: { maxOldGenerationSizeMb: 512 } },
   maxWorkers: 1,

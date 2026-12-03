@@ -5,7 +5,7 @@ import type {
   WorkerTaskPoolOptions,
 } from "./worker-task-pool.types.js";
 
-export { WorkerTaskError } from "./worker-task-pool-core.js";
+export { WorkerTaskError } from "./worker-task-error.js";
 export type { WorkerTaskResponse } from "./worker-task-pool.types.js";
 
 /** Existing SDK surface; task custody remains an internal capability. */

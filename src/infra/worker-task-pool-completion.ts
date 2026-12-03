@@ -12,6 +12,7 @@ export type WorkerTaskCompletion<Input, Output> = {
   releaseAdmission(task: Task<Input, Output>): void;
   releaseCompute(permit: WorkerComputePermit): void;
   diagnostics(): ReturnType<WorkerTaskPoolDispatch["getSnapshot"]> & {
+    pool: string;
     worker: string | undefined;
     pendingBytes: number;
   };
@@ -122,9 +123,11 @@ function completeWorkerTask<Input, Output>(
     }
     if (taskDiagnostics.hasSubscribers) {
       const now = performance.now();
+      const errorCode = (completionError as { code?: unknown } | undefined)?.code;
       taskDiagnostics.publish({
         ...completion.diagnostics(),
         outcome: completionError ? "failed" : "ok",
+        ...(typeof errorCode === "string" ? { errorCode } : {}),
         queueMs: (task.startedAt ?? now) - task.enqueuedAt,
         preparationMs: task.startedAt === undefined ? 0 : (task.preparedAt ?? now) - task.startedAt,
         runMs: task.preparedAt === undefined ? 0 : now - task.preparedAt,

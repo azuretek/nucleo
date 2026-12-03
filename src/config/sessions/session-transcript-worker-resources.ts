@@ -48,12 +48,13 @@ import type {
 import { captureSessionTranscriptStorageEnvironment } from "./transcript-target-binding.js";
 
 const workerUrl = resolveRuntimeWorkerUrl(runtimeProcessEntrypoints.sessionTranscript);
-function createHistoryPool() {
+function createHistoryPool(name: string) {
   return createOwnedWorkerTaskPool<
     SessionHistoryWorkerInput,
     SessionTranscriptWorkerReply<SessionHistoryWorkerInput["kind"]>
   >({
     workerUrl,
+    name,
     workerOptions: { resourceLimits: { maxOldGenerationSizeMb: 512 } },
     maxWorkers: 1,
     idleTimeoutMs: 0,
@@ -64,12 +65,13 @@ function createHistoryPool() {
   });
 }
 
-const historyPages = createHistoryPool();
-const maintenancePages = createHistoryPool();
+const historyPages = createHistoryPool("Session history");
+const maintenancePages = createHistoryPool("Session maintenance");
 
 function createUsageCostPool(kind: "read" | "refresh") {
   return new WorkerTaskPool<UsageCostWorkerInput, UsageCostWorkerReply>({
     workerUrl,
+    name: `Session usage ${kind}`,
     workerOptions: { resourceLimits: { maxOldGenerationSizeMb: 512 } },
     maxWorkers: 1,
     // Foreground reads must remain available while refresh awaits a host writer.
@@ -134,7 +136,7 @@ export const historyLane: SessionHistoryWorkerLane = {
 // Keep list materialization independent of large history pages, with one extra reader per store.
 export const projectionLane: SessionHistoryWorkerLane = {
   name: "Session projection",
-  pool: createHistoryPool(),
+  pool: createHistoryPool("Session projection"),
   nativeSequence: 0,
   retiredSequence: 0,
   pending: 0,

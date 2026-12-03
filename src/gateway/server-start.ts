@@ -10,6 +10,7 @@ import { createGatewayHttpTransport } from "./server-runtime-state.js";
 import { rethrowGatewayStartupError, runGatewayCloseSteps } from "./server-shutdown.js";
 import { finishGatewayStartup } from "./server-startup-finish.js";
 import { beginMacOSSystemCaWarmupOnce } from "./system-ca-warmup.js";
+import { startWorkerTaskLogging } from "./worker-task-log.js";
 
 const loadGatewayStartupPostAttachModule = createLazyRuntimeModule(
   () => import("./server-startup-post-attach.js"),
@@ -35,6 +36,8 @@ async function startGatewayServerWithSdkHost(
   sdkResourceHost: LegacyPluginSdkResourceHost,
 ): Promise<GatewayServer> {
   const { promise: postReadyWorkBarrier, resolve: releasePostReadyWork } = createDeferredCore();
+  // Every worker-pool task logs its pool, queue wait, run time and requesting session.
+  startWorkerTaskLogging();
   const gatewayKernel = await createGatewayKernel(port, opts, {
     deferEarlyRuntime: true,
     sdkResourceHost,
