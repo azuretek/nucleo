@@ -94,11 +94,12 @@ const databaseWorkerLanes: SessionDatabaseWorkerLane[] = [];
 
 export function registerSessionTranscriptReaderLane<Pool extends SessionDatabaseWorkerLane["pool"]>(
   name: string,
-  createPool: (onRotationComplete: () => void) => Pool,
+  createPool: (onRotationComplete: () => void, name: string) => Pool,
 ): SessionDatabaseWorkerLane & { pool: Pool } {
   const lane: SessionDatabaseWorkerLane & { pool: Pool } = {
     name,
-    pool: createPool(() => releaseRetiredDatabaseCustody(lane)),
+    // The lane name also names its pool in worker task logs and errors.
+    pool: createPool(() => releaseRetiredDatabaseCustody(lane), name),
     native: false,
     pending: 0,
   };
@@ -107,8 +108,8 @@ export function registerSessionTranscriptReaderLane<Pool extends SessionDatabase
 }
 
 function createHistoryLane(name: string, maxWorkers?: number) {
-  return registerSessionTranscriptReaderLane(name, (closed) =>
-    createSessionTranscriptHistoryPool(maxWorkers, closed),
+  return registerSessionTranscriptReaderLane(name, (closed, poolName) =>
+    createSessionTranscriptHistoryPool(maxWorkers, closed, poolName),
   );
 }
 
@@ -127,8 +128,15 @@ export const sessionStoreLane = createHistoryLane(
   SESSION_TRANSCRIPT_FOREGROUND_WORKERS,
 );
 function createCostLane(name: string, kind: "read" | "refresh"): SessionCostWorkerLane {
-  const lane: SessionCostWorkerLane = registerSessionTranscriptReaderLane(name, (closed) =>
-    createUsageCostPool(kind, closed, (databases) => clearClosedDatabaseCustody(lane, databases)),
+  const lane: SessionCostWorkerLane = registerSessionTranscriptReaderLane(
+    name,
+    (closed, poolName) =>
+      createUsageCostPool(
+        kind,
+        closed,
+        (databases) => clearClosedDatabaseCustody(lane, databases),
+        poolName,
+      ),
   );
   return lane;
 }

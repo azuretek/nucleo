@@ -15,6 +15,7 @@ import { rethrowGatewayStartupError, runGatewayCloseSteps } from "./server-shutd
 import { finishGatewayStartup } from "./server-startup-finish.js";
 import { captureGatewayInstallationTrial } from "./stale-install.js";
 import { beginMacOSSystemCaWarmupOnce } from "./system-ca-warmup.js";
+import { startWorkerTaskLogging } from "./worker-task-log.js";
 
 const { log, logTailscale, logChannels, logHealth, logCron, logReload, logHooks, logWsControl } =
   gatewayKernelLogs;
@@ -44,6 +45,8 @@ async function startGatewayServerWithSdkHost(
   signal?: AbortSignal,
 ): Promise<GatewayServer> {
   const { promise: postReadyWorkBarrier, resolve: releasePostReadyWork } = createDeferredCore();
+  // Every worker-pool task logs its pool, queue wait, run time and requesting session.
+  startWorkerTaskLogging();
   const gatewayKernel = await createGatewayKernel(port, opts, {
     deferEarlyRuntime: true,
     deferRequestRuntime: true,

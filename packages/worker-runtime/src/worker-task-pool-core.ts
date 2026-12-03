@@ -16,6 +16,7 @@ import {
   WorkerTaskError,
   workerTaskRetirementError,
   workerTaskTimeoutError,
+  workerTaskTiming,
   workerTaskUnavailableError,
 } from "./worker-task-error.js";
 import {
@@ -95,6 +96,7 @@ export class WorkerTaskPoolCore<Input, Output> {
     releaseAdmission: (task) => this.releaseAdmission(task),
     releaseCompute: (permit) => this.computeCapacity!.release(permit),
     diagnostics: () => ({
+      pool: this.poolName,
       worker: this.options.workerUrl.pathname.split("/").at(-1),
       ...(this.publicDispatch?.getSnapshot() ?? this.getSnapshot()),
       pendingBytes: this.admission.pendingBytes,
@@ -662,8 +664,22 @@ export class WorkerTaskPoolCore<Input, Output> {
     if (task.done) {
       return;
     }
-    this.cancel(task, workerTaskTimeoutError(task.exchange, this.options.workerUrl));
+    this.cancel(
+      task,
+      workerTaskTimeoutError(
+        task.exchange,
+        this.options.workerUrl,
+        workerTaskTiming(this.poolName, task),
+      ),
+    );
   };
+
+  /** Names the pool in task logs and errors; defaults to the worker file name. */
+  private get poolName(): string {
+    return (
+      this.options.name ?? this.options.workerUrl.pathname.split("/").at(-1) ?? "worker task pool"
+    );
+  }
 
   private cancel(task: Task<Input, Output>, error: Error): void {
     if (task.done) {
