@@ -38,6 +38,7 @@ import { hasForwardedSource } from "../chat-turn-boundary.ts";
 import { renderAgentRunFrame } from "./chat-agent-run-frame.ts";
 import { resolveChatDefaultAvatarPlacement } from "./chat-author-avatar.ts";
 import { buildChatArchiveNotice, renderChatDivider, renderChatNotice } from "./chat-divider.ts";
+import { collectOpenFailedTurnRunIds } from "./chat-failed-turn.ts";
 import { resolveMessageReplyText } from "./chat-message-markdown.ts";
 import { assistantMediaPolicyKey } from "./chat-message-media.ts";
 import {
@@ -362,6 +363,9 @@ export function projectChatTranscript(
   // Latest ownership crosses rows: the former owner must rerender when a
   // newer answer arrives even if its own message object stays stable.
   let latestAssistantItemKey: string | null = null;
+  const openFailedTurnRunIds = props.onFailedTurn
+    ? collectOpenFailedTurnRunIds(props.messages)
+    : undefined;
   const renderGroupOptions = (item: MessageGroup) => {
     const lastMessage = item.messages.at(-1)?.message;
     const rewindEntryId =
@@ -403,6 +407,8 @@ export function projectChatTranscript(
       userAvatar: props.userAvatar ?? null,
       onRetryQueuedMessage: props.onRetryQueuedMessage,
       onDiscardQueuedMessage: props.onDiscardQueuedMessage,
+      onFailedTurn: props.onFailedTurn,
+      openFailedTurnRunIds,
       queuedMessageAction: props.queuedMessageAction,
       personActivity: props.personActivity,
       avatarPlacement,
@@ -665,6 +671,8 @@ export function projectChatTranscript(
     Boolean(props.asyncQuestions?.submit),
     Boolean(props.onRetryQueuedMessage),
     Boolean(props.onDiscardQueuedMessage),
+    Boolean(props.onFailedTurn),
+    [...(openFailedTurnRunIds ?? [])].join(","),
     props.queuedMessageAction?.id,
     props.queuedMessageAction?.label,
     props.queuedMessageAction?.onAction,

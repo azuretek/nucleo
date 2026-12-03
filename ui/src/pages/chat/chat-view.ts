@@ -309,6 +309,7 @@ export function renderChat(props: ChatProps) {
             }
           : undefined,
         onRetryQueuedMessage: props.connected && canCompose ? props.onQueueRetry : undefined,
+        onFailedTurn: props.connected && canCompose ? props.onFailedTurn : undefined,
         onDiscardQueuedMessage: props.onQueueRemove,
         onCompanionSelection:
           props.canSend && !props.suggestionComposer && props.onCompanionStageAttachment

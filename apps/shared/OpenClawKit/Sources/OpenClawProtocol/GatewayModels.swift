@@ -3990,6 +3990,32 @@ public struct ChatErrorEvent: Codable, Sendable {
     }
 }
 
+public struct ChatFailedTurnParams: Codable, Sendable {
+    public let sessionkey: String
+    public let agentid: String?
+    public let runid: String
+    public let action: AnyCodable
+
+    public init(
+        sessionkey: String,
+        agentid: String? = nil,
+        runid: String,
+        action: AnyCodable)
+    {
+        self.sessionkey = sessionkey
+        self.agentid = agentid
+        self.runid = runid
+        self.action = action
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case sessionkey = "sessionKey"
+        case agentid = "agentId"
+        case runid = "runId"
+        case action
+    }
+}
+
 public struct ChatFinalEvent: Codable, Sendable {
     public let runid: String
     public let sessionkey: String
@@ -27665,6 +27691,136 @@ public enum ChatEvent: Codable, Sendable {
         case .final(let value): try value.encode(to: encoder)
         case .aborted(let value): try value.encode(to: encoder)
         case .error(let value): try value.encode(to: encoder)
+        }
+    }
+}
+
+public struct ChatFailedTurnResultRetry: Codable, Sendable {
+    public let status: String
+    public let idempotencykey: String
+    public let message: String
+
+    public init(
+        idempotencykey: String,
+        message: String
+    )
+    {
+        self.status = "retry"
+        self.idempotencykey = idempotencykey
+        self.message = message
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case status
+        case idempotencykey = "idempotencyKey"
+        case message
+    }
+
+    public init(from decoder: Decoder) throws {
+        let rawContainer = try decoder.container(keyedBy: GatewayAnyCodingKey.self)
+        let unexpectedKeys = rawContainer.allKeys
+            .map(\.stringValue)
+            .filter { !Set(["status", "idempotencyKey", "message"]).contains($0) }
+        if !unexpectedKeys.isEmpty {
+            throw DecodingError.dataCorrupted(
+                .init(
+                    codingPath: rawContainer.codingPath,
+                    debugDescription: "Unexpected keys for ChatFailedTurnResultRetry: \(unexpectedKeys.sorted().joined(separator: ", "))"
+                )
+            )
+        }
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let decodedStatus = try container.decode(String.self, forKey: .status)
+        guard decodedStatus == "retry" else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .status,
+                in: container,
+                debugDescription: "Expected status to equal retry"
+            )
+        }
+        self.status = "retry"
+        self.idempotencykey = try container.decode(String.self, forKey: .idempotencykey)
+        self.message = try container.decode(String.self, forKey: .message)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("retry", forKey: .status)
+        try container.encode(idempotencykey, forKey: .idempotencykey)
+        try container.encode(message, forKey: .message)
+    }
+}
+
+public struct ChatFailedTurnResultCancelled: Codable, Sendable {
+    public let status: String
+
+    public init()
+    {
+        self.status = "cancelled"
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case status
+    }
+
+    public init(from decoder: Decoder) throws {
+        let rawContainer = try decoder.container(keyedBy: GatewayAnyCodingKey.self)
+        let unexpectedKeys = rawContainer.allKeys
+            .map(\.stringValue)
+            .filter { !Set(["status"]).contains($0) }
+        if !unexpectedKeys.isEmpty {
+            throw DecodingError.dataCorrupted(
+                .init(
+                    codingPath: rawContainer.codingPath,
+                    debugDescription: "Unexpected keys for ChatFailedTurnResultCancelled: \(unexpectedKeys.sorted().joined(separator: ", "))"
+                )
+            )
+        }
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let decodedStatus = try container.decode(String.self, forKey: .status)
+        guard decodedStatus == "cancelled" else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .status,
+                in: container,
+                debugDescription: "Expected status to equal cancelled"
+            )
+        }
+        self.status = "cancelled"
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("cancelled", forKey: .status)
+    }
+}
+
+public enum ChatFailedTurnResult: Codable, Sendable {
+    case retry(ChatFailedTurnResultRetry)
+    case cancelled(ChatFailedTurnResultCancelled)
+
+    private enum CodingKeys: String, CodingKey {
+        case discriminator = "status"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let discriminator = try container.decode(String.self, forKey: .discriminator)
+        switch discriminator {
+        case "retry": self = try .retry(ChatFailedTurnResultRetry(from: decoder))
+        case "cancelled": self = try .cancelled(ChatFailedTurnResultCancelled(from: decoder))
+        default:
+            throw DecodingError.dataCorruptedError(
+                forKey: .discriminator,
+                in: container,
+                debugDescription: "Unknown ChatFailedTurnResult discriminator value"
+            )
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        switch self {
+        case .retry(let value): try value.encode(to: encoder)
+        case .cancelled(let value): try value.encode(to: encoder)
         }
     }
 }

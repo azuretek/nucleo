@@ -201,6 +201,27 @@ export const ChatMetadataParamsSchema = Object.assign(
   { not: { required: ["sessionKey", "authProfileId"] } },
 );
 
+/**
+ * Retry or cancel a turn that failed before the model was called. Retry answers the idempotency
+ * key and text to resend; the same key answers every retry, so the turn can run at most once.
+ */
+export const ChatFailedTurnParamsSchema = closedObject({
+  sessionKey: NonEmptyString,
+  agentId: Type.Optional(NonEmptyString),
+  runId: NonEmptyString,
+  action: Type.Union([Type.Literal("retry"), Type.Literal("cancel")]),
+});
+
+export const ChatFailedTurnResultSchema = Type.Union([
+  closedObject({
+    status: Type.Literal("retry"),
+    idempotencyKey: NonEmptyString,
+    message: Type.String(),
+  }),
+  closedObject({ status: Type.Literal("cancelled") }),
+]);
+export type ChatFailedTurnResult = Static<typeof ChatFailedTurnResultSchema>;
+
 /** Batched purpose-title request for tool calls rendered in the Control UI. */
 export const ChatToolTitlesParamsSchema = closedObject({
   sessionKey: NonEmptyString,
@@ -506,6 +527,7 @@ export type LogsTailParams = Static<typeof LogsTailParamsSchema>;
 export type LogsTailResult = Static<typeof LogsTailResultSchema>;
 export type ChatAbortParams = Static<typeof ChatAbortParamsSchema>;
 export type ChatInjectParams = Static<typeof ChatInjectParamsSchema>;
+export type ChatFailedTurnParams = Static<typeof ChatFailedTurnParamsSchema>;
 export type ChatRunStartupPhase = Static<typeof ChatRunStartupPhaseSchema>;
 export type ChatStatusEvent = Static<typeof ChatStatusEventSchema>;
 export type ChatEvent = Static<typeof ChatEventSchema>;

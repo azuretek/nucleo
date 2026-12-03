@@ -10,7 +10,11 @@ import { appendSessionTranscriptReportNative } from "../config/sessions/session-
 import { withSessionTranscriptWriteAssertion } from "../config/sessions/transcript-write-context.js";
 import { WorkerTaskError } from "../infra/worker-task-pool.js";
 import { redactSensitiveText } from "../logging/redact.js";
-import { STATE_CONTENTION_SUMMARY } from "./session-run-error-presentation.js";
+import {
+  isWorkerBusyFailure,
+  STATE_CONTENTION_SUMMARY,
+  WORKER_BUSY_SUMMARY,
+} from "./session-run-error-presentation.js";
 
 const SESSION_RUN_ERROR_MAX_CHARS = 160;
 const RUN_FAILED_BEFORE_REPLY_TRANSCRIPT_TYPE = "run-failed-before-reply";
@@ -44,13 +48,16 @@ export async function recordGatewaySessionRunFailure(params: {
   target: SessionTranscriptWriteScope & { sessionId: string };
   runId: string;
   error: unknown;
-  errorKind?: "state_contention";
+  errorKind?: "state_contention" | "worker_busy";
   assertCommitAllowed?: () => void;
   settleStartupSession?: () => undefined;
 }): Promise<void> {
   const { runId } = params;
   const error = truncateUtf16Safe(sanitizeSessionRunError(params.error), 512) || "unknown error";
   const workerTiming = readWorkerTaskFailureTiming(params.error);
+  // A busy server stopped the turn before the model ran: say so, and let the user retry it.
+  const errorKind =
+    params.errorKind ?? (isWorkerBusyFailure(params.error) ? "worker_busy" : undefined);
   const append = params.settleStartupSession
     ? appendSessionTranscriptReportNative
     : appendSessionTranscriptReport;
@@ -72,14 +79,17 @@ export async function recordGatewaySessionRunFailure(params: {
           return {
             customType: RUN_FAILED_BEFORE_REPLY_TRANSCRIPT_TYPE,
             content:
-              params.errorKind === "state_contention"
+              errorKind === "state_contention"
                 ? STATE_CONTENTION_SUMMARY
-                : `This turn ended before a reply: ${error}`,
+                : errorKind === "worker_busy"
+                  ? WORKER_BUSY_SUMMARY
+                  : `This turn ended before a reply: ${error}`,
             display: true,
             details: {
               runId,
               error,
-              ...(params.errorKind ? { errorKind: params.errorKind } : {}),
+              ...(errorKind ? { errorKind } : {}),
+              ...(errorKind === "worker_busy" ? { retryable: true } : {}),
               ...(workerTiming ? { worker: workerTiming } : {}),
             },
           };
@@ -104,6 +114,9 @@ export function resolveSessionRunError(
   }
   if (outcome.errorKind === "state_contention") {
     return STATE_CONTENTION_SUMMARY;
+  }
+  if (isWorkerBusyFailure(outcome.error)) {
+    return WORKER_BUSY_SUMMARY;
   }
   const error = sanitizeSessionRunError(outcome.error);
   if (error.length <= SESSION_RUN_ERROR_MAX_CHARS) {

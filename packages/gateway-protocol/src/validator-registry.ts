@@ -548,6 +548,7 @@ export const validateChatToolTitlesParams = compile(S.ChatToolTitlesParamsSchema
 export const validateChatSendParams = compile(S.ChatSendParamsSchema);
 export const validateChatAbortParams = compile(S.ChatAbortParamsSchema);
 export const validateChatInjectParams = compile(S.ChatInjectParamsSchema);
+export const validateChatFailedTurnParams = compile(S.ChatFailedTurnParamsSchema);
 export const validateUpdateStatusParams = compile(S.UpdateStatusParamsSchema);
 export const validateUpdateStatusResult = compile(S.UpdateStatusResultSchema);
 export const validateUpdateHoldParams = compile(S.UpdateHoldParamsSchema);

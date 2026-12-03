@@ -1,8 +1,9 @@
 import { html, nothing } from "lit";
 import { t } from "../../../i18n/index.ts";
 import type { readPendingSendStatus } from "../chat-thread-items.ts";
+import type { FailedTurnActions } from "./chat-failed-turn.ts";
 
-export type ChatSendStatusActions = {
+export type ChatSendStatusActions = FailedTurnActions & {
   onRetryQueuedMessage?: (id: string) => void;
   onDiscardQueuedMessage?: (id: string) => void;
   queuedMessageAction?: { id: string; label?: string; onAction?: () => void };
