@@ -1,5 +1,6 @@
 import { computeBackoff } from "@openclaw/retry";
 import { GatewayRequestError, type GatewayBrowserClient } from "../../api/gateway.ts";
+import { isGatewayBusyError } from "./chat-history-retry.ts";
 import type { ChatHost } from "./chat-send-contract.ts";
 
 type RetryTimer = {
@@ -16,6 +17,8 @@ type RetryState = {
 
 const RETRY_DEFAULT_MS = 500;
 const RETRY_MAX_MS = 30_000;
+/** A gateway that said it is busy is not asked again sooner than this. */
+const RETRY_BUSY_MIN_MS = 2_000;
 const retryStates = new WeakMap<GatewayBrowserClient, RetryState>();
 
 function retryState(client: GatewayBrowserClient): RetryState {
@@ -36,7 +39,12 @@ export function retryableGatewayDelayMs(err: unknown): number | null {
   if (!(err instanceof GatewayRequestError) || !err.retryable) {
     return null;
   }
-  return Math.min(Math.max(err.retryAfterMs ?? RETRY_DEFAULT_MS, 100), RETRY_MAX_MS);
+  const floor = isGatewayBusyError(err) && hasBusyReason(err) ? RETRY_BUSY_MIN_MS : 100;
+  return Math.min(Math.max(err.retryAfterMs ?? RETRY_DEFAULT_MS, floor), RETRY_MAX_MS);
+}
+
+function hasBusyReason(err: GatewayRequestError): boolean {
+  return typeof (err.details as { reason?: unknown } | undefined)?.reason === "string";
 }
 
 export function scheduleChatOutboxRetry(

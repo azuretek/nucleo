@@ -32,6 +32,17 @@
   ],
   "patches": [
     {
+      "n": 39,
+      "pr": null,
+      "branch": "nucleo/control-ui-slow-status",
+      "runner": "repo",
+      "subject": "tell the user whether the gateway or the network is slow",
+      "featureOrFix": "a busy history read is retried at most twice, with backoff and a visible retrying status, instead of every 250 ms for a minute; a failed load says whether the gateway or the connection is the slow part and offers Retry and Cancel; background outbox retries wait at least 2 s after the gateway says it is busy",
+      "tests": [
+        "ui/src/pages/chat/chat-history-slow.test.ts"
+      ]
+    },
+    {
       "n": 38,
       "pr": null,
       "branch": "nucleo/failed-turn-retry-cancel",

@@ -36,7 +36,11 @@ import { showToast } from "../../lib/toast.ts";
 import { uploadsEnabled, uploadsDisabledMessage } from "../../lib/uploads.ts";
 import { renderPluginSurface } from "../../plugins/control-ui-view.ts";
 import { releaseChatAttachmentPayloads } from "./attachment-payload-store.ts";
-import { getChatHistoryLoadState } from "./chat-history-state.ts";
+import {
+  chatHistoryRequests,
+  dismissChatHistoryFailure,
+  getChatHistoryLoadState,
+} from "./chat-history-state.ts";
 import {
   buildPendingInputQueueItems,
   getChatPendingInputs,
@@ -534,11 +538,23 @@ export function renderChat(props: ChatProps) {
     queue.length === 0;
   // A failed load with cached content must stay visible without displacing the
   // transcript; only an empty pane may replace the thread with the error panel.
+  // Say whether the gateway or the connection is slow, then offer Retry and Cancel.
   const renderHistoryFailure = (inline: boolean) =>
     html`<div
       class="chat-history-error${inline ? " chat-history-error--inline" : ""}"
       role=${inline ? "status" : "alert"}
     >
+      ${
+        historyLoadState?.phase === "failed" && historyLoadState.cause
+          ? html`<strong
+              >${t(
+                historyLoadState.cause === "gateway"
+                  ? "chat.historySlow.gatewayTitle"
+                  : "chat.historySlow.networkTitle",
+              )}</strong
+            >`
+          : nothing
+      }
       <span>${historyLoadState?.phase === "failed" ? historyLoadState.message : ""}</span>
       <button
         class="btn btn--sm"
@@ -552,10 +568,35 @@ export function renderChat(props: ChatProps) {
       >
         ${t("common.retry")}
       </button>
+      <button
+        class="btn btn--sm"
+        type="button"
+        @click=${() => {
+          if (historyState && getChatHistoryLoadState(historyState).phase === "failed") {
+            dismissChatHistoryFailure(historyState);
+            historyState.requestUpdate?.();
+          }
+        }}
+      >
+        ${t("common.cancel")}
+      </button>
     </div>`;
+  const historyRetry = historyState ? chatHistoryRequests(historyState).historyRetry : undefined;
+  const historyRetryNotice = historyRetry
+    ? html`<div class="chat-history-error chat-history-error--inline" role="status">
+        <span
+          >${t(
+            historyRetry.cause === "gateway"
+              ? "chat.historySlow.gatewayRetrying"
+              : "chat.historySlow.networkRetrying",
+            { attempt: String(historyRetry.attempt), max: String(historyRetry.max) },
+          )}</span
+        >
+      </div>`
+    : nothing;
   const historyError = historyFailed && transcriptEmpty ? renderHistoryFailure(false) : nothing;
   const historyRefreshNotice =
-    historyFailed && !transcriptEmpty ? renderHistoryFailure(true) : nothing;
+    historyFailed && !transcriptEmpty ? renderHistoryFailure(true) : historyRetryNotice;
 
   return html`
     <section

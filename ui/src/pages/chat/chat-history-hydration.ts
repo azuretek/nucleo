@@ -12,6 +12,7 @@ import {
 } from "../../lib/gateway-errors.ts";
 import { isSessionRunActive } from "../../lib/session-run-state.ts";
 import { requestSharedHistory } from "./chat-history-request.ts";
+import { classifyChatRequestSlowCause, isSupersededHistoryRead } from "./chat-history-retry.ts";
 import {
   type ObservedChatHistoryResult,
   isHistoryCursor,
@@ -138,7 +139,14 @@ export async function hydrateChatHistory(
       sessionKey,
       requestAgentId,
       state,
-      { isCurrent, captureRun },
+      {
+        isCurrent,
+        captureRun,
+        onRetry: (status) => {
+          chatHistoryRequests(state).historyRetry = status;
+          state.requestUpdate?.();
+        },
+      },
       cursor,
       inputRunIds,
     );
@@ -428,6 +436,10 @@ export async function hydrateChatHistory(
       });
       return undefined;
     }
+    if (isSupersededHistoryRead(err)) {
+      recordTiming("stale", { reason: "superseded" });
+      return undefined;
+    }
     recordTiming("error");
     const missingReadScope = isMissingOperatorReadScopeError(err);
     if (missingReadScope) {
@@ -444,6 +456,7 @@ export async function hydrateChatHistory(
         ? formatMissingOperatorReadScopeMessage("existing chat history")
         : formatUiError(err),
       retryable: err instanceof GatewayRequestError && err.retryable,
+      cause: classifyChatRequestSlowCause(err, client),
     });
     state.requestUpdate?.();
   } finally {
