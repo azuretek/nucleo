@@ -30,6 +30,7 @@ import {
 } from "./session-accessor.sqlite-scope.js";
 import { prepareSessionTranscriptReadTargetCore } from "./session-accessor.transcript-read-target.js";
 import { readRestoredSessionTranscript } from "./session-cold-storage-read.js";
+import { resolveSessionHistoryReadLane } from "./session-history-read-lane.js";
 import { createSharedHistoryReads } from "./session-history-read-sharing.js";
 import type {
   ChatHistoryPage,
@@ -46,6 +47,7 @@ import {
   startSessionTranscriptIndexReconcile,
   waitForSessionTranscriptProjection,
 } from "./session-transcript-reconcile.js";
+import { maintenanceLane } from "./session-transcript-worker-resources.js";
 import {
   withSessionHistoryWorkerDatabase,
   type SessionHistoryWorkerDatabase,
@@ -305,6 +307,7 @@ export async function readSessionHistoryPageInWorker(
     sessionId: scope.sessionId,
   });
   const admission = receipt ? { ...receipt } : undefined;
+  const lane = resolveSessionHistoryReadLane() === "maintenance" ? maintenanceLane : undefined;
   let inputBytes = JSON.stringify(capturedRequest).length * 2;
   // Retain caller admission across asynchronous target discovery as well as the page read.
   if (
@@ -335,191 +338,198 @@ export async function readSessionHistoryPageInWorker(
       path: resolveOpenClawAgentSqlitePath(databaseOptions),
     };
     const preparedTarget = resolved;
-    const acquired = await withSessionHistoryWorkerDatabase(databaseOptions, async (owner) => {
-      // Only display-history projections resolve subagent lineage across stores.
-      const sourceReads =
-        capturedRequest.kind === "rpc" ||
-        capturedRequest.kind === "http" ||
-        capturedRequest.kind === "delta"
-          ? await prepareGatewaySessionStoreReadSourcesAsync({
-              cfg,
-              currentSource,
-              env,
-              registryPath: stateContext.admission.databasePath,
-            })
-          : undefined;
-      const primaryPath = sourceReads ? undefined : createOpenClawAgentDatabasePathMatcher();
-      primaryPath?.(currentSource.path, currentSource.path);
-      const assertStateCurrent = () => {
-        signal?.throwIfAborted();
-        stateContext.maintenanceScope?.assertAdmission();
-        stateContext.admission.assertCurrent();
-        sourceReads?.assertSourceCurrent();
-        if (primaryPath && !primaryPath.isCurrent()) {
-          throw new Error("Session store changed while preparing its metadata. Retry the request.");
-        }
-      };
-      assertStateCurrent();
-      const target: Omit<PreparedSessionHistoryReadTarget, "database"> = {
-        transcript: {
-          agentId: preparedTarget.agentId,
-          sessionId: preparedTarget.sessionId,
-          ...(normalizedSessionKey ? { sessionKey: normalizedSessionKey } : {}),
-          storePath: capturedScope.storePath,
-          sessionFile: sessionKey ?? preparedTarget.sessionId,
-        },
-        stateDatabase: {
-          path: stateContext.admission.databasePath,
-          environment: stateContext.environment,
-        },
-        ...(sourceReads?.request
-          ? { sourceDiscovery: sourceReads.request }
-          : { sourceDatabases: {} }),
-        ...(entryValidationKey ? { entryValidationKey } : {}),
-      };
-      const input: SessionTranscriptHistoryWorkerInput = {
-        kind: "history-page",
-        database: currentSource,
-        request: capturedRequest,
-        target,
-        ...(admission ? { admission } : {}),
-      };
-      const key = JSON.stringify(input);
-      const metadataInput: SessionColdMetadataWorkerInput = {
-        kind: "cold-metadata",
-        database: currentSource,
-        sessionId: preparedTarget.sessionId,
-        env,
-      };
-      const metadataKey = JSON.stringify(metadataInput);
-      const additionalBytes = (key.length + metadataKey.length) * 2 - inputBytes;
-      if (pendingHistoryBytes + additionalBytes > DEFAULT_WORKER_PENDING_BYTES) {
-        throw new WorkerTaskError("worker task capacity reached", "overloaded");
-      }
-      pendingHistoryBytes += additionalBytes;
-      inputBytes += additionalBytes;
-      const assertCurrent = () => {
-        owner.assertCurrent();
+    const acquired = await withSessionHistoryWorkerDatabase(
+      databaseOptions,
+      async (owner) => {
+        // Only display-history projections resolve subagent lineage across stores.
+        const sourceReads =
+          capturedRequest.kind === "rpc" ||
+          capturedRequest.kind === "http" ||
+          capturedRequest.kind === "delta"
+            ? await prepareGatewaySessionStoreReadSourcesAsync({
+                cfg,
+                currentSource,
+                env,
+                registryPath: stateContext.admission.databasePath,
+              })
+            : undefined;
+        const primaryPath = sourceReads ? undefined : createOpenClawAgentDatabasePathMatcher();
+        primaryPath?.(currentSource.path, currentSource.path);
+        const assertStateCurrent = () => {
+          signal?.throwIfAborted();
+          stateContext.maintenanceScope?.assertAdmission();
+          stateContext.admission.assertCurrent();
+          sourceReads?.assertSourceCurrent();
+          if (primaryPath && !primaryPath.isCurrent()) {
+            throw new Error(
+              "Session store changed while preparing its metadata. Retry the request.",
+            );
+          }
+        };
         assertStateCurrent();
-      };
-      let result: SessionHistoryWorkerResult;
-      const readOnly =
-        capturedRequest.kind === "artifacts"
-          ? capturedRequest.params.query.kind === "image-page"
-          : capturedRequest.kind === "message-page" ||
-              capturedRequest.kind === "around-id" ||
-              capturedRequest.kind === "source-messages" ||
-              capturedRequest.kind === "recent-page"
-            ? capturedRequest.params.options.readOnly
-            : false;
-      let retriedProjection = false;
-      const readPage = () => readQueuedHistory(input, `${owner.generation}:${key}`, owner, signal);
-      try {
-        result = await readRestoredSessionTranscript(
-          capturedScope,
-          async () => {
-            assertCurrent();
-            let page: ForegroundHistoryResult;
-            try {
-              page = await readPage();
-            } catch (error) {
-              if (
-                readOnly ||
-                retriedProjection ||
-                !isSessionTranscriptProjectionUnavailableError(error) ||
-                error.reason !== "rebuilding"
-              ) {
-                throw error;
-              }
+        const target: Omit<PreparedSessionHistoryReadTarget, "database"> = {
+          transcript: {
+            agentId: preparedTarget.agentId,
+            sessionId: preparedTarget.sessionId,
+            ...(normalizedSessionKey ? { sessionKey: normalizedSessionKey } : {}),
+            storePath: capturedScope.storePath,
+            sessionFile: sessionKey ?? preparedTarget.sessionId,
+          },
+          stateDatabase: {
+            path: stateContext.admission.databasePath,
+            environment: stateContext.environment,
+          },
+          ...(sourceReads?.request
+            ? { sourceDiscovery: sourceReads.request }
+            : { sourceDatabases: {} }),
+          ...(entryValidationKey ? { entryValidationKey } : {}),
+        };
+        const input: SessionTranscriptHistoryWorkerInput = {
+          kind: "history-page",
+          database: currentSource,
+          request: capturedRequest,
+          target,
+          ...(admission ? { admission } : {}),
+        };
+        const key = JSON.stringify(input);
+        const metadataInput: SessionColdMetadataWorkerInput = {
+          kind: "cold-metadata",
+          database: currentSource,
+          sessionId: preparedTarget.sessionId,
+          env,
+        };
+        const metadataKey = JSON.stringify(metadataInput);
+        const additionalBytes = (key.length + metadataKey.length) * 2 - inputBytes;
+        if (pendingHistoryBytes + additionalBytes > DEFAULT_WORKER_PENDING_BYTES) {
+          throw new WorkerTaskError("worker task capacity reached", "overloaded");
+        }
+        pendingHistoryBytes += additionalBytes;
+        inputBytes += additionalBytes;
+        const assertCurrent = () => {
+          owner.assertCurrent();
+          assertStateCurrent();
+        };
+        let result: SessionHistoryWorkerResult;
+        const readOnly =
+          capturedRequest.kind === "artifacts"
+            ? capturedRequest.params.query.kind === "image-page"
+            : capturedRequest.kind === "message-page" ||
+                capturedRequest.kind === "around-id" ||
+                capturedRequest.kind === "source-messages" ||
+                capturedRequest.kind === "recent-page"
+              ? capturedRequest.params.options.readOnly
+              : false;
+        let retriedProjection = false;
+        const readPage = () =>
+          readQueuedHistory(input, `${owner.generation}:${key}`, owner, signal);
+        try {
+          result = await readRestoredSessionTranscript(
+            capturedScope,
+            async () => {
               assertCurrent();
-              retriedProjection = true;
-              startSessionTranscriptIndexReconcile({
-                ...databaseOptions,
-                preferredSessionId: preparedTarget.sessionId,
-              });
-              const deadline = new AbortController();
-              const timer = setTimeout(() => deadline.abort(error), 3_000);
-              timer.unref();
+              let page: ForegroundHistoryResult;
               try {
-                await waitForSessionTranscriptProjection(
-                  capturedScope,
-                  signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal,
-                );
-              } catch (waitError) {
-                assertCurrent();
+                page = await readPage();
+              } catch (error) {
                 if (
-                  waitError === error ||
-                  (waitError instanceof Error &&
-                    waitError.name === "AbortError" &&
-                    waitError.cause === error)
+                  readOnly ||
+                  retriedProjection ||
+                  !isSessionTranscriptProjectionUnavailableError(error) ||
+                  error.reason !== "rebuilding"
                 ) {
                   throw error;
                 }
-                throw waitError;
-              } finally {
-                clearTimeout(timer);
-              }
-              assertCurrent();
-              page = await readPage();
-            }
-            if (page.kind === "cold-metadata") {
-              throw new Error("Session history worker returned cold metadata instead of history");
-            }
-            return page;
-          },
-          {
-            readOnly,
-            assertCurrent,
-            coldRead: {
-              target: preparedTarget,
-              readMetadata: async (phase) => {
                 assertCurrent();
-                const metadata =
-                  phase === "initial"
-                    ? await readQueuedHistory(
-                        metadataInput,
-                        `${owner.generation}:${metadataKey}`,
-                        owner,
-                        signal,
-                      )
-                    : await owner.readColdMetadata({ sessionId: metadataInput.sessionId, env });
-                assertCurrent();
-                if (metadata.kind !== "cold-metadata") {
-                  throw new Error(
-                    "Session history worker returned history instead of cold metadata",
+                retriedProjection = true;
+                startSessionTranscriptIndexReconcile({
+                  ...databaseOptions,
+                  preferredSessionId: preparedTarget.sessionId,
+                });
+                const deadline = new AbortController();
+                const timer = setTimeout(() => deadline.abort(error), 3_000);
+                timer.unref();
+                try {
+                  await waitForSessionTranscriptProjection(
+                    capturedScope,
+                    signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal,
                   );
+                } catch (waitError) {
+                  assertCurrent();
+                  if (
+                    waitError === error ||
+                    (waitError instanceof Error &&
+                      waitError.name === "AbortError" &&
+                      waitError.cause === error)
+                  ) {
+                    throw error;
+                  }
+                  throw waitError;
+                } finally {
+                  clearTimeout(timer);
                 }
-                return metadata.archive;
+                assertCurrent();
+                page = await readPage();
+              }
+              if (page.kind === "cold-metadata") {
+                throw new Error("Session history worker returned cold metadata instead of history");
+              }
+              return page;
+            },
+            {
+              readOnly,
+              assertCurrent,
+              coldRead: {
+                target: preparedTarget,
+                readMetadata: async (phase) => {
+                  assertCurrent();
+                  const metadata =
+                    phase === "initial"
+                      ? await readQueuedHistory(
+                          metadataInput,
+                          `${owner.generation}:${metadataKey}`,
+                          owner,
+                          signal,
+                        )
+                      : await owner.readColdMetadata({ sessionId: metadataInput.sessionId, env });
+                  assertCurrent();
+                  if (metadata.kind !== "cold-metadata") {
+                    throw new Error(
+                      "Session history worker returned history instead of cold metadata",
+                    );
+                  }
+                  return metadata.archive;
+                },
               },
             },
-          },
-        );
-      } catch (error) {
-        if (
-          error instanceof SessionHistoryDeltaPreparationError &&
-          capturedRequest.kind === "delta"
-        ) {
-          // Failed execution/retirement has joined. Recover inside the retained
-          // scope so primary revocation and release failures still refuse it.
-          owner.assertCurrent();
-          result = { kind: "delta", ...error.partial };
-        } else {
-          throw error;
+          );
+        } catch (error) {
+          if (
+            error instanceof SessionHistoryDeltaPreparationError &&
+            capturedRequest.kind === "delta"
+          ) {
+            // Failed execution/retirement has joined. Recover inside the retained
+            // scope so primary revocation and release failures still refuse it.
+            owner.assertCurrent();
+            result = { kind: "delta", ...error.partial };
+          } else {
+            throw error;
+          }
         }
-      }
-      await sourceReads?.revalidate(() => {
-        owner.assertCurrent();
-        assertStateCurrent();
-      });
-      return {
-        result,
-        assertCurrent: () => {
+        await sourceReads?.revalidate(() => {
           owner.assertCurrent();
           assertStateCurrent();
-          sourceReads?.assertCurrent();
-        },
-      };
-    });
+        });
+        return {
+          result,
+          assertCurrent: () => {
+            owner.assertCurrent();
+            assertStateCurrent();
+            sourceReads?.assertCurrent();
+          },
+        };
+      },
+      lane,
+    );
     const assertCurrent = () => acquired.assertCurrent();
     assertCurrent();
     const result = acquired.result;
