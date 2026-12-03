@@ -32,6 +32,19 @@
   ],
   "patches": [
     {
+      "n": 36,
+      "pr": null,
+      "branch": "nucleo/history-fail-fast",
+      "runner": "repo",
+      "subject": "fail a busy history read fast and say why",
+      "featureOrFix": "a foreground history or turn-context read that cannot start within its queue budget fails at once as a retryable busy error naming the worker queue, its run deadline starts when it starts, identical concurrent history reads share one read unless a transcript write happened since it began, one connection keeps at most one waiting read per session, and busy answers name the gateway, the worker queue or the database",
+      "tests": [
+        "src/infra/worker-task-pool.queue-budget.test.ts",
+        "src/config/sessions/session-history-read-sharing.test.ts",
+        "src/gateway/gateway-busy-error.test.ts"
+      ]
+    },
+    {
       "n": 35,
       "pr": null,
       "branch": "nucleo/worker-task-observability",

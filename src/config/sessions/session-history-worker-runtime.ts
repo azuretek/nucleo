@@ -1,4 +1,5 @@
 import path from "node:path";
+import { getGatewayRequestLogContext } from "../../gateway/request-log-context.js";
 import type { SessionArtifactReadResult } from "../../gateway/session-artifact-read.js";
 import type { PreparedSessionHistoryReadTarget } from "../../gateway/session-history-read.types.js";
 import type {
@@ -14,7 +15,7 @@ import {
 } from "../../infra/worker-task-capacity.js";
 import { WorkerTaskError } from "../../infra/worker-task-pool.js";
 import { normalizeAgentId } from "../../routing/session-key.js";
-import { createDeferredCore } from "../../shared/deferred.js";
+import { readSessionTranscriptUpdateVersion } from "../../sessions/transcript-events.js";
 import {
   createOpenClawAgentDatabasePathMatcher,
   resolveOpenClawAgentSqlitePath,
@@ -29,6 +30,7 @@ import {
 } from "./session-accessor.sqlite-scope.js";
 import { prepareSessionTranscriptReadTargetCore } from "./session-accessor.transcript-read-target.js";
 import { readRestoredSessionTranscript } from "./session-cold-storage-read.js";
+import { createSharedHistoryReads } from "./session-history-read-sharing.js";
 import type {
   ChatHistoryPage,
   SessionHistoryDelta,
@@ -57,39 +59,20 @@ import { captureSessionTranscriptStorageEnvironment } from "./transcript-target-
 
 type ForegroundHistoryResult = SessionHistoryWorkerResult | SessionColdMetadataWorkerResult;
 
-type QueuedHistoryRead = {
-  promise: Promise<ForegroundHistoryResult>;
-  remainingReaders: number;
-};
 type AdmittedSessionHistoryDelta = SessionHistoryDelta & { assertCurrent: () => void };
-const queuedHistoryReads = new Map<string, QueuedHistoryRead>();
 let pendingHistoryReaders = 0;
 let pendingHistoryBytes = 0;
 
-function receivePage(
-  queued: QueuedHistoryRead,
-  signal?: AbortSignal,
-): Promise<ForegroundHistoryResult> {
-  queued.remainingReaders++;
-  return queued.promise.then(
-    (page) => {
-      queued.remainingReaders--;
-      signal?.throwIfAborted();
-      // Dispatch closes the group; the final receiver owns the original after earlier clones finish.
-      return queued.remainingReaders === 0 ? page : structuredClone(page);
-    },
-    (error: unknown) => {
-      queued.remainingReaders--;
-      if (error instanceof SessionHistoryDeltaPreparationError) {
-        signal?.throwIfAborted();
-        if (queued.remainingReaders > 0) {
-          throw new SessionHistoryDeltaPreparationError(structuredClone(error.partial));
-        }
-      }
-      throw error;
-    },
-  );
-}
+// Identical reads share one worker read: a queued one, or a running one when no transcript write
+// has happened since its snapshot began, so a caller never misses a write it already saw.
+const sharedHistoryReads = createSharedHistoryReads<ForegroundHistoryResult>({
+  currentVersion: readSessionTranscriptUpdateVersion,
+  copy: (page) => structuredClone(page),
+  copyError: (error, othersRemaining) =>
+    othersRemaining && error instanceof SessionHistoryDeltaPreparationError
+      ? new SessionHistoryDeltaPreparationError(structuredClone(error.partial))
+      : error,
+});
 
 function readQueuedHistory(
   input: SessionTranscriptHistoryWorkerInput | SessionColdMetadataWorkerInput,
@@ -97,39 +80,27 @@ function readQueuedHistory(
   owner: SessionHistoryWorkerDatabase,
   signal?: AbortSignal,
 ): Promise<ForegroundHistoryResult> {
-  signal?.throwIfAborted();
-  const existing = queuedHistoryReads.get(key);
-  if (existing) {
-    return receivePage(existing, signal);
-  }
-  const pending = createDeferredCore<ForegroundHistoryResult>();
-  const queued = { promise: pending.promise, remainingReaders: 0 };
-  queuedHistoryReads.set(key, queued);
-  const forget = () => {
-    if (queuedHistoryReads.get(key) === queued) {
-      queuedHistoryReads.delete(key);
-    }
-  };
-  const operation =
-    input.kind === "cold-metadata"
-      ? owner.readColdMetadata({ sessionId: input.sessionId, env: input.env })
-      : owner.run(() => {
-          // Page callers cannot join a SQLite snapshot that has already started.
-          forget();
-          return input;
-        }, key.length * 2);
-  // Initial metadata probes share only in-flight work; queued restores bypass this map.
-  void operation.then(
-    (result) => {
-      forget();
-      pending.resolve(result);
-    },
-    (error: unknown) => {
-      forget();
-      pending.reject(error);
+  // One connection keeps at most one read per session waiting; a newer request replaces it.
+  const request = getGatewayRequestLogContext();
+  return sharedHistoryReads.read(
+    key,
+    ({ signal: readSignal, started }) =>
+      input.kind === "cold-metadata"
+        ? owner.readColdMetadata({ sessionId: input.sessionId, env: input.env })
+        : owner.run(
+            () => {
+              started();
+              return input;
+            },
+            key.length * 2,
+            readSignal,
+          ),
+    {
+      ...(request?.sessionKey ? { owner: `${request.connId}\u0000${request.sessionKey}` } : {}),
+      ...(request?.requestId ? { group: `${request.connId}\u0000${request.requestId}` } : {}),
+      ...(signal ? { signal } : {}),
     },
   );
-  return receivePage(queued, signal);
 }
 
 function captureHistoryRequest(request: SessionHistoryWorkerRequest): SessionHistoryWorkerRequest {
