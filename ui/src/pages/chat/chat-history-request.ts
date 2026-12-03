@@ -8,9 +8,12 @@ import {
 } from "../../lib/sessions/session-key.ts";
 import { subscribeToSharedRequest } from "../../lib/shared-request-subscription.ts";
 import {
+  CHAT_HISTORY_MAX_RETRIES,
+  classifyChatRequestSlowCause,
   isRetryableStartupUnavailable,
   resolveStartupRetryDelayMs,
   sleep,
+  type ChatHistoryRetryStatus,
 } from "./chat-history-retry.ts";
 import {
   type ChatHistoryResult,
@@ -87,6 +90,8 @@ type SharedChatHistoryRegistry = {
 type SharedChatHistoryConsumer = {
   isCurrent: () => boolean;
   captureRun?: () => ChatHistoryRunObservation | undefined;
+  /** Shows a retry while it waits, and clears it when the read settles. */
+  onRetry?: (status: ChatHistoryRetryStatus | undefined) => void;
   retryDeadlineMs: number;
 };
 
@@ -118,25 +123,45 @@ function updateChatHistoryOwnerRequestCount(
   counts.set(requestKey, nextCount);
 }
 
+/**
+ * A busy answer is retried a few times, visibly and with backoff, then reported; never retried
+ * silently until a deadline, which only added load to a gateway that had just said it was busy.
+ */
 async function requestChatHistory<T extends ChatHistoryResponse>(
   method: "chat.history" | "chat.startup",
   attempt: () => Promise<T>,
   shouldContinue: () => boolean,
   shouldRetry: () => boolean,
+  notifyRetry: (status: ChatHistoryRetryStatus | undefined) => void = () => {},
+  client?: { readonly needsWakeReconnect: boolean },
 ): Promise<T> {
-  for (;;) {
+  for (let retries = 0; ;) {
     try {
-      return await attempt();
-    } catch (err) {
-      if (!shouldContinue()) {
-        throw err;
+      const result = await attempt();
+      if (retries) {
+        notifyRetry(undefined);
       }
-      if (shouldRetry() && isRetryableStartupUnavailable(err, method)) {
+      return result;
+    } catch (err) {
+      if (
+        shouldContinue() &&
+        retries < CHAT_HISTORY_MAX_RETRIES &&
+        shouldRetry() &&
+        isRetryableStartupUnavailable(err, method)
+      ) {
+        retries++;
+        notifyRetry({
+          attempt: retries,
+          max: CHAT_HISTORY_MAX_RETRIES,
+          cause: classifyChatRequestSlowCause(err, client),
+        });
         await sleep(resolveStartupRetryDelayMs(err));
-        if (!shouldContinue()) {
-          throw err;
+        if (shouldContinue()) {
+          continue;
         }
-        continue;
+      }
+      if (retries) {
+        notifyRetry(undefined);
       }
       throw err;
     }
@@ -150,7 +175,7 @@ type SharedChatHistoryArgs = [
   sessionKey: string,
   requestAgentId: string | undefined,
   consumerOwner: object,
-  consumerObservation: Pick<SharedChatHistoryConsumer, "isCurrent" | "captureRun">,
+  consumerObservation: Pick<SharedChatHistoryConsumer, "isCurrent" | "captureRun" | "onRetry">,
   cursor?: string,
   inputRunIds?: string[],
   budget?: { limit: number; maxBytes: number },
@@ -234,6 +259,14 @@ export function requestSharedHistory(
       },
       shouldContinue,
       shouldRetry,
+      (status) => {
+        for (const entry of consumers) {
+          if (entry.isCurrent()) {
+            entry.onRetry?.(status);
+          }
+        }
+      },
+      client,
     ).finally(() => {
       if (requests?.get(requestKey)?.promise === promise) {
         requests.delete(requestKey);

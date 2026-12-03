@@ -2970,6 +2970,12 @@ export const en: TranslationMap & {
   login: {},
   chat: {
     historyRequestTimedOut: "Chat history request timed out. Retry to load the conversation.",
+    historySlow: {
+      gatewayTitle: "The gateway is busy and did not load this conversation.",
+      networkTitle: "The connection to the gateway is slow or was lost.",
+      gatewayRetrying: "The gateway is busy. Retrying ({attempt} of {max})…",
+      networkRetrying: "The connection is slow. Retrying ({attempt} of {max})…",
+    },
     clawhub: {
       retryStatus: "Status unavailable · Retry",
       viewDetails: "View details",
