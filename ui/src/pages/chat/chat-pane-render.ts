@@ -627,6 +627,7 @@ export class ChatPane extends ChatPaneLayoutRender {
       onAbort: sessionActionCallbacks.onAbort,
       onQueueRemove: state.removeQueuedMessage,
       onQueueRetry: providerPaused ? undefined : (id) => void state.retryQueuedChatMessage(id),
+      onFailedTurn: providerPaused ? undefined : (r, a) => void state.resolveFailedChatTurn(r, a),
       onQueueSteer:
         sessionParticipationBlocked || providerPaused
           ? undefined

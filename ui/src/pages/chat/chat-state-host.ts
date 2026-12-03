@@ -128,6 +128,7 @@ export type ChatPageHost = ChatHost &
     handleAbortChat: (options?: unknown) => Promise<void>;
     removeQueuedMessage: (id: string) => void;
     retryQueuedChatMessage: (id: string) => Promise<void>;
+    resolveFailedChatTurn: (runId: string, action: "retry" | "cancel") => Promise<void>;
     steerQueuedChatMessage: (id: string) => Promise<void>;
     moveQueuedChatMessage: (id: string, targetId: string) => void;
     editQueuedChatMessage: (id: string) => void;

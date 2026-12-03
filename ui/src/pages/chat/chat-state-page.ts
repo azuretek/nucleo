@@ -22,6 +22,7 @@ import {
 } from "../../lib/sessions/session-key.ts";
 import { requestChatAbort } from "./chat-abort-request.ts";
 import { resolveAgentIdForSession } from "./chat-avatar.ts";
+import { resolveFailedChatTurn } from "./chat-failed-turn-actions.ts";
 import { CHAT_TRANSCRIPT_LOADING_CHANGED_EVENT } from "./chat-history-events.ts";
 import { setChatError } from "./chat-history-state.ts";
 import { loadChatHistory } from "./chat-history.ts";
@@ -407,6 +408,10 @@ export function createPageState(
   };
   state.retryQueuedChatMessage = async (id) => {
     await retryQueuedChatMessage(state, id);
+    renderLifecycle.invalidate();
+  };
+  state.resolveFailedChatTurn = async (runId, action) => {
+    await resolveFailedChatTurn(state, runId, action);
     renderLifecycle.invalidate();
   };
   state.steerQueuedChatMessage = async (id) => {

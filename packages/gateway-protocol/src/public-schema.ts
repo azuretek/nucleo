@@ -621,6 +621,8 @@ export {
   ChatMetadataParamsSchema,
   ChatSendParamsSchema,
   ChatInjectParamsSchema,
+  ChatFailedTurnParamsSchema,
+  ChatFailedTurnResultSchema,
   ChatToolTitlesParamsSchema,
   ChatToolTitlesResultSchema,
   UpdateRunParamsSchema,
