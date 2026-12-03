@@ -27,6 +27,7 @@ import { createLazyPromise } from "../../../shared/lazy-runtime.js";
 import { isGatewayAuthGrantCurrent, isGatewayAuthPolicyCurrent } from "../../auth-policy.js";
 import { captureGatewayDeviceRevocation } from "../../device-revocation.js";
 import { createExpectedProfileBinding } from "../../expected-profile.js";
+import { gatewayStartBusyError, resolveGatewayBusyError } from "../../gateway-busy-error.js";
 import {
   GATEWAY_OPERATOR_ACCESS_DENIED_MESSAGE,
   hasCurrentGatewayOperatorAccess,
@@ -419,17 +420,7 @@ export function createGatewayAuthenticatedRequestDispatcher(params: {
             const start = scheduleGatewayRequestStart(frameBytes, req, connId);
             if (!start) {
               timing.queueMs = 0;
-              respondWithAuthority(
-                false,
-                undefined,
-                errorShape(
-                  ErrorCodes.UNAVAILABLE,
-                  "The server is busy. Please try again in a moment.",
-                  {
-                    retryable: true,
-                  },
-                ),
-              );
+              respondWithAuthority(false, undefined, gatewayStartBusyError());
               return;
             }
             await start;
@@ -443,7 +434,12 @@ export function createGatewayAuthenticatedRequestDispatcher(params: {
             return;
           }
           timing.handlerStartedAt = performance.now();
-          const logContext = { method: req.method, connId, ...(sessionKey ? { sessionKey } : {}) };
+          const logContext = {
+            method: req.method,
+            connId,
+            requestId: req.id,
+            ...(sessionKey ? { sessionKey } : {}),
+          };
           await runOutsideGatewayRootWorkAdmission(() =>
             runWithGatewayRequestLogContext(logContext, () =>
               handleGatewayRequest(
@@ -480,7 +476,9 @@ export function createGatewayAuthenticatedRequestDispatcher(params: {
           respondWithAuthority(
             false,
             undefined,
-            staleInstall?.error ?? errorShape(ErrorCodes.UNAVAILABLE, formatForLog(err)),
+            staleInstall?.error ??
+              resolveGatewayBusyError(err) ??
+              errorShape(ErrorCodes.UNAVAILABLE, formatForLog(err)),
           );
         } finally {
           policyResponse?.finish();

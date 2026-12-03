@@ -37,7 +37,7 @@ import {
 import { authorizeOperatorScopesForMethod } from "./method-scopes.js";
 import { prepareOperatorModelPresentation } from "./operator-model-presentation.js";
 import type { GatewayClient } from "./server-methods/shared-types.js";
-import { resolveSessionHistoryUnavailableMessage } from "./session-history-error.js";
+import { resolveSessionHistoryUnavailable } from "./session-history-error.js";
 import { resolveCursorSeq } from "./session-history-snapshot.js";
 import {
   readSessionHistorySnapshotAsync,
@@ -306,8 +306,8 @@ export async function handleSessionHistoryHttpRequest(
       maxChars: effectiveMaxChars,
     });
   } catch (error) {
-    const unavailableMessage = resolveSessionHistoryUnavailableMessage(error);
-    if (unavailableMessage === undefined) {
+    const unavailable = resolveSessionHistoryUnavailable(error);
+    if (unavailable === undefined) {
       throw error;
     }
     res.setHeader("Retry-After", "1");
@@ -315,8 +315,9 @@ export async function handleSessionHistoryHttpRequest(
       ok: false,
       error: {
         type: "unavailable",
-        message: unavailableMessage,
-        retryable: true,
+        message: unavailable.message,
+        retryable: unavailable.retryable,
+        ...(unavailable.details ? { details: unavailable.details } : {}),
       },
     });
     return true;

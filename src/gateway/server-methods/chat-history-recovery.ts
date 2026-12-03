@@ -38,13 +38,14 @@ export function respondChatHistoryUnavailable(
   method: ChatHistoryMethod,
   respond: RespondFn,
   message: string,
+  unavailable?: { retryable: boolean; details?: Record<string, unknown> },
 ): void {
   respond(
     false,
     undefined,
     errorShape(ErrorCodes.UNAVAILABLE, message, {
-      details: { method },
-      retryable: true,
+      details: { method, ...unavailable?.details },
+      retryable: unavailable?.retryable ?? true,
       retryAfterMs: 250,
     }),
   );

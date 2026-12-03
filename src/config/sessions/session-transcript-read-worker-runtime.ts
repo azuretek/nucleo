@@ -62,6 +62,9 @@ const branchSummaries = new WorkerTaskPool<
   sharedCompute: true,
 });
 
+/** A turn's context read fails fast as busy, so the user hears at once instead of after 60 s. */
+const MODEL_CONTEXT_QUEUE_BUDGET_MS = 15_000;
+
 export async function readSessionTranscriptModelContextAsync(
   target: SessionTranscriptRuntimeTarget,
   admission: SessionModelContextWorkerInput["admission"],
@@ -73,7 +76,7 @@ export async function readSessionTranscriptModelContextAsync(
   const value = unwrapSessionTranscriptWorkerReply<"model-context" | "sqlite-target">(
     await modelContextReads.run(
       { kind: "model-context", target, admission, through, limits },
-      { timeoutMs: 60_000, signal },
+      { timeoutMs: 60_000, queueTimeoutMs: MODEL_CONTEXT_QUEUE_BUDGET_MS, signal },
     ),
   );
   if (!("events" in value)) {
@@ -90,7 +93,12 @@ export async function resolveSessionSqliteTargetInWorker(
   const value = unwrapSessionTranscriptWorkerReply<"model-context" | "sqlite-target">(
     await modelContextReads.run(
       { kind: "sqlite-target", ...input },
-      { inputBytes: JSON.stringify(input).length * 2, timeoutMs: 60_000, signal },
+      {
+        inputBytes: JSON.stringify(input).length * 2,
+        timeoutMs: 60_000,
+        queueTimeoutMs: MODEL_CONTEXT_QUEUE_BUDGET_MS,
+        signal,
+      },
     ),
   );
   if (!("target" in value)) {

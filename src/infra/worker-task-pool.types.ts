@@ -56,8 +56,13 @@ type WorkerTaskExecutionSettlement = {
 export type WorkerTaskOptions<Input> = {
   /** Known retained input bytes, including inputs captured by a factory. No serialization pass. */
   inputBytes?: number;
-  /** When supplied, queueing and asynchronous preparation consume the execution deadline. */
+  /**
+   * When supplied, queueing and asynchronous preparation consume the execution deadline,
+   * unless queueTimeoutMs is also supplied: then this deadline starts when the task starts.
+   */
   timeoutMs?: number;
+  /** Fail as overloaded, at once and retryably, when the task cannot start within this budget. */
+  queueTimeoutMs?: number;
   signal?: AbortSignal;
   transferList?: (input: Input) => readonly Transferable[];
   onRequest?: (value: unknown, context: WorkerTaskRequestContext) => Promise<WorkerTaskResponse>;

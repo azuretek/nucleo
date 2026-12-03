@@ -28,6 +28,7 @@ One row per patch in `nucleo.json`, which is the machine-readable copy. Upstream
 | 31  | ours     | `nucleo/product-build-metadata`                | persist the separate product version in image metadata            |
 | 33  | #167031  | `nucleo/quiet-page-resume`                     | preserve terminal connection state on page resume                 |
 | 35  | ours     | `nucleo/worker-task-observability`             | log every worker task's pool, queue wait and run time             |
+| 36  | ours     | `nucleo/history-fail-fast`                     | fail a busy history read fast and say why                         |
 
 ## How a patch is carried
 

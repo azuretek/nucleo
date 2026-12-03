@@ -5,6 +5,7 @@ import { asOptionalRecord } from "@openclaw/normalization-core/record-coerce";
 export type GatewayRequestLogContext = {
   method: string;
   connId: string;
+  requestId?: string;
   sessionKey?: string;
 };
 
