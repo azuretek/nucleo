@@ -32,6 +32,19 @@
   ],
   "patches": [
     {
+      "n": 37,
+      "pr": null,
+      "branch": "nucleo/background-noise",
+      "runner": "repo",
+      "subject": "keep background work off the foreground history worker",
+      "featureOrFix": "a saved subagent result whose child session cannot be read stops being re-verified after three failed reads, and the managed outgoing media cleanup reads session history on the maintenance worker instead of the one chat history waits on",
+      "tests": [
+        "src/agents/subagents/registry/subagent-registry-restart-recovery-coordinator.verification-limit.test.ts",
+        "src/gateway/server-maintenance.history-lane.test.ts",
+        "src/gateway/session-history-read-lane.integration.test.ts"
+      ]
+    },
+    {
       "n": 36,
       "pr": null,
       "branch": "nucleo/history-fail-fast",

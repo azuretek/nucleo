@@ -52,12 +52,14 @@ export async function recoverInterruptedSubagentRow(
   if (!replayTerminal && typeof entry.execution.endedAt === "number") {
     return { status: "ignored" };
   }
+  let verificationFailed = false;
   try {
     const session = await loadSubagentRecoverySession({ entry, isOwnerCurrent: isCurrent }).catch(
       (error: unknown) => {
         if (!replayTerminal) {
           throw error;
         }
+        verificationFailed = true;
         params.warn("could not verify child session effects for saved terminal result", {
           runId,
           childSessionKey,
@@ -220,6 +222,7 @@ export async function recoverInterruptedSubagentRow(
           "with a follow-up or assign replacement work.",
       endedAt: replayTerminal ? entry.execution.endedAt : undefined,
       suppressSessionEffects: suppressSessionEffects || undefined,
+      ...(verificationFailed ? { verificationFailed: true as const } : {}),
     };
   } catch (error) {
     params.warn("failed to reconcile interrupted subagent execution", {

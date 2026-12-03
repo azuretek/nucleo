@@ -12,6 +12,13 @@ import type {
 } from "./subagent-registry-restart-recovery.js";
 import type { SubagentRunRecord } from "./subagent-registry.types.js";
 
+/**
+ * A saved result whose child session cannot be read is retried this many times, then left as
+ * is until the gateway restarts: each try is a worker read that can hold a lane for its whole
+ * deadline, and a result that failed this often is not going to verify on the next sweep.
+ */
+export const SUBAGENT_RECOVERY_VERIFICATION_LIMIT = 3;
+
 export function createInterruptedRecoveryCoordinator(params: {
   runs: Map<string, SubagentRunRecord>;
   getRunsForChildSession: (childSessionKey: string) => Iterable<SubagentRunRecord>;
@@ -30,6 +37,7 @@ export function createInterruptedRecoveryCoordinator(params: {
     retained?: Extract<RestartRecoveryResult, { status: "handled" }>["retained"];
   };
   let attempts = new WeakMap<SubagentRunRecord, Attempt>();
+  let verificationFailures = new WeakMap<SubagentRunRecord, number>();
   let unsubscribe: (() => void) | undefined;
   const invalidate = (entry: SubagentRunRecord) => {
     if (attempts.delete(entry)) {
@@ -61,6 +69,7 @@ export function createInterruptedRecoveryCoordinator(params: {
       unsubscribe?.();
       unsubscribe = undefined;
       attempts = new WeakMap();
+      verificationFailures = new WeakMap();
     },
     async recover(runId: string, entry: SubagentRunRecord): Promise<boolean> {
       const lifecycleGeneration = getAgentEventLifecycleGeneration();
@@ -76,6 +85,11 @@ export function createInterruptedRecoveryCoordinator(params: {
         return false;
       }
       observe();
+      const failedVerifications = verificationFailures.get(entry) ?? 0;
+      if (failedVerifications >= SUBAGENT_RECOVERY_VERIFICATION_LIMIT) {
+        // Recovery keeps owning the row, so the orphan sweep does not take it either.
+        return true;
+      }
       const facts = [
         lifecycleGeneration,
         gatewayRuntime,
@@ -144,6 +158,17 @@ export function createInterruptedRecoveryCoordinator(params: {
       }
       if (!isCurrent(runId, entry)) {
         return true;
+      }
+      if (result.verificationFailed) {
+        const failures = failedVerifications + 1;
+        verificationFailures.set(entry, failures);
+        if (failures >= SUBAGENT_RECOVERY_VERIFICATION_LIMIT) {
+          params.warn("stopped verifying a saved subagent result after repeated failures", {
+            runId,
+            childSessionKey: entry.childSessionKey,
+            attempts: failures,
+          });
+        }
       }
       const finalized = await params.finalizeRun({
         runId,
