@@ -74,6 +74,7 @@ export type SessionTranscriptReconcileWorkerMessage =
       rows: PreparedSessionTranscriptProjection["activeRows"];
       sessionId: string;
     }
+  | { type: "navigation-backfill" }
   | { type: "done" }
   | { type: "failed"; error: string }
   | { type: "lease-released" }
@@ -383,6 +384,11 @@ async function run(
       }
       return opened.database;
     });
+    if (reconcileInput.mode === "disk") {
+      while (await postAndWait(port, { type: "navigation-backfill" })) {
+        assertSource();
+      }
+    }
     const sessionIds =
       reconcileInput.mode === "memory"
         ? reconcileInput.sessionIds

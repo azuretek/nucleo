@@ -7,6 +7,7 @@ import { withSqliteReaderOwner } from "../../infra/sqlite-reader-lifecycle.js";
 import { serveOwnedWorkerTasks } from "../../infra/worker-task-server.js";
 import { cloneEnvWithPlatformSemantics } from "../config-env-vars.js";
 import type { SessionIdentityEvidenceResult } from "./session-accessor.sqlite-entry-availability.js";
+import { hasPendingBranchNavigation } from "./session-branch-navigation.js";
 import { readSessionColdTranscript } from "./session-cold-storage-state.js";
 import type { SessionHistoryWorkerResult } from "./session-history-types.js";
 import {
@@ -431,7 +432,8 @@ serveOwnedWorkerTasks(
                 request.sessionId !== undefined
                   ? sessionTranscriptIndexNeedsReconcile(db, request.sessionId)
                   : hasSessionsNeedingTranscriptIndexReconcile(db) ||
-                    hasOrphanedTranscriptIndexRows(db),
+                    hasOrphanedTranscriptIndexRows(db) ||
+                    hasPendingBranchNavigation(db),
               ),
             { ...request.database, env: request.env },
           );

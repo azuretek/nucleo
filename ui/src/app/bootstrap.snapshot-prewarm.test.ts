@@ -17,6 +17,14 @@ afterEach(() => {
 describe("bootstrap routed snapshot prewarm", () => {
   it.each([
     {
+      key: "agent:main:old",
+      boot: true,
+      url: "/chat/other/~key/conversation",
+      expected: "agent:other:conversation",
+    },
+    { key: "agent:main:old", boot: true, url: "/chat/other", expected: "agent:other:main" },
+    { key: "agent:main:old", boot: true, url: "/new", expected: null },
+    {
       key: "agent:other:custom-main",
       boot: true,
       url: "/chat",

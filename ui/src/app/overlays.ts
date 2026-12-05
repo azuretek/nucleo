@@ -47,7 +47,7 @@ export function createApplicationOverlays(
 ): ApplicationOverlays {
   const updates = createApplicationUpdateOverlays(gateway, publish, hooks);
   const runConnectionBootstrap = (key: string, task: () => Promise<unknown>) =>
-    hooks.connectionBootstrap?.run(key, task) ?? task();
+    hooks.connectionBootstrap?.run(key, task, { background: true }) ?? task();
   let snapshot: ApplicationOverlaySnapshot = {
     ...updates.snapshot,
     approvalQueue: [],

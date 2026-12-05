@@ -86,10 +86,14 @@ describe("Control UI refresh nudge", () => {
     harness.update({ client: gatewayClient, phase: "connected" });
     await flushMicrotasks();
 
-    expect(run).toHaveBeenCalledWith("approvals", expect.any(Function));
-    expect(run).toHaveBeenCalledWith("update-run", expect.any(Function));
+    expect(run).toHaveBeenCalledWith("approvals", expect.any(Function), { background: true });
+    expect(run).toHaveBeenCalledWith("update-run", expect.any(Function), { background: true });
     expect(request).not.toHaveBeenCalled();
+    coordinator.setForegroundRoute(undefined);
     coordinator.synchronize({ client: gatewayClient, connected: true });
+    await flushMicrotasks();
+    expect(request).not.toHaveBeenCalled();
+    coordinator.setForegroundRoute(null);
     await flushMicrotasks();
     expect(request).toHaveBeenCalled();
     overlays.dispose();

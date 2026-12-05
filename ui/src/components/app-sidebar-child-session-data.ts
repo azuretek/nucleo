@@ -600,3 +600,29 @@ export function evictArchivedSessionLineage(
     });
   }
 }
+
+export function scheduleSidebarSessionLineage(owner: {
+  readContext(): ApplicationContext | undefined;
+  isConnected(): boolean;
+  readonly sessionData: { loadActiveSessionLineage(key: string): Promise<void> };
+  getRouteSessionKey(): string;
+}): void {
+  const context = owner.readContext();
+  const client = context?.gateway.snapshot.client;
+  if (context && client) {
+    void context.connectionBootstrap.run(
+      owner.sessionData,
+      async () => {
+        if (
+          owner.readContext() === context &&
+          context.gateway.snapshot.client === client &&
+          owner.isConnected()
+        ) {
+          // Admission waits for foreground paint; the lineage owner owns request lifetime.
+          void owner.sessionData.loadActiveSessionLineage(owner.getRouteSessionKey());
+        }
+      },
+      { background: true },
+    );
+  }
+}

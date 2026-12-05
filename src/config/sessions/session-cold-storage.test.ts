@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDeferred, withTestTimeout } from "../../../test/helpers/promise.js";
 import { createTempDirTracker } from "../../../test/helpers/temp-dir.js";
 import { executeSqliteQuerySync, getNodeSqliteKysely } from "../../infra/kysely-sync.js";
+import { runSqliteImmediateTransactionSync } from "../../infra/sqlite-transaction.js";
 import { flushLogger, setLoggerOverride } from "../../logging/logger.js";
 import { beginSessionWorkAdmission } from "../../sessions/session-lifecycle-admission.js";
 import { sessionChanges } from "../../sessions/session-row-changes.js";
@@ -25,6 +26,7 @@ import { clearOpenClawAgentIntegrityVerification } from "../../state/openclaw-qu
 import { closeOpenClawStateDatabaseAsync } from "../../state/openclaw-state-db.js";
 import { replaceSessionEntry } from "./session-accessor.js";
 import * as archiveWorkers from "./session-accessor.sqlite-archive.js";
+import { readSessionBranchSummaries } from "./session-accessor.sqlite-branch-summaries.js";
 import { readSessionTranscriptHistoryEvents } from "./session-accessor.sqlite-history.test-support.js";
 import { planSessionStateDeleteIfUnreferenced } from "./session-accessor.sqlite-lifecycle-state.js";
 import {
@@ -38,6 +40,10 @@ import {
   appendTranscriptEvent,
   replaceTranscriptEvents,
 } from "./session-accessor.sqlite-transcript-write.js";
+import {
+  backfillBranchNavigationChunk,
+  hasPendingBranchNavigation,
+} from "./session-branch-navigation.js";
 import { resolveSessionColdArchivePath } from "./session-cold-storage-codec.js";
 import { readSessionColdTranscript } from "./session-cold-storage-state.js";
 import {
@@ -984,4 +990,27 @@ describe("cold transcript storage workers", () => {
       expect(fixture.snapshot()).toEqual(fixture.original);
     },
   );
+});
+
+it("rebuilds saved branch navigation after cold archive and restore", async () => {
+  const fixture = await createFixture();
+  const database = fixture.database();
+  runSqliteImmediateTransactionSync(database, () => backfillBranchNavigationChunk(database));
+  const before = readSessionBranchSummaries({ db: database }, historicalId);
+  expect(
+    database
+      .prepare("SELECT count(*) n FROM transcript_branch_navigation WHERE session_id = ?")
+      .get(historicalId)?.n,
+  ).toBeGreaterThan(0);
+  await archiveFixture(fixture);
+  expect(
+    database
+      .prepare("SELECT count(*) n FROM transcript_branch_navigation WHERE session_id = ?")
+      .get(historicalId)?.n,
+  ).toBe(0);
+  await restoreSessionColdTranscript({ ...fixture.scope, sessionId: historicalId });
+  expect(readSessionBranchSummaries({ db: database }, historicalId)).toEqual(before);
+  runSqliteImmediateTransactionSync(database, () => backfillBranchNavigationChunk(database));
+  expect(hasPendingBranchNavigation(database)).toBe(false);
+  expect(readSessionBranchSummaries({ db: database }, historicalId)).toEqual(before);
 });

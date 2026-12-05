@@ -405,7 +405,7 @@ export function createApplicationUpdateOverlays(
     },
   });
   const runConnectionBootstrap = (key: string, task: () => Promise<unknown>) =>
-    hooks.connectionBootstrap?.run(key, task) ?? task();
+    hooks.connectionBootstrap?.run(key, task, { background: true }) ?? task();
 
   const synchronizeGateway = (next: ApplicationGateway["snapshot"]) => {
     const nextScope = gatewayCredentialScope(gateway.connection.gatewayUrl);

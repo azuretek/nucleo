@@ -12,7 +12,6 @@ import { isGatewayExternallySupervised } from "../../infra/gateway-supervision.j
 import { isPathInside } from "../../infra/path-guards.js";
 import { runtimeProcessEntrypoints } from "../../infra/runtime-process-entrypoints.js";
 import { resolveRuntimeWorkerUrl } from "../../infra/runtime-worker-url.js";
-import { runSqliteDeferredTransactionSync } from "../../infra/sqlite-transaction.js";
 import { createSubsystemLogger } from "../../logging/subsystem.js";
 import { withOpenClawAgentDatabaseReadOnly } from "../../state/openclaw-agent-db-readonly.js";
 import { captureAgentDatabaseCloseFence } from "../../state/openclaw-agent-db-resources.js";
@@ -41,9 +40,12 @@ import {
   toDatabaseOptions,
 } from "./session-accessor.sqlite-scope.js";
 import {
+  backfillBranchNavigationChunk,
+  hasPendingBranchNavigation,
+  type BranchNavigationCursor,
+} from "./session-branch-navigation.js";
+import {
   deleteOrphanedTranscriptIndexRowsInTransaction,
-  hasOrphanedTranscriptIndexRows,
-  hasSessionsNeedingTranscriptIndexReconcile,
   listSessionsNeedingTranscriptIndexReconcile,
   sessionTranscriptIndexNeedsReconcile,
 } from "./session-transcript-index.js";
@@ -64,6 +66,7 @@ import {
   runSessionTranscriptReconcileOperation,
   type SessionTranscriptReconcileOperation,
 } from "./session-transcript-reconcile-pool.js";
+import { isTranscriptReconcilePreflightClean } from "./session-transcript-reconcile-preflight.js";
 import type {
   EncodedTranscriptFtsChunk,
   SessionTranscriptReconcileWorkerInput,
@@ -223,22 +226,7 @@ async function reconcilePreparedTranscriptIndexes(
         const clean = await runExclusiveSqliteSessionWrite(
           databaseOptions,
           async () => {
-            try {
-              const pending = withOpenClawAgentDatabaseReadOnly(
-                ({ db }) =>
-                  runSqliteDeferredTransactionSync(
-                    db,
-                    () =>
-                      hasSessionsNeedingTranscriptIndexReconcile(db) ||
-                      hasOrphanedTranscriptIndexRows(db),
-                  ),
-                databaseOptions,
-              );
-              return pending.found && !pending.value;
-            } catch {
-              // Preserve the writable owner's repair and integrity refusal for uncertain reads.
-              return false;
-            }
+            return isTranscriptReconcilePreflightClean(databaseOptions);
           },
           "sessions.transcript-index.preflight",
         );
@@ -255,7 +243,7 @@ async function reconcilePreparedTranscriptIndexes(
         (database) => {
           deleteOrphanedTranscriptIndexRowsInTransaction(database.db);
           const sessionIds = listSessionsNeedingTranscriptIndexReconcile(database.db);
-          if (sessionIds.length > 0) {
+          if (sessionIds.length > 0 || hasPendingBranchNavigation(database.db)) {
             // Retain this verified handle across worker awaits; explicit disposal still revokes it.
             releaseDatabase = borrowOpenClawAgentDatabase(databaseOptions).release;
             if (memorySource) {
@@ -301,6 +289,7 @@ async function reconcilePreparedTranscriptIndexes(
           settled = true;
           finish();
         };
+        let navigationCursor: BranchNavigationCursor | undefined;
         const handleMessage = async (
           message: Exclude<
             SessionTranscriptReconcileWorkerMessage,
@@ -348,6 +337,19 @@ async function reconcilePreparedTranscriptIndexes(
               const frame = memorySource.read(message.sessionId);
               await yieldToGateway();
               worker.postMessage(frame, frame.type === "source-frame" ? [frame.bytes.buffer] : []);
+              return;
+            }
+            if (message.type === "navigation-backfill") {
+              const next = publication
+                ? await publication.execute({ type: "navigationChunk", input: navigationCursor })
+                : await runProjectionWrite(
+                    databaseOptions,
+                    "sessions.transcript-index.active-chunk",
+                    (database) => backfillBranchNavigationChunk(database.db, navigationCursor),
+                    memorySource,
+                  );
+              navigationCursor = next ?? undefined;
+              continueProjectionWorker(worker, next !== null);
               return;
             }
             if (message.type === "plan-start") {

@@ -1,5 +1,9 @@
 import { expect, it } from "vitest";
 import {
+  waitForControlUiGatewayReady,
+  waitForControlUiChatSettled,
+} from "../test-helpers/control-ui-e2e-readiness.ts";
+import {
   controlUiSessionUrl,
   installMockGateway,
   pauseVirtualClock,
@@ -11,6 +15,75 @@ const draft = "Keep this draft until I choose to send it.";
 const readyText = "The conversation is ready.";
 
 suite.define(() => {
+  it("distinguishes cached retry text from an authoritative active startup", async () => {
+    await suite.withPage({ viewport: { width: 390, height: 844 } }, async ({ page }) => {
+      const sessionKey = "agent:main:main";
+      const sessionId = "session:agent:main:main";
+      const runId = "retry-still-finalizing";
+      const message = {
+        role: "assistant",
+        content: "The saved turn was retried successfully.",
+        __openclaw: { id: "retry-cached-final", seq: 1 },
+      };
+      const gateway = await installMockGateway(page, {
+        sessionKey,
+        sessions: [{ key: sessionKey, sessionId, kind: "direct", updatedAt: 1 }],
+        historyMessages: [message],
+      });
+      await page.goto(suite.server.baseUrl + "settings/appearance");
+      await page.locator("[data-settings-follow-up-mode]").selectOption("steer");
+      await page.goto(controlUiSessionUrl(suite.server.baseUrl, sessionKey));
+      await page.getByText(message.content, { exact: true }).first().waitFor();
+      await gateway.setMethodResponse("chat.startup", {
+        messages: [message],
+        sessionId,
+        sessionInfo: {
+          key: sessionKey,
+          sessionId,
+          kind: "direct",
+          updatedAt: 2,
+          hasActiveRun: true,
+          activeRunIds: [runId],
+          lastRunId: runId,
+          status: "running",
+          effectiveQueueMode: "steer",
+        },
+        inFlightRun: { runId, text: "", startedAt: Date.now() },
+      });
+      await page.reload();
+      await waitForControlUiGatewayReady(page);
+      await page.getByText(message.content, { exact: true }).first().waitFor();
+      await page.getByRole("button", { name: "Stop generating", exact: true }).waitFor();
+      const composer = page.locator("textarea:visible").first();
+      await composer.fill("A new independent turn must wait for settlement.");
+      await composer.press("Enter");
+      const send = await gateway.waitForRequest("chat.send");
+      expect(send.params).toMatchObject({ queueMode: "steer" });
+      expect(await page.locator("[data-failed-turn]").count()).toBe(0);
+      await gateway.setMethodResponse("chat.startup", {
+        messages: [message],
+        sessionId,
+        sessionInfo: {
+          key: sessionKey,
+          sessionId,
+          kind: "direct",
+          updatedAt: 3,
+          hasActiveRun: false,
+          activeRunIds: [],
+          lastRunId: runId,
+          status: "done",
+        },
+      });
+      await page.reload();
+      await waitForControlUiGatewayReady(page);
+      await waitForControlUiChatSettled(page);
+      await composer.fill("Now this is an independent turn.");
+      await composer.press("Enter");
+      const independent = await gateway.waitForRequest("chat.send");
+      expect(independent.params).not.toHaveProperty("queueMode");
+    });
+  });
+
   it("retains cached chat through browser foreground recovery with one bounded delta catch-up", async () => {
     await suite.withPage(
       { viewport: { width: 390, height: 844 }, serviceWorkers: "block" },

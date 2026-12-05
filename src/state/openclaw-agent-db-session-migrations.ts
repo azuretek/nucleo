@@ -10,6 +10,7 @@ import { buildConversationRef, normalizeConversationPeerId } from "../routing/co
 import { deriveSessionChatTypeFromKey } from "../sessions/session-chat-type-shared.js";
 import { migrateLegacySessionCreator } from "./creator-namespace-migration.js";
 import { ensurePendingInputConsumptionColumn } from "./openclaw-agent-pending-inputs-schema.js";
+import { OPENCLAW_AGENT_SCHEMA_SQL } from "./openclaw-agent-schema.js";
 import { tableExists } from "./openclaw-state-db-schema-helpers.js";
 
 type MigratedConversationEntry = Record<string, unknown>;
@@ -369,6 +370,17 @@ export function readSqliteTableColumns(db: DatabaseSync, tableName: string): Set
 /** Installs same-version session projections on first updated-binary open. */
 export function ensureSessionAdditiveColumns(db: DatabaseSync): void {
   ensurePendingInputConsumptionColumn(db);
+  const transcriptColumns = readSqliteTableColumns(db, "transcript_events");
+  if (transcriptColumns?.has("navigation_json")) {
+    const start = OPENCLAW_AGENT_SCHEMA_SQL.indexOf(
+      "CREATE TABLE IF NOT EXISTS transcript_branch_navigation (",
+    );
+    const end = OPENCLAW_AGENT_SCHEMA_SQL.indexOf(
+      "CREATE TABLE IF NOT EXISTS cache_entries (",
+      start,
+    );
+    db.exec(OPENCLAW_AGENT_SCHEMA_SQL.slice(start, end));
+  }
   if (hasPendingSessionTranscriptContextEligibilityColumn(db)) {
     // NULL records an older writer's unclassified projection; the transcript
     // reconcile owner fills it without parsing payloads during schema open.

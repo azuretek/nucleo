@@ -401,7 +401,7 @@ export class SidebarAttentionStoreController implements StoreController {
         const refresh = { generation, requested: true };
         const agentId = agentScope.selectedId;
         this.modelAuthRefresh = refresh;
-        void (async () => {
+        const run = async () => {
           try {
             while (refresh.requested && current()) {
               refresh.requested = false;
@@ -418,7 +418,8 @@ export class SidebarAttentionStoreController implements StoreController {
               this.modelAuthRefresh = null;
             }
           }
-        })();
+        };
+        void (this.sources.connectionBootstrap?.run(refresh, run, { background: true }) ?? run());
       }
     } else if (!agentScope.selectedId) {
       this.modelAuthStatus = null;

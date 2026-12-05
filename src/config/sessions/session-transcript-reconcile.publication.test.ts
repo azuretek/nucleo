@@ -16,6 +16,7 @@ import {
   closeOpenClawAgentDatabasesAsync,
   openOpenClawAgentDatabase,
 } from "../../state/openclaw-agent-db.js";
+import { createOpenClawDatabaseMaintenanceScope } from "../../state/openclaw-state-db-async-lifecycle.js";
 import { closeOpenClawStateDatabaseAsync } from "../../state/openclaw-state-db.js";
 import { readTranscriptEventRows } from "./session-accessor.sqlite-read.js";
 import { replaceTranscriptEvents } from "./session-accessor.sqlite-transcript-write.js";
@@ -445,3 +446,27 @@ it("rejects a prepared projection from a replaced transcript generation", async 
     stop();
   }
 }, 30_000);
+
+it("backfills navigation-only legacy rows through the native maintenance publisher", async () => {
+  const { options, database } = await fixture();
+  database.db.exec(
+    "UPDATE session_transcript_index_state SET needs_rebuild = 0; DELETE FROM transcript_branch_navigation",
+  );
+  const expected = database.db.prepare("SELECT count(*) n FROM transcript_events").get()?.n;
+  await closeOpenClawAgentDatabasesAsync();
+  await closeOpenClawStateDatabaseAsync();
+  const maintenance = createOpenClawDatabaseMaintenanceScope({ schemaMaintenance: true });
+  try {
+    await maintenance.run(async () => {
+      await expect(reconcileSessionTranscriptIndexes(options)).resolves.toEqual({
+        reconciledSessions: 0,
+      });
+      const reopened = openOpenClawAgentDatabase(options);
+      expect(
+        reopened.db.prepare("SELECT count(*) n FROM transcript_branch_navigation").get()?.n,
+      ).toBe(expected);
+    });
+  } finally {
+    await maintenance.close();
+  }
+});

@@ -617,7 +617,19 @@ export abstract class ChatPaneContext extends ChatPaneLifecycle {
       };
       this.connectedClient = startupClient;
       setQuestionPromptClient(this.questionPromptState, startupClient);
-      refreshPendingQuestionsWithRetry(this.questionPromptState, startupClient, clientIsCurrent);
+      void this.context.connectionBootstrap.run(
+        this.questionPromptState,
+        async () => {
+          if (clientIsCurrent()) {
+            refreshPendingQuestionsWithRetry(
+              this.questionPromptState,
+              startupClient,
+              clientIsCurrent,
+            );
+          }
+        },
+        { background: true },
+      );
       this.headerWorktreePaths.clear();
       this.headerBranches.clear();
       this.headerPlatform = null;
@@ -640,8 +652,20 @@ export abstract class ChatPaneContext extends ChatPaneLifecycle {
       void historyRefresh.finally(() => {
         void finishStartup();
       });
-      void refreshChatModelAuthStatus(state).finally(() => state.requestUpdate?.());
-      void state.loadAssistantIdentity();
+      void this.context.connectionBootstrap.run(
+        state,
+        async () => {
+          if (!clientIsCurrent()) {
+            return;
+          }
+          await Promise.allSettled([
+            refreshChatModelAuthStatus(state),
+            state.loadAssistantIdentity(),
+          ]);
+          state.requestUpdate?.();
+        },
+        { background: true },
+      );
       void this.refreshSessionSuggestions();
     }
     // Hello precedes recovery readiness. Wake parked outboxes on that publication;
