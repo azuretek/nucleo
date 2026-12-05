@@ -711,7 +711,15 @@ function gate() {
     }
     // A green step can still print warnings for GitHub into its log, which GitHub never sees.
     if (ci) for (const line of workflowCommands(readFileSync(stepFile, "utf8"))) log(line);
-    log(`  ${step} ok`);
+    log(`  ${step} ok in ${seconds}s`);
+    // Lint runs in shards; their progress lines say which shard took the time.
+    if (step === "lint") {
+      for (const line of readFileSync(stepFile, "utf8").split("\n")) {
+        if (line.startsWith("[oxlint")) {
+          log(line);
+        }
+      }
+    }
   }
   appendFileSync(file, `\n@@@ ${green ? "GREEN" : "RED"} ${head}\n`);
   event("gate " + (green ? "GREEN" : "RED") + " " + head);

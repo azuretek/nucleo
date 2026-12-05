@@ -22,6 +22,7 @@ The image build is the one compile of the tree. A compile error stops the chain 
 ## Rules
 
 - **Never edit, skip or weaken an upstream test, and never raise a time limit, to get a green.** A red is a result: find what is slow or broken and fix that.
+- **Patches that share a runner share one start of it.** Every bare-Vitest patch runs in one Vitest invocation and every repository-runner patch in one runner invocation, each listed file once; our Node tests keep one run per patch. A red shared run fails every patch it carries and is never rerun in subsets, and the step log names the failing test. A shared run is bounded by the ten minutes per patch its patches had between them, so sharing a start leaves the total limit unchanged.
 - **The type-aware lint pass is memory hungry.** One worker was seen holding 5.3 GB resident on a guest with 6 GB. Give the host headroom, and keep the gate and an image build off the same host at the same time.
 - **Read the executable owners.** The manifest names `lint` and `tests`; `package.json` owns the lint command. The upstream aggregate `check` is not a distro gate.
 - **A coverage label is not a test.** A named image build covers Dockerfile changes, not script behavior or source trees excluded from production compilation.
