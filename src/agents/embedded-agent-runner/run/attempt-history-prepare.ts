@@ -84,9 +84,13 @@ export async function prepareEmbeddedAttemptHistory(
       attempt.sessionPersistence !== "detached" &&
       !isSettledTurnFinalization
     ) {
-      const storePath = resolveSessionStorePathCore(attempt.config?.session?.store, {
-        agentId: sessionAgentId,
-      });
+      // The run's own session store, never a default resolved again from config: a run that
+      // targets an explicit store must not open, read or write a different agent database.
+      const storePath =
+        attempt.sessionTarget?.storePath ??
+        resolveSessionStorePathCore(attempt.config?.session?.store, {
+          agentId: sessionAgentId,
+        });
       const sessionEntry = await loadAttemptSessionEntryAfterQuotaMaintenance({
         agentId: sessionAgentId,
         storePath,
