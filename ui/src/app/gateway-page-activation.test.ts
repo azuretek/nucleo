@@ -64,7 +64,9 @@ describe("Gateway page activation", () => {
       expect(gateway.connect).toHaveBeenCalledTimes(2);
       // Let both activations' service worker refreshes land before the next test counts them.
       await vi.waitFor(() => expect(refreshControlUiServiceWorker).toHaveBeenCalled());
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 50);
+      });
     } finally {
       dispose();
       Reflect.deleteProperty(document, "visibilityState");
