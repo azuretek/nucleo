@@ -521,13 +521,16 @@ describe("exec completion steering product proof", () => {
           message: string;
           agentId?: string;
           route?: { channel: string; to: string; accountId: string };
+          // A turn sends its final reply to a channel only when it asks to: the
+          // agent method's delivery owner acts on deliver === true alone.
+          deliver?: boolean;
         }) => {
           const runId = `proof-run-${sequence++}`;
           const accepted = await client.request<AgentResult>("agent", {
             ...(params.agentId ? { agentId: params.agentId } : {}),
             sessionKey: params.sessionKey,
             message: params.message,
-            deliver: false,
+            deliver: params.deliver === true,
             ...(params.route
               ? {
                   channel: params.route.channel,
@@ -927,7 +930,15 @@ describe("exec completion steering product proof", () => {
           // Read the channel's delivery trace before the recovery turn, so the
           // recovered steered reply can be asserted as a new, once-only channel send.
           const deliveriesBeforeRecovery = await readDeliveries();
-          const second = await startRun({ sessionKey: key, message: "PROOF_FOLLOWUP F" });
+          // The recovery turn asks for delivery and names no route, so its final
+          // reply goes to the session's own route: the destination whose send
+          // failed. A turn that does not ask for delivery returns its reply only
+          // to its caller, and the channel would never see the completion.
+          const second = await startRun({
+            sessionKey: key,
+            message: "PROOF_FOLLOWUP F",
+            deliver: true,
+          });
           proof("F.recovery-run", { status: await waitRun(second) });
           failingFinalSendMarker = undefined;
           const recovered = requestFor("PROOF_FOLLOWUP F");

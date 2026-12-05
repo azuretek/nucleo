@@ -198,6 +198,7 @@
       "n": 6,
       "pr": 152205,
       "branch": "fix/exec-completion-steering",
+      "runner": "repo",
       "subject": "background-exec completions steer into busy sessions",
       "featureOrFix": "background-exec completions steer into busy sessions",
       "tests": [
