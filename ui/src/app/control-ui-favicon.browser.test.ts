@@ -6,6 +6,7 @@ import { createSessionCapability } from "../lib/sessions/index.ts";
 import { sessionsResult } from "../lib/sessions/session-capability.test-support.ts";
 import { gatewayHelloForMethods } from "../test-helpers/gateway-methods.ts";
 import { createAgentSelectionCapability } from "./agent-selection.ts";
+import { createConnectionBootstrapCoordinator } from "./connection-bootstrap.ts";
 import {
   applyControlUiFaviconStatus,
   applyControlUiPresentation,
@@ -185,6 +186,7 @@ describe("favicon presentation ownership", () => {
       vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("Transient favicon read"));
       disconnect = connectControlUiFavicon(shell, {
         gateway: harness.gateway,
+        connectionBootstrap: createConnectionBootstrapCoordinator(),
         agentSelection: selection,
         sessions,
         overlays,

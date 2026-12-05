@@ -27,11 +27,16 @@ export class ComposerMicrophonePicker {
   private discoveryRequest = 0;
   private catalogClient: GatewayBrowserClient | null = null;
   private catalogConnected = false;
+  private catalogDemanded = false;
   private catalogRequest = 0;
   private realtimeStatusValue: ComposerTalkCapabilityStatus = "unknown";
   private dictationStatusValue: ComposerTalkCapabilityStatus = "unknown";
   // Terminal login changes credentials without replacing the Gateway connection.
-  private readonly refreshOnFocus = (): void => this.loadCatalog();
+  private readonly refreshOnFocus = (): void => {
+    if (this.catalogDemanded || this.openValue) {
+      this.loadCatalog();
+    }
+  };
 
   constructor(private readonly requestUpdate: () => void) {}
 
@@ -59,21 +64,27 @@ export class ComposerMicrophonePicker {
     return this.dictationStatusValue;
   }
 
-  syncCatalog(client: GatewayBrowserClient | null, connected: boolean): void {
+  syncCatalog(client: GatewayBrowserClient | null, connected: boolean, eager = true): void {
     if (client === this.catalogClient && connected === this.catalogConnected) {
+      if (eager && !this.catalogDemanded) {
+        this.loadCatalog(false);
+      }
       return;
     }
     window.removeEventListener("focus", this.refreshOnFocus);
     this.catalogClient = client;
     this.catalogConnected = connected;
     this.catalogRequest++;
+    this.catalogDemanded = false;
+    this.realtimeStatusValue = "unknown";
+    this.dictationStatusValue = "unknown";
     if (!client || !connected) {
-      this.realtimeStatusValue = "unknown";
-      this.dictationStatusValue = "unknown";
       return;
     }
     window.addEventListener("focus", this.refreshOnFocus);
-    this.loadCatalog(false);
+    if (eager || this.openValue) {
+      this.loadCatalog(false);
+    }
   }
 
   readonly handleOpen = (): void => {
@@ -109,6 +120,7 @@ export class ComposerMicrophonePicker {
     this.catalogRequest++;
     this.catalogClient = null;
     this.catalogConnected = false;
+    this.catalogDemanded = false;
     this.realtimeStatusValue = "unknown";
     this.dictationStatusValue = "unknown";
     this.openValue = false;
@@ -150,6 +162,7 @@ export class ComposerMicrophonePicker {
     if (!client || !this.catalogConnected) {
       return;
     }
+    this.catalogDemanded = true;
     const request = ++this.catalogRequest;
     if (this.realtimeStatusValue === "unknown") {
       this.realtimeStatusValue = "checking";

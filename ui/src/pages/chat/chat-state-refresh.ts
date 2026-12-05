@@ -684,9 +684,7 @@ export function refreshPageChat(host: ChatPageHost, opts?: ChatRefreshOptions) {
   const publication = binding
     ? beginChatMetadataPublication(binding.client, binding.scope)
     : undefined;
-  if (binding) {
-    void refreshChatMetadata(host, { automatic: true, startup: true });
-  }
+  // The startup projection owns session facts before optional model discovery.
   const refresh = refreshChat(host, {
     ...opts,
     onStartupMetadata: async (metadata) => {
@@ -710,19 +708,33 @@ export function refreshPageChat(host: ChatPageHost, opts?: ChatRefreshOptions) {
   const sessionKey = host.sessionKey;
   const client = host.client;
   const epoch = host.connectionEpoch;
-  scheduleChatMetadataRefresh(() => {
-    if (
-      !host.connected ||
-      host.client !== client ||
-      host.connectionEpoch !== epoch ||
-      host.sessionKey !== sessionKey
-    ) {
-      return;
-    }
-    void Promise.allSettled([
-      refreshChatAvatar(host),
-      ...(!opts?.startup ? [refreshChatMetadata(host, { automatic: true })] : []),
-    ]).finally(() => host.requestUpdate?.());
-  });
+  void refresh.then(
+    () => {
+      if (binding?.isCurrent()) {
+        void refreshChatMetadata(host, { automatic: true, startup: true });
+      }
+    },
+    () => {},
+  );
+  const scheduleMetadata = () =>
+    scheduleChatMetadataRefresh(() => {
+      if (
+        !host.connected ||
+        host.client !== client ||
+        host.connectionEpoch !== epoch ||
+        host.sessionKey !== sessionKey
+      ) {
+        return;
+      }
+      void Promise.allSettled([
+        refreshChatAvatar(host),
+        ...(!opts?.startup ? [refreshChatMetadata(host, { automatic: true })] : []),
+      ]).finally(() => host.requestUpdate?.());
+    });
+  if (opts?.startup) {
+    void refresh.then(scheduleMetadata, () => {});
+  } else {
+    scheduleMetadata();
+  }
   return refresh;
 }

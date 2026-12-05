@@ -24,7 +24,10 @@ import {
 
 export function connectControlUiFavicon(
   shell: HTMLElement,
-  context: Pick<ApplicationContext, "gateway" | "agentSelection" | "sessions" | "overlays">,
+  context: Pick<
+    ApplicationContext,
+    "gateway" | "agentSelection" | "sessions" | "overlays" | "connectionBootstrap"
+  >,
   startedAt = Date.now(),
 ): () => void {
   invalidateControlUiFaviconPalette();
@@ -146,13 +149,26 @@ export function connectControlUiFavicon(
     if (questions.client !== questionClient) {
       setQuestionPromptClient(questions, questionClient);
       if (questionClient) {
-        refreshPendingQuestionsWithRetry(
+        void context.connectionBootstrap.run(
           questions,
-          questionClient,
-          () =>
-            !disposed &&
-            context.gateway.snapshot.client === questionClient &&
-            context.gateway.snapshot.phase === "connected",
+          async () => {
+            if (
+              disposed ||
+              context.gateway.snapshot.client !== questionClient ||
+              context.gateway.snapshot.phase !== "connected"
+            ) {
+              return;
+            }
+            refreshPendingQuestionsWithRetry(
+              questions,
+              questionClient,
+              () =>
+                !disposed &&
+                context.gateway.snapshot.client === questionClient &&
+                context.gateway.snapshot.phase === "connected",
+            );
+          },
+          { background: true },
         );
       }
     }

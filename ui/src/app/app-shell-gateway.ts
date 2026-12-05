@@ -330,10 +330,14 @@ export class ShellGatewayOwner {
     }
     if (snapshot.phase === "connected" && context) {
       const connectionBootstrap = context.connectionBootstrap;
-      void connectionBootstrap.run("runtime-config", async () => {
-        await this.ensureRuntimeConfig(snapshot, context.runtimeConfig);
-        return this.refreshProfileAppearancePrefs(context);
-      });
+      void connectionBootstrap.run(
+        "runtime-config",
+        async () => {
+          await this.ensureRuntimeConfig(snapshot, context.runtimeConfig);
+          return this.refreshProfileAppearancePrefs(context);
+        },
+        { background: true },
+      );
       if (
         this.host.routeState.routeId &&
         (!context.agents.state.agentsList || context.agents.state.agentsListCached)

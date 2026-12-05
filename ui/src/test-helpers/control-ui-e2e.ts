@@ -2530,7 +2530,7 @@ function installControlUiMockGateway(
       if (!id || !method) {
         return;
       }
-      requests.push({ id, method, params: frame.params });
+      requests.push({ id, method, params: frame.params, sentAt: performance.now() });
       if (shouldDefer(method, frame.params)) {
         deferredResponses.push({ id, method, params: frame.params, socket: this });
         return;
@@ -2605,6 +2605,13 @@ function installControlUiMockGateway(
       if (this.readyState !== MockWebSocket.OPEN) {
         return;
       }
+      const data = JSON.stringify(frame);
+      if (isRecord(frame) && frame.type === "res") {
+        const responded = requests.findLast((candidate) => candidate.id === frame.id);
+        if (responded && responded.responseBytes === undefined) {
+          responded.responseBytes = new TextEncoder().encode(data).byteLength;
+        }
+      }
       if (isRecord(frame) && frame.type === "res" && frame.ok === true) {
         const request = requests.findLast((candidate) => candidate.id === frame.id);
         if (
@@ -2616,7 +2623,7 @@ function installControlUiMockGateway(
           exposed.initialRosterDelivered = true;
         }
       }
-      this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(frame) }));
+      this.dispatchEvent(new MessageEvent("message", { data }));
     }
   }
 
