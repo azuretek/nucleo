@@ -58,7 +58,8 @@ afterEach(() => {
 function trackFullTranscriptLoads(env: NodeJS.ProcessEnv): () => number {
   const database = openOpenClawAgentDatabase({ agentId, env });
   const { counts } = trackSqliteStatementExecutions(database.db, ["loads"], (sqlText) =>
-    sqlText.includes('from "transcript_events"') && sqlText.includes('order by "seq" asc')
+    sqlText.includes('from "transcript_events"') &&
+    sqlText.includes('order by "transcript_events"."seq" asc')
       ? "loads"
       : null,
   );
@@ -226,12 +227,12 @@ describe("SQLite session branches", () => {
           (sqlText) => {
             if (
               (sqlText.includes('from "transcript_events"') && sqlText.includes("max(")) ||
-              sqlText.includes('from "transcript_rewrite_watermarks"')
+              sqlText.startsWith('select "generation" from "transcript_rewrite_watermarks"')
             ) {
               return "watermarks";
             }
             return sqlText.includes('from "transcript_events"') &&
-              sqlText.includes('order by "seq" asc')
+              sqlText.includes('order by "transcript_events"."seq" asc')
               ? "loads"
               : null;
           },
