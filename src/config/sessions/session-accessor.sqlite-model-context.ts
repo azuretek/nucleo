@@ -22,6 +22,7 @@ import type {
   SessionTranscriptReadScope,
   TranscriptEvent,
 } from "./session-accessor.sqlite-contract.js";
+import { readIndexedModelContextNavigation } from "./session-accessor.sqlite-model-context-indexed.js";
 import {
   getSessionKysely,
   resolveSqliteTranscriptReadScope,
@@ -411,6 +412,7 @@ export function readSessionTranscriptModelContext(
       };
     },
     through,
+    limits !== undefined,
   );
   return result.found ? result.value : { events: [] };
 }
@@ -440,6 +442,7 @@ function withTranscriptContextSnapshot<T>(
   scope: SessionTranscriptReadScope,
   read: (snapshot: TranscriptContextSnapshot) => T,
   through?: TranscriptEntryAnchor,
+  bounded = false,
 ): { found: true; value: T } | { found: false } {
   const resolved = resolveSqliteTranscriptReadScope(scope);
   return withOpenClawAgentDatabaseReadOnly(
@@ -471,35 +474,46 @@ function withTranscriptContextSnapshot<T>(
               .orderBy("seq", "asc")
               .limit(1),
           );
-          const tree = scanSessionTranscriptTree(
-            (function* () {
-              for (const row of iterateSqliteQuerySync(
-                database.db,
-                base
-                  .select(["seq", transcriptEventModelNavigationSql().as("navigation_json")])
-                  .orderBy("seq", "asc"),
-              )) {
-                // Only navigation crosses into JavaScript before the canonical context is selected.
-                // SAFETY: SQL preserves entry discriminants and replaces payloads with readable empty bodies.
-                yield { ...(JSON.parse(row.navigation_json) as SessionTreeEntry), seq: row.seq };
+          const indexedEntries =
+            bounded && !through
+              ? readIndexedModelContextNavigation(database, resolved, fence?.beforeRawSeq)
+              : undefined;
+          const entries =
+            indexedEntries ??
+            (() => {
+              const tree = scanSessionTranscriptTree(
+                (function* () {
+                  for (const row of iterateSqliteQuerySync(
+                    database.db,
+                    base
+                      .select(["seq", transcriptEventModelNavigationSql().as("navigation_json")])
+                      .orderBy("seq", "asc"),
+                  )) {
+                    // Only navigation crosses into JavaScript before the canonical context is selected.
+                    // SAFETY: SQL preserves entry discriminants and replaces payloads with readable empty bodies.
+                    yield {
+                      ...(JSON.parse(row.navigation_json) as SessionTreeEntry),
+                      seq: row.seq,
+                    };
+                  }
+                })(),
+              );
+              // Navigation entries belong to this snapshot; normalize ancestry without another copy.
+              if (through && !tree.byId.has(through.entryId)) {
+                throw new SessionTranscriptReadFenceError(
+                  "Completed-turn anchor is outside the admitted context",
+                );
               }
-            })(),
-          );
-          // Navigation entries belong to this snapshot; normalize ancestry without another copy.
-          if (through && !tree.byId.has(through.entryId)) {
-            throw new SessionTranscriptReadFenceError(
-              "Completed-turn anchor is outside the admitted context",
-            );
-          }
-          const entries = normalizeSessionContextEntryBoundaries(
-            selectSessionTranscriptTreePathNodes(tree, through?.entryId ?? tree.leafId).map(
-              ({ entry, parentId }) => {
-                entry.parentId = parentId;
-                return entry;
-              },
-            ),
-            tree.nodes,
-          );
+              return normalizeSessionContextEntryBoundaries(
+                selectSessionTranscriptTreePathNodes(tree, through?.entryId ?? tree.leafId).map(
+                  ({ entry, parentId }) => {
+                    entry.parentId = parentId;
+                    return entry;
+                  },
+                ),
+                tree.nodes,
+              );
+            })();
           const readPayload = prepareSqliteQuerySync<ContextEntry, { event_json: string }>(
             database.db,
             (parameter) =>

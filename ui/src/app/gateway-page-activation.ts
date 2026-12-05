@@ -18,6 +18,7 @@ export function startGatewayPageActivation(
   let disposed = false;
   let queued = false;
   let forceRecovery = false;
+  let recoveringClient: PageActivationGateway["snapshot"]["client"] = null;
   let wasHidden = documentTarget.visibilityState === "hidden";
 
   const schedule = (force: boolean) => {
@@ -39,12 +40,16 @@ export function startGatewayPageActivation(
       const { client, phase } = gateway.snapshot;
       if (
         client &&
+        !(
+          client === recoveringClient && ["connecting", "starting", "reconnecting"].includes(phase)
+        ) &&
         !["stopped", "offline", "reload-required"].includes(phase) &&
         (forceQueuedRecovery || client.needsWakeReconnect)
       ) {
         // Replacing the client retires Safari's ghost socket synchronously. A
         // socket close would depend on the suspended transport firing `close`.
         gateway.connect();
+        recoveringClient = gateway.snapshot.client;
       }
       void import("./sw-refresh.runtime.ts")
         .then(({ refreshControlUiServiceWorker }) => refreshControlUiServiceWorker())
@@ -56,6 +61,8 @@ export function startGatewayPageActivation(
   const onVisibilityChange = () => {
     if (documentTarget.visibilityState === "hidden") {
       wasHidden = true;
+      // A recovery left connecting while the page was away is stale on the next return.
+      recoveringClient = null;
       return;
     }
     if (wasHidden) {

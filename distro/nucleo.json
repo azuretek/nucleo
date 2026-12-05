@@ -32,6 +32,24 @@
   ],
   "patches": [
     {
+      "n": 42,
+      "pr": null,
+      "branch": "nucleo/bounded-transcript-loading",
+      "runner": "repo",
+      "subject": "stop a busy turn at once and resume a long chat with one reconnect",
+      "featureOrFix": "a turn whose own preparation hits a busy local worker queue stops on the first candidate instead of trying every model, and is recorded as busy and retryable even when the worker error is wrapped; a reloaded or resumed chat keeps that turn's Retry and Cancel; a bounded model-context read after a compaction takes the active projection instead of rebuilding the whole transcript tree; branch navigation no longer parses message bodies; and staggered foreground signals reconnect the Control UI once, with one bounded delta catch-up and the cached chat kept on screen",
+      "tests": [
+        "src/agents/model-fallback.test.ts",
+        "src/sessions/session-run-error.worker-busy.test.ts",
+        "src/gateway/chat-display-projection.state-contention.test.ts",
+        "src/config/sessions/session-accessor.sqlite-model-context-navigation.test.ts",
+        "src/config/sessions/session-accessor.sqlite-model-context-equivalence.test.ts",
+        "src/config/sessions/session-accessor.sqlite-branch-summaries.test.ts",
+        "ui/src/app/gateway-page-activation.test.ts",
+        "ui/src/e2e/chat-loading-deadlines.e2e.test.ts"
+      ]
+    },
+    {
       "n": 41,
       "pr": null,
       "branch": "nucleo/attempt-session-store-target",

@@ -10,6 +10,7 @@ import {
   resetDiagnosticEventsForTest,
   type DiagnosticEventPayload,
 } from "../infra/diagnostic-events.js";
+import { WorkerTaskError } from "../infra/worker-task-error.js";
 import { resetLogger, setLoggerOverride } from "../logging/logger.js";
 import { createWarnLogCapture } from "../logging/test-helpers/warn-log-capture.js";
 import { GatewayDrainingError } from "../process/gateway-work-admission.js";
@@ -682,6 +683,30 @@ describe("runWithModelFallback", () => {
         new AggregateError(
           [new Error("cleanup failed"), new GatewayDrainingError()],
           "agent run failed",
+        ),
+    ],
+    ...(["timeout", "overloaded", "unavailable", "failed"] as const).map(
+      (code): [string, () => Error] => [
+        "local worker " + code,
+        () =>
+          new WorkerTaskError("worker task timed out", code, {
+            pool: "Session model context",
+            queuedMs: 0,
+            runMs: 60_000,
+          }),
+      ],
+    ),
+    [
+      "nested local worker timeout",
+      () =>
+        new AggregateError(
+          [
+            new Error("cleanup failed"),
+            new Error("provider request timeout", {
+              cause: new WorkerTaskError("worker task timed out", "timeout"),
+            }),
+          ],
+          "turn failed",
         ),
     ],
     ["transcript continuation", () => new TranscriptNotContinuableError("assistant")],

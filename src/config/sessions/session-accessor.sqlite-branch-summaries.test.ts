@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { trackSqliteStatementExecutions } from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import { createTempDirTracker } from "../../../test/helpers/temp-dir.js";
 import { executeSqliteQuerySync } from "../../infra/kysely-sync.js";
 import * as sqliteRuntime from "../../infra/node-sqlite.js";
@@ -17,6 +18,7 @@ import {
   loadTranscriptEvents,
   upsertSessionEntryCore,
 } from "./session-accessor.js";
+import { readSessionBranchSummaries } from "./session-accessor.sqlite-branch-summaries.js";
 import { readSessionBranchSummariesInWorker } from "./session-accessor.sqlite-branches.js";
 import { getSessionKysely } from "./session-accessor.sqlite-scope.js";
 import { replaceTranscriptEventsSync } from "./session-accessor.sqlite-transcript-write.js";
@@ -471,4 +473,35 @@ it("uses one snapshot for navigation and lazy headline reads", async () => {
     status: "ok",
     branches: [{ headline: "replacement headline", messageCount: 2 }],
   });
+});
+
+it("does not hydrate historical identity bodies to build branch navigation", async () => {
+  const scope = await seedStoredBranchEvents(
+    Array.from({ length: 1000 }, (_, index) =>
+      message(
+        "bounded-" + index,
+        index ? "bounded-" + (index - 1) : null,
+        "historical-body-" + "x".repeat(700),
+      ),
+    ),
+  );
+  const database = openOpenClawAgentDatabase({ agentId: scope.agentId, env: scope.env });
+  const reads = trackSqliteStatementExecutions(database.db, ["navigation", "headline"], (sql) =>
+    sql.includes('as "identity_id"')
+      ? "navigation"
+      : sql.includes('as "event_json"')
+        ? "headline"
+        : null,
+  );
+  try {
+    const result = readSessionBranchSummaries(database, scope.sessionId);
+    expect(result.branches).toHaveLength(1);
+    expect(result.branches[0]?.messageCount).toBe(1000);
+    expect(result.branches[0]?.headline).toContain("historical-body-");
+    expect(reads.rowCounts.navigation).toBe(1001);
+    expect(reads.textBytes.navigation).toBeLessThan(300_000);
+    expect(reads.rowCounts.headline).toBe(1);
+  } finally {
+    reads.restore();
+  }
 });

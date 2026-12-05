@@ -11,6 +11,114 @@ const draft = "Keep this draft until I choose to send it.";
 const readyText = "The conversation is ready.";
 
 suite.define(() => {
+  it("retains cached chat through browser foreground recovery with one bounded delta catch-up", async () => {
+    await suite.withPage(
+      { viewport: { width: 390, height: 844 }, serviceWorkers: "block" },
+      async ({ page }) => {
+        const sessionKey = "agent:main:main";
+        const sessionId = "session:agent:main:main";
+        const row = {
+          key: sessionKey,
+          sessionId,
+          kind: "direct",
+          updatedAt: 1,
+          hasActiveRun: false,
+        };
+        const cached = {
+          role: "assistant",
+          content: "Cached conversation stays visible.",
+          __openclaw: { id: "cached", seq: 1 },
+        };
+        const gateway = await installMockGateway(page, {
+          sessionKey,
+          methodResponses: {
+            "chat.history": {
+              messages: [cached],
+              sessionId,
+              sessionInfo: row,
+              deltaCursor: "cursor-before",
+              hasMore: false,
+            },
+            // The first draw is a startup read; it hands the client the cursor its catch-up resumes from.
+            "chat.startup": {
+              messages: [cached],
+              sessionId,
+              sessionInfo: row,
+              deltaCursor: "cursor-before",
+              hasMore: false,
+            },
+          },
+        });
+        await page.goto(controlUiSessionUrl(suite.server.baseUrl, sessionKey));
+        await page.getByText("Cached conversation stays visible.", { exact: true }).waitFor();
+        const composer = page.locator("textarea:visible").first();
+        await composer.fill("Draft remains unsent.");
+        await page.screenshot({ path: suite.artifactDir + "/browser-before-background.png" });
+        const startupCount = (await gateway.getRequests("chat.startup")).length;
+        const socketCount = await gateway.getSocketCount();
+        await gateway.deferNext("chat.startup");
+        await page.evaluate(() => {
+          Object.defineProperty(document, "visibilityState", {
+            configurable: true,
+            get: () => "hidden",
+          });
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        await gateway.setOnline(false);
+        await gateway.closeLatest(1001, "browser background transport loss");
+        expect(
+          await page.getByText("Cached conversation stays visible.", { exact: true }).count(),
+        ).toBe(1);
+        await gateway.setOnline(true);
+        await page.evaluate(() => {
+          Object.defineProperty(document, "visibilityState", {
+            configurable: true,
+            get: () => "visible",
+          });
+          document.dispatchEvent(new Event("visibilitychange"));
+          window.dispatchEvent(new Event("online"));
+        });
+        const catchup = await gateway.waitForRequest("chat.startup", { after: startupCount });
+        expect(catchup.params).toMatchObject({
+          cursor: "cursor-before",
+          limit: 80,
+          maxBytes: 256 * 1024,
+        });
+        await page.screenshot({ path: suite.artifactDir + "/browser-cached-during-resume.png" });
+        expect(await composer.inputValue()).toBe("Draft remains unsent.");
+        await gateway.resolveDeferred("chat.startup", {
+          kind: "delta",
+          messages: [
+            {
+              message: {
+                role: "assistant",
+                content: "Caught up once.",
+                __openclaw: { id: "delta", seq: 2 },
+              },
+              messageId: "delta",
+              messageSeq: 2,
+            },
+          ],
+          deltaCursor: "cursor-after",
+          sessionInfo: row,
+        });
+        // The transcript also announces new messages to screen readers; read the rendered message.
+        await page.locator("p").getByText("Caught up once.", { exact: true }).waitFor();
+        expect(
+          await page.getByText("Cached conversation stays visible.", { exact: true }).count(),
+        ).toBe(1);
+        expect(await gateway.getSocketCount()).toBe(socketCount + 1);
+        expect(await gateway.getRequests("chat.startup")).toHaveLength(startupCount + 1);
+        expect(await gateway.getRequests("chat.send")).toHaveLength(0);
+        expect(
+          await page.getByRole("button", { name: "Stop generating", exact: true }).count(),
+        ).toBe(0);
+        expect(await composer.inputValue()).toBe("Draft remains unsent.");
+        await page.screenshot({ path: suite.artifactDir + "/browser-after-resume.png" });
+      },
+    );
+  });
+
   it.each(["chat.startup", "models.list"] as const)(
     "settles a silent %s read and preserves the draft through recovery",
     async (method) => {
