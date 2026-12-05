@@ -32,7 +32,7 @@
   ],
   "patches": [
     {
-      "n": 41,
+      "n": 42,
       "pr": null,
       "branch": "nucleo/bounded-transcript-loading",
       "runner": "repo",
@@ -47,6 +47,17 @@
         "src/config/sessions/session-accessor.sqlite-branch-summaries.test.ts",
         "ui/src/app/gateway-page-activation.test.ts",
         "ui/src/e2e/chat-loading-deadlines.e2e.test.ts"
+      ]
+    },
+    {
+      "n": 41,
+      "pr": null,
+      "branch": "nucleo/attempt-session-store-target",
+      "runner": "repo",
+      "subject": "read quota resume state from the run's own session store",
+      "featureOrFix": "an embedded attempt reads and maintains the quota resume state of its session in the session store the run targets, instead of resolving the default store again from config, so a run with an explicit store never opens a second agent database it does not own; the retry-after E2E now passes under the repository runner's SQLite teardown custody guard",
+      "tests": [
+        "src/agents/embedded-agent-runner.retry-after-failover.e2e.test.ts"
       ]
     },
     {
@@ -293,6 +304,7 @@
       "n": 12,
       "pr": 150246,
       "branch": "fix/e2e-built-runtime-typed",
+      "runner": "repo",
       "subject": "run the retry-after e2e against the built runtime",
       "featureOrFix": "run the retry-after e2e against the built runtime",
       "tests": [
