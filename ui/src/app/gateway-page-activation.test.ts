@@ -1,6 +1,6 @@
 /* @vitest-environment jsdom */
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
 import { startGatewayPageActivation } from "./gateway-page-activation.ts";
 import { refreshControlUiServiceWorker } from "./sw-refresh.runtime.ts";
 
@@ -18,8 +18,8 @@ describe("Gateway page activation", () => {
     const client = { needsWakeReconnect: true };
     const gateway: {
       snapshot: { phase: "connected" | "connecting"; client: typeof client };
-      connect: ReturnType<typeof vi.fn>;
-    } = { snapshot: { phase: "connected", client }, connect: vi.fn() };
+      connect: Mock<() => void>;
+    } = { snapshot: { phase: "connected", client }, connect: vi.fn<() => void>() };
     gateway.connect.mockImplementation(() => {
       gateway.snapshot.phase = "connecting";
     });
@@ -41,8 +41,8 @@ describe("Gateway page activation", () => {
     const second = { needsWakeReconnect: true };
     const gateway: {
       snapshot: { phase: "connected" | "connecting"; client: typeof first };
-      connect: ReturnType<typeof vi.fn>;
-    } = { snapshot: { phase: "connected", client: first }, connect: vi.fn() };
+      connect: Mock<() => void>;
+    } = { snapshot: { phase: "connected", client: first }, connect: vi.fn<() => void>() };
     gateway.connect.mockImplementation(() => {
       gateway.snapshot = { phase: "connecting", client: second };
     });
