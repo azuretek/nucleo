@@ -1,3 +1,4 @@
+import { sql, type RawBuilder } from "kysely";
 import { iterateSqliteQuerySync, prepareSqliteQuerySync } from "../../infra/kysely-sync.js";
 import type { OpenClawAgentDatabase } from "../../state/openclaw-agent-db.js";
 import { getSessionKysely } from "./session-accessor.sqlite-scope.js";
@@ -8,7 +9,7 @@ import {
   projectSessionBranchEntry,
   type SessionBranchTranscriptEntry,
 } from "./session-message-cut-content.js";
-import { transcriptEventJsonSql, transcriptEventNavigationSql } from "./transcript-payload.js";
+import { transcriptEventJsonSql } from "./transcript-payload.js";
 import {
   scanSessionTranscriptTree,
   selectSessionTranscriptTreeTipNodes,
@@ -30,7 +31,7 @@ export function readSessionBranchSummaries(
     const db = getSessionKysely(database.db);
     const navigationQuery = db
       .selectFrom("transcript_events")
-      .select(["seq", transcriptEventNavigationSql().as("event_json")])
+      .select(["seq", branchNavigationSql().as("event_json")])
       .select((eb) =>
         eb
           .selectFrom("transcript_event_identities")
@@ -143,6 +144,21 @@ export function readSessionBranchSummaries(
     }
     return { branches, appendSafe };
   });
+}
+
+/**
+ * Branch navigation needs a row's tree fields, role and timestamp, never its body. A compressed
+ * row carries its recorded navigation; a legacy uncompressed row has none, so its body, summary
+ * and custom data are removed in SQL instead of being parsed in JavaScript. Invalid or over-deep
+ * JSON reaches the parser unchanged and keeps its rejection.
+ */
+function branchNavigationSql(): RawBuilder<string> {
+  return /* kysely-allow-raw: fixed transcript columns and JSON paths; no caller input. */ sql<string>`CASE
+    WHEN navigation_json IS NOT NULL THEN json_extract(navigation_json, '$.navigation')
+    WHEN json_valid(event_json) THEN json_remove(event_json,
+      '$.message.content', '$.message.text', '$.message.details', '$.message.providerReplay',
+      '$.data', '$.content', '$.summary')
+    ELSE event_json END`;
 }
 
 function summarizeBranchPath(
