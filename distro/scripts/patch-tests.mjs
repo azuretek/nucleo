@@ -89,6 +89,30 @@ if (patches.some((p) => usesRepoRunner(p) && (p.tests || []).some((file) => E2E_
     e2eFailure = "this tree has no E2E setup (" + E2E_SETUP + ")";
   }
 }
+// The Gateway fixture serves canonical dist/control-ui, unlike bundled mock readers.
+// E2E runtime setup does not build that UI; prepare it before prebuilt admission
+// disables the repository runner's normal Control UI prerequisite.
+if (
+  !e2eFailure &&
+  patches.some(
+    (p) =>
+      usesRepoRunner(p) &&
+      (p.tests || []).some((file) => file.startsWith("ui/") && E2E_TEST.test(file)),
+  )
+) {
+  console.log("   preparing Control UI assets once for repo-runner browser readers");
+  const ui = spawnSync(process.execPath, ["scripts/ui.js", "build"], {
+    cwd: checkout,
+    env: process.env,
+    stdio: ["ignore", "inherit", "inherit"],
+    timeout: PREPARE_MS,
+    killSignal: "SIGTERM",
+  });
+  if (ui.status !== 0) {
+    e2eFailure = "Control UI preparation failed (rc=" + ui.status + ", signal=" + ui.signal + ")";
+    console.log(e2eFailure);
+  }
+}
 // ★ Patches that share a runner share one start of it. Every start transforms the same module graph
 // again, so one start per patch spent most of the step starting up. Every listed file still runs,
 // once, and a red shared run stays red: its patches are reported unsatisfied together and nothing is
