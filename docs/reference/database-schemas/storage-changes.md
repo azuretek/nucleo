@@ -16,6 +16,22 @@ multiple active Gateways would require a separate ownership and coordination
 design. A shared database alone does not make process-local writer queues,
 session lifecycles, or host-owned leases safe across Gateway instances.
 
+### Rebuildable branch navigation
+
+The agent database keeps branch navigation in the derived
+`transcript_branch_navigation` companion table. Canonical transcript bytes stay
+unchanged. The transcript writer maintains navigation in the same transaction, and rewrite
+generations fence stale rows left by older writers. The transcript foreign key
+cascades deletion. Old same-version
+stores receive the empty table at admission, without a transcript rewrite or
+schema-version bump. Existing projection reconciliation fills legacy rows in
+64-row keyset canonical-worker transactions, yielding between commits and retaining
+its execution and commit authority. Readers use the saved navigation and select
+only required headline bodies; absent rows retain the native fallback until
+maintenance catches up. Malformed JSON still reaches the branch parser and
+rejects the read. The companion can be discarded and rebuilt; older binaries
+ignore it; a later updated binary rebuilds any stale generation.
+
 ### Keep operations at the owning store
 
 Deferred transcript projection reconciliation publishes bounded active-event and

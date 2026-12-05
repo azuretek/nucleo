@@ -30,6 +30,7 @@ import {
   assertSessionTranscriptHot,
   SessionTranscriptColdError,
 } from "./session-cold-storage-state.js";
+import { startSessionTranscriptIndexReconcile } from "./session-transcript-reconcile.js";
 import { normalizeStoreSessionKey } from "./store-entry.js";
 
 const SESSION_BRANCH_CACHE_MAX_ENTRIES = 64;
@@ -229,6 +230,7 @@ export async function listSessionBranches(
         // Incognito transcripts live only in this process's in-memory database.
         snapshot = readSessionBranchSnapshot(database, expected);
       } else {
+        startSessionTranscriptIndexReconcile(toDatabaseOptions(resolved));
         const request = {
           database: { agentId: database.agentId, path: database.path },
           databaseIdentity: claim.identity,

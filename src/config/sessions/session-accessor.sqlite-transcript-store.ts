@@ -39,6 +39,7 @@ import {
   rotateTranscriptGenerationInTransaction,
   touchTranscriptMutationInTransaction,
 } from "./session-accessor.sqlite-transcript-state.js";
+import { writeBranchNavigationRow } from "./session-branch-navigation.js";
 import {
   createTranscriptIndexAppenderInTransaction,
   deleteSessionTranscriptIndexInTransaction,
@@ -63,6 +64,15 @@ import {
   type PreparedTranscriptPayload,
 } from "./transcript-payload.js";
 
+function createTranscriptStoreInserter(database: OpenClawAgentDatabase["db"], sessionId: string) {
+  const insert = createTranscriptEventInserter(database, sessionId);
+  return (row: Parameters<typeof insert>[0]) => {
+    const result = insert(row);
+    writeBranchNavigationRow(database, sessionId, row.seq);
+    return result;
+  };
+}
+
 type TranscriptAppendOptions = {
   /** Exact event bytes, including canonical media, prepared by the message append owner. */
   eventJson?: string;
@@ -81,7 +91,7 @@ type TranscriptAppendCursor = {
   nextSeq?: number;
   appendToIndex?: ReturnType<typeof createTranscriptIndexAppenderInTransaction>;
   updateWindow?: (createdAt: number) => unknown;
-  insertEvent?: ReturnType<typeof createTranscriptEventInserter>;
+  insertEvent?: ReturnType<typeof createTranscriptStoreInserter>;
   insertIdentity?: ReturnType<typeof createTranscriptIdentityInserter>;
 };
 
@@ -124,7 +134,7 @@ export function insertTranscriptRowsWithoutProjectionInTransaction(
   }[],
   reservedMessageIdempotencyKeys: ReadonlySet<string> = new Set(),
 ): void {
-  const insertEvent = createTranscriptEventInserter(database.db, sessionId);
+  const insertEvent = createTranscriptStoreInserter(database.db, sessionId);
   const insertIdentity = createTranscriptIdentityInserter(database, sessionId, false);
   for (const row of rows) {
     const event = canonicalizeTranscriptEventMedia(row.event);
@@ -204,7 +214,7 @@ function appendTranscriptEvent(
     return false;
   }
   const seq = cursor.nextSeq ?? readNextTranscriptSeq(database, scope.sessionId);
-  cursor.insertEvent ??= createTranscriptEventInserter(database.db, scope.sessionId);
+  cursor.insertEvent ??= createTranscriptStoreInserter(database.db, scope.sessionId);
   const eventJson = options.eventJson ?? JSON.stringify(persistedEvent);
   cursor.insertEvent({
     seq,
@@ -329,7 +339,7 @@ function appendTranscriptEventRowInTransaction(
   state: {
     seenEventIds: Set<string>;
     seenMessageIdempotencyKeys: Set<string>;
-    insertEvent: ReturnType<typeof createTranscriptEventInserter>;
+    insertEvent: ReturnType<typeof createTranscriptStoreInserter>;
     insertIdentity: ReturnType<typeof createTranscriptIdentityInserter>;
     appendToIndex: ReturnType<typeof createTranscriptIndexAppenderInTransaction>;
   },
@@ -412,7 +422,7 @@ export function replaceSqliteTranscriptEventsInTransaction(
   const state = {
     seenEventIds: new Set<string>(),
     seenMessageIdempotencyKeys: new Set<string>(),
-    insertEvent: createTranscriptEventInserter(database.db, resolved.sessionId),
+    insertEvent: createTranscriptStoreInserter(database.db, resolved.sessionId),
     insertIdentity: createTranscriptIdentityInserter(database, resolved.sessionId, false),
     // The reset/dirty transition above owns the initial projection state for this whole batch.
     appendToIndex: createTranscriptIndexAppenderInTransaction(database.db, resolved.sessionId),

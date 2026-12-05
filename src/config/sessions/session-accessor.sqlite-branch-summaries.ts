@@ -1,8 +1,12 @@
-import { sql, type RawBuilder } from "kysely";
+import { sql } from "kysely";
 import { iterateSqliteQuerySync, prepareSqliteQuerySync } from "../../infra/kysely-sync.js";
 import type { OpenClawAgentDatabase } from "../../state/openclaw-agent-db.js";
 import { getSessionKysely } from "./session-accessor.sqlite-scope.js";
 import type { SessionBranchSummary } from "./session-accessor.types.js";
+import {
+  branchNavigationSql,
+  branchNavigationGenerationMatches,
+} from "./session-branch-navigation.js";
 import { readHotSessionTranscriptSnapshot } from "./session-cold-storage-read.js";
 import {
   extractSessionBranchHeadline,
@@ -31,7 +35,18 @@ export function readSessionBranchSummaries(
     const db = getSessionKysely(database.db);
     const navigationQuery = db
       .selectFrom("transcript_events")
-      .select(["seq", branchNavigationSql().as("event_json")])
+      .leftJoin("transcript_branch_navigation as branch", (join) =>
+        join
+          .onRef("branch.session_id", "=", "transcript_events.session_id")
+          .onRef("branch.seq", "=", "transcript_events.seq")
+          .on(branchNavigationGenerationMatches()),
+      )
+      .select([
+        "transcript_events.seq as seq",
+        /* kysely-allow-raw: saved navigation avoids touching legacy bodies; fallback preserves parser behavior. */ sql<string>`coalesce(branch.navigation_json, ${branchNavigationSql()})`.as(
+          "event_json",
+        ),
+      ])
       .select((eb) =>
         eb
           .selectFrom("transcript_event_identities")
@@ -41,8 +56,8 @@ export function readSessionBranchSummaries(
           .limit(1)
           .as("identity_id"),
       )
-      .where("session_id", "=", sessionId)
-      .orderBy("seq", "asc");
+      .where("transcript_events.session_id", "=", sessionId)
+      .orderBy("transcript_events.seq", "asc");
     const readCandidate = prepareSqliteQuerySync<number, { event_json: string }>(
       database.db,
       (parameter) =>
@@ -70,7 +85,7 @@ export function readSessionBranchSummaries(
       let appendSafe = true;
       for (const row of iterateSqliteQuerySync(
         database.db,
-        navigationQuery.where("seq", ">", previous.maxSeq),
+        navigationQuery.where("transcript_events.seq", ">", previous.maxSeq),
       )) {
         const entry = projectSessionBranchEntry(JSON.parse(row.event_json), row.seq);
         // Identity ownership rules out duplicate IDs in the certified prefix or suffix.
@@ -144,21 +159,6 @@ export function readSessionBranchSummaries(
     }
     return { branches, appendSafe };
   });
-}
-
-/**
- * Branch navigation needs a row's tree fields, role and timestamp, never its body. A compressed
- * row carries its recorded navigation; a legacy uncompressed row has none, so its body, summary
- * and custom data are removed in SQL instead of being parsed in JavaScript. Invalid or over-deep
- * JSON reaches the parser unchanged and keeps its rejection.
- */
-function branchNavigationSql(): RawBuilder<string> {
-  return /* kysely-allow-raw: fixed transcript columns and JSON paths; no caller input. */ sql<string>`CASE
-    WHEN navigation_json IS NOT NULL THEN json_extract(navigation_json, '$.navigation')
-    WHEN json_valid(event_json) THEN json_remove(event_json,
-      '$.message.content', '$.message.text', '$.message.details', '$.message.providerReplay',
-      '$.data', '$.content', '$.summary')
-    ELSE event_json END`;
 }
 
 function summarizeBranchPath(

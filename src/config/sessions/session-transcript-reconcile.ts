@@ -41,6 +41,11 @@ import {
   toDatabaseOptions,
 } from "./session-accessor.sqlite-scope.js";
 import {
+  backfillBranchNavigationChunk,
+  hasPendingBranchNavigation,
+  type BranchNavigationCursor,
+} from "./session-branch-navigation.js";
+import {
   deleteOrphanedTranscriptIndexRowsInTransaction,
   hasOrphanedTranscriptIndexRows,
   hasSessionsNeedingTranscriptIndexReconcile,
@@ -230,7 +235,8 @@ async function reconcilePreparedTranscriptIndexes(
                     db,
                     () =>
                       hasSessionsNeedingTranscriptIndexReconcile(db) ||
-                      hasOrphanedTranscriptIndexRows(db),
+                      hasOrphanedTranscriptIndexRows(db) ||
+                      hasPendingBranchNavigation(db),
                   ),
                 databaseOptions,
               );
@@ -255,7 +261,7 @@ async function reconcilePreparedTranscriptIndexes(
         (database) => {
           deleteOrphanedTranscriptIndexRowsInTransaction(database.db);
           const sessionIds = listSessionsNeedingTranscriptIndexReconcile(database.db);
-          if (sessionIds.length > 0) {
+          if (sessionIds.length > 0 || hasPendingBranchNavigation(database.db)) {
             // Retain this verified handle across worker awaits; explicit disposal still revokes it.
             releaseDatabase = borrowOpenClawAgentDatabase(databaseOptions).release;
             if (memorySource) {
@@ -301,6 +307,7 @@ async function reconcilePreparedTranscriptIndexes(
           settled = true;
           finish();
         };
+        let navigationCursor: BranchNavigationCursor | undefined;
         const handleMessage = async (
           message: Exclude<
             SessionTranscriptReconcileWorkerMessage,
@@ -348,6 +355,19 @@ async function reconcilePreparedTranscriptIndexes(
               const frame = memorySource.read(message.sessionId);
               await yieldToGateway();
               worker.postMessage(frame, frame.type === "source-frame" ? [frame.bytes.buffer] : []);
+              return;
+            }
+            if (message.type === "navigation-backfill") {
+              const next = publication
+                ? await publication.execute({ type: "navigationChunk", input: navigationCursor })
+                : await runProjectionWrite(
+                    databaseOptions,
+                    "sessions.transcript-index.active-chunk",
+                    (database) => backfillBranchNavigationChunk(database.db, navigationCursor),
+                    memorySource,
+                  );
+              navigationCursor = next ?? undefined;
+              continueProjectionWorker(worker, next !== null);
               return;
             }
             if (message.type === "plan-start") {
