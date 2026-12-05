@@ -8,6 +8,11 @@ import type { SqliteWorkerBackend } from "../../infra/sqlite-worker-contract.js"
 import type { DB } from "../../state/openclaw-agent-db.generated.js";
 import { OPENCLAW_SQLITE_BUSY_TIMEOUT_MS } from "../../state/openclaw-state-db-contract.js";
 import {
+  backfillBranchNavigationChunk,
+  hasPendingBranchNavigation,
+  type BranchNavigationCursor,
+} from "./session-branch-navigation.js";
+import {
   deleteOrphanedTranscriptIndexRowsInTransaction,
   listSessionsNeedingTranscriptIndexReconcile,
 } from "./session-transcript-index.js";
@@ -21,6 +26,10 @@ import {
 
 export type TranscriptProjectionPublicationOperations = {
   preflight: { input: undefined; output: boolean };
+  navigationChunk: {
+    input: BranchNavigationCursor | undefined;
+    output: BranchNavigationCursor | null;
+  };
   claim: {
     input: { plan: PreparedSessionTranscriptProjectionMetadata; claimId: number };
     output: boolean;
@@ -59,7 +68,12 @@ export function bindSqliteWorkerBackend(
           switch (command.type) {
             case "preflight":
               deleteOrphanedTranscriptIndexRowsInTransaction(db);
-              return listSessionsNeedingTranscriptIndexReconcile(db).length > 0;
+              return (
+                listSessionsNeedingTranscriptIndexReconcile(db).length > 0 ||
+                hasPendingBranchNavigation(db)
+              );
+            case "navigationChunk":
+              return backfillBranchNavigationChunk(db, command.input);
             case "claim":
               return claimPreparedSessionTranscriptProjectionInTransaction(
                 db,

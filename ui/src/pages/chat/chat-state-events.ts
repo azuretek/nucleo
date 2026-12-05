@@ -68,7 +68,12 @@ import { handleSessionOperationEvent } from "./tool-stream-status.ts";
 import { handleAgentEvent } from "./tool-stream.ts";
 
 const BRANCH_TOPOLOGY_REASONS = new Set(["rewind", "branch-switch", "fork", "reset", "new"]);
-const PENDING_INPUT_REASONS = new Set(["send", "agent.run.started", "agent.input.settled"]);
+const TRANSCRIPT_MUTATION_REASONS = new Set([
+  "send",
+  "agent.run.started",
+  "agent.input.settled",
+  "chat.dispatch-error",
+]);
 const MISSING_TERMINAL_HISTORY_RETRY_DELAYS_MS = [100, 400, 1_500, 3_000] as const;
 const MAX_REMEMBERED_TERMINAL_RECOVERY_CLAIMS = 64;
 type ChatPanePresentation = () => boolean;
@@ -433,7 +438,7 @@ function handleSessionsChangedEvent(
   if (
     matchesChat &&
     typeof source?.reason === "string" &&
-    PENDING_INPUT_REASONS.has(source.reason)
+    TRANSCRIPT_MUTATION_REASONS.has(source.reason)
   ) {
     // Custody can change without a transcript append. A read begun before this
     // event must not hide accepted input until the active run ends.

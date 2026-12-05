@@ -334,13 +334,16 @@ describe("renderChatComposer controls", () => {
         transcription: { ready: true },
       });
       const onToggleRealtimeTalk = vi.fn();
-      const { container } = renderComposer({
+      const { container, props } = renderComposer({
         composerHoldToRecord,
         gatewayClient: createTestGatewayClient(request),
         onToggleRealtimeTalk,
         submitDisabledReason: t("chat.thread.loading"),
       });
+      expect(request).not.toHaveBeenCalled();
+      getChatComposerState(props.paneId).microphonePicker?.handleOpen();
       await vi.waitFor(() => expect(request).toHaveBeenCalledWith("talk.catalog", {}));
+      render(renderChatComposer(props), container);
       const microphone = button(container, t("chat.composer.startVoiceInput"));
       const talk = button(container, t("chat.composer.realtimeTalkCapability"));
       microphone.click();

@@ -26,6 +26,10 @@ export type MockGatewayRequest = {
   id: string;
   method: string;
   params?: unknown;
+  /** Page clock (performance.now) when the client sent the request. */
+  sentAt?: number;
+  /** Serialized size of the response frame, once one was delivered. */
+  responseBytes?: number;
 };
 
 type MockSessionsListResponse = { sessions: unknown[]; [field: string]: unknown };

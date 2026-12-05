@@ -27,7 +27,10 @@ import {
   projectSidebarHomeSession,
 } from "./app-sidebar-agent-session-rows.ts";
 import { AppSidebarBase } from "./app-sidebar-base.ts";
-import { scheduleSidebarChildSessions } from "./app-sidebar-child-session-data.ts";
+import {
+  scheduleSidebarChildSessions,
+  scheduleSidebarSessionLineage,
+} from "./app-sidebar-child-session-data.ts";
 import { excludeSessionCatalogRows } from "./app-sidebar-session-catalog-state.ts";
 import {
   adoptedCatalogSessionKeys,
@@ -261,7 +264,12 @@ export class AppSidebarSessionNavigationElement extends AppSidebarBase {
       this.setSessionSortMode("created");
     }
     if (isSessionRouteId(this.activeRouteId)) {
-      void this.sessionData.loadActiveSessionLineage(this.getRouteSessionKey());
+      scheduleSidebarSessionLineage({
+        readContext: () => this.context,
+        isConnected: () => this.isConnected,
+        sessionData: this.sessionData,
+        getRouteSessionKey: () => this.getRouteSessionKey(),
+      });
     }
     scheduleSidebarChildSessions(this.sessionData, () => this.childSessionParents());
   }

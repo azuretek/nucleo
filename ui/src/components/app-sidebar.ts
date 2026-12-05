@@ -257,9 +257,38 @@ class AppSidebar extends AppSidebarSessionNavigationElement implements SessionLi
     this.ensureAgentIdentities(identityIds);
   }
 
+  private readonly pendingIdentityIds = new Set<string>();
   ensureAgentIdentities(agentIds: readonly string[]): void {
+    for (const id of agentIds) {
+      this.pendingIdentityIds.add(id);
+    }
     if (this.connected) {
-      void this.context?.agentIdentity.ensure(agentIds);
+      const context = this.context;
+      const client = context?.gateway.snapshot.client;
+      if (context && client) {
+        void context.connectionBootstrap.run(
+          context.agentIdentity,
+          async () => {
+            if (
+              this.context === context &&
+              context.gateway.snapshot.client === client &&
+              this.isConnected
+            ) {
+              while (
+                this.pendingIdentityIds.size > 0 &&
+                this.context === context &&
+                context.gateway.snapshot.client === client &&
+                this.isConnected
+              ) {
+                const pending = [...this.pendingIdentityIds];
+                this.pendingIdentityIds.clear();
+                await context.agentIdentity.ensure(pending);
+              }
+            }
+          },
+          { background: true },
+        );
+      }
     }
   }
 

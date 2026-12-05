@@ -181,6 +181,8 @@ describe("composer microphone picker", () => {
     composerProps.onRequestUpdate = draw;
     draw();
 
+    expect(request).not.toHaveBeenCalled();
+    button(container, t("chat.composer.startVoiceInput")).click();
     await vi.waitFor(() =>
       expect(
         container.querySelectorAll('[data-chat-talk-capability][data-status="unavailable"]'),

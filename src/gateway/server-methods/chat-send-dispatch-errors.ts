@@ -5,7 +5,13 @@ import { renderFailoverCodeUserCopy } from "../../agents/failover/user-copy.js";
 import { DispatchSessionRefreshRequiredError } from "../../auto-reply/reply/dispatch-session-refresh-error.js";
 import { SessionGoalOperationError } from "../../config/sessions/goals-operations.js";
 import { clearAgentRunContext, getAgentRunContext } from "../../infra/agent-run-registry.js";
-import { resolveStateContentionPresentation } from "../../sessions/session-run-error-presentation.js";
+import {
+  findWorkerTaskError,
+  isWorkerBusyFailure,
+  WORKER_BUSY_SUMMARY,
+  resolveStateContentionPresentation,
+} from "../../sessions/session-run-error-presentation.js";
+import { recordGatewaySessionRunFailure } from "../../sessions/session-run-error.js";
 import type { UserTurnTranscriptRecorder } from "../../sessions/user-turn-transcript.js";
 import { captureAgentJobSession, setGatewayDedupeEntry } from "../agent-turn/agent-job.js";
 import { ExpectedProfileMismatchError } from "../expected-profile.js";
@@ -13,6 +19,7 @@ import { chatAbortMarkerTimestampMs, type ChatAbortMarker } from "../server-chat
 import { persistGatewaySessionLifecycleEvent } from "../session-lifecycle-state.js";
 import { SessionMutationAuthorizationChangedError } from "../session-mutation-authorization-error.js";
 import { tryResolveSessionCompatibilityOwnerAgentId } from "../session-request-agent.js";
+import { loadSessionEntry } from "../session-utils.js";
 import { formatForLog } from "../ws-log.js";
 import { buildAbortedChatSendPayload } from "./chat-abort-authorization.js";
 import { broadcastChatError, broadcastChatFinal } from "./chat-broadcast.js";
@@ -54,8 +61,10 @@ function formatChatSendError(error: unknown): string {
       `\n\n${String(error)}`
     );
   }
+  const worker = findWorkerTaskError(error);
   return (
     resolveStateContentionPresentation(error)?.errorMessage ??
+    (worker && worker.code !== "failed" ? WORKER_BUSY_SUMMARY : undefined) ??
     renderAgentHarnessPreflightUserMessage(error) ??
     renderFailoverCodeUserCopy(describeFailoverError(error).code) ??
     String(error)
@@ -104,7 +113,9 @@ export async function handleChatSendSetupError(params: {
   if (restartSafeAdmission) {
     const terminalized = await params
       .terminalizeRestartSafeAdmission({
-        error: errorMessage,
+        error: findWorkerTaskError(params.error)
+          ? String(findWorkerTaskError(params.error))
+          : errorMessage,
         errorKind,
         retryable: shouldRetainAcceptedChatSendRetryIdentity(failureDisposition),
         status: "failed",
@@ -283,7 +294,7 @@ export function createChatSendDispatchErrorLifecycle(params: {
     let restartSafeDispatchFailureTerminalized = false;
     if (restartSafeAdmission && !agentTerminalPersistenceOwnedAtDispatchReject) {
       restartSafeDispatchFailureTerminalized = await terminalizeRestartSafeAdmission({
-        error: errorMessage,
+        error: findWorkerTaskError(err) ? String(findWorkerTaskError(err)) : errorMessage,
         errorKind,
         retryable: shouldRetainAcceptedChatSendRetryIdentity(failureDisposition),
         status: "failed",
@@ -317,7 +328,7 @@ export function createChatSendDispatchErrorLifecycle(params: {
     ) {
       pendingDispatchLifecycleError = {
         endedAt: Date.now(),
-        error: errorMessage,
+        error: findWorkerTaskError(err) ? String(findWorkerTaskError(err)) : errorMessage,
         errorKind,
         sessionId: activeRunAbort.entry?.sessionId ?? backingSessionId ?? clientRunId,
         startedAt: activeRunAbort.entry?.startedAtMs ?? now,
@@ -422,7 +433,26 @@ export function createChatSendDispatchErrorLifecycle(params: {
         ...(agentId ? { agentId } : {}),
         defaultAgentId: tryResolveSessionCompatibilityOwnerAgentId(cfg, sessionKey),
       });
-      if (!hasActiveRun) {
+      if (hasActiveRun && isWorkerBusyFailure(dispatchError.error)) {
+        // Another admission owns the session lifecycle, not this rejected input.
+        // Keep its active row while recording this run-specific retry receipt.
+        const target = loadSessionEntry(sessionKey, { agentId }, cfg);
+        await recordGatewaySessionRunFailure({
+          target: {
+            agentId: target.agentId,
+            sessionKey: target.canonicalKey,
+            storePath: target.storePath,
+            sessionId: dispatchError.sessionId,
+          },
+          runId: clientRunId,
+          error: dispatchError.error,
+        });
+        emitSessionsChanged(context, {
+          sessionKey,
+          ...(agentId ? { agentId } : {}),
+          reason: "chat.dispatch-error",
+        });
+      } else if (!hasActiveRun) {
         try {
           await persistGatewaySessionLifecycleEvent({
             sessionKey,

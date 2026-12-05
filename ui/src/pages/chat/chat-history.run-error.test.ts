@@ -557,3 +557,62 @@ it("restores separately projected contention diagnostics without putting them in
   });
   expect(state.chatMessages).toContainEqual(expect.objectContaining({ content: summary }));
 });
+
+it.each(["retry", "cancel", "different-run", "unrelated-error"] as const)(
+  "retires only the busy footer answered by a history resolution (%s)",
+  async (action) => {
+    const state = makeChatHost({
+      sessionKey: "main",
+      requestHandlers: {
+        "chat.history": {
+          messages: [
+            {
+              role: "custom",
+              customType: "run-failed-before-reply",
+              content: "Server busy",
+              details: { runId: "busy-run", errorKind: "worker_busy", retryable: true },
+              __openclaw: { id: "busy-notice", runId: "busy-run", seq: 1 },
+            },
+            {
+              role: "custom",
+              customType: "run-failed-resolution",
+              content: "Answered",
+              details: {
+                runId: action === "different-run" ? "other-run" : "busy-run",
+                action: action === "retry" ? "retry" : "cancel",
+              },
+              __openclaw: { id: "resolution", seq: 2 },
+            },
+          ],
+          sessionInfo: {
+            key: "main",
+            kind: "direct",
+            updatedAt: 2,
+            status: "failed",
+            hasActiveRun: false,
+            lastRunId: "busy-run",
+            lastRunError: "Server busy",
+          },
+        },
+      },
+    });
+    state.chatRunId = "busy-run";
+    state.chatRunError = { runId: "busy-run", summary: "Server busy" };
+    if (action === "unrelated-error") {
+      state.chatRunError = { runId: "newer-run", summary: "Keep this diagnostic" };
+    }
+    await loadChatHistory(state);
+    if (action === "different-run") {
+      expect(state.chatRunError).toMatchObject({ runId: "busy-run", summary: "Server busy" });
+    } else if (action === "unrelated-error") {
+      expect(state.chatRunError).toMatchObject({
+        runId: "newer-run",
+        summary: "Keep this diagnostic",
+      });
+      expect(state.chatRunId).toBeNull();
+    } else {
+      expect(state.chatRunError).toBeNull();
+      expect(state.chatRunId).toBeNull();
+    }
+  },
+);

@@ -20,6 +20,34 @@ afterEach(() => {
 });
 
 describe("composer voice readiness", () => {
+  it("holds automatic discovery until the composer is usable", async () => {
+    const request = vi.fn().mockResolvedValue(catalog(true));
+    const client = { request } as unknown as GatewayBrowserClient;
+    picker = new ComposerMicrophonePicker(vi.fn());
+    picker.syncCatalog(client, true, false);
+    window.dispatchEvent(new Event("focus"));
+    expect(request).not.toHaveBeenCalled();
+    picker.syncCatalog(client, true, true);
+    await vi.waitFor(() => expect(picker.realtimeStatus).toBe("ready"));
+    expect(request).toHaveBeenCalledOnce();
+  });
+
+  it("does not retain readiness from a replaced connection while discovery is held", async () => {
+    const request = vi.fn().mockResolvedValue(catalog(true));
+    picker = new ComposerMicrophonePicker(vi.fn());
+    picker.syncCatalog({ request } as unknown as GatewayBrowserClient, true);
+    await vi.waitFor(() => expect(picker.realtimeStatus).toBe("ready"));
+    const replacement = vi.fn().mockResolvedValue(catalog(false));
+    picker.syncCatalog({ request: replacement } as unknown as GatewayBrowserClient, true, false);
+    expect(picker.realtimeStatus).toBe("unknown");
+    expect(picker.dictationStatus).toBe("unknown");
+    window.dispatchEvent(new Event("focus"));
+    expect(replacement).not.toHaveBeenCalled();
+    picker.handleOpen();
+    await vi.waitFor(() => expect(picker.realtimeStatus).toBe("unavailable"));
+    expect(replacement).toHaveBeenCalledOnce();
+  });
+
   it("refreshes after returning from login on the same Gateway connection", async () => {
     const request = vi.fn().mockResolvedValueOnce(catalog(false)).mockResolvedValue(catalog(true));
     const client = { request } as unknown as GatewayBrowserClient;

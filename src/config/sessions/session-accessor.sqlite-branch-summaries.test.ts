@@ -4,12 +4,17 @@ import { trackSqliteStatementExecutions } from "../../../test/helpers/sqlite-sta
 import { createTempDirTracker } from "../../../test/helpers/temp-dir.js";
 import { executeSqliteQuerySync } from "../../infra/kysely-sync.js";
 import * as sqliteRuntime from "../../infra/node-sqlite.js";
+import { assertSqliteSchemaContains } from "../../infra/sqlite-schema-contract.js";
+import { extractSqliteTableSchema } from "../../infra/sqlite-schema-sql.js";
 import { runSqliteImmediateTransactionSync } from "../../infra/sqlite-transaction.js";
 import { readOpenClawAgentDatabaseIdentity } from "../../state/openclaw-agent-db-identity.js";
+import { withFreshOpenClawAgentDatabaseReadOnly } from "../../state/openclaw-agent-db-readonly-open.js";
 import {
+  closeOpenClawAgentDatabasesAsync,
   openOpenClawAgentDatabase,
   runOpenClawAgentWriteTransaction,
 } from "../../state/openclaw-agent-db.js";
+import { OPENCLAW_AGENT_SCHEMA_SQL } from "../../state/openclaw-agent-schema.js";
 import { cleanupSessionStateForTest } from "../../test-utils/session-state-cleanup.js";
 import {
   appendTranscriptMessage,
@@ -23,6 +28,10 @@ import { readSessionBranchSummariesInWorker } from "./session-accessor.sqlite-br
 import { getSessionKysely } from "./session-accessor.sqlite-scope.js";
 import { replaceTranscriptEventsSync } from "./session-accessor.sqlite-transcript-write.js";
 import type { SessionBranchListResult } from "./session-accessor.types.js";
+import {
+  backfillBranchNavigationChunk,
+  hasPendingBranchNavigation,
+} from "./session-branch-navigation.js";
 import { prepareTranscriptPayload } from "./transcript-payload.js";
 
 const tempDirs = createTempDirTracker();
@@ -54,7 +63,7 @@ function message(
 const cases: Array<{
   name: string;
   events: Record<string, unknown>[];
-  expected: SessionBranchListResult;
+  expected: Extract<SessionBranchListResult, { status: "ok" }>;
 }> = [
   {
     name: "validates a cycle before accepting its leaf's nonempty text",
@@ -296,6 +305,13 @@ describe("stored branch summary compatibility", () => {
     const scope = await seedStoredBranchEvents(events);
 
     await expect(listSessionBranches(scope)).resolves.toEqual(expected);
+    const database = openOpenClawAgentDatabase({ agentId: scope.agentId, env: scope.env });
+    runSqliteImmediateTransactionSync(database.db, () => {
+      backfillBranchNavigationChunk(database.db);
+    });
+    expect(readSessionBranchSummaries(database, scope.sessionId).branches).toEqual(
+      expected.branches,
+    );
     expect((await loadTranscriptEvents(scope)).slice(1)).toEqual(events);
   });
 });
@@ -392,6 +408,14 @@ it("rejects a malformed unused row before choosing an available headline", async
       created_at: 1,
     }),
   );
+  runSqliteImmediateTransactionSync(database.db, () => {
+    backfillBranchNavigationChunk(database.db);
+  });
+  expect(
+    database.db
+      .prepare("SELECT navigation_json FROM transcript_branch_navigation WHERE seq = 3")
+      .get()?.navigation_json,
+  ).toBe("{invalid");
   await expect(listSessionBranches(scope)).resolves.toEqual({ status: "failed" });
   expect(database.db.isTransaction).toBe(false);
 });
@@ -504,4 +528,188 @@ it("does not hydrate historical identity bodies to build branch navigation", asy
   } finally {
     reads.restore();
   }
+});
+
+it("reads saved navigation without evaluating historical message JSON", async () => {
+  const scope = await seedStoredBranchEvents([]);
+  await appendTranscriptMessage(scope, {
+    eventId: "saved",
+    now: 2_000,
+    message: { role: "user", content: "saved headline" },
+  });
+  const database = openOpenClawAgentDatabase({ agentId: scope.agentId, env: scope.env });
+  database.db.function("json_remove", { varargs: true }, () => {
+    throw new Error("historical body was scanned");
+  });
+  expect(readSessionBranchSummaries(database, scope.sessionId).branches[0]).toMatchObject({
+    headline: "saved headline",
+    messageCount: 1,
+    active: true,
+  });
+});
+
+it("backfills legacy navigation in bounded transactions without changing canonical rows", async () => {
+  const scope = await seedStoredBranchEvents(
+    Array.from({ length: 130 }, (_, i) =>
+      message("legacy-" + i, i ? "legacy-" + (i - 1) : null, "legacy body " + i),
+    ),
+  );
+  const database = openOpenClawAgentDatabase({ agentId: scope.agentId, env: scope.env });
+  const canonical = database.db.prepare("SELECT * FROM transcript_events ORDER BY seq").all();
+  const before = readSessionBranchSummaries(database, scope.sessionId);
+  database.db.exec("DELETE FROM transcript_branch_navigation");
+  expect(hasPendingBranchNavigation(database.db)).toBe(true);
+  expect(readSessionBranchSummaries(database, scope.sessionId)).toEqual(before);
+  runSqliteImmediateTransactionSync(database.db, () => {
+    expect(backfillBranchNavigationChunk(database.db)).not.toBeNull();
+  });
+  expect(database.db.prepare("SELECT count(*) n FROM transcript_branch_navigation").get()?.n).toBe(
+    64,
+  );
+  runSqliteImmediateTransactionSync(database.db, () => {
+    backfillBranchNavigationChunk(database.db);
+  });
+  runSqliteImmediateTransactionSync(database.db, () => {
+    expect(backfillBranchNavigationChunk(database.db)).toBeNull();
+  });
+  expect(hasPendingBranchNavigation(database.db)).toBe(false);
+  expect(database.db.prepare("SELECT * FROM transcript_events ORDER BY seq").all()).toEqual(
+    canonical,
+  );
+  expect(readSessionBranchSummaries(database, scope.sessionId)).toEqual(before);
+});
+
+it("admits old same-version rows without an opening rewrite and rebuilds after reopen", async () => {
+  const scope = await seedStoredBranchEvents([message("reopen", null, "reopened headline")]);
+  const options = { agentId: scope.agentId, env: scope.env };
+  const database = openOpenClawAgentDatabase(options);
+  const before = readSessionBranchSummaries(database, scope.sessionId);
+  const version = database.db.prepare("PRAGMA user_version").get();
+  const priorSchema = OPENCLAW_AGENT_SCHEMA_SQL.replace(
+    extractSqliteTableSchema(OPENCLAW_AGENT_SCHEMA_SQL, "transcript_branch_navigation"),
+    "",
+  );
+  expect(() =>
+    assertSqliteSchemaContains(database.db, "previous same-version reader", priorSchema),
+  ).not.toThrow();
+  database.db.exec("DROP TABLE transcript_branch_navigation");
+  await closeOpenClawAgentDatabasesAsync();
+  const reopened = openOpenClawAgentDatabase(options);
+  expect(reopened.db.prepare("PRAGMA user_version").get()).toEqual(version);
+  expect(reopened.db.prepare("SELECT count(*) n FROM transcript_branch_navigation").get()?.n).toBe(
+    0,
+  );
+  expect(readSessionBranchSummaries(reopened, scope.sessionId)).toEqual(before);
+  runSqliteImmediateTransactionSync(reopened.db, () => {
+    backfillBranchNavigationChunk(reopened.db);
+  });
+  expect(readSessionBranchSummaries(reopened, scope.sessionId)).toEqual(before);
+  await closeOpenClawAgentDatabasesAsync();
+  expect(readSessionBranchSummaries(openOpenClawAgentDatabase(options), scope.sessionId)).toEqual(
+    before,
+  );
+});
+
+it("rejects saved navigation from an older writer's rewritten generation", async () => {
+  const scope = await seedStoredBranchEvents([message("old-generation", null, "old headline")]);
+  const database = openOpenClawAgentDatabase({ agentId: scope.agentId, env: scope.env });
+  runSqliteImmediateTransactionSync(database.db, () => {
+    backfillBranchNavigationChunk(database.db);
+  });
+  expect(hasPendingBranchNavigation(database.db)).toBe(false);
+  database.db
+    .prepare(
+      "UPDATE transcript_events SET event_json = ?, event_zstd = NULL, navigation_json = NULL WHERE session_id = ? AND seq = 2",
+    )
+    .run(JSON.stringify(message("replacement", null, "new headline")), scope.sessionId);
+  database.db
+    .prepare("UPDATE transcript_rewrite_watermarks SET generation = ? WHERE session_id = ?")
+    .run("older-writer-rewrite", scope.sessionId);
+  expect(hasPendingBranchNavigation(database.db)).toBe(true);
+  expect(readSessionBranchSummaries(database, scope.sessionId).branches[0]).toMatchObject({
+    leafEntryId: "replacement",
+    headline: "new headline",
+  });
+  runSqliteImmediateTransactionSync(database.db, () => {
+    backfillBranchNavigationChunk(database.db);
+  });
+  expect(hasPendingBranchNavigation(database.db)).toBe(false);
+  expect(readSessionBranchSummaries(database, scope.sessionId).branches[0]).toMatchObject({
+    leafEntryId: "replacement",
+    headline: "new headline",
+  });
+});
+
+it("reads a previous same-version database read-only first without creating navigation storage", async () => {
+  const scope = await seedStoredBranchEvents([message("readonly", null, "native headline")]);
+  const options = { agentId: scope.agentId, env: scope.env };
+  const database = openOpenClawAgentDatabase(options);
+  const before = readSessionBranchSummaries(database, scope.sessionId);
+  const request = {
+    database: { agentId: scope.agentId, path: database.path },
+    databaseIdentity: readOpenClawAgentDatabaseIdentity(database).identity as string,
+    sessionKey: scope.sessionKey,
+    sessionId: scope.sessionId,
+    lifecycleRevision: loadSessionEntry(scope)?.lifecycleRevision,
+  };
+  database.db.exec("DROP TABLE transcript_branch_navigation");
+  await closeOpenClawAgentDatabasesAsync();
+  expect(
+    withFreshOpenClawAgentDatabaseReadOnly((readonly) => {
+      const statements: string[] = [];
+      const prepare = readonly.db.prepare.bind(readonly.db);
+      vi.spyOn(readonly.db, "prepare").mockImplementation((text) => {
+        statements.push(text);
+        return prepare(text);
+      });
+      expect(readSessionBranchSummaries(readonly, scope.sessionId)).toEqual(before);
+      expect(
+        statements.filter((text) =>
+          /sqlite_schema|table_info|schema_version|user_version/i.test(text),
+        ),
+      ).toEqual([]);
+      expect(() => readonly.db.exec("CREATE TABLE forbidden_write (id INTEGER)")).toThrow();
+      return readonly.db
+        .prepare("SELECT name FROM sqlite_schema WHERE name = 'transcript_branch_navigation'")
+        .get();
+    }, options),
+  ).toEqual({ found: true, value: undefined });
+  expect(readSessionBranchSummariesInWorker(request)).toMatchObject({
+    status: "ok",
+    branches: before.branches,
+  });
+});
+
+it("revisits an older-writer rewrite behind the backfill cursor on the next admission pass", async () => {
+  const scope = await seedStoredBranchEvents(
+    Array.from({ length: 130 }, (_, i) =>
+      message("interleaved-" + i, i ? "interleaved-" + (i - 1) : null, "body " + i),
+    ),
+  );
+  const database = openOpenClawAgentDatabase({ agentId: scope.agentId, env: scope.env });
+  database.db.exec("DELETE FROM transcript_branch_navigation");
+  let cursor = runSqliteImmediateTransactionSync(database.db, () =>
+    backfillBranchNavigationChunk(database.db),
+  );
+  expect(cursor?.seq).toBe(64);
+  database.db
+    .prepare(
+      "UPDATE transcript_events SET event_json = ?, navigation_json = NULL WHERE session_id = ? AND seq = 2",
+    )
+    .run(JSON.stringify(message("rewritten-root", null, "rewritten root")), scope.sessionId);
+  database.db
+    .prepare("UPDATE transcript_rewrite_watermarks SET generation = ? WHERE session_id = ?")
+    .run("interleaved-rewrite", scope.sessionId);
+  const expected = readSessionBranchSummaries(database, scope.sessionId);
+  while (cursor) {
+    const previous = cursor;
+    cursor = runSqliteImmediateTransactionSync(database.db, () =>
+      backfillBranchNavigationChunk(database.db, previous),
+    );
+  }
+  expect(hasPendingBranchNavigation(database.db)).toBe(true);
+  expect(readSessionBranchSummaries(database, scope.sessionId)).toEqual(expected);
+  runSqliteImmediateTransactionSync(database.db, () => backfillBranchNavigationChunk(database.db));
+  expect(hasPendingBranchNavigation(database.db)).toBe(false);
+  expect(readSessionBranchSummaries(database, scope.sessionId)).toEqual(expected);
 });

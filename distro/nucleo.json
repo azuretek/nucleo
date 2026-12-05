@@ -32,6 +32,35 @@
   ],
   "patches": [
     {
+      "n": 43,
+      "pr": null,
+      "branch": "nucleo/saved-branch-and-cached-draw",
+      "runner": "repo",
+      "subject": "save branch navigation, draw cached chat first and prove busy turn actions",
+      "featureOrFix": "branch lists read generation-fenced saved metadata instead of historical message bodies, older read-only stores retain native fallback and bounded background maintenance rebuilds derived rows; the selected chat can draw its bounded cache before authoritative refresh even after connection readiness, unrelated screens do not prewarm chat history, and a controlled gateway proves one retry, cancellation and reload without raw worker diagnostics or stale warnings",
+      "tests": [
+        "src/config/sessions/session-accessor.sqlite-branch-summaries.test.ts",
+        "src/config/sessions/session-accessor.sqlite-branches.test.ts",
+        "src/config/sessions/session-cold-storage.test.ts",
+        "src/config/sessions/session-transcript-reconcile.publication.test.ts",
+        "src/gateway/server-methods/chat-send-dispatch-errors.test.ts",
+        "src/gateway/activation-status-server.test.ts",
+        "ui/src/app/bootstrap.snapshot-prewarm.test.ts",
+        "ui/src/pages/chat/chat-history-warm-startup.test.ts",
+        "ui/src/pages/chat/chat-page-snapshot-custody.test.ts",
+        "ui/src/pages/chat/chat-history.run-error.test.ts",
+        "ui/src/e2e/cache-first-loading.e2e.test.ts",
+        "ui/src/e2e/chat-busy-controlled.real-gateway.e2e.test.ts",
+        "ui/src/app/control-ui-favicon.browser.test.ts",
+        "ui/src/app/overlays.test.ts",
+        "ui/src/components/app-sidebar.lineage-bootstrap.test.ts",
+        "ui/src/pages/chat/chat-history-snapshot-budget.test.ts",
+        "ui/src/pages/chat/chat-composer-actions.test.ts",
+        "ui/src/pages/chat/chat-composer-microphone.test.ts",
+        "ui/src/pages/chat/composer-microphone-picker.test.ts"
+      ]
+    },
+    {
       "n": 42,
       "pr": null,
       "branch": "nucleo/bounded-transcript-loading",
@@ -46,7 +75,11 @@
         "src/config/sessions/session-accessor.sqlite-model-context-equivalence.test.ts",
         "src/config/sessions/session-accessor.sqlite-branch-summaries.test.ts",
         "ui/src/app/gateway-page-activation.test.ts",
-        "ui/src/e2e/chat-loading-deadlines.e2e.test.ts"
+        "ui/src/e2e/chat-loading-deadlines.e2e.test.ts",
+        "ui/src/e2e/cache-first-loading.e2e.test.ts",
+        "ui/src/pages/chat/chat-history-snapshot-budget.test.ts",
+        "ui/src/components/app-sidebar.lineage-bootstrap.test.ts",
+        "ui/src/pages/chat/composer-microphone-picker.test.ts"
       ]
     },
     {

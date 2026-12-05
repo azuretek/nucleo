@@ -217,6 +217,64 @@ test("the E2E runtime is prepared once and the opted-in patches share one runner
   }
 });
 
+test("real Gateway UI readers receive built assets before prebuilt admission", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "patch-ui-prebuilt-"));
+  try {
+    for (const dir of ["scripts", "ui/src/e2e", "test/vitest"]) {
+      fs.mkdirSync(path.join(root, dir), { recursive: true });
+    }
+    const file = "ui/src/e2e/chat-busy-controlled.real-gateway.e2e.test.ts";
+    fs.writeFileSync(path.join(root, file), "");
+    const manifest = path.join(root, "manifest.json");
+    fs.writeFileSync(
+      manifest,
+      JSON.stringify({
+        patches: [{ n: 1, branch: "ui", featureOrFix: "ui", runner: "repo", tests: [file] }],
+      }),
+    );
+    fs.writeFileSync(path.join(root, "scripts/tsx.mjs"), "");
+    fs.writeFileSync(
+      path.join(root, "test/vitest/vitest.e2e.global-setup.ts"),
+      "export default async function setup() {}",
+    );
+    fs.writeFileSync(
+      path.join(root, "scripts/ui.js"),
+      [
+        'const fs = require("node:fs");',
+        'fs.appendFileSync("ui-build-runs", JSON.stringify(process.argv.slice(2)) + "\\n");',
+        'if (fs.existsSync("ui-build-fails")) process.exit(23);',
+        'fs.mkdirSync("dist/control-ui", { recursive: true });',
+        'fs.writeFileSync("dist/control-ui/index.html", "built");',
+      ].join("\n"),
+    );
+    fs.writeFileSync(
+      path.join(root, "scripts/test-projects.mts"),
+      [
+        'import fs from "node:fs";',
+        'fs.appendFileSync("reader-runs", "x");',
+        'if (!fs.existsSync("dist/control-ui/index.html")) throw new Error("UI assets missing");',
+        'if (process.env.OPENCLAW_E2E_USE_PREBUILT_DIST !== "1") throw new Error("runtime not prepared");',
+      ].join("\n"),
+    );
+    const env = { ...process.env, NUCLEO_MANIFEST: manifest };
+    delete env.NODE_TEST_CONTEXT;
+    delete env.OPENCLAW_E2E_USE_PREBUILT_DIST;
+    const run = () =>
+      spawnSync(process.execPath, [runner, root], { encoding: "utf8", timeout: 15_000, env });
+    const green = run();
+    assert.equal(green.status, 0, green.stdout + green.stderr);
+    assert.equal(fs.readFileSync(path.join(root, "ui-build-runs"), "utf8"), '["build"]\n');
+    assert.equal(fs.readFileSync(path.join(root, "reader-runs"), "utf8"), "x");
+    fs.writeFileSync(path.join(root, "ui-build-fails"), "");
+    const red = run();
+    assert.equal(red.status, 1, red.stdout + red.stderr);
+    assert.match(red.stdout, /Control UI preparation failed/);
+    assert.equal(fs.readFileSync(path.join(root, "reader-runs"), "utf8"), "x");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("a patch without a runner keeps bare Vitest and never touches the repository runner", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "patch-bare-default-"));
   try {

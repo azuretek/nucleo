@@ -41,6 +41,17 @@ const LEGACY_STORAGE_TABLES = {
 /** Preserve historical storage contracts before the admitted schema-23 cutover. */
 export function withLegacyAgentStorageSchema(schema: string, version = 21): string {
   let historicalSchema = withoutSessionEntrySnapshotsSchema(schema);
+  const navigationStart = historicalSchema.indexOf(
+    "CREATE TABLE IF NOT EXISTS transcript_branch_navigation (",
+  );
+  if (navigationStart >= 0) {
+    const navigationEnd = historicalSchema.indexOf(
+      "CREATE TABLE IF NOT EXISTS cache_entries (",
+      navigationStart,
+    );
+    historicalSchema =
+      historicalSchema.slice(0, navigationStart) + historicalSchema.slice(navigationEnd);
+  }
   for (const [table, legacySchema] of Object.entries(LEGACY_STORAGE_TABLES)) {
     historicalSchema = historicalSchema.replace(
       extractSqliteTableSchema(historicalSchema, table),

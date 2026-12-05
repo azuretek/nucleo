@@ -67,6 +67,7 @@ import type { ChatSessionSharingState } from "./components/chat-session-sharing.
 import { getTranscriptState } from "./components/chat-thread-interactions.ts";
 import { ChatTranscriptController } from "./components/chat-transcript-controller.ts";
 import type { SessionDiscussionPanelConfig } from "./components/session-discussion-panel.ts";
+import { scheduleControlUiAfterPaint } from "./performance.ts";
 import { hasDirectSessionRun } from "./run-lifecycle.ts";
 import { canAutoFollowChat, handleChatScrollTakeover } from "./scroll.ts";
 import type { ChatMessageCache } from "./session-message-cache.ts";
@@ -121,6 +122,8 @@ export abstract class ChatPaneBase extends OpenClawLightDomElement {
   }
 
   override disconnectedCallback() {
+    this.foregroundPaintReady = false;
+    this.foregroundPaintPending = null;
     this.removeEventListener(
       CHAT_TRANSCRIPT_LOADING_CHANGED_EVENT,
       this.synchronizeForegroundTranscript,
@@ -228,7 +231,34 @@ export abstract class ChatPaneBase extends OpenClawLightDomElement {
     const phase = this.state ? getChatHistoryLoadState(this.state).phase : "idle";
     return phase === "committed" || phase === "failed";
   }
+  private foregroundPaintReady = false;
+  private foregroundPaintPending: object | null = null;
   protected readonly synchronizeForegroundTranscript = () => {
+    const authoritative =
+      this.transcriptReady ||
+      (this.state && getAcceptedChatHistorySession(this.state) !== undefined);
+    if (!authoritative) {
+      this.foregroundPaintReady = false;
+      this.foregroundPaintPending = null;
+    } else if (!this.foregroundPaintReady && !this.foregroundPaintPending) {
+      const paint = {};
+      this.foregroundPaintPending = paint;
+      const state = this.state;
+      if (state) {
+        const client = state.client;
+        const epoch = state.connectionEpoch;
+        scheduleControlUiAfterPaint(state, () => {
+          if (this.foregroundPaintPending !== paint) {
+            return;
+          }
+          this.foregroundPaintPending = null;
+          if (this.state === state && state.client === client && state.connectionEpoch === epoch) {
+            this.foregroundPaintReady = true;
+          }
+          this.synchronizeForegroundTranscript();
+        });
+      }
+    }
     this.context?.connectionBootstrap.setForegroundPane(
       this,
       this.state &&
@@ -240,7 +270,7 @@ export abstract class ChatPaneBase extends OpenClawLightDomElement {
             sessionKey: resolveChatSnapshotKey(this.state, { sessionKey: this.state.sessionKey }),
             client: this.state.client,
             // Established history stays authoritative during live-event reconciliation.
-            ready: this.transcriptReady || getAcceptedChatHistorySession(this.state) !== undefined,
+            ready: Boolean(authoritative && this.foregroundPaintReady),
           }
         : null,
     );

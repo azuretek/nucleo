@@ -195,7 +195,7 @@ export function bootstrapApplication(): ApplicationRuntime {
   });
   const warmBoot = bootRecord !== null && startsApplicationRouter && !hasPendingGateway;
   if (warmBoot) {
-    prewarmBootChat(bootRecord, settings.sessionKey);
+    prewarmBootChat(bootRecord, settings.sessionKey, applicationLocation, basePath);
   }
   const stopWarmBootConnection = subscribeWarmBootConnection(
     gateway,

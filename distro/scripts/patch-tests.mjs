@@ -29,7 +29,7 @@ function findManifest(checkoutArg) {
     }
   }
   console.error("no nucleo.json found; tried:\n  " + candidates.join("\n  "));
-  process.exit(2);
+  return process.exit(2);
 }
 const checkoutArg = process.argv[2];
 const manifest = JSON.parse(readFileSync(findManifest(checkoutArg), "utf8"));
@@ -87,6 +87,30 @@ if (patches.some((p) => usesRepoRunner(p) && (p.tests || []).some((file) => E2E_
     }
   } else {
     e2eFailure = "this tree has no E2E setup (" + E2E_SETUP + ")";
+  }
+}
+// The Gateway fixture serves canonical dist/control-ui, unlike bundled mock readers.
+// E2E runtime setup does not build that UI; prepare it before prebuilt admission
+// disables the repository runner's normal Control UI prerequisite.
+if (
+  !e2eFailure &&
+  patches.some(
+    (p) =>
+      usesRepoRunner(p) &&
+      (p.tests || []).some((file) => file.startsWith("ui/") && E2E_TEST.test(file)),
+  )
+) {
+  console.log("   preparing Control UI assets once for repo-runner browser readers");
+  const ui = spawnSync(process.execPath, ["scripts/ui.js", "build"], {
+    cwd: checkout,
+    env: process.env,
+    stdio: ["ignore", "inherit", "inherit"],
+    timeout: PREPARE_MS,
+    killSignal: "SIGTERM",
+  });
+  if (ui.status !== 0) {
+    e2eFailure = "Control UI preparation failed (rc=" + ui.status + ", signal=" + ui.signal + ")";
+    console.log(e2eFailure);
   }
 }
 // ★ Patches that share a runner share one start of it. Every start transforms the same module graph
@@ -167,7 +191,7 @@ for (const p of patches) {
     timeout: PER_PATCH_MS,
     killSignal: "SIGTERM",
   });
-  const timedOut = r.signal === "SIGTERM" || /ETIMEDOUT/.test(String(r.error && r.error.code));
+  const timedOut = r.signal === "SIGTERM" || String(r.error && r.error.code).includes("ETIMEDOUT");
   const ok = r.status === 0;
   if (ok) {
     held += 1;
@@ -215,7 +239,7 @@ for (const [name, group] of Object.entries(shared)) {
       killSignal: "SIGTERM",
     },
   );
-  const timedOut = r.signal === "SIGTERM" || /ETIMEDOUT/.test(String(r.error && r.error.code));
+  const timedOut = r.signal === "SIGTERM" || String(r.error && r.error.code).includes("ETIMEDOUT");
   const ok = r.status === 0;
   console.log(
     "   " +

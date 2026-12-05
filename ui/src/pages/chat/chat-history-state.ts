@@ -71,7 +71,6 @@ type ChatHistoryPaneRequests = {
 
 export type InitialChatSnapshotHydration = {
   sessionKey: string;
-  startedBeforeReady: boolean;
   promise: Promise<void>;
   readyAt?: number;
   wait?: Promise<boolean>;
@@ -121,10 +120,7 @@ export function waitForInitialChatSnapshot(state: ChatHistoryHost): Promise<bool
   if (!hydration) {
     return undefined;
   }
-  if (
-    !hydration.startedBeforeReady ||
-    !areUiSessionKeysEquivalent(state.sessionKey, hydration.sessionKey)
-  ) {
+  if (!areUiSessionKeysEquivalent(state.sessionKey, hydration.sessionKey)) {
     retireInitialChatSnapshot(state);
     return undefined;
   }
@@ -132,10 +128,11 @@ export function waitForInitialChatSnapshot(state: ChatHistoryHost): Promise<bool
     return hydration.wait;
   }
   const readyAt = (hydration.readyAt ??= Date.now());
-  // The connection owns the budget; mounting offline must not spend it.
+  // The connection bounds how long history waits, not the lifetime of the read.
+  // A slow renderer can spend the budget before IndexedDB returns; its still-current
+  // snapshot may paint until authoritative network history wins or the scope retires.
   const remaining = Math.max(0, 300 - (Date.now() - readyAt));
   if (remaining === 0) {
-    retireInitialChatSnapshot(state);
     return undefined;
   }
   hydration.wait = new Promise<boolean>((resolve) => {
@@ -148,7 +145,7 @@ export function waitForInitialChatSnapshot(state: ChatHistoryHost): Promise<bool
     };
     hydration.complete = () => finish(true);
     hydration.cancel = () => finish(false);
-    const timer = setTimeout(() => finish(true), remaining);
+    const timer = setTimeout(() => resolve(true), remaining);
     void hydration.promise.then(
       () => finish(true),
       () => finish(true),

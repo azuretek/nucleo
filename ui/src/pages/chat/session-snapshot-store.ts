@@ -273,16 +273,9 @@ export class SessionSnapshotStore implements ChatCacheObserver {
       generation === snapshotStoreGeneration && revision === (this.revisions.get(sessionKey) ?? 0);
   }
 
-  async read(
-    sessionKey: string,
-    onPrewarm?: (readyAt: number | undefined) => void,
-  ): Promise<ChatSessionSnapshot | null> {
+  async read(sessionKey: string): Promise<ChatSessionSnapshot | null> {
     const isCurrent = this.captureReadScope(sessionKey);
     const prewarm = consumePrewarmedChatSnapshot(sessionKey);
-    if (prewarm) {
-      // The pane must know the read's origin before deciding whether startup can wait.
-      onPrewarm?.(prewarm.readyAt);
-    }
     const value = await (prewarm?.promise ?? readStoredChatSnapshotRecord(sessionKey));
     if (value === undefined || !isCurrent()) {
       return null;

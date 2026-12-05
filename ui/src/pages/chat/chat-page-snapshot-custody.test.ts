@@ -123,9 +123,8 @@ it.each([false, true])(
     vi.spyOn(SessionSnapshotStore.prototype, "read").mockImplementation(async function (
       this: SessionSnapshotStore,
       key,
-      onPrewarm,
     ) {
-      const snapshot = await originalRead.call(this, key, onPrewarm);
+      const snapshot = await originalRead.call(this, key);
       if (key === "agent:main:main") {
         entered.resolve();
         await release.promise;

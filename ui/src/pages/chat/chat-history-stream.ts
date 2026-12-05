@@ -12,6 +12,10 @@ import type { ChatHistoryResult } from "./chat-history-snapshot.ts";
 import { reconcileChatRunStartup } from "./chat-run-startup.ts";
 import type { ChatState } from "./chat-state-contract.ts";
 import {
+  collectOpenFailedTurnRunIds,
+  readRetryableFailedTurn,
+} from "./components/chat-failed-turn.ts";
+import {
   getChatRunOwner,
   getChatSessionProjection,
   observeChatRunModel,
@@ -194,6 +198,24 @@ export function applyHistoryRun(params: {
       sessionInfo.lastRunId ??
       (localRunId && hasExactHistoryTerminal(state, localRunId) ? localRunId : undefined);
     const knownRun = terminalRunId ? currentRunProjections[terminalRunId] : undefined;
+    const messages = getChatSessionProjection(state).entries.map((entry) => entry.message);
+    // A recorded answer retires only its busy turn, not other diagnostics in this pane.
+    if (
+      terminalRunId &&
+      messages.some((message) => readRetryableFailedTurn(message) === terminalRunId) &&
+      !collectOpenFailedTurnRunIds(messages).has(terminalRunId)
+    ) {
+      const previousError = state.chatRunError;
+      if (state.chatRunId === terminalRunId) {
+        reconcileChatRunFromSessionRow(state, sessionInfo, { publishRunStatus: false });
+      }
+      state.chatRunError = previousError;
+      if (state.chatRunError?.runId === terminalRunId) {
+        state.chatRunError = null;
+      }
+      return;
+    }
+
     if (
       terminalRunId &&
       (sessionInfo.status === "done" ||

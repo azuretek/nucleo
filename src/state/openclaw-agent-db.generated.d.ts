@@ -540,6 +540,13 @@ export interface TrajectoryRuntimeEvents {
   session_id: string;
 }
 
+export interface TranscriptBranchNavigation {
+  generation: string | null;
+  navigation_json: string;
+  seq: number;
+  session_id: string;
+}
+
 export interface TranscriptEventIdentities {
   created_at: number;
   event_id: string;
@@ -619,6 +626,7 @@ export interface DB {
   standing_intents_fts_docsize: StandingIntentsFtsDocsize;
   standing_intents_fts_idx: StandingIntentsFtsIdx;
   trajectory_runtime_events: TrajectoryRuntimeEvents;
+  transcript_branch_navigation: TranscriptBranchNavigation;
   transcript_event_identities: TranscriptEventIdentities;
   transcript_events: TranscriptEvents;
   transcript_rewrite_watermarks: TranscriptRewriteWatermarks;
