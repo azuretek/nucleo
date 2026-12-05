@@ -1,5 +1,6 @@
 import { sql } from "kysely";
 import { iterateSqliteQuerySync, prepareSqliteQuerySync } from "../../infra/kysely-sync.js";
+import { getAdmittedSqliteSchemaFacts } from "../../infra/sqlite-schema-facts.js";
 import type { OpenClawAgentDatabase } from "../../state/openclaw-agent-db.js";
 import { getSessionKysely } from "./session-accessor.sqlite-scope.js";
 import type { SessionBranchSummary } from "./session-accessor.types.js";
@@ -33,20 +34,29 @@ export function readSessionBranchSummaries(
 ): SessionBranchSummaries {
   return readHotSessionTranscriptSnapshot(database, sessionId, "events", () => {
     const db = getSessionKysely(database.db);
-    const navigationQuery = db
-      .selectFrom("transcript_events")
-      .leftJoin("transcript_branch_navigation as branch", (join) =>
-        join
-          .onRef("branch.session_id", "=", "transcript_events.session_id")
-          .onRef("branch.seq", "=", "transcript_events.seq")
-          .on(branchNavigationGenerationMatches()),
-      )
-      .select([
-        "transcript_events.seq as seq",
-        /* kysely-allow-raw: saved navigation avoids touching legacy bodies; fallback preserves parser behavior. */ sql<string>`coalesce(branch.navigation_json, ${branchNavigationSql()})`.as(
-          "event_json",
-        ),
-      ])
+    const schema = getAdmittedSqliteSchemaFacts(database.db);
+    if (!schema) {
+      throw new Error("Branch summary reads require admitted schema facts");
+    }
+    // Read-only admission never installs optional same-version projection storage.
+    // Its recorded table facts choose the exact native fallback without probing each read.
+    const events = db.selectFrom("transcript_events");
+    const navigation = schema.tables.has("transcript_branch_navigation")
+      ? events
+          .leftJoin("transcript_branch_navigation as branch", (join) =>
+            join
+              .onRef("branch.session_id", "=", "transcript_events.session_id")
+              .onRef("branch.seq", "=", "transcript_events.seq")
+              .on(branchNavigationGenerationMatches()),
+          )
+          .select([
+            "transcript_events.seq as seq",
+            /* kysely-allow-raw: saved navigation avoids legacy bodies; fallback preserves parser behavior. */ sql<string>`coalesce(branch.navigation_json, ${branchNavigationSql()})`.as(
+              "event_json",
+            ),
+          ])
+      : events.select(["transcript_events.seq as seq", branchNavigationSql().as("event_json")]);
+    const navigationQuery = navigation
       .select((eb) =>
         eb
           .selectFrom("transcript_event_identities")
