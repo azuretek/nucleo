@@ -14,6 +14,62 @@ afterEach(() => {
 });
 
 describe("Gateway page activation", () => {
+  it("does not replace an in-flight recovery for staggered foreground signals", async () => {
+    const client = { needsWakeReconnect: true };
+    const gateway: {
+      snapshot: { phase: "connected" | "connecting"; client: typeof client };
+      connect: ReturnType<typeof vi.fn>;
+    } = { snapshot: { phase: "connected", client }, connect: vi.fn() };
+    gateway.connect.mockImplementation(() => {
+      gateway.snapshot.phase = "connecting";
+    });
+    const dispose = startGatewayPageActivation(gateway, document, window);
+    try {
+      window.dispatchEvent(new Event("online"));
+      await Promise.resolve();
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+      await Promise.resolve();
+      expect(gateway.connect).toHaveBeenCalledOnce();
+      await vi.waitFor(() => expect(refreshControlUiServiceWorker).toHaveBeenCalled());
+    } finally {
+      dispose();
+    }
+  });
+
+  it("replaces a recovery still connecting after the page was hidden again", async () => {
+    const first = { needsWakeReconnect: true };
+    const second = { needsWakeReconnect: true };
+    const gateway: {
+      snapshot: { phase: "connected" | "connecting"; client: typeof first };
+      connect: ReturnType<typeof vi.fn>;
+    } = { snapshot: { phase: "connected", client: first }, connect: vi.fn() };
+    gateway.connect.mockImplementation(() => {
+      gateway.snapshot = { phase: "connecting", client: second };
+    });
+    let visibility: DocumentVisibilityState = "visible";
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => visibility,
+    });
+    const dispose = startGatewayPageActivation(gateway, document, window);
+    try {
+      window.dispatchEvent(new Event("online"));
+      await Promise.resolve();
+      expect(gateway.connect).toHaveBeenCalledTimes(1);
+      visibility = "hidden";
+      document.dispatchEvent(new Event("visibilitychange"));
+      visibility = "visible";
+      document.dispatchEvent(new Event("visibilitychange"));
+      await Promise.resolve();
+      expect(gateway.connect).toHaveBeenCalledTimes(2);
+      // Settle both activations before the next test counts service worker refreshes.
+      await vi.waitFor(() => expect(refreshControlUiServiceWorker).toHaveBeenCalledTimes(2));
+    } finally {
+      dispose();
+      Reflect.deleteProperty(document, "visibilityState");
+    }
+  });
+
   it.each(["connecting", "starting", "connected", "reconnecting"] as const)(
     "recovers stale retryable %s state without page navigation",
     async (phase) => {
