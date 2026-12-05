@@ -89,6 +89,27 @@ if (patches.some((p) => usesRepoRunner(p) && (p.tests || []).some((file) => E2E_
     e2eFailure = "this tree has no E2E setup (" + E2E_SETUP + ")";
   }
 }
+// ★ Patches that share a runner share one start of it. Every start transforms the same module graph
+// again, so one start per patch spent most of the step starting up. Every listed file still runs,
+// once, and a red shared run stays red: its patches are reported unsatisfied together and nothing is
+// rerun in subsets, because a subset rerun can only turn a red into a green.
+// ★ Bounded per run. An unbounded wait means one hung integration test stalls the whole suite
+// silently, which is indistinguishable from "still working" and wastes the run. A shared run keeps
+// the budget its patches had between them, so sharing a start never tightens or loosens the bound.
+const PER_PATCH_MS = 10 * 60 * 1000;
+const repoRunner = ["scripts/tsx.mjs", "scripts/test-projects.mts"];
+const shared = {
+  vitest: { label: "bare Vitest", patches: [], files: new Set() },
+  repo: { label: "repository runner", patches: [], files: new Set() },
+};
+const report = (p, mark, text) =>
+  console.log(String(p.n).padStart(2) + " " + p.branch.padEnd(46) + mark + " " + text);
+const timeoutNote = (ms) =>
+  console.log(
+    "     timed out after " +
+      Math.round(ms / 60000) +
+      " minutes; a bounded failure is a result, an unbounded one is not",
+  );
 for (const p of patches) {
   // The step definition names the patches it covers, so a patch never has to know about the
   // build. A patch with no test file of its own is satisfied only when a declared step covers it.
@@ -97,45 +118,22 @@ for (const p of patches) {
   );
   if (!(p.tests || []).length && coveringStep) {
     held += 1;
-    console.log(
-      String(p.n).padStart(2) +
-        " " +
-        p.branch.padEnd(46) +
-        " GATE  covered by the " +
-        coveringStep.name +
-        " step",
-    );
+    report(p, " GATE ", " covered by the " + coveringStep.name + " step");
     continue;
   }
   const files = (p.tests || []).filter((f) => existsSync(checkout + "/" + f));
   if (!files.length || files.length !== (p.tests || []).length) {
-    console.log(
-      String(p.n).padStart(2) +
-        " " +
-        p.branch.padEnd(46) +
-        " FAIL  one or more declared tests are absent from this tree",
-    );
+    report(p, " FAIL ", " one or more declared tests are absent from this tree");
     missing.push(p.branch + " (tests absent)");
     continue;
   }
-  // ★ Bounded per patch. An unbounded wait means one hung integration test stalls the whole
-  // suite silently, which is indistinguishable from "still working" and wastes the run.
-  const PER_PATCH_MS = 10 * 60 * 1000;
   const nodeTests = files.every((file) => file.startsWith("distro/") && file.endsWith(".test.mjs"));
   // An opted-in patch runs through the checkout's own test runner, the command `pnpm test` runs. It
   // routes each file to the config that owns it and prepares the compiled workers some tests need;
   // under bare Vitest those tests fail for want of a runtime they never run without.
   const repo = !nodeTests && usesRepoRunner(p);
-  const repoRunner = ["scripts/tsx.mjs", "scripts/test-projects.mts"];
   if (repo && !repoRunner.every((file) => existsSync(join(checkout, file)))) {
-    console.log(
-      String(p.n).padStart(2) +
-        " " +
-        p.branch.padEnd(46) +
-        " FAIL  this tree has no repository test runner (" +
-        repoRunner.join(", ") +
-        ")",
-    );
+    report(p, " FAIL ", " this tree has no repository test runner (" + repoRunner.join(", ") + ")");
     missing.push(p.branch + " (no test runner)");
     continue;
   }
@@ -143,31 +141,32 @@ for (const p of patches) {
   // only test files go to the runner, which rejects any explicit target that matches no test file.
   const testFiles = repo ? files.filter((file) => TEST_FILE.test(file)) : files;
   if (!testFiles.length) {
-    console.log(String(p.n).padStart(2) + " " + p.branch.padEnd(46) + " FAIL  no test file listed");
+    report(p, " FAIL ", " no test file listed");
     missing.push(p.branch + " (no test file)");
     continue;
   }
   if (repo && e2eFailure && files.some((file) => E2E_TEST.test(file))) {
-    console.log(String(p.n).padStart(2) + " " + p.branch.padEnd(46) + " FAIL  " + e2eFailure);
+    report(p, " FAIL ", " " + e2eFailure);
     missing.push(p.branch + " (E2E runtime)");
     continue;
   }
-  const r = spawnSync(
-    nodeTests || repo ? process.execPath : "pnpm",
-    nodeTests
-      ? ["--test", ...files]
-      : repo
-        ? ["--import", "./" + repoRunner[0], repoRunner[1], ...testFiles]
-        : ["exec", "vitest", "run", ...files],
-    {
-      cwd: checkout,
-      env: repo ? runnerEnv : process.env,
-      encoding: "utf8",
-      maxBuffer: 1 << 30,
-      timeout: PER_PATCH_MS,
-      killSignal: "SIGTERM",
-    },
-  );
+  if (!nodeTests) {
+    const group = shared[repo ? "repo" : "vitest"];
+    group.patches.push(p);
+    for (const file of testFiles) {
+      group.files.add(file);
+    }
+    continue;
+  }
+  // Our own Node tests start in milliseconds, so each patch keeps its own run and its own verdict.
+  const r = spawnSync(process.execPath, ["--test", ...files], {
+    cwd: checkout,
+    env: process.env,
+    encoding: "utf8",
+    maxBuffer: 1 << 30,
+    timeout: PER_PATCH_MS,
+    killSignal: "SIGTERM",
+  });
   const timedOut = r.signal === "SIGTERM" || /ETIMEDOUT/.test(String(r.error && r.error.code));
   const ok = r.status === 0;
   if (ok) {
@@ -175,21 +174,70 @@ for (const p of patches) {
   } else {
     missing.push(p.branch);
   }
-  const mark = ok ? " HELD " : timedOut ? " TIME " : " FAIL ";
-  console.log(
-    String(p.n).padStart(2) + " " + p.branch.padEnd(46) + mark + " " + p.featureOrFix.slice(0, 58),
-  );
+  report(p, ok ? " HELD " : timedOut ? " TIME " : " FAIL ", p.featureOrFix.slice(0, 58));
   // A red patch prints its own test output, so the gate log shows the failing assertion
   // rather than a bare FAIL that has to be reproduced by hand.
   if (!ok) {
     console.log(String((r.stdout || "") + (r.stderr || "")).slice(-6000));
   }
   if (timedOut) {
-    console.log(
-      "     timed out after " +
-        Math.round(PER_PATCH_MS / 60000) +
-        " minutes; a bounded failure is a result, an unbounded one is not",
-    );
+    timeoutNote(PER_PATCH_MS);
+  }
+}
+for (const [name, group] of Object.entries(shared)) {
+  if (!group.patches.length) {
+    continue;
+  }
+  const files = [...group.files];
+  const bound = PER_PATCH_MS * group.patches.length;
+  console.log(
+    "   " +
+      group.label +
+      ": one run of " +
+      files.length +
+      " unique files for " +
+      group.patches.length +
+      " patches",
+  );
+  const started = Date.now();
+  // The output streams to the step log as it is written, so a red run shows its failing test
+  // there and a large run is never held in memory.
+  const r = spawnSync(
+    name === "repo" ? process.execPath : "pnpm",
+    name === "repo"
+      ? ["--import", "./" + repoRunner[0], repoRunner[1], ...files]
+      : ["exec", "vitest", "run", ...files],
+    {
+      cwd: checkout,
+      env: name === "repo" ? runnerEnv : process.env,
+      stdio: ["ignore", "inherit", "inherit"],
+      timeout: bound,
+      killSignal: "SIGTERM",
+    },
+  );
+  const timedOut = r.signal === "SIGTERM" || /ETIMEDOUT/.test(String(r.error && r.error.code));
+  const ok = r.status === 0;
+  console.log(
+    "   " +
+      group.label +
+      ": rc=" +
+      r.status +
+      (r.signal ? " signal=" + r.signal : "") +
+      (r.error ? " error=" + r.error.message : "") +
+      " in " +
+      Math.round((Date.now() - started) / 1000) +
+      "s",
+  );
+  for (const p of group.patches) {
+    if (ok) {
+      held += 1;
+    } else {
+      missing.push(p.branch + " (shared " + group.label + " run)");
+    }
+    report(p, ok ? " HELD " : timedOut ? " TIME " : " FAIL ", p.featureOrFix.slice(0, 58));
+  }
+  if (timedOut) {
+    timeoutNote(bound);
   }
 }
 console.log("== patch tests held=" + held + " of " + patches.length + " ==");

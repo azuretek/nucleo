@@ -9,13 +9,14 @@ import { fileURLToPath } from "node:url";
 const runner = fileURLToPath(new URL("./patch-tests.mjs", import.meta.url));
 
 // A stand-in for pnpm that records how the gate invoked bare Vitest.
-function fakePnpm(root) {
+function fakePnpm(root, { fail = false } = {}) {
   const bin = path.join(root, "bin");
   fs.mkdirSync(bin, { recursive: true });
   const pnpm = path.join(bin, "pnpm");
   fs.writeFileSync(
     pnpm,
-    '#!/bin/sh\necho "$* prebuilt=${OPENCLAW_E2E_USE_PREBUILT_DIST:-none}" >> pnpm-runs\n',
+    '#!/bin/sh\necho "$* prebuilt=${OPENCLAW_E2E_USE_PREBUILT_DIST:-none}" >> pnpm-runs\n' +
+      (fail ? 'echo "a listed test failed"\nexit 1\n' : ""),
   );
   fs.chmodSync(pnpm, 0o755);
   return bin;
@@ -131,7 +132,7 @@ test("an opted-in patch runs through the checkout's own test runner and propagat
   }
 });
 
-test("the E2E runtime is prepared once and every opted-in patch with an E2E test reuses it", () => {
+test("the E2E runtime is prepared once and the opted-in patches share one runner start", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "patch-e2e-once-"));
   try {
     for (const dir of ["scripts", "src", "test/vitest"]) {
@@ -174,7 +175,7 @@ test("the E2E runtime is prepared once and every opted-in patch with an E2E test
       path.join(root, "scripts/test-projects.mts"),
       [
         'import fs from "node:fs";',
-        'fs.appendFileSync("runner-runs", JSON.stringify({ file: process.argv[2], prebuilt: process.env.OPENCLAW_E2E_USE_PREBUILT_DIST ?? null }) + "\\n");',
+        'fs.appendFileSync("runner-runs", JSON.stringify({ args: process.argv.slice(2), prebuilt: process.env.OPENCLAW_E2E_USE_PREBUILT_DIST ?? null }) + "\\n");',
       ].join("\n"),
     );
     const bin = fakePnpm(root);
@@ -200,11 +201,7 @@ test("the E2E runtime is prepared once and every opted-in patch with an E2E test
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line));
-    assert.deepEqual(runs, [
-      { file: e2e[0], prebuilt: "1" },
-      { file: e2e[1], prebuilt: "1" },
-      { file: "src/plain.test.ts", prebuilt: "1" },
-    ]);
+    assert.deepEqual(runs, [{ args: [...e2e, "src/plain.test.ts"], prebuilt: "1" }]);
     fs.writeFileSync(path.join(root, "setup-fails"), "");
     fs.rmSync(path.join(root, "runner-runs"));
     const red = run();
@@ -212,7 +209,7 @@ test("the E2E runtime is prepared once and every opted-in patch with an E2E test
     assert.match(red.stdout, /E2E runtime preparation failed/);
     assert.match(red.stdout, /held=2 of 4/);
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, "runner-runs"), "utf8").trim()), {
-      file: "src/plain.test.ts",
+      args: ["src/plain.test.ts"],
       prebuilt: null,
     });
   } finally {
@@ -250,6 +247,96 @@ test("a patch without a runner keeps bare Vitest and never touches the repositor
     assert.equal(
       fs.readFileSync(path.join(root, "pnpm-runs"), "utf8"),
       "exec vitest run " + files.join(" ") + " prebuilt=none\n",
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// Two bare-Vitest patches that share a test file, each with one file of its own.
+function sharedFixture(root) {
+  fs.mkdirSync(path.join(root, "src"), { recursive: true });
+  for (const file of ["src/one.test.ts", "src/shared.test.ts", "src/two.test.ts"]) {
+    fs.writeFileSync(path.join(root, file), "");
+  }
+  const manifest = path.join(root, "manifest.json");
+  fs.writeFileSync(
+    manifest,
+    JSON.stringify({
+      patches: [
+        {
+          n: 1,
+          branch: "one",
+          featureOrFix: "one",
+          tests: ["src/one.test.ts", "src/shared.test.ts"],
+        },
+        {
+          n: 2,
+          branch: "two",
+          featureOrFix: "two",
+          tests: ["src/shared.test.ts", "src/two.test.ts"],
+        },
+      ],
+    }),
+  );
+  return manifest;
+}
+
+test("bare-Vitest patches share one start and run each listed file once", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "patch-shared-start-"));
+  try {
+    const manifest = sharedFixture(root);
+    const bin = fakePnpm(root);
+    const env = {
+      ...process.env,
+      NUCLEO_MANIFEST: manifest,
+      PATH: bin + path.delimiter + process.env.PATH,
+    };
+    delete env.NODE_TEST_CONTEXT;
+    delete env.OPENCLAW_E2E_USE_PREBUILT_DIST;
+    const r = spawnSync(process.execPath, [runner, root], {
+      encoding: "utf8",
+      timeout: 15_000,
+      env,
+    });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /one run of 3 unique files for 2 patches/);
+    assert.match(r.stdout, /held=2 of 2/);
+    assert.equal(
+      fs.readFileSync(path.join(root, "pnpm-runs"), "utf8"),
+      "exec vitest run src/one.test.ts src/shared.test.ts src/two.test.ts prebuilt=none\n",
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a red shared run fails every patch it carries and is never rerun in subsets", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "patch-shared-red-"));
+  try {
+    const manifest = sharedFixture(root);
+    const bin = fakePnpm(root, { fail: true });
+    const env = {
+      ...process.env,
+      NUCLEO_MANIFEST: manifest,
+      PATH: bin + path.delimiter + process.env.PATH,
+    };
+    delete env.NODE_TEST_CONTEXT;
+    const r = spawnSync(process.execPath, [runner, root], {
+      encoding: "utf8",
+      timeout: 15_000,
+      env,
+    });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /a listed test failed/);
+    assert.match(r.stdout, /held=0 of 2/);
+    assert.match(
+      r.stdout,
+      /not satisfied: one \(shared bare Vitest run\), two \(shared bare Vitest run\)/,
+    );
+    assert.equal(
+      fs.readFileSync(path.join(root, "pnpm-runs"), "utf8").trim().split("\n").length,
+      1,
     );
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
