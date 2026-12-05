@@ -7,9 +7,11 @@ import { SessionGoalOperationError } from "../../config/sessions/goals-operation
 import { clearAgentRunContext, getAgentRunContext } from "../../infra/agent-run-registry.js";
 import {
   findWorkerTaskError,
+  isWorkerBusyFailure,
   WORKER_BUSY_SUMMARY,
   resolveStateContentionPresentation,
 } from "../../sessions/session-run-error-presentation.js";
+import { recordGatewaySessionRunFailure } from "../../sessions/session-run-error.js";
 import type { UserTurnTranscriptRecorder } from "../../sessions/user-turn-transcript.js";
 import { captureAgentJobSession, setGatewayDedupeEntry } from "../agent-turn/agent-job.js";
 import { ExpectedProfileMismatchError } from "../expected-profile.js";
@@ -17,6 +19,7 @@ import { chatAbortMarkerTimestampMs, type ChatAbortMarker } from "../server-chat
 import { persistGatewaySessionLifecycleEvent } from "../session-lifecycle-state.js";
 import { SessionMutationAuthorizationChangedError } from "../session-mutation-authorization-error.js";
 import { tryResolveSessionCompatibilityOwnerAgentId } from "../session-request-agent.js";
+import { loadSessionEntry } from "../session-utils.js";
 import { formatForLog } from "../ws-log.js";
 import { buildAbortedChatSendPayload } from "./chat-abort-authorization.js";
 import { broadcastChatError, broadcastChatFinal } from "./chat-broadcast.js";
@@ -430,7 +433,26 @@ export function createChatSendDispatchErrorLifecycle(params: {
         ...(agentId ? { agentId } : {}),
         defaultAgentId: tryResolveSessionCompatibilityOwnerAgentId(cfg, sessionKey),
       });
-      if (!hasActiveRun) {
+      if (hasActiveRun && isWorkerBusyFailure(dispatchError.error)) {
+        // Another admission owns the session lifecycle, not this rejected input.
+        // Keep its active row while recording this run-specific retry receipt.
+        const target = loadSessionEntry(sessionKey, { agentId }, cfg);
+        await recordGatewaySessionRunFailure({
+          target: {
+            agentId: target.agentId,
+            sessionKey: target.canonicalKey,
+            storePath: target.storePath,
+            sessionId: dispatchError.sessionId,
+          },
+          runId: clientRunId,
+          error: dispatchError.error,
+        });
+        emitSessionsChanged(context, {
+          sessionKey,
+          ...(agentId ? { agentId } : {}),
+          reason: "chat.dispatch-error",
+        });
+      } else if (!hasActiveRun) {
         try {
           await persistGatewaySessionLifecycleEvent({
             sessionKey,

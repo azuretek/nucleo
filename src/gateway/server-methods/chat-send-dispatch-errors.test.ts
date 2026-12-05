@@ -177,6 +177,13 @@ describe("createChatSendDispatchErrorLifecycle", () => {
       policyFailure: false,
       sessionChanged: false,
     },
+    {
+      settlement: "concurrent",
+      missingProfile: false,
+      policyFailure: false,
+      sessionChanged: false,
+      workerBusy: true,
+    },
     { settlement: "fallback", missingProfile: true, policyFailure: false, sessionChanged: false },
     {
       settlement: "restart-safe",
@@ -217,11 +224,12 @@ describe("createChatSendDispatchErrorLifecycle", () => {
         };
         const runId = "dispatch-failure-run";
         const restartSafe = settlement === "restart-safe";
+        const concurrent = settlement === "concurrent";
         await upsertSessionEntryCore(target, {
           sessionId: target.sessionId,
           updatedAt: 1_000,
           startedAt: 1_000,
-          lifecycleRunId: runId,
+          lifecycleRunId: concurrent ? "another-active-run" : runId,
           status: "running",
           ...(restartSafe
             ? {
@@ -276,7 +284,18 @@ describe("createChatSendDispatchErrorLifecycle", () => {
             agentRunSeq,
             broadcast,
             broadcastToConnIds: vi.fn(),
-            chatAbortControllers: new Map(),
+            chatAbortControllers: concurrent
+              ? new Map([
+                  [
+                    "another-active-run",
+                    {
+                      sessionKey: target.sessionKey,
+                      sessionId: target.sessionId,
+                      agentId: target.agentId,
+                    },
+                  ],
+                ])
+              : new Map(),
             chatRunState,
             dedupe: new Map(),
             getRuntimeConfig: () => ({}),
@@ -345,7 +364,11 @@ describe("createChatSendDispatchErrorLifecycle", () => {
         expect(previewGroup?.signal.aborted).toBe(true);
 
         expect(warn).not.toHaveBeenCalled();
-        expect(loadSessionEntry(target)).toMatchObject({ status: "failed", lastRunId: runId });
+        expect(loadSessionEntry(target)).toMatchObject(
+          concurrent
+            ? { status: "running", lifecycleRunId: "another-active-run" }
+            : { status: "failed", lastRunId: runId },
+        );
         const messages = (await loadTranscriptEvents(target)).filter(
           (entry) =>
             isRecord(entry) && (entry.type === "message" || entry.type === "custom_message"),

@@ -60,6 +60,23 @@ suite.define(() => {
       const send = await gateway.waitForRequest("chat.send");
       expect(send.params).toMatchObject({ queueMode: "steer" });
       expect(await page.locator("[data-failed-turn]").count()).toBe(0);
+      await gateway.setMethodResponse("sessions.list", {
+        ts: Date.now(),
+        path: "fixture",
+        count: 1,
+        defaults: { modelProvider: "fixture", model: "fixture" },
+        sessions: [
+          {
+            key: sessionKey,
+            sessionId,
+            kind: "direct",
+            updatedAt: 3,
+            hasActiveRun: false,
+            activeRunIds: [],
+            status: "done",
+          },
+        ],
+      });
       await gateway.setMethodResponse("chat.startup", {
         messages: [message],
         sessionId,
