@@ -220,8 +220,9 @@ test("the E2E runtime is prepared once and the opted-in patches share one runner
 test("real Gateway UI readers receive built assets before prebuilt admission", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "patch-ui-prebuilt-"));
   try {
-    for (const dir of ["scripts", "ui/src/e2e", "test/vitest"])
+    for (const dir of ["scripts", "ui/src/e2e", "test/vitest"]) {
       fs.mkdirSync(path.join(root, dir), { recursive: true });
+    }
     const file = "ui/src/e2e/chat-busy-controlled.real-gateway.e2e.test.ts";
     fs.writeFileSync(path.join(root, file), "");
     const manifest = path.join(root, "manifest.json");

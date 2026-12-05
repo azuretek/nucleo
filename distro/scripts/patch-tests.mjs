@@ -29,7 +29,7 @@ function findManifest(checkoutArg) {
     }
   }
   console.error("no nucleo.json found; tried:\n  " + candidates.join("\n  "));
-  process.exit(2);
+  return process.exit(2);
 }
 const checkoutArg = process.argv[2];
 const manifest = JSON.parse(readFileSync(findManifest(checkoutArg), "utf8"));
@@ -191,7 +191,7 @@ for (const p of patches) {
     timeout: PER_PATCH_MS,
     killSignal: "SIGTERM",
   });
-  const timedOut = r.signal === "SIGTERM" || /ETIMEDOUT/.test(String(r.error && r.error.code));
+  const timedOut = r.signal === "SIGTERM" || String(r.error && r.error.code).includes("ETIMEDOUT");
   const ok = r.status === 0;
   if (ok) {
     held += 1;
@@ -239,7 +239,7 @@ for (const [name, group] of Object.entries(shared)) {
       killSignal: "SIGTERM",
     },
   );
-  const timedOut = r.signal === "SIGTERM" || /ETIMEDOUT/.test(String(r.error && r.error.code));
+  const timedOut = r.signal === "SIGTERM" || String(r.error && r.error.code).includes("ETIMEDOUT");
   const ok = r.status === 0;
   console.log(
     "   " +
