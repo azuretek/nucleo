@@ -12,7 +12,6 @@ import { isGatewayExternallySupervised } from "../../infra/gateway-supervision.j
 import { isPathInside } from "../../infra/path-guards.js";
 import { runtimeProcessEntrypoints } from "../../infra/runtime-process-entrypoints.js";
 import { resolveRuntimeWorkerUrl } from "../../infra/runtime-worker-url.js";
-import { runSqliteDeferredTransactionSync } from "../../infra/sqlite-transaction.js";
 import { createSubsystemLogger } from "../../logging/subsystem.js";
 import { withOpenClawAgentDatabaseReadOnly } from "../../state/openclaw-agent-db-readonly.js";
 import { captureAgentDatabaseCloseFence } from "../../state/openclaw-agent-db-resources.js";
@@ -47,8 +46,6 @@ import {
 } from "./session-branch-navigation.js";
 import {
   deleteOrphanedTranscriptIndexRowsInTransaction,
-  hasOrphanedTranscriptIndexRows,
-  hasSessionsNeedingTranscriptIndexReconcile,
   listSessionsNeedingTranscriptIndexReconcile,
   sessionTranscriptIndexNeedsReconcile,
 } from "./session-transcript-index.js";
@@ -69,6 +66,7 @@ import {
   runSessionTranscriptReconcileOperation,
   type SessionTranscriptReconcileOperation,
 } from "./session-transcript-reconcile-pool.js";
+import { isTranscriptReconcilePreflightClean } from "./session-transcript-reconcile-preflight.js";
 import type {
   EncodedTranscriptFtsChunk,
   SessionTranscriptReconcileWorkerInput,
@@ -228,23 +226,7 @@ async function reconcilePreparedTranscriptIndexes(
         const clean = await runExclusiveSqliteSessionWrite(
           databaseOptions,
           async () => {
-            try {
-              const pending = withOpenClawAgentDatabaseReadOnly(
-                ({ db }) =>
-                  runSqliteDeferredTransactionSync(
-                    db,
-                    () =>
-                      hasSessionsNeedingTranscriptIndexReconcile(db) ||
-                      hasOrphanedTranscriptIndexRows(db) ||
-                      hasPendingBranchNavigation(db),
-                  ),
-                databaseOptions,
-              );
-              return pending.found && !pending.value;
-            } catch {
-              // Preserve the writable owner's repair and integrity refusal for uncertain reads.
-              return false;
-            }
+            return isTranscriptReconcilePreflightClean(databaseOptions);
           },
           "sessions.transcript-index.preflight",
         );

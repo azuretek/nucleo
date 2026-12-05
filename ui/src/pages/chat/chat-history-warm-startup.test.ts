@@ -245,39 +245,51 @@ describe("first chat startup snapshot ordering", () => {
     );
   });
 
-  it("caps the wait at 300 ms from connection readiness and fences a late stored snapshot", async () => {
-    const h = mountPane();
-    const network = createDeferred<typeof h.liveResult>();
-    h.request.mockReturnValueOnce(network.promise);
-    await vi.advanceTimersByTimeAsync(1_000);
-    h.connect();
-    await vi.advanceTimersByTimeAsync(100);
-    const loading = h.start();
-    await vi.advanceTimersByTimeAsync(199);
-    expect(h.request).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(h.request).toHaveBeenCalledExactlyOnceWith(
-      "chat.startup",
-      expect.not.objectContaining({ cursor: expect.anything() }),
-      { signal: expect.any(AbortSignal) },
-    );
-    expect(h.state.chatMessages).toEqual([]);
+  it.each(["before-refresh", "after-refresh"])(
+    "caps the wait at 300 ms and admits current cache only before authoritative history (%s)",
+    async (ordering) => {
+      const h = mountPane();
+      const network = createDeferred<typeof h.liveResult>();
+      h.request.mockReturnValueOnce(network.promise);
+      await vi.advanceTimersByTimeAsync(1_000);
+      h.connect();
+      await vi.advanceTimersByTimeAsync(100);
+      const loading = h.start();
+      await vi.advanceTimersByTimeAsync(199);
+      expect(h.request).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(h.request).toHaveBeenCalledExactlyOnceWith(
+        "chat.startup",
+        expect.not.objectContaining({ cursor: expect.anything() }),
+        { signal: expect.any(AbortSignal) },
+      );
+      expect(h.state.chatMessages).toEqual([]);
 
-    h.read.resolve(stored);
-    await vi.advanceTimersByTimeAsync(50);
-    expect(h.state.chatMessages).toEqual([]);
-    network.resolve(h.liveResult);
-    await loading;
-    expect(h.state.chatMessages).toEqual(liveMessages);
-    const refresh = h.start();
-    expect(h.request).toHaveBeenCalledTimes(2);
-    expect(h.request).toHaveBeenLastCalledWith(
-      "chat.startup",
-      expect.objectContaining({ cursor: "live-cursor" }),
-      { signal: expect.any(AbortSignal) },
-    );
-    await refresh;
-  });
+      if (ordering === "before-refresh") {
+        h.read.resolve(stored);
+        await vi.advanceTimersByTimeAsync(50);
+        expect(h.state.chatMessages).toEqual(stored.messages);
+        expect(h.request).toHaveBeenCalledTimes(1);
+      }
+      network.resolve(h.liveResult);
+      await loading;
+      expect(h.state.chatMessages).toEqual(liveMessages);
+      if (ordering === "after-refresh") {
+        h.read.resolve(stored);
+        await vi.advanceTimersByTimeAsync(50);
+        expect(h.state.chatMessages).toEqual(liveMessages);
+        expect(h.request).toHaveBeenCalledTimes(1);
+      }
+      const refresh = h.start();
+      expect(h.request).toHaveBeenCalledTimes(2);
+      expect(h.request).toHaveBeenLastCalledWith(
+        "chat.startup",
+        expect.objectContaining({ cursor: "live-cursor" }),
+        { signal: expect.any(AbortSignal) },
+      );
+      await refresh;
+    },
+  );
 
   it("continues as soon as a pending read reports no stored snapshot", async () => {
     const h = mountPane();
