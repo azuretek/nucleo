@@ -159,6 +159,11 @@ export function prepareSessionEntryPresenceRead(input: SessionAccessScope): Read
   };
 }
 
+/** How long one history read may run once it has started. */
+export const SESSION_HISTORY_READ_TIMEOUT_MS = 60_000;
+/** How long a foreground history read may wait for the worker before it fails as busy. */
+export const SESSION_HISTORY_QUEUE_BUDGET_MS = 5_000;
+
 /** Single and batch reads synchronously retain the same lane-aware database owner. */
 export function retainSessionHistoryWorkerDatabase(
   options: OpenClawAgentDatabaseOptions,
@@ -217,12 +222,14 @@ export function retainSessionHistoryWorkerDatabase(
       onRequest,
     ) => {
       assertCurrent();
-      const deadline = performance.now() + 60_000;
+      // The execution budget starts when the read starts, not when it joined the queue.
+      let deadline = Number.POSITIVE_INFINITY;
       let sequence = 0;
       let executionRetired = false;
       try {
         const reply = await lane.pool.run(
           () => {
+            deadline = performance.now() + SESSION_HISTORY_READ_TIMEOUT_MS;
             assertCurrent();
             const input = prepare();
             assertCurrent();
@@ -232,7 +239,9 @@ export function retainSessionHistoryWorkerDatabase(
           },
           {
             inputBytes,
-            timeoutMs: 60_000,
+            timeoutMs: SESSION_HISTORY_READ_TIMEOUT_MS,
+            // A foreground read that cannot start soon fails fast as busy instead of waiting.
+            ...(lane === historyLane ? { queueTimeoutMs: SESSION_HISTORY_QUEUE_BUDGET_MS } : {}),
             signal,
             onRequest: onRequest
               ? async (value, context) => {

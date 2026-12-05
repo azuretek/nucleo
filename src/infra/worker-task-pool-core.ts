@@ -3,7 +3,6 @@ import { channel } from "node:diagnostics_channel";
 import { availableParallelism } from "node:os";
 import type { Worker } from "node:worker_threads";
 import { toErrorObject } from "@openclaw/normalization-core/error-coercion";
-import { resolveTimerTimeoutMs } from "@openclaw/normalization-core/number-coercion";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { createDeferredCore } from "../shared/deferred.js";
 import { resolveRuntimeWorkerThreadExecArgv } from "./runtime-worker-url.js";
@@ -18,6 +17,12 @@ import {
   DEFAULT_WORKER_PENDING_TASKS,
   getWorkerComputeCapacity,
 } from "./worker-task-capacity.js";
+import {
+  armWorkerTaskQueueDeadline,
+  armWorkerTaskRunDeadline,
+  armWorkerTaskTimeout,
+} from "./worker-task-deadline.js";
+import { createWorkerTaskTimingError, WorkerTaskError } from "./worker-task-error.js";
 import {
   createWorkerNativeSectionState,
   releaseWorkerNativeSectionsOnExit,
@@ -45,19 +50,12 @@ import type {
   WorkerTaskPoolOptions,
 } from "./worker-task-pool.types.js";
 
+export { WorkerTaskError };
+
 // Reusable workers must not retain the first submitting caller's async scope.
 const runInWorkerPoolContext = AsyncLocalStorage.snapshot();
 
 type WorkerReply<Output> = { status: "ok"; value: Output } | { status: "failed"; error: string };
-export class WorkerTaskError extends Error {
-  constructor(
-    message: string,
-    readonly code: "unavailable" | "timeout" | "failed" | "overloaded",
-  ) {
-    super(message);
-    this.name = "WorkerTaskError";
-  }
-}
 
 /** Bounded execution workers; each worker accepts one task at a time. */
 export class WorkerTaskPoolCore<Input, Output> {
@@ -90,6 +88,7 @@ export class WorkerTaskPoolCore<Input, Output> {
     releaseAdmission: (task) => this.releaseAdmission(task),
     releaseCompute: (permit) => this.computeCapacity!.release(permit),
     diagnostics: () => ({
+      pool: this.poolName,
       worker: this.options.workerUrl.pathname.split("/").at(-1),
       ...(this.publicDispatch?.getSnapshot() ?? this.getSnapshot()),
       pendingBytes: this.pendingBytes,
@@ -98,6 +97,7 @@ export class WorkerTaskPoolCore<Input, Output> {
   private readonly retirement;
   private readonly queue: Task<Input, Output>[] = [];
   private readonly maxWorkers: number;
+  private readonly poolName: string;
   private readonly maxPendingTasks: number;
   private readonly maxPendingBytes: number;
   private pendingTasks = 0;
@@ -118,6 +118,8 @@ export class WorkerTaskPoolCore<Input, Output> {
     private readonly publicDispatch?: WorkerTaskPoolDispatch,
   ) {
     this.maxWorkers = options.maxWorkers ?? availableParallelism();
+    this.poolName =
+      options.name ?? options.workerUrl.pathname.split("/").at(-1) ?? "worker task pool";
     this.maxPendingTasks = options.maxPendingTasks ?? DEFAULT_WORKER_PENDING_TASKS;
     this.maxPendingBytes = options.maxPendingBytes ?? DEFAULT_WORKER_PENDING_BYTES;
     for (const [name, value] of Object.entries({
@@ -201,15 +203,13 @@ export class WorkerTaskPoolCore<Input, Output> {
       this.pendingBytes + inputBytes > this.maxPendingBytes ||
       (this.computeCapacity && !this.computeCapacity.admit(inputBytes))
     ) {
-      this.finish(task, new WorkerTaskError("worker task capacity reached", "overloaded"));
+      this.finish(task, this.taskError(task, "worker task capacity reached", "overloaded"));
       return task;
     }
     task.admitted = true;
     this.pendingTasks++;
     this.pendingBytes += inputBytes;
-    if (options.timeoutMs !== undefined) {
-      this.armTimeout(task, options.timeoutMs);
-    }
+    armWorkerTaskQueueDeadline(this.poolName, task, (error) => this.cancel(task, error));
     options.signal?.addEventListener("abort", task.abort, { once: true });
     this.queue.push(task);
     if (options.signal?.aborted) {
@@ -355,6 +355,7 @@ export class WorkerTaskPoolCore<Input, Output> {
       this.activeTasks++;
       task.slot = slot;
       task.startedAt = performance.now();
+      armWorkerTaskRunDeadline(this.poolName, task, (error) => this.cancel(task, error));
       slot.worker?.ref();
       void task.runInContext(() => this.start(slot, task));
     }
@@ -528,11 +529,15 @@ export class WorkerTaskPoolCore<Input, Output> {
   }
 
   private armTimeout(task: Task<Input, Output>, timeoutMs: number): void {
-    clearTimeout(task.timer);
-    task.timer = setTimeout(
-      () => this.cancel(task, new WorkerTaskError("worker task timed out", "timeout")),
-      resolveTimerTimeoutMs(timeoutMs, 60_000),
-    );
+    armWorkerTaskTimeout(this.poolName, task, timeoutMs, (error) => this.cancel(task, error));
+  }
+
+  private taskError(
+    task: Task<Input, Output>,
+    message: string,
+    code: WorkerTaskError["code"],
+  ): WorkerTaskError {
+    return createWorkerTaskTimingError(this.poolName, task, message, code);
   }
 
   private receiveExchange(

@@ -11,6 +11,7 @@ import {
   WORKTREE_GC_INTERVAL_MS,
 } from "../agents/worktrees/service.js";
 import type { ManagedWorktreeGcResult } from "../agents/worktrees/types.js";
+import { runOnSessionHistoryMaintenanceLane } from "../config/sessions/session-history-read-lane.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import {
   hasAgentRunContextExecutionOwner,
@@ -535,8 +536,9 @@ export function startGatewayMaintenanceTimers(params: {
           params.logHealth.error(`playback transcode cache cleanup failed: ${formatError(err)}`);
         }),
       );
+      // Its full-history reads use the maintenance worker, never the one chat history waits on.
       scheduleMedia("managed-outgoing", () =>
-        runManagedOutgoingMediaGc().catch((err: unknown) => {
+        runOnSessionHistoryMaintenanceLane(runManagedOutgoingMediaGc).catch((err: unknown) => {
           params.logHealth.error(`managed outgoing media cleanup failed: ${formatError(err)}`);
         }),
       );

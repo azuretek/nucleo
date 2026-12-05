@@ -595,6 +595,7 @@ export type SessionHistoryWorkerDatabase = {
   run: (
     prepare: () => Omit<SessionTranscriptHistoryWorkerInput, "database">,
     inputBytes: number,
+    signal?: AbortSignal,
   ) => Promise<SessionHistoryWorkerResult>;
   readPreview: (
     input: Omit<SessionPreviewWorkerInput, "kind" | "database">,

@@ -8,6 +8,7 @@ import {
   uiConversationMatches,
   resolveUiSelectedSessionAgentId,
 } from "../../lib/sessions/session-key.ts";
+import type { ChatHistoryRetryStatus, ChatRequestSlowCause } from "./chat-history-retry.ts";
 import type { ChatHistoryResult, ObservedChatHistoryResult } from "./chat-history-snapshot.ts";
 import { clearChatPendingInputs } from "./chat-pending-inputs.ts";
 import { retirePullRequestRefreshes } from "./chat-pull-request-refresh.ts";
@@ -46,7 +47,13 @@ type ChatHistoryLoadState =
       sessionInfo: ChatHistoryResult["sessionInfo"];
       sessionId?: string | null;
     }
-  | ({ phase: "failed"; message: string; retryable: boolean } & ChatHistoryLoadRequest);
+  | ({
+      phase: "failed";
+      message: string;
+      retryable: boolean;
+      /** Whether the gateway said it was busy or the network gave no usable answer. */
+      cause?: ChatRequestSlowCause;
+    } & ChatHistoryLoadRequest);
 
 type ChatHistoryPaneRequests = {
   historyVersion: number;
@@ -56,6 +63,8 @@ type ChatHistoryPaneRequests = {
   subscriptionError?: string;
   pendingSubscriptionReleases: Set<SessionMessageSubscription>;
   historyLoad: ChatHistoryLoadState;
+  /** A visible retry of a busy history read, shown until it settles. */
+  historyRetry?: ChatHistoryRetryStatus;
   acceptedHistory?: Extract<ChatHistoryLoadState, { phase: "committed" }>;
   initialSnapshotHydration?: InitialChatSnapshotHydration;
 };
@@ -162,6 +171,14 @@ export function setChatHistoryLoad(state: ChatState, load: ChatHistoryLoadState)
   }
   if (wasLoading !== isChatHistoryLoading(load)) {
     state.transcriptLoadingChanged?.();
+  }
+}
+
+/** The user chose Cancel on a failed load: stop showing it and keep what is on screen. */
+export function dismissChatHistoryFailure(state: ChatState): void {
+  if (chatHistoryRequests(state).historyLoad.phase === "failed") {
+    setChatHistoryLoad(state, { phase: "idle" });
+    state.chatLoading = false;
   }
 }
 

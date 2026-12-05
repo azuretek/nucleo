@@ -27,7 +27,7 @@ import { projectOperatorModelRead } from "../operator-model-presentation.js";
 import { SerializedJsonArray } from "../serialized-json.js";
 import { getMaxChatHistoryMessagesBytes } from "../server-constants.js";
 import { buildGatewaySessionSnapshot } from "../session-event-payload.js";
-import { resolveSessionHistoryUnavailableMessage } from "../session-history-error.js";
+import { resolveSessionHistoryUnavailable } from "../session-history-error.js";
 import { tryResolveSessionCompatibilityOwnerAgentId } from "../session-request-agent.js";
 import { withReadySessionRows } from "../session-row-prepared-read.js";
 import { prepareProjectedSessionPresentation } from "../session-row-presentation.js";
@@ -289,11 +289,11 @@ export async function handleChatHistoryRequest({
             },
           );
     } catch (error) {
-      const unavailableMessage = resolveSessionHistoryUnavailableMessage(error);
-      if (unavailableMessage === undefined) {
+      const unavailable = resolveSessionHistoryUnavailable(error);
+      if (unavailable === undefined) {
         throw error;
       }
-      respondChatHistoryUnavailable(method, respond, unavailableMessage);
+      respondChatHistoryUnavailable(method, respond, unavailable.message, unavailable);
       return;
     }
     const responsePage = historyPage.encodedResponse
@@ -505,11 +505,11 @@ export async function handleChatHistoryRequest({
               signal,
             );
           } catch (error) {
-            const unavailableMessage = resolveSessionHistoryUnavailableMessage(error);
-            if (unavailableMessage === undefined) {
+            const unavailable = resolveSessionHistoryUnavailable(error);
+            if (unavailable === undefined) {
               throw error;
             }
-            respondChatHistoryUnavailable(method, respond, unavailableMessage);
+            respondChatHistoryUnavailable(method, respond, unavailable.message, unavailable);
             return undefined;
           }
           return withReadySessionRows(rowProjection, queries, (publicationRead) => {

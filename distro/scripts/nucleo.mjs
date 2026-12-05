@@ -230,7 +230,7 @@ function sync() {
       failed++;
       continue;
     }
-    if (gitTry(["merge-base", "--is-ancestor", base.out, MANIFEST.pinnedTag]).status !== 0) {
+    if (!gitTry(["merge-base", "--is-ancestor", base.out, MANIFEST.pinnedTag]).ok) {
       offPin++;
       appendFileSync(file, "authored-off-pin " + p.branch + "\n");
     }
@@ -268,7 +268,18 @@ function sync() {
           appendFileSync(file, "upstream-already-has-it " + p.branch + " " + c.slice(0, 12) + "\n");
           continue;
         }
-        appendFileSync(file, "FAILED-non-content " + p.branch + " " + c.slice(0, 12) + "\n");
+        appendFileSync(
+          file,
+          "FAILED-non-content " +
+            p.branch +
+            " " +
+            c.slice(0, 12) +
+            "\n" +
+            picked.out +
+            "\n" +
+            picked.err +
+            "\n",
+        );
         gitTry(["cherry-pick", "--abort"]);
         failed++;
         break;
@@ -701,9 +712,13 @@ function gate() {
     // A green step can still print warnings for GitHub into its log, which GitHub never sees.
     if (ci) for (const line of workflowCommands(readFileSync(stepFile, "utf8"))) log(line);
     log(`  ${step} ok in ${seconds}s`);
+    // Lint runs in shards; their progress lines say which shard took the time.
     if (step === "lint") {
-      for (const line of readFileSync(stepFile, "utf8").split("\n"))
-        if (/^\[oxlint/.test(line)) log(line);
+      for (const line of readFileSync(stepFile, "utf8").split("\n")) {
+        if (line.startsWith("[oxlint")) {
+          log(line);
+        }
+      }
     }
   }
   appendFileSync(file, `\n@@@ ${green ? "GREEN" : "RED"} ${head}\n`);

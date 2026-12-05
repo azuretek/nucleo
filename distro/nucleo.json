@@ -32,6 +32,92 @@
   ],
   "patches": [
     {
+      "n": 39,
+      "pr": null,
+      "branch": "nucleo/control-ui-slow-status",
+      "runner": "repo",
+      "subject": "tell the user whether the gateway or the network is slow",
+      "featureOrFix": "a busy history read is retried at most twice, with backoff and a visible retrying status, instead of every 250 ms for a minute; a failed load says whether the gateway or the connection is the slow part and offers Retry and Cancel; background outbox retries wait at least 2 s after the gateway says it is busy",
+      "tests": [
+        "ui/src/pages/chat/chat-history-slow.test.ts"
+      ]
+    },
+    {
+      "n": 38,
+      "pr": null,
+      "branch": "nucleo/failed-turn-retry-cancel",
+      "runner": "repo",
+      "subject": "let the user retry or cancel a turn the server was too busy to start",
+      "featureOrFix": "a turn stopped before the model ran by a busy worker queue, worker deadline or gateway start queue is reported as busy and retryable with the message kept and never retried on its own; chat.failedTurn records the user's Retry or Cancel once, every retry gets the same idempotency key so the turn runs at most once, and the Control UI shows Retry and Cancel on that message",
+      "tests": [
+        "src/gateway/server-methods/chat-failed-turn.test.ts",
+        "src/sessions/session-run-error.worker-busy.test.ts",
+        "ui/src/pages/chat/components/chat-failed-turn.test.ts",
+        "ui/src/pages/chat/chat-failed-turn-actions.test.ts"
+      ]
+    },
+    {
+      "n": 37,
+      "pr": null,
+      "branch": "nucleo/background-noise",
+      "runner": "repo",
+      "subject": "keep background work off the foreground history worker",
+      "featureOrFix": "a saved subagent result whose child session cannot be read stops being re-verified after three failed reads, and the managed outgoing media cleanup reads session history on the maintenance worker instead of the one chat history waits on",
+      "tests": [
+        "src/agents/subagents/registry/subagent-registry-restart-recovery-coordinator.verification-limit.test.ts",
+        "src/gateway/server-maintenance.history-lane.test.ts",
+        "src/gateway/session-history-read-lane.integration.test.ts"
+      ]
+    },
+    {
+      "n": 36,
+      "pr": null,
+      "branch": "nucleo/history-fail-fast",
+      "runner": "repo",
+      "subject": "fail a busy history read fast and say why",
+      "featureOrFix": "a foreground history or turn-context read that cannot start within its queue budget fails at once as a retryable busy error naming the worker queue, its run deadline starts when it starts, identical concurrent history reads share one read unless a transcript write happened since it began, one connection keeps at most one waiting read per session, and busy answers name the gateway, the worker queue or the database",
+      "tests": [
+        "src/infra/worker-task-pool.queue-budget.test.ts",
+        "src/config/sessions/session-history-read-sharing.test.ts",
+        "src/gateway/gateway-busy-error.test.ts"
+      ]
+    },
+    {
+      "n": 35,
+      "pr": null,
+      "branch": "nucleo/worker-task-observability",
+      "runner": "repo",
+      "subject": "log every worker task's pool, queue wait and run time",
+      "featureOrFix": "every worker-pool task logs its pool, queue wait, run time, outcome and requesting session; every gateway response line names its session and splits start-queue wait from handler time; a pool-raised WorkerTaskError names its pool and splits queued from running milliseconds",
+      "tests": [
+        "src/infra/worker-task-pool.timing.test.ts",
+        "src/gateway/worker-task-log.test.ts"
+      ]
+    },
+    {
+      "n": 34,
+      "pr": null,
+      "branch": "nucleo/stop-cancellation",
+      "runner": "repo",
+      "subject": "cancel eligible stop work before bounded cleanup",
+      "featureOrFix": "stop cancels reply-owned execution before bounded cleanup while retaining adopted channel work and pending input; authenticated browser input completion prevents settled replay",
+      "tests": [
+        "src/cli/gateway-cli/run-loop-stop-cancellation.test.ts",
+        "src/gateway/server-methods/chat-send-stop-owner-custody.test.ts",
+        "src/gateway/server-methods/chat-send-stop-storage-recovery.test.ts",
+        "src/gateway/server-chat.agent-events.test.ts",
+        "src/auto-reply/reply/followup-runner.test.ts",
+        "src/config/sessions/session-accessor.pending-inputs-consumed.test.ts",
+        "src/sessions/user-turn-transcript.collected-completion.test.ts",
+        "src/gateway/server-close.test.ts",
+        "src/cli/gateway-cli/run-loop.test.ts",
+        "src/cli/gateway-cli/run-loop-shutdown-budget.test.ts",
+        "src/cli/gateway-cli/run-loop.direct-stop-active-work.process.test.ts",
+        "src/agents/embedded-agent-runner/runs.test.ts",
+        "src/gateway/server-methods/chat-send-pending-input-withdrawal.test.ts"
+      ]
+    },
+    {
       "n": 2,
       "pr": 163964,
       "branch": "fix/image-draft-snapshot",
@@ -187,14 +273,21 @@
       "pr": null,
       "branch": "fix/distro-not-upstream-source",
       "subject": "the fork tooling tree is not scanned as upstream source",
-      "featureOrFix": "the fork tooling tree is not scanned as upstream source"
+      "featureOrFix": "the fork tooling tree is not scanned as upstream source",
+      "tests": [
+        "distro/scripts/duplicate-source.test.mjs"
+      ]
     },
     {
       "n": 15,
       "pr": null,
       "branch": "fix/boundary-dts-timeout-knob",
       "subject": "let a slow host raise the boundary dts timeout",
-      "featureOrFix": "let a slow host raise the boundary dts timeout"
+      "featureOrFix": "let a slow host raise the boundary dts timeout",
+      "tests": [
+        "distro/scripts/boundary-timeout.test.mjs",
+        "distro/scripts/boundary-preparation.test.mjs"
+      ]
     },
     {
       "n": 19,
@@ -211,7 +304,10 @@
       "pr": null,
       "branch": "fix/typecheck-core-pin",
       "subject": "type the WAL timer stub and the Vitest project cache hook",
-      "featureOrFix": "type the WAL timer stub and the Vitest project cache hook"
+      "featureOrFix": "type the WAL timer stub and the Vitest project cache hook",
+      "tests": [
+        "distro/scripts/tooling-types.test.mjs"
+      ]
     },
     {
       "n": 25,
@@ -268,6 +364,59 @@
         "src/infra/update-github-releases.test.ts",
         "src/infra/update-startup.github-releases.test.ts"
       ]
+    },
+    {
+      "n": 30,
+      "pr": null,
+      "branch": "nucleo/claude-subscription-keeper",
+      "subject": "opt-in Claude CLI subscription credential keeper",
+      "featureOrFix": "an explicitly enabled Linux keeper lets Claude CLI exclusively refresh subscription credentials and synchronizes access-only material through a revocable provider-bound Gateway service capability, with single-flight, backoff, quota-aware health and no paid fallback",
+      "tests": [
+        "extensions/anthropic/subscription-keeper.test.ts",
+        "extensions/anthropic/subscription-keeper-linux.test.ts",
+        "src/plugins/services.token-import.test.ts",
+        "src/plugins/services.token-import.integration.test.ts",
+        "src/gateway/model-auth-refresh.subscription.test.ts"
+      ]
+    },
+    {
+      "n": 31,
+      "pr": null,
+      "branch": "nucleo/product-build-metadata",
+      "subject": "persist the separate product version in image build metadata",
+      "featureOrFix": "env-free images retain the product version without changing upstream compatibility",
+      "tests": [
+        "test/scripts/write-build-info.test.ts",
+        "src/cli/banner.product-version.test.ts",
+        "src/cli/banner.test.ts",
+        "src/nucleo-version.test.ts"
+      ]
+    },
+    {
+      "n": 32,
+      "pr": 138,
+      "branch": "nucleo/control-ui-product-version",
+      "subject": "show the product version in Control UI navigation",
+      "featureOrFix": "Control UI bootstrap retains a separate product display through client normalization and shell navigation without changing the server compatibility version",
+      "tests": [
+        "src/gateway/control-ui-bootstrap-presentation.test.ts",
+        "ui/src/app/config.test.ts",
+        "ui/src/app/app-host.document-title.test.ts",
+        "ui/src/components/sidebar-build-chip.node.test.ts",
+        "ui/src/components/settings-sidebar.test.ts"
+      ]
+    },
+    {
+      "n": 33,
+      "pr": 167031,
+      "branch": "nucleo/quiet-page-resume",
+      "subject": "preserve terminal connection state on page resume",
+      "featureOrFix": "activation recovers stale retryable clients without restarting stopped, authentication-failed or reload-required connections",
+      "tests": [
+        "ui/src/app/gateway-page-activation.test.ts",
+        "ui/src/app/gateway-store.auth.test.ts",
+        "ui/src/api/gateway.node.test.ts"
+      ]
     }
   ],
   "version": "0.0.1",
@@ -313,9 +462,6 @@
     {
       "name": "build",
       "covers": [
-        "fix/distro-not-upstream-source",
-        "fix/boundary-dts-timeout-knob",
-        "fix/typecheck-core-pin",
         "nucleo/docker-build-step-cache"
       ]
     }

@@ -12,6 +12,8 @@ export type RestartRecoveryResult =
       error: string;
       endedAt?: number;
       suppressSessionEffects?: boolean;
+      /** The child session could not be read to verify the saved result's effects. */
+      verificationFailed?: true;
     };
 
 export type RestartRecoveryParams = {

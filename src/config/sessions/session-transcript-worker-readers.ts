@@ -119,29 +119,34 @@ export function createSessionHistoryWorkerReaders(
       (params) => ({ kind: "session-row-backfill", params }),
       (value) => value.fields,
     ),
-    run: async (prepare, inputBytes) =>
-      await runRequest(prepare, inputBytes, (value) => {
-        if (
-          typeof value === "boolean" ||
-          Array.isArray(value) ||
-          (value.kind !== "transcript-binding" &&
-            value.kind !== "artifacts" &&
-            value.kind !== "message-page" &&
-            value.kind !== "around-id" &&
-            value.kind !== "source-messages" &&
-            value.kind !== "recent-page" &&
-            value.kind !== "rpc" &&
-            value.kind !== "http" &&
-            value.kind !== "delta" &&
-            value.kind !== "recent" &&
-            value.kind !== "message-by-id" &&
-            value.kind !== "message-count" &&
-            value.kind !== "message-lookup")
-        ) {
-          throw new Error("Session history worker returned metadata instead of history");
-        }
-        return value;
-      }),
+    run: async (prepare, inputBytes, signal) =>
+      await runRequest(
+        prepare,
+        inputBytes,
+        (value) => {
+          if (
+            typeof value === "boolean" ||
+            Array.isArray(value) ||
+            (value.kind !== "transcript-binding" &&
+              value.kind !== "artifacts" &&
+              value.kind !== "message-page" &&
+              value.kind !== "around-id" &&
+              value.kind !== "source-messages" &&
+              value.kind !== "recent-page" &&
+              value.kind !== "rpc" &&
+              value.kind !== "http" &&
+              value.kind !== "delta" &&
+              value.kind !== "recent" &&
+              value.kind !== "message-by-id" &&
+              value.kind !== "message-count" &&
+              value.kind !== "message-lookup")
+          ) {
+            throw new Error("Session history worker returned metadata instead of history");
+          }
+          return value;
+        },
+        signal,
+      ),
     readTranscript: async (input, signal) => {
       const events: TranscriptEvent[] = [];
       let parts: string[] = [];

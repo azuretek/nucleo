@@ -38,6 +38,7 @@ import { hasForwardedSource } from "../chat-turn-boundary.ts";
 import { workspaceResultConflictFromTranscript } from "../workspace-conflict.ts";
 import { activityHeadline, selectActivityHeadline } from "./chat-activity-headline.ts";
 import { renderChatAuthorAvatar } from "./chat-author-avatar.ts";
+import { renderFailedTurnActions } from "./chat-failed-turn.ts";
 import { renderForwardedAttribution } from "./chat-forwarded-attribution.ts";
 import { renderGroupedMessage } from "./chat-message-bubble.ts";
 import { renderRewindButton } from "./chat-message-confirmation.ts";
@@ -650,6 +651,7 @@ export function renderMessageGroup(group: MessageGroup, opts: RenderMessageGroup
             },
           )
         }
+        ${normalizedRole === "custom" ? renderFailedTurnActions(group.messages, opts) : nothing}
         ${
           ownsRunFrame || opts.showToolCalls === false
             ? nothing

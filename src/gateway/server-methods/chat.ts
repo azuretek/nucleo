@@ -3,6 +3,7 @@ import { normalizeOptionalString } from "@openclaw/normalization-core/string-coe
 import {
   ErrorCodes,
   errorShape,
+  validateChatFailedTurnParams,
   validateChatInjectParams,
   validateChatToolTitlesParams,
 } from "../../../packages/gateway-protocol/src/index.js";
@@ -19,6 +20,7 @@ import {
   resolveGlobalAwareNodeChatDeliveryKeys,
   sendGlobalAwareNodeChatPayload,
 } from "./chat-broadcast.js";
+import { handleChatFailedTurn } from "./chat-failed-turn.js";
 import { chatHistoryHandlers } from "./chat-history-handler.js";
 import { chatMessageGetHandlers } from "./chat-message-get-handler.js";
 import { appendAssistantTranscriptMessage } from "./chat-transcript-persistence.js";
@@ -49,6 +51,12 @@ export const chatHandlers: GatewayRequestHandlers = {
     // Keep the shipped disabled response until a versioned protocol removal;
     // older clients stop asking, while current clients read the tool call title.
     respond(true, { titles: {}, disabled: true });
+  },
+  "chat.failedTurn": async ({ params, respond, context }) => {
+    if (!assertValidParams(params, validateChatFailedTurnParams, "chat.failedTurn", respond)) {
+      return;
+    }
+    await handleChatFailedTurn({ request: params, respond, context });
   },
   "chat.inject": async ({ params, respond, context }) => {
     if (!assertValidParams(params, validateChatInjectParams, "chat.inject", respond)) {

@@ -2,28 +2,36 @@
 
 One row per patch in `nucleo.json`, which is the machine-readable copy. Upstream numbers are pull requests on openclaw/openclaw; "ours" is distribution tooling or build work that has no upstream counterpart. A fix leaves the series once the release we pin includes it; performance work upstream does not want stays on purpose.
 
-| #   | Upstream | Branch                                         | Subject                                                           |
-| --- | -------- | ---------------------------------------------- | ----------------------------------------------------------------- |
-| 2   | #163964  | `fix/image-draft-snapshot`                     | image drafts survive a temporary file disappearing                |
-| 3   | #151441  | `fix/chat-send-reserved-marker`                | chat.send after a reconnect is no longer rejected                 |
-| 4   | #148581  | `fix/openai-nano-platform-route`               | gpt-5.4-nano no longer rejects keys as incompatible               |
-| 5   | #144745  | `fix/surface-model-ref-resolution-reason`      | config says why a model ref could not resolve                     |
-| 6   | #152205  | `fix/exec-completion-steering`                 | background-exec completions steer into busy sessions              |
-| 7   | #161344  | `fix/lobster-llm-adapter-current`              | Lobster runs native LLM stages in embedded workflows              |
-| 8   | #162160  | `fix/gateway-startup-health-cold-worker-cache` | bound a cold Vitest worker build                                  |
-| 9   | #162144  | `fix/catalog-startup-phase-trace`              | name the startup phase that overruns the catalog deadline         |
-| 10  | #162132  | `fix/cron-forced-run-ack-budget`               | cron forced-run ack budget under load                             |
-| 11  | #162126  | `fix/subagent-orphan-retry-timer`              | orphan-recovery restart when the retry timer is not yet scheduled |
-| 12  | #150246  | `fix/e2e-built-runtime-typed`                  | run the retry-after e2e against the built runtime                 |
-| 14  | ours     | `fix/distro-not-upstream-source`               | the fork tooling tree is not scanned as upstream source           |
-| 15  | ours     | `fix/boundary-dts-timeout-knob`                | let a slow host raise the boundary dts timeout                    |
-| 19  | ours     | `perf/oxlint-extension-chunk-size`             | let any host size serial plugin lint chunks                       |
-| 24  | ours     | `fix/typecheck-core-pin`                       | type the WAL timer stub and the Vitest project cache hook         |
-| 25  | #155959  | `nucleo/sqlite-snapshot-staging-reuse`         | reuse one staging directory across snapshot retries               |
-| 26  | #155300  | `nucleo/session-projection-config-republish`   | stop a republished snapshot from invalidating session rows        |
-| 27  | ours     | `nucleo/docker-build-step-cache`               | keep build-all's step cache across image builds                   |
-| 28  | ours     | `nucleo/product-name`                          | show Núcleo as the product name people see                        |
-| 29  | ours     | `nucleo/update-source`                         | read update notices from Núcleo's own releases                    |
+| #   | Upstream | Branch                                         | Subject                                                              |
+| --- | -------- | ---------------------------------------------- | -------------------------------------------------------------------- |
+| 2   | #163964  | `fix/image-draft-snapshot`                     | image drafts survive a temporary file disappearing                   |
+| 3   | #151441  | `fix/chat-send-reserved-marker`                | chat.send after a reconnect is no longer rejected                    |
+| 4   | #148581  | `fix/openai-nano-platform-route`               | gpt-5.4-nano no longer rejects keys as incompatible                  |
+| 5   | #144745  | `fix/surface-model-ref-resolution-reason`      | config says why a model ref could not resolve                        |
+| 6   | #152205  | `fix/exec-completion-steering`                 | background-exec completions steer into busy sessions                 |
+| 7   | #161344  | `fix/lobster-llm-adapter-current`              | Lobster runs native LLM stages in embedded workflows                 |
+| 8   | #162160  | `fix/gateway-startup-health-cold-worker-cache` | bound a cold Vitest worker build                                     |
+| 9   | #162144  | `fix/catalog-startup-phase-trace`              | name the startup phase that overruns the catalog deadline            |
+| 10  | #162132  | `fix/cron-forced-run-ack-budget`               | cron forced-run ack budget under load                                |
+| 11  | #162126  | `fix/subagent-orphan-retry-timer`              | orphan-recovery restart when the retry timer is not yet scheduled    |
+| 12  | #150246  | `fix/e2e-built-runtime-typed`                  | run the retry-after e2e against the built runtime                    |
+| 14  | ours     | `fix/distro-not-upstream-source`               | the fork tooling tree is not scanned as upstream source              |
+| 15  | ours     | `fix/boundary-dts-timeout-knob`                | let a slow host raise the boundary dts timeout                       |
+| 19  | ours     | `perf/oxlint-extension-chunk-size`             | let any host size serial plugin lint chunks                          |
+| 24  | ours     | `fix/typecheck-core-pin`                       | type the WAL timer stub and the Vitest project cache hook            |
+| 25  | #155959  | `nucleo/sqlite-snapshot-staging-reuse`         | reuse one staging directory across snapshot retries                  |
+| 26  | #155300  | `nucleo/session-projection-config-republish`   | stop a republished snapshot from invalidating session rows           |
+| 27  | ours     | `nucleo/docker-build-step-cache`               | keep build-all's step cache across image builds                      |
+| 28  | ours     | `nucleo/product-name`                          | show Núcleo as the product name people see                           |
+| 29  | ours     | `nucleo/update-source`                         | read update notices from Núcleo's own releases                       |
+| 30  | ours     | `nucleo/claude-subscription-keeper`            | opt-in Claude CLI subscription credential keeper                     |
+| 31  | ours     | `nucleo/product-build-metadata`                | persist the separate product version in image metadata               |
+| 33  | #167031  | `nucleo/quiet-page-resume`                     | preserve terminal connection state on page resume                    |
+| 35  | ours     | `nucleo/worker-task-observability`             | log every worker task's pool, queue wait and run time                |
+| 36  | ours     | `nucleo/history-fail-fast`                     | fail a busy history read fast and say why                            |
+| 37  | ours     | `nucleo/background-noise`                      | keep background work off the foreground history worker               |
+| 38  | ours     | `nucleo/failed-turn-retry-cancel`              | let the user retry or cancel a turn the server was too busy to start |
+| 39  | ours     | `nucleo/control-ui-slow-status`                | tell the user whether the gateway or the network is slow             |
 
 ## How a patch is carried
 
