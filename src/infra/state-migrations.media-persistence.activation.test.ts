@@ -14,6 +14,7 @@ import {
   cleanupMediaPersistenceFixtures,
   createEvent,
   createLegacyDatabaseFixture,
+  PREVIOUS_VERSION,
   readDatabaseSnapshot,
 } from "./state-migrations.media-persistence.test-support.js";
 
@@ -81,14 +82,15 @@ describe("media persistence scan during container activation", () => {
   });
 
   it("never defers a schema upgrade, which correctness depends on", async () => {
-    const { env, databasePath } = fixture(OPENCLAW_AGENT_SCHEMA_VERSION - 1);
+    const { env, databasePath } = fixture(PREVIOUS_VERSION);
     const activation = { ...env, [CONTAINER_ACTIVATION_DOCTOR_ENV]: "1" };
     expect(canDeferAgentMediaScanForActivation({ pathname: databasePath, env: activation })).toBe(
       false,
     );
     const result = await migrateLegacyMediaPersistence({ env: activation });
     expect(result.changes).toContain(
-      `Upgraded agent database schema in ${databasePath}: v${OPENCLAW_AGENT_SCHEMA_VERSION - 1} -> v${OPENCLAW_AGENT_SCHEMA_VERSION}.`,
+      `Upgraded agent database schema in ${databasePath}: v${PREVIOUS_VERSION} -> v${OPENCLAW_AGENT_SCHEMA_VERSION}.`,
     );
+    expect(storedMessage(databasePath)).not.toHaveProperty("MediaPath");
   });
 });
