@@ -39,6 +39,7 @@ import type { DB as OpenClawAgentKyselyDatabase } from "../state/openclaw-agent-
 import {
   OPENCLAW_AGENT_SCHEMA_VERSION,
   clearOpenClawAgentDatabaseOpenFailure,
+  listOpenClawRegisteredAgentDatabases,
   withAgentDatabaseMaintenanceLease,
   type OpenClawAgentDatabase,
 } from "../state/openclaw-agent-db.js";
@@ -457,6 +458,24 @@ export function canDeferAgentMediaScanForActivation(params: {
   }
 }
 
+function isRegisteredAtCurrentSchema(params: {
+  agentId: string;
+  pathname: string;
+  env: NodeJS.ProcessEnv;
+}): boolean {
+  const target = path.resolve(params.pathname);
+  try {
+    return listOpenClawRegisteredAgentDatabases({ env: params.env }).some(
+      (registered) =>
+        registered.agentId === params.agentId &&
+        path.resolve(registered.path) === target &&
+        registered.schemaVersion === OPENCLAW_AGENT_SCHEMA_VERSION,
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function migrateLegacyMediaPersistence(
   params: {
     configuredAgentDatabaseTargets?: readonly { agentId: string; path: string }[];
@@ -536,7 +555,11 @@ export async function migrateLegacyMediaPersistence(
         seenPaths.add(entry.realPath);
         if (canDeferAgentMediaScanForActivation({ pathname, env })) {
           maintenance.assertOwned();
-          registerOpenClawAgentDatabase({ agentId: entry.agentId, env, path: pathname });
+          // Registering revokes the database's validation, which forces the full integrity gate
+          // on the next open; an unchanged registration has nothing to record.
+          if (!isRegisteredAtCurrentSchema({ agentId: entry.agentId, pathname, env })) {
+            registerOpenClawAgentDatabase({ agentId: entry.agentId, env, path: pathname });
+          }
           deferredDatabasePaths.push(pathname);
           deferredArchiveDirectories.add(
             resolveSqliteTranscriptArchiveDirectory({ agentId: entry.agentId, path: pathname }),

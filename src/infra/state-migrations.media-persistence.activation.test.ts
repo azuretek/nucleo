@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { makeTempDir } from "../../test/helpers/temp-dir.js";
+import { hasRevokedOpenClawAgentDatabaseValidation } from "../state/openclaw-agent-db-validation-cache.js";
 import {
   closeOpenClawAgentDatabasesForTest,
   listOpenClawRegisteredAgentDatabases,
   OPENCLAW_AGENT_SCHEMA_VERSION,
+  openOpenClawAgentDatabase,
 } from "../state/openclaw-agent-db.js";
 import { CONTAINER_ACTIVATION_DOCTOR_ENV } from "./container-activation.js";
 import {
@@ -67,6 +69,17 @@ describe("media persistence scan during container activation", () => {
     expect(listOpenClawRegisteredAgentDatabases({ env }).map((entry) => entry.path)).toContain(
       databasePath,
     );
+  });
+
+  it("leaves a registered database's validation intact, so its next open skips the full integrity gate", async () => {
+    const { env, databasePath } = fixture(OPENCLAW_AGENT_SCHEMA_VERSION);
+    openOpenClawAgentDatabase({ agentId: "main", env });
+    closeOpenClawAgentDatabasesForTest();
+    expect(hasRevokedOpenClawAgentDatabaseValidation(databasePath)).toBe(false);
+    await migrateLegacyMediaPersistence({
+      env: { ...env, [CONTAINER_ACTIVATION_DOCTOR_ENV]: "1" },
+    });
+    expect(hasRevokedOpenClawAgentDatabaseValidation(databasePath)).toBe(false);
   });
 
   it("still runs the full rescan for an ordinary Doctor run", async () => {
