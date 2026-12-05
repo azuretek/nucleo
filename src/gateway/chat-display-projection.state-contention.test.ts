@@ -31,3 +31,33 @@ it.each(["state_contention", "unknown", undefined])(
     expect(JSON.stringify(result)).not.toContain("PRIVATE_");
   },
 );
+
+it("preserves certified busy-turn actions without exposing diagnostics", () => {
+  const [result, resolution] = projectChatDisplayMessages([
+    {
+      role: "custom",
+      customType: "run-failed-before-reply",
+      content: "Gateway busy",
+      details: {
+        runId: "busy-run",
+        errorKind: "worker_busy",
+        retryable: true,
+        error: "PRIVATE_CANARY",
+        worker: { pool: "PRIVATE_POOL" },
+      },
+    },
+    {
+      role: "custom",
+      customType: "run-failed-resolution",
+      content: "Cancelled",
+      details: { runId: "busy-run", action: "cancel", secret: "PRIVATE_CANARY" },
+    },
+  ]);
+  expect(result).toHaveProperty("details", {
+    runId: "busy-run",
+    errorKind: "worker_busy",
+    retryable: true,
+  });
+  expect(resolution).toHaveProperty("details", { runId: "busy-run", action: "cancel" });
+  expect(JSON.stringify([result, resolution])).not.toContain("PRIVATE_");
+});

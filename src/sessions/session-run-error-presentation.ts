@@ -13,10 +13,35 @@ const WORKER_BUSY_TEXT =
  * ran. Lifecycle events carry the error as text, so the text is matched as well as the type.
  */
 export function isWorkerBusyFailure(error: unknown): boolean {
-  if (error instanceof WorkerTaskError) {
-    return error.code !== "failed";
+  if (typeof error === "string") {
+    return WORKER_BUSY_TEXT.test(error);
   }
-  return typeof error === "string" && WORKER_BUSY_TEXT.test(error);
+  const worker = findWorkerTaskError(error);
+  return worker !== undefined && worker.code !== "failed";
+}
+
+/**
+ * The first worker failure inside an error: a failed turn or a cleanup error beside the cause keeps
+ * it in a cause chain or an aggregate. The walk is bounded so a cyclic graph cannot hang it.
+ */
+export function findWorkerTaskError(error: unknown): WorkerTaskError | undefined {
+  const pending: unknown[] = [error];
+  const seen = new Set<unknown>();
+  while (pending.length > 0 && seen.size < 16) {
+    const current = pending.shift();
+    if (!(current instanceof Error) || seen.has(current)) {
+      continue;
+    }
+    seen.add(current);
+    if (current instanceof WorkerTaskError) {
+      return current;
+    }
+    pending.push(current.cause);
+    if (current instanceof AggregateError) {
+      pending.push(...current.errors);
+    }
+  }
+  return undefined;
 }
 
 export const STATE_CONTENTION_SUMMARY =

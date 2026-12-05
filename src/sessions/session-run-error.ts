@@ -8,9 +8,9 @@ import {
 } from "../config/sessions/session-accessor.js";
 import { appendSessionTranscriptReportNative } from "../config/sessions/session-accessor.sqlite-transcript-reports.js";
 import { withSessionTranscriptWriteAssertion } from "../config/sessions/transcript-write-context.js";
-import { WorkerTaskError } from "../infra/worker-task-pool.js";
 import { redactSensitiveText } from "../logging/redact.js";
 import {
+  findWorkerTaskError,
   isWorkerBusyFailure,
   STATE_CONTENTION_SUMMARY,
   WORKER_BUSY_SUMMARY,
@@ -28,19 +28,10 @@ function sanitizeSessionRunError(error: unknown): string {
 export function readWorkerTaskFailureTiming(
   error: unknown,
 ): { pool: string; queuedMs: number; runMs: number } | undefined {
-  let current: unknown = error;
-  for (let depth = 0; depth < 8 && current instanceof Error; depth++) {
-    if (
-      current instanceof WorkerTaskError &&
-      current.pool !== undefined &&
-      current.queuedMs !== undefined &&
-      current.runMs !== undefined
-    ) {
-      return { pool: current.pool, queuedMs: current.queuedMs, runMs: current.runMs };
-    }
-    current = current.cause;
-  }
-  return undefined;
+  const worker = findWorkerTaskError(error);
+  return worker?.pool !== undefined && worker.queuedMs !== undefined && worker.runMs !== undefined
+    ? { pool: worker.pool, queuedMs: worker.queuedMs, runMs: worker.runMs }
+    : undefined;
 }
 
 /** Shared failure receipt; optional settlement joins the receipt's synchronous transaction. */

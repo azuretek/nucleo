@@ -398,6 +398,40 @@ function projectWorkspaceConflictDetails(
   }
 }
 
+/**
+ * The presentation a failed turn's notice and its answer carry to clients: the category, and for a
+ * busy turn the run it can retry or cancel. Raw errors and worker timing stay in the transcript.
+ */
+function projectRunFailureDetails(
+  entry: Record<string, unknown>,
+): Record<string, unknown> | undefined {
+  const details = readRecord(entry.details);
+  if (entry.role !== "custom" || !details) {
+    return undefined;
+  }
+  if (entry.customType === "run-failed-before-reply") {
+    if (details.errorKind === "state_contention") {
+      return { errorKind: "state_contention", diagnostic: STATE_CONTENTION_DIAGNOSTIC };
+    }
+    if (
+      details.errorKind === "worker_busy" &&
+      details.retryable === true &&
+      typeof details.runId === "string"
+    ) {
+      return { runId: details.runId, errorKind: "worker_busy", retryable: true };
+    }
+    return undefined;
+  }
+  if (
+    entry.customType === "run-failed-resolution" &&
+    typeof details.runId === "string" &&
+    (details.action === "retry" || details.action === "cancel")
+  ) {
+    return { runId: details.runId, action: details.action };
+  }
+  return undefined;
+}
+
 export function sanitizeChatHistoryMessage(
   message: unknown,
   maxChars: number = DEFAULT_CHAT_HISTORY_TEXT_MAX_CHARS,
@@ -452,12 +486,7 @@ export function sanitizeChatHistoryMessage(
         : undefined;
     // Only the terminal owner's presentation category crosses this report boundary.
     // Correlation is projected separately; raw diagnostics and report fields stay private.
-    const runFailureDetails =
-      entry.role === "custom" &&
-      entry.customType === "run-failed-before-reply" &&
-      readRecord(entry.details)?.errorKind === "state_contention"
-        ? { errorKind: "state_contention", diagnostic: STATE_CONTENTION_DIAGNOSTIC }
-        : undefined;
+    const runFailureDetails = projectRunFailureDetails(entry);
     const projectedDetails = conflictDetails ?? toolResultDetails?.details ?? runFailureDetails;
     if (projectedDetails) {
       entry.details = projectedDetails;

@@ -69,3 +69,49 @@ describe("a turn stopped by a busy server", () => {
     ]);
   });
 });
+
+describe("a busy worker failure inside a wrapper", () => {
+  it("is still reported as busy and retryable", async () => {
+    const { WorkerTaskError } = await import("../infra/worker-task-error.js");
+    const busy = new WorkerTaskError("worker task did not start in time", "timeout", {
+      pool: "Session history",
+      queuedMs: 5000,
+      runMs: 0,
+    });
+    await recordGatewaySessionRunFailure({
+      target: {
+        agentId: "main",
+        sessionKey: "agent:main:main",
+        sessionId: "s",
+        storePath: "/tmp/x",
+      },
+      runId: "run-nested",
+      error: new AggregateError(
+        [new Error("cleanup failed"), new Error("turn stopped", { cause: busy })],
+        "turn failed",
+      ),
+    });
+    expect(appended).toEqual([
+      expect.objectContaining({
+        content: WORKER_BUSY_SUMMARY,
+        details: expect.objectContaining({
+          runId: "run-nested",
+          errorKind: "worker_busy",
+          retryable: true,
+          worker: { pool: "Session history", queuedMs: 5000, runMs: 0 },
+        }),
+      }),
+    ]);
+  });
+
+  it("does not call an ordinary failure busy because it wraps one", async () => {
+    const { isWorkerBusyFailure } = await import("./session-run-error-presentation.js");
+    const { WorkerTaskError } = await import("../infra/worker-task-error.js");
+    expect(isWorkerBusyFailure(new Error("provider failed", { cause: new Error("socket") }))).toBe(
+      false,
+    );
+    expect(
+      isWorkerBusyFailure(new Error("x", { cause: new WorkerTaskError("crashed", "failed") })),
+    ).toBe(false);
+  });
+});
