@@ -39,6 +39,14 @@ suite.define(() => {
               deltaCursor: "cursor-before",
               hasMore: false,
             },
+            // The first draw is a startup read; it hands the client the cursor its catch-up resumes from.
+            "chat.startup": {
+              messages: [cached],
+              sessionId,
+              sessionInfo: row,
+              deltaCursor: "cursor-before",
+              hasMore: false,
+            },
           },
         });
         await page.goto(controlUiSessionUrl(suite.server.baseUrl, sessionKey));
@@ -94,7 +102,8 @@ suite.define(() => {
           deltaCursor: "cursor-after",
           sessionInfo: row,
         });
-        await page.getByText("Caught up once.", { exact: true }).waitFor();
+        // The transcript also announces new messages to screen readers; read the rendered message.
+        await page.locator("p").getByText("Caught up once.", { exact: true }).waitFor();
         expect(
           await page.getByText("Cached conversation stays visible.", { exact: true }).count(),
         ).toBe(1);
