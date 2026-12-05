@@ -2,8 +2,10 @@ import { randomUUID } from "node:crypto";
 // Doctor health contributions preserve the ordered interactive doctor flow while
 // exposing the same checks to structured lint and repair commands.
 import fs from "node:fs";
+import { runDoctorActivationStep } from "../commands/doctor-activation-progress.js";
 import { shouldManageGatewayService } from "../commands/doctor-service-repair-policy.js";
 import { ConfigWritePostCommitError } from "../config/io.write-errors.js";
+import { isContainerActivationDoctor } from "../infra/container-activation.js";
 import {
   DoctorStateMigrationRefusalError,
   throwIfDoctorStateMigrationRefused,
@@ -532,6 +534,25 @@ async function runDoctorHealthContributionList(
       "Update Doctor scope",
     );
   }
+  // Container activation runs before every start. Work an update activation may already defer
+  // (inspections and standalone diagnostics) waits for a Doctor run made once the gateway is up;
+  // required, startup and unclassified repairs still run here.
+  const activationDeferred = new Set(
+    !updateDoctorRun && isContainerActivationDoctor(env)
+      ? contributions.filter(
+          (entry) =>
+            !entry.required &&
+            (entry.updateWork?.kind === "standalone" || entry.updateWork?.kind === "inspection"),
+        )
+      : [],
+  );
+  if (activationDeferred.size > 0) {
+    const { note } = await loadNoteModule();
+    note(
+      `Deferred during container activation: ${[...activationDeferred].map((contribution) => contribution.option.label).join(", ")}.\nRun \`openclaw doctor --fix\` once the gateway is up to complete these checks and repairs.`,
+      "Activation Doctor scope",
+    );
+  }
   const ordered = ctx.updateBudget
     ? [
         ...contributions.filter(
@@ -549,6 +570,7 @@ async function runDoctorHealthContributionList(
       // Skip before opening a plugin snapshot; these diagnostics cannot establish
       // required migration readiness and have their own standalone invocation.
       if (
+        activationDeferred.has(contribution) ||
         rehearsalInspections.has(contribution) ||
         (updateDoctorRun && contribution.updateWork?.kind === "standalone")
       ) {
@@ -580,12 +602,14 @@ async function runDoctorHealthContributionList(
             await reportDeferredLegacyState(ctx);
           }
         };
-        if (!runWithPluginMetadataSnapshot) {
-          await run();
-        } else {
-          const workspaceDir = resolveDoctorWorkspaceDir(ctx.cfg, ctx.env);
-          await runWithPluginMetadataSnapshot({ config: ctx.cfg, workspaceDir }, run);
-        }
+        await runDoctorActivationStep(contribution.option.label, async () => {
+          if (!runWithPluginMetadataSnapshot) {
+            await run();
+          } else {
+            const workspaceDir = resolveDoctorWorkspaceDir(ctx.cfg, ctx.env);
+            await runWithPluginMetadataSnapshot({ config: ctx.cfg, workspaceDir }, run);
+          }
+        });
         if (ctx.configWriteRefusal) {
           // Later repairs consume the candidate. Stop before they persist state
           // derived from config that the writer deliberately left non-durable.

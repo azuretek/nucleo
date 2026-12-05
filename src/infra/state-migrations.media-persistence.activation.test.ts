@@ -46,7 +46,7 @@ function fixture(schemaVersion: number) {
 
 function storedMessage(databasePath: string): Record<string, unknown> {
   const [row] = readDatabaseSnapshot(databasePath).rows;
-  const event = JSON.parse(String(row?.event_json ?? "{}")) as {
+  const event = JSON.parse(row?.event_json ?? "{}") as {
     message?: Record<string, unknown>;
   };
   return event.message ?? {};

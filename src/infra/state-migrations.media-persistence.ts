@@ -11,6 +11,7 @@ import {
 } from "../config/sessions/archive-compression.js";
 import { resolveSqliteTranscriptArchiveDirectory } from "../config/sessions/session-accessor.sqlite-scope.js";
 import { reconcileSessionTranscriptIndexInTransaction } from "../config/sessions/session-transcript-index.js";
+import { createSubsystemLogger } from "../logging/subsystem.js";
 import {
   AGENT_MEDIA_SCHEMA_VERSION,
   AGENT_STORAGE_SCHEMA_VERSION,
@@ -48,6 +49,7 @@ import { readOpenClawDatabaseQuarantineFailure } from "../state/openclaw-quarant
 import { getOpenClawDatabaseMaintenanceScope } from "../state/openclaw-state-db-async-lifecycle.js";
 import { OPENCLAW_SQLITE_BUSY_TIMEOUT_MS } from "../state/openclaw-state-db.js";
 import { VERSION } from "../version.js";
+import { isContainerActivationDoctor } from "./container-activation.js";
 import { formatErrorMessage } from "./errors.js";
 import {
   executeSqliteQuerySync,
@@ -424,6 +426,37 @@ function migrateTranscriptArchive(
 }
 
 /** Doctor-only migration from top-level Media* transcript fields to canonical facts. */
+const mediaLog = createSubsystemLogger("state-migrations");
+
+/**
+ * A database already at the current schema, with no integrity failure on record, needs no media
+ * work for correctness: every current writer stores canonical media. Its full rescan (every
+ * transcript row decoded, archives reread, planner statistics rebuilt) and the integrity
+ * re-proof that rescan forces are maintenance, so container activation leaves them to
+ * `openclaw doctor --fix`; the gateway verifies integrity in the background after it starts.
+ */
+export function canDeferAgentMediaScanForActivation(params: {
+  pathname: string;
+  env: NodeJS.ProcessEnv;
+}): boolean {
+  if (
+    !isContainerActivationDoctor(params.env) ||
+    agentDatabaseLifecycle.terminal.peek(params.pathname) ||
+    readOpenClawDatabaseQuarantineFailure("agent", params.pathname, { env: params.env })
+  ) {
+    return false;
+  }
+  let database: DatabaseSync | undefined;
+  try {
+    database = openNodeSqliteDatabase(params.pathname, { readOnly: true });
+    return readSqliteUserVersion(database) === OPENCLAW_AGENT_SCHEMA_VERSION;
+  } catch {
+    return false;
+  } finally {
+    database?.close();
+  }
+}
+
 export async function migrateLegacyMediaPersistence(
   params: {
     configuredAgentDatabaseTargets?: readonly { agentId: string; path: string }[];
@@ -470,6 +503,8 @@ export async function migrateLegacyMediaPersistence(
       const archiveDirectories = new Set<string>();
       const canonicalArchivePaths = new Set<string>();
       const refusedArchiveDirectories = new Set<string>();
+      const deferredArchiveDirectories = new Set<string>();
+      const deferredDatabasePaths: string[] = [];
       for (const entry of discovery.targets) {
         const pathname = entry.path;
         const recovery = recoveries.get(pathname);
@@ -499,6 +534,15 @@ export async function migrateLegacyMediaPersistence(
           continue;
         }
         seenPaths.add(entry.realPath);
+        if (canDeferAgentMediaScanForActivation({ pathname, env })) {
+          maintenance.assertOwned();
+          registerOpenClawAgentDatabase({ agentId: entry.agentId, env, path: pathname });
+          deferredDatabasePaths.push(pathname);
+          deferredArchiveDirectories.add(
+            resolveSqliteTranscriptArchiveDirectory({ agentId: entry.agentId, path: pathname }),
+          );
+          continue;
+        }
         try {
           const result = await migrateAgentDatabase({
             agentId: entry.agentId,
@@ -539,8 +583,13 @@ export async function migrateLegacyMediaPersistence(
         }
       }
 
+      if (deferredDatabasePaths.length > 0) {
+        mediaLog.info(
+          `media persistence scan deferred during container activation for ${deferredDatabasePaths.length} current agent database(s); run openclaw doctor --fix to scan them`,
+        );
+      }
       for (const directory of archiveDirectories) {
-        if (refusedArchiveDirectories.has(directory)) {
+        if (refusedArchiveDirectories.has(directory) || deferredArchiveDirectories.has(directory)) {
           continue;
         }
         let archives: string[];

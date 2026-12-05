@@ -7,6 +7,8 @@ import { WebSocket } from "ws";
 import { isRetryableGatewayStartupUnavailableError } from "../../packages/gateway-protocol/src/startup-unavailable.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import {
+  GATEWAY_ACTIVATION_BOOT_STEP,
+  gatewayActivationConnectMessage,
   GATEWAY_ACTIVATION_PAGE,
   GATEWAY_ACTIVATION_PENDING_REASON,
   startGatewayActivationStatus,
@@ -102,7 +104,7 @@ describe("gateway activation status listener", () => {
       socket.on("close", (code, reason) => resolve({ code, reason: String(reason) }));
     });
     socket.on("message", (raw) => {
-      const frame = JSON.parse(String(raw)) as Record<string, unknown>;
+      const frame = JSON.parse((raw as Buffer).toString("utf8")) as Record<string, unknown>;
       frames.push(frame);
       if (frame.event === "connect.challenge") {
         socket.send(
@@ -123,6 +125,15 @@ describe("gateway activation status listener", () => {
       details: { phase: GATEWAY_ACTIVATION_PENDING_REASON },
     });
     expect(isRetryableGatewayStartupUnavailableError(response.error)).toBe(true);
+  });
+
+  it("tells a client when repairs are done and the gateway itself is loading", () => {
+    expect(gatewayActivationConnectMessage(10_000, 75_000, GATEWAY_ACTIVATION_BOOT_STEP)).toBe(
+      "gateway starting: startup repairs are done and the gateway is loading (65s so far); retry shortly",
+    );
+    expect(gatewayActivationConnectMessage(10_000, 75_000, "Legacy state")).toBe(
+      "gateway starting: startup repairs are running (65s so far); retry shortly",
+    );
   });
 
   it("releases the port on close so the gateway can bind it", async () => {
