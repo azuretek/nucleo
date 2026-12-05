@@ -26,6 +26,8 @@ export function startGatewayPageActivation(
   let queued = false;
   let forceRecovery = false;
   let refreshWorker = false;
+  // The client a foreground return just replaced; a later signal from the same return keeps it.
+  let recoveringClient: (typeof gateway.snapshot)["client"] = null;
   let wasHidden = documentTarget.visibilityState === "hidden";
   let probeTimer: ReturnType<typeof setTimeout> | undefined;
   let probe: AbortController | null = null;
@@ -135,10 +137,18 @@ export function startGatewayPageActivation(
       clearTimeout(probeTimer);
       probeTimer = undefined;
       if (client && recoveryAllowed()) {
-        if (forceQueuedRecovery || client.needsWakeReconnect) {
+        // Online, pageshow and visibilitychange arrive a few milliseconds apart on one return;
+        // a recovery already in flight for this client is not replaced by a sibling signal.
+        const recovering =
+          client === recoveringClient &&
+          ["connecting", "reconnecting"].includes(gateway.snapshot.phase);
+        if (recovering) {
+          // The replacement is still connecting; another connect would open a second socket.
+        } else if (forceQueuedRecovery || client.needsWakeReconnect) {
           // Replacing the client retires Safari's ghost socket synchronously. A
           // socket close would depend on the suspended transport firing `close`.
           gateway.connect();
+          recoveringClient = gateway.snapshot.client;
         } else {
           // A socket that died while the app was away still looks open until it fails to answer.
           client.checkInboundSilence(true);
@@ -157,6 +167,8 @@ export function startGatewayPageActivation(
     syncProbe();
     if (documentTarget.visibilityState === "hidden") {
       wasHidden = true;
+      // A recovery left connecting while the page was away is stale on the next return.
+      recoveringClient = null;
       return;
     }
     if (wasHidden) {
