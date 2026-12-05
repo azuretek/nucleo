@@ -5,7 +5,11 @@ import { renderFailoverCodeUserCopy } from "../../agents/failover/user-copy.js";
 import { DispatchSessionRefreshRequiredError } from "../../auto-reply/reply/dispatch-session-refresh-error.js";
 import { SessionGoalOperationError } from "../../config/sessions/goals-operations.js";
 import { clearAgentRunContext, getAgentRunContext } from "../../infra/agent-run-registry.js";
-import { resolveStateContentionPresentation } from "../../sessions/session-run-error-presentation.js";
+import {
+  findWorkerTaskError,
+  WORKER_BUSY_SUMMARY,
+  resolveStateContentionPresentation,
+} from "../../sessions/session-run-error-presentation.js";
 import type { UserTurnTranscriptRecorder } from "../../sessions/user-turn-transcript.js";
 import { captureAgentJobSession, setGatewayDedupeEntry } from "../agent-turn/agent-job.js";
 import { ExpectedProfileMismatchError } from "../expected-profile.js";
@@ -54,8 +58,10 @@ function formatChatSendError(error: unknown): string {
       `\n\n${String(error)}`
     );
   }
+  const worker = findWorkerTaskError(error);
   return (
     resolveStateContentionPresentation(error)?.errorMessage ??
+    (worker && worker.code !== "failed" ? WORKER_BUSY_SUMMARY : undefined) ??
     renderAgentHarnessPreflightUserMessage(error) ??
     renderFailoverCodeUserCopy(describeFailoverError(error).code) ??
     String(error)
@@ -104,7 +110,9 @@ export async function handleChatSendSetupError(params: {
   if (restartSafeAdmission) {
     const terminalized = await params
       .terminalizeRestartSafeAdmission({
-        error: errorMessage,
+        error: findWorkerTaskError(params.error)
+          ? String(findWorkerTaskError(params.error))
+          : errorMessage,
         errorKind,
         retryable: shouldRetainAcceptedChatSendRetryIdentity(failureDisposition),
         status: "failed",
@@ -283,7 +291,7 @@ export function createChatSendDispatchErrorLifecycle(params: {
     let restartSafeDispatchFailureTerminalized = false;
     if (restartSafeAdmission && !agentTerminalPersistenceOwnedAtDispatchReject) {
       restartSafeDispatchFailureTerminalized = await terminalizeRestartSafeAdmission({
-        error: errorMessage,
+        error: findWorkerTaskError(err) ? String(findWorkerTaskError(err)) : errorMessage,
         errorKind,
         retryable: shouldRetainAcceptedChatSendRetryIdentity(failureDisposition),
         status: "failed",
@@ -317,7 +325,7 @@ export function createChatSendDispatchErrorLifecycle(params: {
     ) {
       pendingDispatchLifecycleError = {
         endedAt: Date.now(),
-        error: errorMessage,
+        error: findWorkerTaskError(err) ? String(findWorkerTaskError(err)) : errorMessage,
         errorKind,
         sessionId: activeRunAbort.entry?.sessionId ?? backingSessionId ?? clientRunId,
         startedAt: activeRunAbort.entry?.startedAtMs ?? now,

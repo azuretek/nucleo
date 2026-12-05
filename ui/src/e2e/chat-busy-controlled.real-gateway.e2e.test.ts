@@ -46,13 +46,21 @@ suite.define(() => {
     });
     await prepareGatewayReplyRuntimeForTest({ force: true });
     gatewayReplyMock.mockImplementationOnce(async () => {
-      throw new WorkerTaskError("worker task capacity reached", "overloaded");
+      throw new WorkerTaskError("worker task capacity reached", "overloaded", {
+        pool: "PRIVATE_POOL",
+        queuedMs: 12,
+        runMs: 0,
+      });
     });
     gatewayReplyMock.mockImplementationOnce(async () => ({
       text: "The saved turn was retried successfully.",
     }));
     gatewayReplyMock.mockImplementationOnce(async () => {
-      throw new WorkerTaskError("worker task capacity reached", "overloaded");
+      throw new WorkerTaskError("worker task capacity reached", "overloaded", {
+        pool: "PRIVATE_POOL",
+        queuedMs: 12,
+        runMs: 0,
+      });
     });
     const frames: Array<{ method?: string; params?: Record<string, unknown> }> = [];
     await suite.withPage(
@@ -90,6 +98,9 @@ suite.define(() => {
         }
         await actions.getByRole("button", { name: "Retry", exact: true }).waitFor();
         await actions.getByRole("button", { name: "Cancel", exact: true }).waitFor();
+        expect(await page.locator("body").textContent()).not.toMatch(
+          /WorkerTaskError|PRIVATE_POOL|queued 12/,
+        );
         await shot("01-busy");
         await page.reload();
         await actions.getByRole("button", { name: "Retry", exact: true }).waitFor();
@@ -129,6 +140,7 @@ suite.define(() => {
           .first()
           .waitFor();
         await expect.poll(() => actions.count()).toBe(0);
+        expect(await page.locator(".chat-error").count()).toBe(0);
         await shot("05-cancelled");
         await page.reload();
         await page
@@ -138,6 +150,7 @@ suite.define(() => {
         expect(await actions.count()).toBe(0);
         expect(gatewayReplyMock).toHaveBeenCalledTimes(3);
         expect(frames.filter((f) => f.method === "chat.send")).toHaveLength(3);
+        expect(await page.locator(".chat-error").count()).toBe(0);
         await shot("06-cancelled-reloaded");
         await fs.writeFile(
           path.join(artifactDir, "proof.json"),

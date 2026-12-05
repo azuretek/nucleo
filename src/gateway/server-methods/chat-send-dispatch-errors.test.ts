@@ -15,6 +15,8 @@ import {
 } from "../../config/sessions/session-accessor.js";
 import { SessionTranscriptProjectionUnavailableError } from "../../config/sessions/session-transcript-projection-error.js";
 import { onAgentRuntimeEvent } from "../../infra/agent-events.js";
+import { WorkerTaskError } from "../../infra/worker-task-error.js";
+import { WORKER_BUSY_SUMMARY } from "../../sessions/session-run-error-presentation.js";
 import * as sessionRunError from "../../sessions/session-run-error.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
 import { abortChatRunById, registerChatAbortController } from "../chat-abort.js";
@@ -54,7 +56,7 @@ describe("handleChatSendSetupError", () => {
       context: {
         agentRunSeq: new Map(),
         broadcast,
-        chatRunState: { clearRun },
+        chatRunState: { clearRun, runs: new Map() },
         dedupe,
         logGateway: { warn: vi.fn() },
         nodeSendToSession: vi.fn(),
@@ -80,11 +82,93 @@ describe("handleChatSendSetupError", () => {
     expect(broadcast).not.toHaveBeenCalled();
     expect(cleanupAdmittedRun).toHaveBeenCalledOnce();
   });
+  it.each(["direct", "cause", "aggregate", "failed"])(
+    "sanitizes typed busy setup failures (%s)",
+    async (wrapper) => {
+      const cleanupAdmittedRun = vi.fn();
+      const clearRun = vi.fn();
+      const broadcast = vi.fn();
+      const respond = vi.fn();
+      const dedupe = new Map();
+
+      await handleChatSendSetupError({
+        admission: {
+          sessionBinding: {
+            sessionId: "sess-main",
+            sessionKey: "agent:main:main",
+            agentId: "main",
+            lifecycleGeneration: "test-generation",
+          },
+          cleanupAdmittedRun,
+          lifecycleGeneration: "test-generation",
+          restartSafeAdmission: undefined,
+        },
+        context: {
+          agentRunSeq: new Map(),
+          broadcast,
+          chatRunState: { clearRun, runs: new Map() },
+          dedupe,
+          logGateway: { warn: vi.fn() },
+          nodeSendToSession: vi.fn(),
+          removeChatRun: vi.fn(),
+        } as never,
+        error:
+          wrapper === "failed"
+            ? new WorkerTaskError("provider rejected the request", "failed")
+            : wrapper === "direct"
+              ? new WorkerTaskError("worker task capacity reached", "overloaded", {
+                  pool: "PRIVATE_POOL",
+                  queuedMs: 12,
+                  runMs: 0,
+                })
+              : wrapper === "cause"
+                ? new Error("wrapper", {
+                    cause: new WorkerTaskError("worker task capacity reached", "overloaded"),
+                  })
+                : new AggregateError(
+                    [new WorkerTaskError("worker task capacity reached", "overloaded")],
+                    "cleanup",
+                  ),
+        respond,
+        session: {
+          agentId: "main",
+          clientRunId: "setup-projection-retry",
+          sessionKey: "agent:main:main",
+        },
+        terminalizeRestartSafeAdmission: vi.fn(),
+      });
+
+      expect(respond).toHaveBeenCalledWith(
+        false,
+        expect.objectContaining({
+          runId: "setup-projection-retry",
+          status: "error",
+          summary:
+            wrapper === "failed"
+              ? "WorkerTaskError: provider rejected the request"
+              : WORKER_BUSY_SUMMARY,
+        }),
+        expect.objectContaining({
+          code: "UNAVAILABLE",
+          message:
+            wrapper === "failed"
+              ? "WorkerTaskError: provider rejected the request"
+              : WORKER_BUSY_SUMMARY,
+        }),
+        expect.anything(),
+      );
+      expect(dedupe.size).toBe(1);
+      expect(broadcast).toHaveBeenCalled();
+      expect(cleanupAdmittedRun).toHaveBeenCalledOnce();
+    },
+  );
 });
 
 describe("createChatSendDispatchErrorLifecycle", () => {
   it.each([
     { settlement: "fallback", missingProfile: false, policyFailure: false, sessionChanged: false },
+    { settlement: "fallback", workerBusy: true },
+    { settlement: "restart-safe", workerBusy: true },
     { settlement: "fallback", stateContention: true },
     { settlement: "restart-safe", stateContention: true },
     {
@@ -116,7 +200,14 @@ describe("createChatSendDispatchErrorLifecycle", () => {
     },
   ])(
     "records the rejected input and bounded error through $settlement settlement (missing profile: $missingProfile, policy refusal: $policyFailure, session changed: $sessionChanged)",
-    async ({ settlement, missingProfile, policyFailure, sessionChanged, stateContention }) => {
+    async ({
+      settlement,
+      missingProfile,
+      policyFailure,
+      sessionChanged,
+      stateContention,
+      workerBusy,
+    }) => {
       await withOpenClawTestState({ scenario: "minimal" }, async (state) => {
         const target = {
           agentId: "main",
@@ -217,23 +308,28 @@ describe("createChatSendDispatchErrorLifecycle", () => {
           userTurnRecorder: { hasPersisted: () => userPersisted, isBlocked: () => false },
         });
 
-        const failure = stateContention
-          ? Object.assign(new Error("database is locked"), { code: "ERR_SQLITE_ERROR", errcode: 5 })
-          : sessionChanged
-            ? new DispatchSessionRefreshRequiredError(
-                new Error(`Session "${target.sessionKey}" changed while starting work. Retry.`),
-              )
-            : missingProfile
-              ? createSelectedAuthProfileUnavailableError({
-                  profileId: "openai:removed",
-                  provider: "openai",
-                  modelId: "fixture-model",
-                })
-              : policyFailure
-                ? new AgentHarnessPreflightError("private-policy-diagnostic", {
-                    userMessage: policyMessage,
+        const failure = workerBusy
+          ? new WorkerTaskError("worker task capacity reached", "overloaded")
+          : stateContention
+            ? Object.assign(new Error("database is locked"), {
+                code: "ERR_SQLITE_ERROR",
+                errcode: 5,
+              })
+            : sessionChanged
+              ? new DispatchSessionRefreshRequiredError(
+                  new Error(`Session "${target.sessionKey}" changed while starting work. Retry.`),
+                )
+              : missingProfile
+                ? createSelectedAuthProfileUnavailableError({
+                    profileId: "openai:removed",
+                    provider: "openai",
+                    modelId: "fixture-model",
                   })
-                : new Error("Cloud worker unavailable");
+                : policyFailure
+                  ? new AgentHarnessPreflightError("private-policy-diagnostic", {
+                      userMessage: policyMessage,
+                    })
+                  : new Error("Cloud worker unavailable");
         await lifecycle.handleError(failure);
         expect(previewGroup?.signal.aborted).toBe(false);
         await lifecycle.finalize();
@@ -263,6 +359,15 @@ describe("createChatSendDispatchErrorLifecycle", () => {
             details: { runId },
           },
         ]);
+        if (workerBusy) {
+          expect(messages[1]).toMatchObject({
+            content: WORKER_BUSY_SUMMARY,
+            details: { errorKind: "worker_busy", retryable: true },
+          });
+          expect(broadcast.mock.calls.at(-1)?.[1]).toMatchObject({
+            errorMessage: WORKER_BUSY_SUMMARY,
+          });
+        }
         if (stateContention) {
           const summary =
             "The turn was interrupted while the server was busy. Check its status before trying again.";
