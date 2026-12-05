@@ -63,6 +63,7 @@ suite.define(() => {
       });
     });
     const frames: Array<{ method?: string; params?: Record<string, unknown> }> = [];
+    let completed = false;
     await suite.withPage(
       { locale: "en-US", serviceWorkers: "block", viewport: { width: 390, height: 844 } },
       async ({ page }) => {
@@ -170,6 +171,35 @@ suite.define(() => {
             2,
           ),
         );
+        completed = true;
+      },
+      async ({ page }) => {
+        if (!completed) {
+          console.error(
+            "[busy-controlled] dispatch diagnostic",
+            JSON.stringify({
+              dispatchAttempts: gatewayReplyMock.mock.calls.length,
+              sends: frames
+                .filter((frame) => frame.method === "chat.send")
+                .map((frame) => ({
+                  queueMode:
+                    frame.params?.queueMode === "steer"
+                      ? "steer"
+                      : frame.params?.queueMode === "followup"
+                        ? "followup"
+                        : frame.params?.queueMode == null
+                          ? "absent"
+                          : "other",
+                  expectedLeafPresent: typeof frame.params?.expectedLeafEntryId === "string",
+                })),
+              retries: frames.filter(
+                (frame) => frame.method === "chat.failedTurn" && frame.params?.action === "retry",
+              ).length,
+              stopButtons: await page.locator(".chat-send-btn--stop").count(),
+              failedTurnActions: await page.locator("[data-failed-turn]").count(),
+            }),
+          );
+        }
       },
     );
   });
