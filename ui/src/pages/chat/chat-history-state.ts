@@ -71,7 +71,6 @@ type ChatHistoryPaneRequests = {
 
 export type InitialChatSnapshotHydration = {
   sessionKey: string;
-  startedBeforeReady: boolean;
   promise: Promise<void>;
   readyAt?: number;
   wait?: Promise<boolean>;
@@ -121,10 +120,7 @@ export function waitForInitialChatSnapshot(state: ChatHistoryHost): Promise<bool
   if (!hydration) {
     return undefined;
   }
-  if (
-    !hydration.startedBeforeReady ||
-    !areUiSessionKeysEquivalent(state.sessionKey, hydration.sessionKey)
-  ) {
+  if (!areUiSessionKeysEquivalent(state.sessionKey, hydration.sessionKey)) {
     retireInitialChatSnapshot(state);
     return undefined;
   }

@@ -1,11 +1,10 @@
 import { gatewayCredentialScope } from "@openclaw/gateway-client/browser";
-import { parseAgentSessionKey } from "../lib/sessions/session-key.ts";
+import type { RouteLocation } from "@openclaw/uirouter";
+import { sessionRefFromPath } from "../app-session-route-paths.ts";
+import { buildAgentMainSessionKey, parseAgentSessionKey } from "../lib/sessions/session-key.ts";
 import { clearStoredChatSnapshots } from "../pages/chat/session-snapshot-invalidation.runtime.ts";
 import { resolveChatSnapshotKey } from "../pages/chat/session-snapshot-key.ts";
-import {
-  markPrewarmedChatSnapshotReady,
-  prewarmChatSnapshot,
-} from "../pages/chat/session-snapshot-prewarm.ts";
+import { prewarmChatSnapshot } from "../pages/chat/session-snapshot-prewarm.ts";
 import {
   clearBootRecords,
   persistBootRecord,
@@ -15,12 +14,37 @@ import {
 import type { ApplicationContext } from "./context.ts";
 import type { ApplicationGateway } from "./gateway.ts";
 
-export function prewarmBootChat(record: BootRecord, sessionKey: string): void {
-  if (parseAgentSessionKey(sessionKey)) {
+export function prewarmBootChat(
+  record: BootRecord,
+  sessionKey: string,
+  location: RouteLocation,
+  basePath: string,
+): void {
+  let cacheSessionKey = sessionKey;
+  const target = sessionRefFromPath(location.pathname, basePath, record.agents.mainKey);
+  if (target?.namespace === "chat") {
+    if (target.kind === "literal") {
+      cacheSessionKey = target.sessionKey;
+    } else if (target.kind === "main") {
+      cacheSessionKey = buildAgentMainSessionKey({
+        agentId: target.agentId,
+        mainKey: record.agents.mainKey,
+      });
+    } else {
+      // The route owner must resolve ambiguous short references before cache admission.
+      return;
+    }
+  } else if (
+    !/^\/chat\/?$/u.test(location.pathname.slice(basePath.length)) &&
+    location.pathname !== basePath + "/"
+  ) {
+    return;
+  }
+  if (parseAgentSessionKey(cacheSessionKey)) {
     prewarmChatSnapshot(
       resolveChatSnapshotKey(
         { agentsList: record.agents, hello: null, assistantAgentId: null },
-        { sessionKey },
+        { sessionKey: cacheSessionKey },
       ),
     );
   }
@@ -44,9 +68,6 @@ export function subscribeWarmBootConnection(
   const bootConnectionRevision = gateway.connectionRevision;
   let pendingBootProfileId = profileId;
   return gateway.subscribe((snapshot) => {
-    if (snapshot.phase === "connected") {
-      markPrewarmedChatSnapshotReady();
-    }
     if (gateway.connectionRevision !== bootConnectionRevision) {
       pendingBootProfileId = undefined;
     }

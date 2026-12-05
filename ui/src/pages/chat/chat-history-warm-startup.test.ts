@@ -27,7 +27,7 @@ import {
   type ChatSessionSnapshot,
 } from "./session-message-cache.ts";
 import * as snapshotDatabase from "./session-snapshot-database.ts";
-import { markPrewarmedChatSnapshotReady, prewarmChatSnapshot } from "./session-snapshot-prewarm.ts";
+import { prewarmChatSnapshot } from "./session-snapshot-prewarm.ts";
 import { SessionSnapshotStore } from "./session-snapshot-store.ts";
 import "./chat-pane.ts";
 
@@ -394,22 +394,49 @@ describe("first chat startup snapshot ordering", () => {
     await loading;
   });
 
-  it("does not defer startup for a stored read begun after connection readiness", async () => {
+  it("adopts the stored cursor for a pane first mounted after connection readiness", async () => {
     const h = mountPane(true, sessionKey, true);
     h.connect();
     const loading = h.start();
-    expect(h.request).toHaveBeenCalledOnce();
-    await loading;
+    expect(h.request).not.toHaveBeenCalled();
     h.read.resolve(stored);
-    await vi.advanceTimersByTimeAsync(0);
+    await loading;
+    expect(h.request).toHaveBeenCalledExactlyOnceWith(
+      "chat.startup",
+      expect.objectContaining({ cursor: "stored-cursor" }),
+      { signal: expect.any(AbortSignal) },
+    );
     expect(h.state.chatMessages).toEqual(liveMessages);
+  });
+
+  it("adopts cached history when the connected route mounts after the hello budget", async () => {
+    const record = createDeferred<unknown>();
+    vi.spyOn(snapshotDatabase, "readStoredChatSnapshotRecord").mockReturnValueOnce(record.promise);
+    prewarmChatSnapshot(sessionKey);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const h = mountPane(true, sessionKey, true, new SessionSnapshotStore());
+    h.connect();
+    const loading = h.start();
+    expect(h.request).not.toHaveBeenCalled();
+    record.resolve({
+      cursorMatchesSnapshot: true,
+      savedAt: Date.now(),
+      sessionKey,
+      sessionId: stored.sessionId,
+      snapshot: stored,
+    });
+    await loading;
+    expect(h.request).toHaveBeenCalledExactlyOnceWith(
+      "chat.startup",
+      expect.objectContaining({ cursor: "stored-cursor" }),
+      { signal: expect.any(AbortSignal) },
+    );
   });
 
   it("waits for a boot prewarm consumed by a pane mounted after readiness", async () => {
     const record = createDeferred<unknown>();
     vi.spyOn(snapshotDatabase, "readStoredChatSnapshotRecord").mockReturnValueOnce(record.promise);
     prewarmChatSnapshot(sessionKey);
-    markPrewarmedChatSnapshotReady();
     const h = mountPane(true, sessionKey, true, new SessionSnapshotStore());
     h.connect();
     const loading = h.start();
@@ -429,18 +456,16 @@ describe("first chat startup snapshot ordering", () => {
     );
   });
 
-  it("keeps the prewarm deadline anchored to hello when the pane mounts later", async () => {
+  it("starts the prewarm budget when the pane can consume its snapshot", async () => {
     const record = createDeferred<unknown>();
     vi.spyOn(snapshotDatabase, "readStoredChatSnapshotRecord").mockReturnValueOnce(record.promise);
     prewarmChatSnapshot(sessionKey);
     await vi.advanceTimersByTimeAsync(50);
-    markPrewarmedChatSnapshotReady();
     await vi.advanceTimersByTimeAsync(100);
-    markPrewarmedChatSnapshotReady();
     const h = mountPane(true, sessionKey, true, new SessionSnapshotStore());
     h.connect();
     const loading = h.start();
-    await vi.advanceTimersByTimeAsync(199);
+    await vi.advanceTimersByTimeAsync(299);
     expect(h.request).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(h.request).toHaveBeenCalledExactlyOnceWith(
