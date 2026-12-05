@@ -69,6 +69,111 @@ function gatewayInvocation(program) {
   return options && !options.commandOptions.includes("--reset") ? options : undefined;
 }
 
+// The gateway port answers "starting" from the start of activation repairs until the gateway binds
+// it, so a client fails fast with a reason instead of finding nothing listening. The listener is its
+// own process (reparented to tini) because it outlives this one's exec into the gateway, which asks
+// it to free the port through a control socket just before binding. Best effort throughout:
+// activation never waits long on it and never fails for it.
+const ACTIVATION_STATUS_READY_TIMEOUT_MS = 20_000;
+const ACTIVATION_STATUS_RELEASE_TIMEOUT_MS = 5_000;
+
+function delay(ms) {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+function isAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function startActivationStatus(invocation, progressFile) {
+  if (
+    process.env.OPENCLAW_ACTIVATION_STATUS === "0" ||
+    invocation.rootOptions.length > 0 ||
+    invocation.commandOptions.includes("--dev")
+  ) {
+    return undefined;
+  }
+  const entry = path.join(root, "dist", "gateway-activation-status.js");
+  if (!fs.existsSync(entry)) {
+    return undefined;
+  }
+  const controlSocket = path.join(os.tmpdir(), `openclaw-activation-${process.pid}.sock`);
+  fs.rmSync(controlSocket, { force: true });
+  try {
+    const launcher = spawn(
+      "/bin/sh",
+      ["-c", '"$1" "$0" >&2 </dev/null & echo $!', entry, process.execPath],
+      {
+        stdio: ["ignore", "pipe", "inherit"],
+        env: {
+          ...process.env,
+          OPENCLAW_ACTIVATION_CONTROL_SOCKET: controlSocket,
+          OPENCLAW_ACTIVATION_COMMAND_OPTIONS: JSON.stringify(invocation.commandOptions),
+          OPENCLAW_ACTIVATION_PROGRESS_FILE: progressFile,
+        },
+      },
+    );
+    let output = "";
+    launcher.stdout.on("data", (chunk) => {
+      output += chunk;
+    });
+    await new Promise((resolve, reject) => {
+      launcher.once("error", reject);
+      launcher.once("close", resolve);
+    });
+    const pid = Number(output.trim());
+    if (!Number.isInteger(pid) || pid <= 0) {
+      return undefined;
+    }
+    // Ready once it has bound and opened its control socket; gone means it bound nothing.
+    const deadline = Date.now() + ACTIVATION_STATUS_READY_TIMEOUT_MS;
+    while (!fs.existsSync(controlSocket) && isAlive(pid) && Date.now() < deadline) {
+      await delay(50);
+    }
+    return fs.existsSync(controlSocket) ? { controlSocket, pid } : undefined;
+  } catch (error) {
+    console.error(
+      `OpenClaw activation status unavailable: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return undefined;
+  }
+}
+
+// Frees the port when the gateway will not start after all.
+async function stopActivationStatus(status) {
+  if (!status) {
+    return;
+  }
+  const net = await import("node:net");
+  const released = await new Promise((resolve) => {
+    const socket = net.createConnection(status.controlSocket);
+    const timer = setTimeout(() => {
+      socket.destroy();
+      resolve(false);
+    }, ACTIVATION_STATUS_RELEASE_TIMEOUT_MS);
+    socket.on("connect", () => socket.write("release\n"));
+    socket.on("data", () => {
+      clearTimeout(timer);
+      socket.destroy();
+      resolve(true);
+    });
+    socket.on("error", () => {
+      clearTimeout(timer);
+      resolve(false);
+    });
+  });
+  if (!released && isAlive(status.pid)) {
+    process.kill(status.pid, "SIGTERM");
+  }
+}
+
 try {
   const program = command[0] && executable(command[0]);
   if (!program) {
@@ -76,6 +181,7 @@ try {
     process.exit(127);
   }
   const invocation = gatewayInvocation(program);
+  let gatewayEnv = process.env;
   if (invocation) {
     let interrupted;
     let child;
@@ -86,34 +192,60 @@ try {
         child?.kill(signal === "SIGHUP" || signal === "SIGQUIT" ? "SIGTERM" : signal);
       });
     }
-    child = spawn(
-      process.execPath,
-      [
-        path.join(root, "openclaw.mjs"),
-        ...invocation.rootOptions,
-        "doctor",
-        "--fix",
-        "--non-interactive",
-      ],
-      { stdio: "inherit", env: process.env },
-    );
+    const progressFile = path.join(os.tmpdir(), `openclaw-activation-${process.pid}.json`);
+    const status = await startActivationStatus(invocation, progressFile);
+    child = interrupted
+      ? undefined
+      : spawn(
+          process.execPath,
+          [
+            path.join(root, "openclaw.mjs"),
+            ...invocation.rootOptions,
+            "doctor",
+            "--fix",
+            "--non-interactive",
+          ],
+          {
+            stdio: "inherit",
+            env: {
+              ...process.env,
+              // Activation runs correctness repairs; full scans and diagnostics wait for maintenance.
+              OPENCLAW_DOCTOR_ACTIVATION: "1",
+              OPENCLAW_ACTIVATION_PROGRESS_FILE: progressFile,
+            },
+          },
+        );
     let failure;
-    child.on("error", (error) => {
+    child?.on("error", (error) => {
       failure = error;
     });
-    const outcome = await new Promise((resolve) =>
-      child.once("close", (code, signal) => resolve({ code, signal })),
-    );
-    if (failure) {
-      throw failure;
-    }
+    const outcome = child
+      ? await new Promise((resolve) =>
+          child.once("close", (code, signal) => resolve({ code, signal })),
+        )
+      : { code: null, signal: interrupted };
     const signal = interrupted ?? outcome.signal;
-    if (signal || outcome.code !== 0) {
+    if (failure || signal || outcome.code !== 0) {
+      await stopActivationStatus(status);
+      fs.rmSync(progressFile, { force: true });
+      if (failure) {
+        throw failure;
+      }
       process.exit(signal ? 128 + os.constants.signals[signal] : (outcome.code ?? 1));
+    }
+    if (status) {
+      // The listener keeps answering while the gateway boots; the gateway frees it before binding.
+      fs.writeFileSync(
+        progressFile,
+        JSON.stringify({ step: "Gateway startup", stepStartedAtMs: Date.now() }),
+      );
+      gatewayEnv = { ...process.env, OPENCLAW_ACTIVATION_CONTROL_SOCKET: status.controlSocket };
+    } else {
+      fs.rmSync(progressFile, { force: true });
     }
   }
   // Replace the adapter so tini continues to supervise the original command directly.
-  process.execve(program, command, process.env);
+  process.execve(program, command, gatewayEnv);
 } catch (error) {
   console.error(
     `OpenClaw container activation failed: ${error instanceof Error ? error.message : String(error)}`,

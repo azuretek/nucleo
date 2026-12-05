@@ -14,6 +14,7 @@ import type { createSubsystemLogger } from "../logging/subsystem.js";
 import type { PluginRegistry } from "../plugins/registry.js";
 import type { PluginRuntimeCore } from "../plugins/runtime/types-core.js";
 import { getSpawnBroker, runWithSpawnBroker } from "../process/spawn-broker/context.js";
+import { releaseGatewayActivationListener } from "./activation-status-release.js";
 import type { AuthRateLimiter } from "./auth-rate-limit.js";
 import type { ResolvedGatewayAuth } from "./auth.js";
 import type { NodeDesktopStreamBroker } from "./desktop/node-stream-broker.js";
@@ -526,6 +527,9 @@ export async function createGatewayHttpTransport(params: {
         ? [requiredAlias, ...bindHosts.filter((host) => host !== requiredAlias)]
         : bindHosts;
       const boundHosts = new Set<string>();
+      // A container activation listener answers "starting" on this port until now; free it so
+      // the bind below succeeds. Absent outside container activation, and bounded either way.
+      await releaseGatewayActivationListener();
       for (const host of listenOrder) {
         const index = bindHosts.indexOf(host);
         const server = gatewayHttpServers[index];

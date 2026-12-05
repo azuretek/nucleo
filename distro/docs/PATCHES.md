@@ -32,6 +32,7 @@ One row per patch in `nucleo.json`, which is the machine-readable copy. Upstream
 | 37  | ours     | `nucleo/background-noise`                      | keep background work off the foreground history worker               |
 | 38  | ours     | `nucleo/failed-turn-retry-cancel`              | let the user retry or cancel a turn the server was too busy to start |
 | 39  | ours     | `nucleo/control-ui-slow-status`                | tell the user whether the gateway or the network is slow             |
+| 40  | ours     | `nucleo/cold-start-listen-early`               | answer starting during activation repairs, keep full scans out       |
 
 ## How a patch is carried
 

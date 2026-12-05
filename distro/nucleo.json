@@ -32,6 +32,21 @@
   ],
   "patches": [
     {
+      "n": 40,
+      "pr": null,
+      "branch": "nucleo/cold-start-listen-early",
+      "runner": "repo",
+      "subject": "answer starting while activation repairs run, and keep full scans out of activation",
+      "featureOrFix": "while the image's activation Doctor runs, the gateway port answers every probe with 503 status starting (reason activation-repairs, the running step and its elapsed time for local callers) and refuses a WebSocket connect with the retryable startup error clients already retry on, keeps answering through the gateway boot and frees the port when the gateway asks just before binding; the activation Doctor logs each step's duration, leaves a current agent database's full media rescan and the integrity re-proof it forces to openclaw doctor --fix and the gateway's background verification, and defers inspections and standalone diagnostics, which an update activation may already defer, to openclaw doctor --fix once the gateway is up",
+      "tests": [
+        "src/gateway/activation-status-server.test.ts",
+        "src/gateway/activation-status-release.test.ts",
+        "test/docker-entrypoint.activation-status.test.ts",
+        "src/infra/state-migrations.media-persistence.activation.test.ts",
+        "src/flows/doctor-health.activation-scope.test.ts"
+      ]
+    },
+    {
       "n": 39,
       "pr": null,
       "branch": "nucleo/control-ui-slow-status",

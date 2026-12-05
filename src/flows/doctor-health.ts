@@ -4,6 +4,7 @@ import { intro as clackIntro, outro as clackOutro } from "@clack/prompts";
 import { collectNestedErrorCandidates } from "@openclaw/normalization-core/error-coercion";
 import { stylePromptTitle } from "../../packages/terminal-core/src/prompt-style.js";
 import type { BackupSqliteSnapshotFact } from "../commands/backup-resource-inventory.js";
+import { runDoctorActivationStep } from "../commands/doctor-activation-progress.js";
 import type { DoctorDatabasePreflight } from "../commands/doctor-database-preflight.js";
 import type { DoctorOptions } from "../commands/doctor-prompter.js";
 import {
@@ -204,7 +205,9 @@ async function runDoctorHealthFlowWithResult(
       let schemas =
         databasePreflight && !refreshRecoveryInventory
           ? databasePreflight
-          : await prepareDoctorDatabasePreflight();
+          : await runDoctorActivationStep("Database preflight", () =>
+              prepareDoctorDatabasePreflight(),
+            );
       const { recordAgentDatabaseAdmissions } =
         await import("../state/agent-database-admission.js");
       // Repair owns fresh file decisions until its migration graph finishes.
@@ -249,11 +252,13 @@ async function runDoctorHealthFlowWithResult(
         }
         const { backupDoctorMigrationDatabases } =
           await import("../commands/doctor-migration-backup.js");
-        const backups = await backupDoctorMigrationDatabases({
-          env: process.env,
-          pendingDatabasePaths: schemas.pendingMigrations?.map((database) => database.path) ?? [],
-          verifiedSnapshots,
-        });
+        const backups = await runDoctorActivationStep("Pre-migration backups", () =>
+          backupDoctorMigrationDatabases({
+            env: process.env,
+            pendingDatabasePaths: schemas.pendingMigrations?.map((database) => database.path) ?? [],
+            verifiedSnapshots,
+          }),
+        );
         for (const change of backups.changes) {
           effectiveRuntime.log(change);
         }
@@ -297,13 +302,15 @@ async function runDoctorHealthFlowWithResult(
       noteStartupOptimizationHints();
 
       const { loadAndMaybeMigrateDoctorConfig } = await import("../commands/doctor-config-flow.js");
-      const configResult = await loadAndMaybeMigrateDoctorConfig({
-        options,
-        agentDatabaseMigrationDiscovery: schemas.agentDatabaseMigrationDiscovery,
-        confirm: (p) => prompter.confirm(p),
-        runtime: doctorRuntime,
-        prompter,
-      });
+      const configResult = await runDoctorActivationStep("Config and state migrations", () =>
+        loadAndMaybeMigrateDoctorConfig({
+          options,
+          agentDatabaseMigrationDiscovery: schemas.agentDatabaseMigrationDiscovery,
+          confirm: (p) => prompter.confirm(p),
+          runtime: doctorRuntime,
+          prompter,
+        }),
+      );
       // Relocation changes the inspected scope; unchanged fleets retain their prepared facts.
       const admissionSchemas =
         schemas.agentDatabaseMigrationDiscovery &&
