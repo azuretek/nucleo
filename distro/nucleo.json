@@ -50,7 +50,14 @@
         "ui/src/pages/chat/chat-page-snapshot-custody.test.ts",
         "ui/src/pages/chat/chat-history.run-error.test.ts",
         "ui/src/e2e/cache-first-loading.e2e.test.ts",
-        "ui/src/e2e/chat-busy-controlled.real-gateway.e2e.test.ts"
+        "ui/src/e2e/chat-busy-controlled.real-gateway.e2e.test.ts",
+        "ui/src/app/control-ui-favicon.browser.test.ts",
+        "ui/src/app/overlays.test.ts",
+        "ui/src/components/app-sidebar.lineage-bootstrap.test.ts",
+        "ui/src/pages/chat/chat-history-snapshot-budget.test.ts",
+        "ui/src/pages/chat/chat-composer-actions.test.ts",
+        "ui/src/pages/chat/chat-composer-microphone.test.ts",
+        "ui/src/pages/chat/composer-microphone-picker.test.ts"
       ]
     },
     {
