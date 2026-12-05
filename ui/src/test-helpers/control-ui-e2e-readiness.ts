@@ -176,3 +176,42 @@ export async function waitForConfirmModal(page: Page): Promise<Locator> {
   });
   return page.locator("openclaw-modal-dialog").last();
 }
+
+/** Cached reply text is not proof that startup has retired the previous run. */
+export async function waitForControlUiChatSettled(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const pane = document.querySelector('openclaw-chat-pane[aria-hidden="false"]') as
+      | (HTMLElement & {
+          transcriptReady: boolean;
+          transcriptLoading: boolean;
+          state?: {
+            currentSessionId?: string | null;
+            chatLoading: boolean;
+            chatRunId: string | null;
+            chatSending: boolean;
+            sessionsResult?: {
+              sessions: Array<{
+                key: string;
+                hasActiveRun?: boolean;
+                activeRunIds?: string[];
+              }>;
+            } | null;
+            sessionKey: string;
+          };
+        })
+      | null;
+    const state = pane?.state;
+    const row = state?.sessionsResult?.sessions.find((entry) => entry.key === state.sessionKey);
+    return Boolean(
+      pane?.transcriptReady &&
+      !pane.transcriptLoading &&
+      state?.currentSessionId &&
+      !state.chatLoading &&
+      !state.chatRunId &&
+      !state.chatSending &&
+      row &&
+      row.hasActiveRun === false &&
+      !row.activeRunIds?.length,
+    );
+  });
+}

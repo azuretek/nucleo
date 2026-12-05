@@ -13,7 +13,10 @@ import {
 import { WorkerTaskError } from "../../../src/infra/worker-task-error.js";
 import { WORKER_BUSY_SUMMARY } from "../../../src/sessions/session-run-error-presentation.js";
 import { createControlUiE2eArtifactDir } from "../test-helpers/control-ui-e2e-artifacts.ts";
-import { waitForControlUiGatewayReady } from "../test-helpers/control-ui-e2e-readiness.ts";
+import {
+  waitForControlUiGatewayReady,
+  waitForControlUiChatSettled,
+} from "../test-helpers/control-ui-e2e-readiness.ts";
 import { createControlUiE2eSuite } from "./control-ui-e2e-suite.test-support.ts";
 
 installGatewayTestHooks({ scope: "suite" });
@@ -131,6 +134,7 @@ suite.define(() => {
         expect(
           frames.filter((f) => f.method === "chat.failedTurn" && f.params?.action === "retry"),
         ).toHaveLength(1);
+        await waitForControlUiChatSettled(page);
         await composer.fill("Cancel this busy turn instead.");
         await composer.press("Enter");
         await actions.getByRole("button", { name: "Cancel", exact: true }).waitFor();
