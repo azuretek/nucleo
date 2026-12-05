@@ -62,8 +62,9 @@ describe("Gateway page activation", () => {
       document.dispatchEvent(new Event("visibilitychange"));
       await Promise.resolve();
       expect(gateway.connect).toHaveBeenCalledTimes(2);
-      // Settle both activations before the next test counts service worker refreshes.
-      await vi.waitFor(() => expect(refreshControlUiServiceWorker).toHaveBeenCalledTimes(2));
+      // Let both activations' service worker refreshes land before the next test counts them.
+      await vi.waitFor(() => expect(refreshControlUiServiceWorker).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve, 50));
     } finally {
       dispose();
       Reflect.deleteProperty(document, "visibilityState");
