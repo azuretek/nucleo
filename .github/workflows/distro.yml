@@ -17,8 +17,20 @@ concurrency:
 jobs:
   setup:
     runs-on: ubuntu-latest
+    outputs:
+      lint-parts: ${{ steps.gate-parts.outputs.lint }}
+      test-parts: ${{ steps.gate-parts.outputs.tests }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # The lint and tests jobs below are built from the manifest's lintParts and testParts, which
+      # gate-parts.mjs refuses unless every piece of work runs in exactly one part.
+      - id: gate-parts
+        name: gate parts
+        run: |
+          lint=$(node distro/scripts/gate-parts.mjs --matrix lint)
+          tests=$(node distro/scripts/gate-parts.mjs --matrix tests)
+          echo "lint=$lint" >> "$GITHUB_OUTPUT"
+          echo "tests=$tests" >> "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -38,13 +50,25 @@ jobs:
       - if: steps.node-modules.outputs.cache-hit != 'true'
         run: pnpm install --frozen-lockfile
 
-  lint:
+  # The lint gate step, split into parallel parts the way upstream's CI splits it on hosted runners.
+  lint-parts:
+    name: lint (${{ matrix.part }})
     needs: setup
     runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.setup.outputs.lint-parts) }}
+    env:
+      NUCLEO_LINT_PART: ${{ matrix.part }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          # Full history for the gate's pin comparison and the build number, but no old file
+          # contents: the full clone spent about four minutes of every job downloading them.
           fetch-depth: 0
+          filter: blob:none
       # gate lint compares the pin against the distro branch. A pull-request
       # checkout has no local main, so create it from the PR base; measured
       # 2026-10-19, every PR failed at git rev-parse main.
@@ -71,6 +95,7 @@ jobs:
       - name: lint
         run: node distro/scripts/nucleo.mjs gate lint
       - name: only the checks we chose
+        if: contains(matrix.part, 'rest')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -81,35 +106,58 @@ jobs:
             exit 1
           fi
       - name: manifest
+        if: contains(matrix.part, 'rest')
         working-directory: distro
         run: node scripts/validate-manifest.mjs
       - name: publish scan (our own tooling)
+        if: contains(matrix.part, 'rest')
         working-directory: distro
         run: node scripts/publish-scan.mjs
       - name: tooling unit tests
+        if: contains(matrix.part, 'rest')
         working-directory: distro
         run: node --test scripts/*.test.mjs
+
+  # The check the branch ruleset requires: green only when every part above is green.
+  lint:
+    if: always()
+    needs: lint-parts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: every part of the lint gate step
+        run: |
+          echo "lint-parts: ${{ needs.lint-parts.result }}"
+          test "${{ needs.lint-parts.result }}" = success
 
   # ★ Test and build run here, on GitHub's hosted runners, like Chela and Cuate: every push to main
   # (the assembled tree, or a tooling change on it) is gated, built into the image, pushed to
   # ghcr.io and published as a dev pre-release. Pull requests run lint and tests, the two checks the
   # branch ruleset requires; only a push builds and publishes.
-  tests:
+  # The tests gate step, split into parallel parts (distro/docs/DISTRO.md, "Continuous integration").
+  patch-tests:
+    name: tests (${{ matrix.part }})
     needs: setup
     runs-on: ubuntu-latest
-    timeout-minutes: 330
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.setup.outputs.test-parts) }}
     env:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      NUCLEO_TEST_PART: ${{ matrix.part }}
       NODE_COMPILE_CACHE: ${{ github.workspace }}/../.cache/nucleo/node-compile
       OPENCLAW_OXLINT_SHARD_TIMEOUT_MS: "2700000"
       OPENCLAW_BOUNDARY_DTS_TIMEOUT_MS: "1800000"
       OPENCLAW_PLUGIN_SDK_BOUNDARY_ROOT_SHIMS_TIMEOUT_MS: "1800000"
     steps:
-      - name: free runner disk
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          # Full history for the gate's pin comparison and the build number, but no old file
+          # contents: the full clone spent about four minutes of every job downloading them.
           fetch-depth: 0
+          filter: blob:none
       # gate tests records the distro branch commit, and a pull-request checkout
       # has no local main. Same reason as the lint job above.
       - name: give the gate a main branch to compare against
@@ -145,9 +193,21 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: gate-logs
+          name: gate-logs-${{ strategy.job-index }}
           path: ${{ runner.temp }}/nucleo-logs
           retention-days: 14
+
+  # The check the branch ruleset requires: green only when every part above is green.
+  tests:
+    if: always()
+    needs: patch-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: every part of the tests gate step
+        run: |
+          echo "patch-tests: ${{ needs.patch-tests.result }}"
+          test "${{ needs.patch-tests.result }}" = success
 
   build:
     # A pull request runs the checks but never publishes an image.
@@ -167,7 +227,10 @@ jobs:
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          # Full history for the gate's pin comparison and the build number, but no old file
+          # contents: the full clone spent about four minutes of every job downloading them.
           fetch-depth: 0
+          filter: blob:none
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
@@ -214,7 +277,10 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          # Full history for the gate's pin comparison and the build number, but no old file
+          # contents: the full clone spent about four minutes of every job downloading them.
           fetch-depth: 0
+          filter: blob:none
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
