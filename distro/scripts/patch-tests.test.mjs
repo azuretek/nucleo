@@ -543,3 +543,76 @@ test("a patch split across parts goes red in the part whose share fails", () => 
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("E2E preparation builds the runtime graph without declarations and keeps the AI package's", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "patch-e2e-js-only-"));
+  try {
+    for (const dir of ["scripts/lib", "src", "test/vitest"]) {
+      fs.mkdirSync(path.join(root, dir), { recursive: true });
+    }
+    const file = "src/one.e2e.test.ts";
+    fs.writeFileSync(path.join(root, file), "");
+    const manifest = path.join(root, "manifest.json");
+    fs.writeFileSync(
+      manifest,
+      JSON.stringify({
+        patches: [{ n: 1, branch: "one", featureOrFix: "one", runner: "repo", tests: [file] }],
+      }),
+    );
+    fs.writeFileSync(path.join(root, "scripts/tsx.mjs"), "");
+    fs.writeFileSync(
+      path.join(root, "test/vitest/vitest.e2e.global-setup.ts"),
+      'export default async function setup() { throw new Error("the plain setup ran"); }',
+    );
+    // Upstream's list: the runtime graph asks for declarations, then the AI package build.
+    fs.writeFileSync(
+      path.join(root, "scripts/lib/vitest-build-prerequisites.mts"),
+      [
+        "export async function runE2eGlobalSetup(runCommand, env) {",
+        "  const commands = [",
+        "    [['scripts/prepare-vitest-runtime.mjs'], { ...env, OPENCLAW_BUILD_PRIVATE_QA: '1', OPENCLAW_RUN_NODE_SKIP_DTS_BUILD: '0' }],",
+        "    [['scripts/ai-build.mjs'], env],",
+        "  ];",
+        "  for (const [args, commandEnv] of commands) {",
+        "    if ((await runCommand(args, commandEnv)) !== 0) throw new Error('E2E setup command failed');",
+        "  }",
+        "}",
+      ].join("\n"),
+    );
+    for (const name of ["prepare-vitest-runtime.mjs", "ai-build.mjs"]) {
+      fs.writeFileSync(
+        path.join(root, "scripts", name),
+        'import fs from "node:fs"; fs.appendFileSync("prep-runs", JSON.stringify({ name: ' +
+          JSON.stringify(name) +
+          ', dts: process.env.OPENCLAW_RUN_NODE_SKIP_DTS_BUILD ?? null, qa: process.env.OPENCLAW_BUILD_PRIVATE_QA ?? null }) + "\\n");',
+      );
+    }
+    fs.writeFileSync(
+      path.join(root, "scripts/test-projects.mts"),
+      'import fs from "node:fs"; fs.writeFileSync("runner-prebuilt", process.env.OPENCLAW_E2E_USE_PREBUILT_DIST ?? "none");',
+    );
+    const env = { ...process.env, NUCLEO_MANIFEST: manifest, NUCLEO_TEST_PART: "e2e" };
+    delete env.NODE_TEST_CONTEXT;
+    delete env.OPENCLAW_E2E_USE_PREBUILT_DIST;
+    delete env.OPENCLAW_RUN_NODE_SKIP_DTS_BUILD;
+    const r = spawnSync(process.execPath, [runner, root], {
+      encoding: "utf8",
+      timeout: 15_000,
+      env,
+    });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /E2E runtime preparation: rc=0 in \d+s/);
+    const runs = fs
+      .readFileSync(path.join(root, "prep-runs"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    assert.deepEqual(runs, [
+      { name: "prepare-vitest-runtime.mjs", dts: "1", qa: "1" },
+      { name: "ai-build.mjs", dts: null, qa: null },
+    ]);
+    assert.equal(fs.readFileSync(path.join(root, "runner-prebuilt"), "utf8"), "1");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

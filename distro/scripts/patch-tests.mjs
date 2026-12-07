@@ -70,6 +70,8 @@ const usesRepoRunner = (p) => p.runner === "repo";
 const E2E_TEST = /\.e2e\.test\.[cm]?[jt]s$/;
 const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
 const E2E_SETUP = "test/vitest/vitest.e2e.global-setup.ts";
+// The library that setup calls, which owns the list of commands E2E preparation runs.
+const E2E_SETUP_LIB = "scripts/lib/vitest-build-prerequisites.mts";
 const PREPARE_MS = 45 * 60 * 1000;
 // ★ Bounded per run. An unbounded wait means one hung integration test stalls the whole suite
 // silently, which is indistinguishable from "still working" and wastes the run. A shared run keeps
@@ -191,18 +193,30 @@ if (repoRuns.some((run) => run.files.some((file) => E2E_TEST.test(file)))) {
   if (existsSync(join(checkout, E2E_SETUP))) {
     console.log("   preparing the E2E runtime once for repo-runner patches (" + E2E_SETUP + ")");
     const started = Date.now();
+    // ★ The runtime graph is built as JavaScript only, the way upstream's own CI builds the
+    // runtime its E2E readers use; upstream's setup list still owns every command, and the AI
+    // package keeps its declarations. Measured on this gate: with declarations the runtime tsdown
+    // took 12m 2s of a 766s preparation. A tree without that list keeps the plain setup.
+    const script = existsSync(join(checkout, E2E_SETUP_LIB))
+      ? [
+          "const { spawnSync } = await import('node:child_process');",
+          "const { runE2eGlobalSetup } = await import(" +
+            JSON.stringify("./" + E2E_SETUP_LIB) +
+            ");",
+          "await runE2eGlobalSetup((args, env) => {",
+          "  const runtime = args.includes('scripts/prepare-vitest-runtime.mjs');",
+          "  const commandEnv = runtime ? { ...env, OPENCLAW_RUN_NODE_SKIP_DTS_BUILD: '1' } : env;",
+          "  const r = spawnSync(process.execPath, args, { stdio: 'inherit', env: commandEnv });",
+          "  return Promise.resolve(r.status ?? 1);",
+          "}, process.env);",
+        ].join("\n")
+      : "const setup = await import(" +
+        JSON.stringify("./" + E2E_SETUP) +
+        "); await setup.default();";
     // Streams like the test runs do, so the step log shows where preparation spends its time.
     const prep = spawnSync(
       process.execPath,
-      [
-        "--import",
-        "./scripts/tsx.mjs",
-        "--input-type=module",
-        "-e",
-        "const setup = await import(" +
-          JSON.stringify("./" + E2E_SETUP) +
-          "); await setup.default();",
-      ],
+      ["--import", "./scripts/tsx.mjs", "--input-type=module", "-e", script],
       {
         cwd: checkout,
         stdio: ["ignore", "inherit", "inherit"],

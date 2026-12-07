@@ -152,10 +152,6 @@ jobs:
       OPENCLAW_BOUNDARY_DTS_TIMEOUT_MS: "1800000"
       OPENCLAW_PLUGIN_SDK_BOUNDARY_ROOT_SHIMS_TIMEOUT_MS: "1800000"
     steps:
-      # Only the part that builds the E2E runtime needs the room.
-      - name: free runner disk
-        if: contains(matrix.part, 'e2e')
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # Full history for the gate's pin comparison and the build number, but no old file
