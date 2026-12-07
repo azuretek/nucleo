@@ -54,7 +54,7 @@
   "gatePartsNote": "CI runs the lint and tests gate steps as one parallel job per entry of lintParts and testParts; scripts/gate-parts.mjs says what each selector runs and refuses a list that leaves work out or runs it twice. The lint split is the one upstream's CI uses on hosted runners.",
   "patches": [
     {
-      "n": 47,
+      "n": 49,
       "pr": null,
       "branch": "nucleo/chat-sync-status",
       "runner": "repo",
@@ -64,6 +64,31 @@
         "ui/src/pages/chat/chat-sync-status.test.ts",
         "ui/src/pages/chat/chat-resume-catch-up.test.ts",
         "ui/src/e2e/chat-sync-status.real-gateway.e2e.test.ts"
+      ]
+    },
+    {
+      "n": 48,
+      "pr": null,
+      "branch": "nucleo/transcript-change-notices",
+      "runner": "repo",
+      "subject": "never let a newer session notice erase one that says the transcript changed",
+      "featureOrFix": "sessions.changed notices for one session are coalesced for 100 ms and the newest reason used to replace the waiting one, so a rename or other row change landing right after a busy turn's failure notice turned chat.dispatch-error into patch and the open chat never reread its transcript, leaving the turn without Retry and Cancel until a reload; a waiting notice whose reason says the transcript changed is now published first with its own reason, the set of such reasons lives in one module the publisher and the Control UI share, and repeated notices of one kind still fold into one",
+      "tests": [
+        "src/gateway/server-methods/session-change-event.transcript.test.ts",
+        "ui/src/e2e/chat-busy-controlled.real-gateway.e2e.test.ts"
+      ]
+    },
+    {
+      "n": 47,
+      "pr": null,
+      "branch": "nucleo/worker-memory",
+      "runner": "repo",
+      "subject": "retire idle worker isolates and keep provider transports out of session workers",
+      "featureOrFix": "the model catalog worker retires after five minutes idle and the next request starts a new isolate whose generation is verified, the session list lane retires after five minutes idle and the maintenance and usage lanes after two minutes while foreground history keeps the SQLite handle lifetime, and the session accessor and the agent session harness check compaction checkpoints through llm-core instead of loading the provider transports and their SDKs into every session worker",
+      "tests": [
+        "src/config/sessions/session-transcript-worker-lanes.test.ts",
+        "src/config/sessions/session-worker-imports.test.ts",
+        "src/agents/prepared-model-catalog-worker.retirement.integration.test.ts"
       ]
     },
     {

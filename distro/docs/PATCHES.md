@@ -38,7 +38,9 @@ One row per patch in `nucleo.json`, which is the machine-readable copy. Upstream
 | 44  | ours     | `nucleo/startup-fast-listen`                   | answer starting through every boot, skip finished transcript passes  |
 | 45  | ours     | `nucleo/resume-maintenance-bounds`             | keep transcript maintenance, warming and tool reads off resume       |
 | 46  | ours     | `nucleo/restart-steady-state`                  | reuse plugin setup answers whose inputs have not changed             |
-| 47  | ours     | `nucleo/chat-sync-status`                      | say when a chat is catching up or busy, catch up on resume           |
+| 47  | ours     | `nucleo/worker-memory`                         | retire idle worker isolates, keep transports out of session workers  |
+| 48  | ours     | `nucleo/transcript-change-notices`             | keep a transcript-change notice when a newer notice follows it       |
+| 49  | ours     | `nucleo/chat-sync-status`                      | say when a chat is catching up or busy, catch up on resume           |
 
 ## How a patch is carried
 

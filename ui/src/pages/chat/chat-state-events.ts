@@ -1,6 +1,7 @@
 import { readSessionMessageIdentity } from "@openclaw/gateway-client/browser";
 import { asNullableRecord } from "@openclaw/normalization-core/record-coerce";
 import type { SessionObserverDigest } from "../../../../packages/gateway-protocol/src/schema/sessions.js";
+import { SESSION_TRANSCRIPT_CHANGE_REASONS } from "../../../../src/gateway/session-transcript-change-reasons.js";
 import type { GatewayEventFrame } from "../../api/gateway.ts";
 import { extractText } from "../../lib/chat/message-extract.ts";
 import {
@@ -68,12 +69,6 @@ import { handleSessionOperationEvent } from "./tool-stream-status.ts";
 import { handleAgentEvent } from "./tool-stream.ts";
 
 const BRANCH_TOPOLOGY_REASONS = new Set(["rewind", "branch-switch", "fork", "reset", "new"]);
-const TRANSCRIPT_MUTATION_REASONS = new Set([
-  "send",
-  "agent.run.started",
-  "agent.input.settled",
-  "chat.dispatch-error",
-]);
 const MISSING_TERMINAL_HISTORY_RETRY_DELAYS_MS = [100, 400, 1_500, 3_000] as const;
 const MAX_REMEMBERED_TERMINAL_RECOVERY_CLAIMS = 64;
 type ChatPanePresentation = () => boolean;
@@ -438,7 +433,7 @@ function handleSessionsChangedEvent(
   if (
     matchesChat &&
     typeof source?.reason === "string" &&
-    TRANSCRIPT_MUTATION_REASONS.has(source.reason)
+    SESSION_TRANSCRIPT_CHANGE_REASONS.has(source.reason)
   ) {
     // Custody can change without a transcript append. A read begun before this
     // event must not hide accepted input until the active run ends.

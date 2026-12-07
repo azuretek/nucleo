@@ -91,6 +91,8 @@ function createUsageCostPool(kind: "read" | "refresh") {
 
 type SessionDatabaseWorkerLane = {
   name: string;
+  /** Idle time before the lane's worker, and the module graph it loaded, is retired. */
+  idleRetirementMs: number;
   pool: { rotate: () => Promise<void> };
   nativeSequence: number;
   retiredSequence: number;
@@ -122,12 +124,25 @@ export type HistoryDatabaseResource = {
   unregister: () => void;
 };
 
+/**
+ * Every lane runs its own isolate, and each isolate holds its own copy of the session code
+ * (about 40 to 95 MB of heap). Only foreground chat history keeps its worker for the SQLite
+ * handle lifetime; lanes that serve lists, usage and maintenance are retired soon after they
+ * go idle, so a resting gateway holds one session isolate instead of up to five. Lanes stay
+ * separate while busy, so a slow background read never queues a foreground one.
+ */
+export const SESSION_LIST_WORKER_IDLE_MS = 5 * 60_000;
+// Longer than the one-minute cadence of a forced disk budget check, so a store over its budget
+// keeps one maintenance isolate instead of starting a new one every minute.
+export const SESSION_BACKGROUND_WORKER_IDLE_MS = 2 * 60_000;
+
 const historyDatabases = new Map<string, HistoryDatabaseResource>();
 const historySetTimeout = setTimeout;
 export const historyClearTimeout = clearTimeout;
 let historyGeneration = 0;
 export const historyLane: SessionHistoryWorkerLane = {
   name: "Session history",
+  idleRetirementMs: SQLITE_IDLE_HANDLE_TTL_MS,
   pool: historyPages,
   nativeSequence: 0,
   retiredSequence: 0,
@@ -136,6 +151,7 @@ export const historyLane: SessionHistoryWorkerLane = {
 // Keep list materialization independent of large history pages, with one extra reader per store.
 export const projectionLane: SessionHistoryWorkerLane = {
   name: "Session projection",
+  idleRetirementMs: SESSION_LIST_WORKER_IDLE_MS,
   pool: createHistoryPool("Session projection"),
   nativeSequence: 0,
   retiredSequence: 0,
@@ -144,6 +160,7 @@ export const projectionLane: SessionHistoryWorkerLane = {
 // Full-store validation cannot yield its snapshot to a foreground history read.
 export const maintenanceLane: SessionHistoryWorkerLane = {
   name: "Session maintenance",
+  idleRetirementMs: SESSION_BACKGROUND_WORKER_IDLE_MS,
   pool: maintenancePages,
   nativeSequence: 0,
   retiredSequence: 0,
@@ -151,6 +168,7 @@ export const maintenanceLane: SessionHistoryWorkerLane = {
 };
 export const costReadLane: SessionCostWorkerLane = {
   name: "Session usage read",
+  idleRetirementMs: SESSION_BACKGROUND_WORKER_IDLE_MS,
   pool: createUsageCostPool("read"),
   nativeSequence: 0,
   retiredSequence: 0,
@@ -158,6 +176,7 @@ export const costReadLane: SessionCostWorkerLane = {
 };
 export const costRefreshLane: SessionCostWorkerLane = {
   name: "Session usage refresh",
+  idleRetirementMs: SESSION_BACKGROUND_WORKER_IDLE_MS,
   pool: createUsageCostPool("refresh"),
   nativeSequence: 0,
   retiredSequence: 0,
@@ -272,7 +291,7 @@ export function armDatabaseWorkerIdleRetirement(lane: SessionDatabaseWorkerLane)
       void rotateDatabaseWorkers(lane).catch((error: unknown) => {
         process.emitWarning(`${lane.name} worker retirement failed: ${String(error)}`);
       });
-    }, SQLITE_IDLE_HANDLE_TTL_MS),
+    }, lane.idleRetirementMs),
   );
   lane.idleTimer.unref();
 }

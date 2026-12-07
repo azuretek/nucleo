@@ -1,5 +1,5 @@
 import type { AgentMessage, SessionTreeEntry } from "@openclaw/agent-core";
-import { isCompactionReplayCheckpoint } from "@openclaw/ai/transports";
+import { isCompactionReplayCheckpoint } from "@openclaw/llm-core/types";
 import { sql, type AliasableExpression } from "kysely";
 import {
   iterateSessionContextEntries,
