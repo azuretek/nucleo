@@ -41,16 +41,15 @@
     "e2e"
   ],
   "lintParts": [
-    "core:1/5,extensions:1/10",
-    "core:2/5,extensions:2/10",
-    "core:3/5,extensions:3/10",
-    "core:4/5,extensions:4/10",
-    "core:5/5,extensions:5/10",
-    "extensions:6/10",
-    "extensions:7/10",
-    "extensions:8/10",
-    "extensions:9/10",
-    "extensions:10/10,rest"
+    "core:2/5",
+    "core:4/5,rest",
+    "core:1/5,extensions:1/7",
+    "core:3/5,extensions:2/7",
+    "core:5/5,extensions:3/7",
+    "extensions:4/7",
+    "extensions:5/7",
+    "extensions:6/7",
+    "extensions:7/7"
   ],
   "gatePartsNote": "CI runs the lint and tests gate steps as one parallel job per entry of lintParts and testParts; scripts/gate-parts.mjs says what each selector runs and refuses a list that leaves work out or runs it twice. The lint split is the one upstream's CI uses on hosted runners.",
   "patches": [
