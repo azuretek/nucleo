@@ -1,4 +1,4 @@
-import type { AssistantMessage, Model, ProviderReplayState } from "@openclaw/llm-core";
+import type { AssistantMessage, Model } from "@openclaw/llm-core";
 import {
   isCompactionReplayCheckpoint,
   stripCompactionReplayCheckpoint,
