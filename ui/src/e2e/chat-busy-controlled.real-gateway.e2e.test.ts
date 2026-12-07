@@ -76,6 +76,39 @@ suite.define(() => {
             JSON.stringify({ dismissedAtMs: 1770000000000 }),
           ),
         );
+        const diagReceived: unknown[] = [];
+        page.on("websocket", (socket) =>
+          socket.on("framereceived", (frame) => {
+            try {
+              const value = JSON.parse(String(frame.payload));
+              if (value.type === "event") {
+                diagReceived.push({
+                  t: Date.now(),
+                  event: value.event,
+                  state: value.payload?.state,
+                  runId: value.payload?.runId,
+                  reason: value.payload?.reason ?? value.payload?.source?.reason,
+                  hasActiveRun: value.payload?.hasActiveRun ?? value.payload?.session?.hasActiveRun,
+                  customType: value.payload?.message?.customType,
+                  details: value.payload?.message?.details,
+                });
+              } else if (value.type === "res" && Array.isArray(value.payload?.messages)) {
+                diagReceived.push({
+                  t: Date.now(),
+                  res: value.id,
+                  kind: value.payload.kind,
+                  customs: value.payload.messages
+                    .map((m: any) => m?.message ?? m)
+                    .filter((m: any) => m?.role === "custom")
+                    .map((m: any) => ({ customType: m.customType, details: m.details })),
+                  count: value.payload.messages.length,
+                  lastRunId: value.payload.sessionInfo?.lastRunId,
+                  status: value.payload.sessionInfo?.status,
+                });
+              }
+            } catch {}
+          }),
+        );
         page.on("websocket", (socket) =>
           socket.on("framesent", (frame) => {
             try {
@@ -137,7 +170,68 @@ suite.define(() => {
         await waitForControlUiChatSettled(page);
         await composer.fill("Cancel this busy turn instead.");
         await composer.press("Enter");
-        await actions.getByRole("button", { name: "Cancel", exact: true }).waitFor();
+        try {
+          await actions.getByRole("button", { name: "Cancel", exact: true }).waitFor();
+        } catch (error) {
+          await shot("diag-04-missing");
+          const before = await page
+            .locator("openclaw-app")
+            .evaluate((el) => el.textContent ?? "")
+            .catch((e) => String(e));
+          console.error("[diag] transcript before reload:", JSON.stringify(before.slice(-1500)));
+          console.error("[diag] received:", JSON.stringify(diagReceived.slice(-60)));
+          const paneState = await page.evaluate(() => {
+            const pane = document.querySelector('openclaw-chat-pane[aria-hidden="false"]') as
+              | (HTMLElement & { state?: Record<string, unknown> })
+              | null;
+            const state = pane?.state as
+              | {
+                  chatMessages?: Array<Record<string, unknown>>;
+                  chatRunId?: string | null;
+                  connected?: boolean;
+                  chatLoading?: boolean;
+                  chatSending?: boolean;
+                  chatQueue?: Array<{ sendState?: string }>;
+                }
+              | undefined;
+            return {
+              messages: (state?.chatMessages ?? []).map((message) => {
+                const details = (message.details ?? {}) as Record<string, unknown>;
+                const meta = (message.__openclaw ?? {}) as Record<string, unknown>;
+                return [
+                  message.role,
+                  message.customType ?? "",
+                  details.runId ?? "",
+                  details.retryable ?? "",
+                  meta.seq ?? "",
+                  meta.id ?? "",
+                ];
+              }),
+              chatRunId: state?.chatRunId,
+              connected: state?.connected,
+              loading: state?.chatLoading,
+              sending: state?.chatSending,
+              queue: (state?.chatQueue ?? []).map((item) => item.sendState),
+              customGroups: document.querySelectorAll(".chat-failed-turn-actions").length,
+            };
+          });
+          console.error("[diag] pane:", JSON.stringify(paneState));
+          console.error(
+            "[diag] busy summary count:",
+            await page.getByText(WORKER_BUSY_SUMMARY, { exact: true }).count(),
+          );
+          await page.reload();
+          await waitForControlUiGatewayReady(page);
+          await page.waitForTimeout(4000);
+          await shot("diag-04-reloaded");
+          console.error(
+            "[diag] after reload actions:",
+            await actions.count(),
+            "busy summary:",
+            await page.getByText(WORKER_BUSY_SUMMARY, { exact: true }).count(),
+          );
+          throw error;
+        }
         await shot("04-second-busy");
         await actions.getByRole("button", { name: "Cancel", exact: true }).click();
         await page
