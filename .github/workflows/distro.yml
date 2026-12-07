@@ -18,14 +18,19 @@ jobs:
   setup:
     runs-on: ubuntu-latest
     outputs:
-      test-parts: ${{ steps.test-parts.outputs.parts }}
+      lint-parts: ${{ steps.gate-parts.outputs.lint }}
+      test-parts: ${{ steps.gate-parts.outputs.tests }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      # The tests jobs below are built from the manifest's testParts, which test-parts.mjs refuses
-      # unless every patch test runs in exactly one of them.
-      - id: test-parts
-        name: test parts
-        run: echo "parts=$(node distro/scripts/test-parts.mjs --matrix)" >> "$GITHUB_OUTPUT"
+      # The lint and tests jobs below are built from the manifest's lintParts and testParts, which
+      # gate-parts.mjs refuses unless every piece of work runs in exactly one part.
+      - id: gate-parts
+        name: gate parts
+        run: |
+          lint=$(node distro/scripts/gate-parts.mjs --matrix lint)
+          tests=$(node distro/scripts/gate-parts.mjs --matrix tests)
+          echo "lint=$lint" >> "$GITHUB_OUTPUT"
+          echo "tests=$tests" >> "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
@@ -45,9 +50,18 @@ jobs:
       - if: steps.node-modules.outputs.cache-hit != 'true'
         run: pnpm install --frozen-lockfile
 
-  lint:
+  # The lint gate step, split into parallel parts the way upstream's CI splits it on hosted runners.
+  lint-parts:
+    name: lint (${{ matrix.part }})
     needs: setup
     runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.setup.outputs.lint-parts) }}
+    env:
+      NUCLEO_LINT_PART: ${{ matrix.part }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -81,6 +95,7 @@ jobs:
       - name: lint
         run: node distro/scripts/nucleo.mjs gate lint
       - name: only the checks we chose
+        if: contains(matrix.part, 'rest')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -91,14 +106,29 @@ jobs:
             exit 1
           fi
       - name: manifest
+        if: contains(matrix.part, 'rest')
         working-directory: distro
         run: node scripts/validate-manifest.mjs
       - name: publish scan (our own tooling)
+        if: contains(matrix.part, 'rest')
         working-directory: distro
         run: node scripts/publish-scan.mjs
       - name: tooling unit tests
+        if: contains(matrix.part, 'rest')
         working-directory: distro
         run: node --test scripts/*.test.mjs
+
+  # The check the branch ruleset requires: green only when every part above is green.
+  lint:
+    if: always()
+    needs: lint-parts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: every part of the lint gate step
+        run: |
+          echo "lint-parts: ${{ needs.lint-parts.result }}"
+          test "${{ needs.lint-parts.result }}" = success
 
   # ★ Test and build run here, on GitHub's hosted runners, like Chela and Cuate: every push to main
   # (the assembled tree, or a tooling change on it) is gated, built into the image, pushed to

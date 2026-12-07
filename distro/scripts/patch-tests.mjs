@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parsePart, sliceFiles } from "./test-parts.mjs";
+import { parsePart, sliceFiles } from "./gate-parts.mjs";
 
 // The manifest is found rather than assumed: this script runs both from the skill that owns it
 // and from a copy inside a checkout, and a relative path only works from one of those.
@@ -45,12 +45,12 @@ const patches = manifest.patches.filter((p) => (only ? p.n === only : true));
 let held = 0;
 const missing = [];
 
-// ★ A part is one CI job's share of the step (see test-parts.mjs). With no part the whole step runs
+// ★ A part is one CI job's share of the step (see gate-parts.mjs). With no part the whole step runs
 // here, as it always has on the assembly host: every repository-runner file in one start.
 const partText = process.env.NUCLEO_TEST_PART || "";
 let part;
 try {
-  part = partText ? parsePart(partText) : null;
+  part = partText ? parsePart("tests", partText) : null;
 } catch (error) {
   console.error(error.message);
   process.exit(2);

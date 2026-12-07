@@ -38,7 +38,15 @@
     "repo:3/3",
     "e2e"
   ],
-  "testPartsNote": "CI runs the tests gate step as one parallel job per entry; scripts/test-parts.mjs says what each selector runs and refuses a list that leaves work out or runs it twice.",
+  "lintParts": [
+    "core:1/5,extensions:1/6",
+    "core:2/5,extensions:2/6",
+    "core:3/5,extensions:3/6",
+    "core:4/5,extensions:4/6",
+    "core:5/5,extensions:5/6",
+    "extensions:6/6,rest"
+  ],
+  "gatePartsNote": "CI runs the lint and tests gate steps as one parallel job per entry of lintParts and testParts; scripts/gate-parts.mjs says what each selector runs and refuses a list that leaves work out or runs it twice. The lint split is the one upstream's CI uses on hosted runners.",
   "patches": [
     {
       "n": 45,

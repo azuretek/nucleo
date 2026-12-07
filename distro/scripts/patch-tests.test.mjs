@@ -538,7 +538,7 @@ test("a patch split across parts goes red in the part whose share fails", () => 
       env: { ...env, NUCLEO_TEST_PART: "lint" },
     });
     assert.equal(unknown.status, 2);
-    assert.match(unknown.stderr, /unknown test part selector/);
+    assert.match(unknown.stderr, /unknown tests part selector/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
