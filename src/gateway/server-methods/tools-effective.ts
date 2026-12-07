@@ -58,6 +58,57 @@ import type { TrustedToolsEffectiveContext } from "./tools-effective.types.js";
 import type { GatewayRequestHandlers, RespondFn } from "./types.js";
 import { defineValidatedGatewayHandler } from "./validation.js";
 
+type ToolInventoryRuntimeModelAcquirer = typeof acquireEffectiveToolInventoryRuntimeModelContext;
+type ToolInventoryRuntimeModelContext = Parameters<
+  Parameters<Awaited<ReturnType<ToolInventoryRuntimeModelAcquirer>>["run"]>[0]
+>[0];
+
+// A dynamic model's context comes from a freshly prepared read-only runtime, and preparing one
+// loads and copies a whole plugin generation on the main thread: 12 to 18 s per call measured on a
+// production copy, during which no timer or request on the gateway could run. The resolved model
+// descriptor is plain metadata, so later reads with the same config, plugin registry and model reuse
+// it and project against the active registry, as statically known models already do.
+const RUNTIME_MODEL_CONTEXT_TTL_MS = 6 * 60 * 60_000;
+const RUNTIME_MODEL_CONTEXT_CACHE_LIMIT = 32;
+const runtimeModelContextCache = new Map<
+  string,
+  { context: ToolInventoryRuntimeModelContext; createdAtMs: number }
+>();
+
+/** Wraps an acquirer so repeated reads of one dynamic model prepare its runtime once. */
+export function createCachedToolInventoryRuntimeModelAcquirer(
+  acquire: ToolInventoryRuntimeModelAcquirer,
+  versions: {
+    resolveRuntimeConfigCacheKey: (cfg: OpenClawConfig) => string;
+    getActivePluginRegistryVersion: () => number;
+  } = { resolveRuntimeConfigCacheKey, getActivePluginRegistryVersion },
+): ToolInventoryRuntimeModelAcquirer {
+  return async (params) => {
+    const key = JSON.stringify([
+      versions.resolveRuntimeConfigCacheKey(params.cfg),
+      versions.getActivePluginRegistryVersion(),
+      optionalCacheString(params.agentId),
+      optionalCacheString(params.agentDir),
+      optionalCacheString(params.workspaceDir),
+      optionalCacheString(params.modelProvider).toLowerCase(),
+      optionalCacheString(params.modelId),
+    ]);
+    const cached = runtimeModelContextCache.get(key);
+    if (cached && nowForToolsEffectiveCache() - cached.createdAtMs < RUNTIME_MODEL_CONTEXT_TTL_MS) {
+      const context = cached.context;
+      return { run: (project) => project(context), [Symbol.asyncDispose]: async () => {} };
+    }
+    const acquired = await acquire(params);
+    const context = acquired.run((resolved) => resolved);
+    if (context.runtimeModel) {
+      runtimeModelContextCache.delete(key);
+      runtimeModelContextCache.set(key, { context, createdAtMs: nowForToolsEffectiveCache() });
+      pruneMapToMaxSize(runtimeModelContextCache, RUNTIME_MODEL_CONTEXT_CACHE_LIMIT);
+    }
+    return acquired;
+  };
+}
+
 const defaultToolsEffectiveDependencies = {
   applyFinalEffectiveToolPolicy,
   buildBundleMcpToolsFromCatalog,
@@ -72,7 +123,9 @@ const defaultToolsEffectiveDependencies = {
   resolveAgentDir,
   resolveAgentWorkspaceDir,
   resolveEffectiveToolInventory,
-  acquireEffectiveToolInventoryRuntimeModelContext,
+  acquireEffectiveToolInventoryRuntimeModelContext: createCachedToolInventoryRuntimeModelAcquirer(
+    acquireEffectiveToolInventoryRuntimeModelContext,
+  ),
   resolveReplyToMode,
   resolveRuntimeConfigCacheKey,
   resolveSessionAgentId,
@@ -713,6 +766,7 @@ export const testing = {
     toolsEffectiveCache.clear();
     toolsEffectiveInflight.clear();
     mcpConfigSummaryCache.clear();
+    runtimeModelContextCache.clear();
   },
   setToolsEffectiveNowForTest(now: () => number = () => Date.now()) {
     nowForToolsEffectiveCache = now;

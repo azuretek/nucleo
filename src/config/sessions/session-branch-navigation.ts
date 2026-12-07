@@ -41,6 +41,7 @@ function missingNavigation(db: DatabaseSync, sessionId?: string) {
     : query.where("transcript_events.session_id", "=", sessionId);
 }
 
+/** A full scan of every transcript row: diagnostics and tests only, never a request or write path. */
 export function hasPendingBranchNavigation(db: DatabaseSync): boolean {
   return executeSqliteQueryTakeFirstSync(db, missingNavigation(db).limit(1)) !== undefined;
 }
@@ -94,13 +95,36 @@ export function writeBranchNavigationRow(db: DatabaseSync, sessionId: string, se
   write({ sessionId, seq });
 }
 
-/** Keyset continuation avoids rescanning the repaired prefix inside every write grant. */
+/** Rows one chunk may rewrite. */
+const BRANCH_NAVIGATION_WRITE_LIMIT = 64;
+/**
+ * Transcript rows one chunk may inspect. Searching for the next missing row without a bound read
+ * every remaining row inside the write transaction, which on a complete store is the whole table.
+ */
+export const BRANCH_NAVIGATION_SCAN_WINDOW = 2048;
+
+/**
+ * Repairs missing rows in key order and returns where to continue, or null once the scan reaches
+ * the end. Each call inspects at most one window and rewrites at most one batch, so a write grant
+ * stays short however large the store is and whether or not anything is missing.
+ */
 export function backfillBranchNavigationChunk(
   db: DatabaseSync,
   cursor?: BranchNavigationCursor,
   sessionId?: string,
 ): BranchNavigationCursor | null {
-  let query = missingNavigation(db, sessionId);
+  let query = getNodeSqliteKysely<DB>(db)
+    .selectFrom("transcript_events")
+    .leftJoin("transcript_branch_navigation as branch", (join) =>
+      join
+        .onRef("branch.session_id", "=", "transcript_events.session_id")
+        .onRef("branch.seq", "=", "transcript_events.seq")
+        .on(branchNavigationGenerationMatches()),
+    )
+    .select(["transcript_events.session_id", "transcript_events.seq", "branch.seq as saved_seq"]);
+  if (sessionId !== undefined) {
+    query = query.where("transcript_events.session_id", "=", sessionId);
+  }
   if (cursor) {
     query = query.where((eb) =>
       eb(
@@ -110,13 +134,26 @@ export function backfillBranchNavigationChunk(
       ),
     );
   }
-  const missing = executeSqliteQuerySync(
+  const window = executeSqliteQuerySync(
     db,
-    query.orderBy("transcript_events.session_id").orderBy("transcript_events.seq").limit(64),
+    query
+      .orderBy("transcript_events.session_id")
+      .orderBy("transcript_events.seq")
+      .limit(BRANCH_NAVIGATION_SCAN_WINDOW),
   ).rows;
-  for (const row of missing) {
+  let written = 0;
+  for (const row of window) {
+    if (row.saved_seq !== null) {
+      continue;
+    }
     writeBranchNavigationRow(db, row.session_id, row.seq);
+    written += 1;
+    if (written === BRANCH_NAVIGATION_WRITE_LIMIT) {
+      return { sessionId: row.session_id, seq: row.seq };
+    }
   }
-  const last = missing.at(-1);
-  return missing.length === 64 && last ? { sessionId: last.session_id, seq: last.seq } : null;
+  const last = window.at(-1);
+  return window.length === BRANCH_NAVIGATION_SCAN_WINDOW && last
+    ? { sessionId: last.session_id, seq: last.seq }
+    : null;
 }

@@ -12,9 +12,13 @@ import { isGatewayExternallySupervised } from "../../infra/gateway-supervision.j
 import { isPathInside } from "../../infra/path-guards.js";
 import { runtimeProcessEntrypoints } from "../../infra/runtime-process-entrypoints.js";
 import { resolveRuntimeWorkerUrl } from "../../infra/runtime-worker-url.js";
+import { readDatabasePathIdentitySync } from "../../infra/sqlite-worker-identity.js";
 import { createSubsystemLogger } from "../../logging/subsystem.js";
 import { withOpenClawAgentDatabaseReadOnly } from "../../state/openclaw-agent-db-readonly.js";
-import { captureAgentDatabaseCloseFence } from "../../state/openclaw-agent-db-resources.js";
+import {
+  captureAgentDatabaseCloseFence,
+  registerOpenClawAgentDatabaseSyncResource,
+} from "../../state/openclaw-agent-db-resources.js";
 import {
   borrowOpenClawAgentDatabase,
   getOpenClawAgentDatabaseIfOpen,
@@ -41,7 +45,6 @@ import {
 } from "./session-accessor.sqlite-scope.js";
 import {
   backfillBranchNavigationChunk,
-  hasPendingBranchNavigation,
   type BranchNavigationCursor,
 } from "./session-branch-navigation.js";
 import {
@@ -90,6 +93,51 @@ type RunningReconcile = {
 };
 
 const runningReconciles = new Map<string, RunningReconcile>();
+// Store files whose branch navigation one complete windowed pass verified, by reconcile generation.
+// Appends write their navigation rows in the same transaction, and later passes repair only the
+// sessions they reconcile, so neither a status probe nor a write grant scans every transcript row.
+// Closing the store forgets it, since another writer may change the file while it is closed.
+const verifiedNavigation = new Map<string, number>();
+
+function navigationOwnerKey(databasePath: string): string | undefined {
+  try {
+    const identity = readDatabasePathIdentitySync(databasePath);
+    return `${identity.key}\0${identity.birthtime ?? ""}`;
+  } catch {
+    return undefined;
+  }
+}
+
+function isNavigationVerified(params: PreparedReconcileParams, key: string | undefined): boolean {
+  return key !== undefined && verifiedNavigation.get(key) === params.generation;
+}
+
+function markNavigationVerified(
+  params: PreparedReconcileParams,
+  options: ReconcileDatabaseOptions,
+  key: string | undefined,
+): void {
+  if (key === undefined) {
+    return;
+  }
+  if (!verifiedNavigation.has(key)) {
+    try {
+      const unregister = registerOpenClawAgentDatabaseSyncResource({
+        agentId: options.agentId,
+        path: options.path,
+        revoke: () => {},
+        close: () => {
+          verifiedNavigation.delete(key);
+          unregister();
+        },
+      });
+    } catch {
+      // A store that is already closing keeps no verification.
+      return;
+    }
+  }
+  verifiedNavigation.set(key, params.generation);
+}
 
 export type SessionTranscriptReconcileResult = {
   reconciledSessions: number;
@@ -178,24 +226,33 @@ async function reconcilePreparedTranscriptIndexes(
   let publication: ProjectionPublisher | undefined;
   let releaseDatabase: (() => void) | undefined;
   const memorySource = captureMemorySource(databaseOptions);
+  // Memory stores never run the navigation pass, so only disk stores wait on its verification.
+  const navigationOwner = memorySource ? undefined : navigationOwnerKey(databasePath);
+  const navigationPending = !memorySource && !isNavigationVerified(params, navigationOwner);
   let memorySessionIds: string[] = [];
   try {
     if (execution) {
-      const { withSessionHistoryWorkerDatabase } =
-        await import("./session-transcript-worker-runtime.js");
+      const [{ withSessionHistoryWorkerDatabase }, { maintenanceLane }] = await Promise.all([
+        import("./session-transcript-worker-runtime.js"),
+        import("./session-transcript-worker-resources.js"),
+      ]);
       execution.assertCurrent();
       const pending = await runExclusiveSqliteSessionWrite(
         databaseOptions,
         async () => {
           execution.assertCurrent();
-          return await withSessionHistoryWorkerDatabase(databaseOptions, (owner) =>
-            owner.readProjectionStatus({ env: params.env }, operation.signal),
+          // Background status reads stay off the foreground history lane: queued there behind a
+          // resume's history reads, this probe held write admission for as long as that queue took.
+          return await withSessionHistoryWorkerDatabase(
+            databaseOptions,
+            (owner) => owner.readProjectionStatus({ env: params.env }, operation.signal),
+            maintenanceLane,
           ).catch(() => true);
         },
         "sessions.transcript-index.preflight",
       );
       execution.assertCurrent();
-      if (!pending) {
+      if (!pending && !navigationPending) {
         return { reconciledSessions: 0 };
       }
       operation.signal.throwIfAborted();
@@ -218,7 +275,10 @@ async function reconcilePreparedTranscriptIndexes(
             execution.assertCurrent();
           }),
       };
-      if (!(await publication.execute({ type: "preflight", input: undefined }))) {
+      if (
+        !(await publication.execute({ type: "preflight", input: undefined })) &&
+        !navigationPending
+      ) {
         return { reconciledSessions: 0 };
       }
     } else {
@@ -230,7 +290,7 @@ async function reconcilePreparedTranscriptIndexes(
           },
           "sessions.transcript-index.preflight",
         );
-        if (clean) {
+        if (clean && !navigationPending) {
           return { reconciledSessions: 0 };
         }
       }
@@ -243,7 +303,7 @@ async function reconcilePreparedTranscriptIndexes(
         (database) => {
           deleteOrphanedTranscriptIndexRowsInTransaction(database.db);
           const sessionIds = listSessionsNeedingTranscriptIndexReconcile(database.db);
-          if (sessionIds.length > 0 || hasPendingBranchNavigation(database.db)) {
+          if (sessionIds.length > 0 || navigationPending) {
             // Retain this verified handle across worker awaits; explicit disposal still revokes it.
             releaseDatabase = borrowOpenClawAgentDatabase(databaseOptions).release;
             if (memorySource) {
@@ -290,6 +350,8 @@ async function reconcilePreparedTranscriptIndexes(
           finish();
         };
         let navigationCursor: BranchNavigationCursor | undefined;
+        // Unverified stores get one whole-store pass; verified ones repair the reconciled sessions.
+        let navigationSessions: string[] | null | undefined;
         const handleMessage = async (
           message: Exclude<
             SessionTranscriptReconcileWorkerMessage,
@@ -340,16 +402,50 @@ async function reconcilePreparedTranscriptIndexes(
               return;
             }
             if (message.type === "navigation-backfill") {
-              const next = publication
-                ? await publication.execute({ type: "navigationChunk", input: navigationCursor })
-                : await runProjectionWrite(
-                    databaseOptions,
-                    "sessions.transcript-index.active-chunk",
-                    (database) => backfillBranchNavigationChunk(database.db, navigationCursor),
-                    memorySource,
-                  );
+              navigationSessions ??= !navigationPending ? [...message.sessionIds] : null;
+              const sessionId = navigationSessions?.[0];
+              if (navigationSessions && sessionId === undefined) {
+                continueProjectionWorker(worker, false);
+                return;
+              }
+              const cursor = navigationCursor;
+              let next: BranchNavigationCursor | null;
+              try {
+                next = publication
+                  ? await publication.execute({
+                      type: "navigationChunk",
+                      input: {
+                        ...(cursor ? { cursor } : {}),
+                        ...(sessionId !== undefined ? { sessionId } : {}),
+                      },
+                    })
+                  : await runProjectionWrite(
+                      databaseOptions,
+                      "sessions.transcript-index.active-chunk",
+                      (database) => backfillBranchNavigationChunk(database.db, cursor, sessionId),
+                      memorySource,
+                    );
+              } catch (error) {
+                // Navigation repair follows the published projections and is maintenance: once
+                // the pass is revoked it leaves the rest to the next pass, as the sweep does.
+                if (!operation.signal.aborted) {
+                  throw error;
+                }
+                continueProjectionWorker(worker, false);
+                return;
+              }
               navigationCursor = next ?? undefined;
-              continueProjectionWorker(worker, next !== null);
+              if (next === null) {
+                if (navigationSessions) {
+                  navigationSessions.shift();
+                } else {
+                  markNavigationVerified(params, databaseOptions, navigationOwner);
+                }
+              }
+              continueProjectionWorker(
+                worker,
+                next !== null || (navigationSessions?.length ?? 0) > 0,
+              );
               return;
             }
             if (message.type === "plan-start") {

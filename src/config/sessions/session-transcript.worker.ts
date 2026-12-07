@@ -7,7 +7,6 @@ import { withSqliteReaderOwner } from "../../infra/sqlite-reader-lifecycle.js";
 import { serveOwnedWorkerTasks } from "../../infra/worker-task-server.js";
 import { cloneEnvWithPlatformSemantics } from "../config-env-vars.js";
 import type { SessionIdentityEvidenceResult } from "./session-accessor.sqlite-entry-availability.js";
-import { hasPendingBranchNavigation } from "./session-branch-navigation.js";
 import { readSessionColdTranscript } from "./session-cold-storage-state.js";
 import type { SessionHistoryWorkerResult } from "./session-history-types.js";
 import {
@@ -431,9 +430,10 @@ serveOwnedWorkerTasks(
               runSqliteDeferredTransactionSync(db, () =>
                 request.sessionId !== undefined
                   ? sessionTranscriptIndexNeedsReconcile(db, request.sessionId)
-                  : hasSessionsNeedingTranscriptIndexReconcile(db) ||
-                    hasOrphanedTranscriptIndexRows(db) ||
-                    hasPendingBranchNavigation(db),
+                  : // Branch navigation is tracked by the reconcile owner: its probe reads
+                    // every transcript row, too slow for a status read that runs per request.
+                    hasSessionsNeedingTranscriptIndexReconcile(db) ||
+                    hasOrphanedTranscriptIndexRows(db),
               ),
             { ...request.database, env: request.env },
           );

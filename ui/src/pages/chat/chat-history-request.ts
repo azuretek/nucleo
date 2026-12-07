@@ -92,6 +92,8 @@ type SharedChatHistoryConsumer = {
   captureRun?: () => ChatHistoryRunObservation | undefined;
   /** Shows a retry while it waits, and clears it when the read settles. */
   onRetry?: (status: ChatHistoryRetryStatus | undefined) => void;
+  /** Background readers give way to a busy gateway instead of retrying into it. */
+  retry?: false;
   retryDeadlineMs: number;
 };
 
@@ -175,7 +177,10 @@ type SharedChatHistoryArgs = [
   sessionKey: string,
   requestAgentId: string | undefined,
   consumerOwner: object,
-  consumerObservation: Pick<SharedChatHistoryConsumer, "isCurrent" | "captureRun" | "onRetry">,
+  consumerObservation: Pick<
+    SharedChatHistoryConsumer,
+    "isCurrent" | "captureRun" | "onRetry" | "retry"
+  >,
   cursor?: string,
   inputRunIds?: string[],
   budget?: { limit: number; maxBytes: number },
@@ -240,7 +245,9 @@ export function requestSharedHistory(
     // A pane joining older shared work still owns a full retry window. Otherwise
     // it could inherit the first consumer's nearly expired startup deadline.
     const shouldRetry = () =>
-      [...consumers].some((entry) => entry.isCurrent() && Date.now() < entry.retryDeadlineMs);
+      [...consumers].some(
+        (entry) => entry.retry !== false && entry.isCurrent() && Date.now() < entry.retryDeadlineMs,
+      );
     const promise = requestChatHistory(
       method,
       async () => {
@@ -338,7 +345,9 @@ export async function requestChatSessionSnapshot(
     sessionKey,
     undefined,
     consumerOwner,
-    { isCurrent: isCurrentConsumer },
+    // Warming another chat is optional: one busy answer ends it, so it never queues retries
+    // behind the history reads the visible chat is waiting on.
+    { isCurrent: isCurrentConsumer, retry: false },
     cursor,
     undefined,
     CHAT_HISTORY_PREFETCH_BUDGET,
