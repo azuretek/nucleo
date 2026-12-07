@@ -400,3 +400,146 @@ test("a red shared run fails every patch it carries and is never rerun in subset
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+// One repository-runner E2E file, two plain repository-runner files, three bare files, one Node test.
+function partsFixture(root) {
+  for (const dir of ["scripts", "src", "test/vitest", "distro/scripts"]) {
+    fs.mkdirSync(path.join(root, dir), { recursive: true });
+  }
+  const files = {
+    e2e: "src/one.e2e.test.ts",
+    repo: ["src/r1.test.ts", "src/r2.test.ts"],
+    bare: ["src/b1.test.ts", "src/b2.test.ts", "src/b3.test.ts"],
+    node: "distro/scripts/proof.test.mjs",
+  };
+  for (const file of [files.e2e, ...files.repo, ...files.bare]) {
+    fs.writeFileSync(path.join(root, file), "");
+  }
+  fs.writeFileSync(
+    path.join(root, files.node),
+    'import fs from "node:fs"; fs.appendFileSync("node-runs", "x");',
+  );
+  const manifest = path.join(root, "manifest.json");
+  fs.writeFileSync(
+    manifest,
+    JSON.stringify({
+      patches: [
+        {
+          n: 1,
+          branch: "split",
+          featureOrFix: "split",
+          runner: "repo",
+          tests: [files.e2e, files.repo[0]],
+        },
+        { n: 2, branch: "plain", featureOrFix: "plain", runner: "repo", tests: [files.repo[1]] },
+        { n: 3, branch: "bare", featureOrFix: "bare", tests: files.bare },
+        { n: 4, branch: "node", featureOrFix: "node", tests: [files.node] },
+      ],
+    }),
+  );
+  fs.writeFileSync(path.join(root, "scripts/tsx.mjs"), "");
+  fs.writeFileSync(
+    path.join(root, "test/vitest/vitest.e2e.global-setup.ts"),
+    'import fs from "node:fs"; export default async function setup() { fs.appendFileSync("setup-runs", "x"); }',
+  );
+  fs.writeFileSync(
+    path.join(root, "scripts/test-projects.mts"),
+    [
+      'import fs from "node:fs";',
+      'fs.appendFileSync("runner-runs", JSON.stringify({ args: process.argv.slice(2), prebuilt: process.env.OPENCLAW_E2E_USE_PREBUILT_DIST ?? null }) + "\\n");',
+      'if (process.argv.slice(2).some((f) => fs.existsSync(f + ".fails"))) { console.log("a sliced test failed"); process.exit(1); }',
+    ].join("\n"),
+  );
+  return { manifest, files };
+}
+
+test("the parts run every file exactly once between them, and only the E2E part prepares", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "patch-parts-"));
+  try {
+    const { manifest, files } = partsFixture(root);
+    const bin = fakePnpm(root);
+    const run = (part) => {
+      const env = {
+        ...process.env,
+        NUCLEO_MANIFEST: manifest,
+        PATH: bin + path.delimiter + process.env.PATH,
+        NUCLEO_TEST_PART: part,
+      };
+      delete env.NODE_TEST_CONTEXT;
+      delete env.OPENCLAW_E2E_USE_PREBUILT_DIST;
+      return spawnSync(process.execPath, [runner, root], {
+        encoding: "utf8",
+        timeout: 15_000,
+        env,
+      });
+    };
+    const parts = ["node,vitest:1/2", "vitest:2/2", "repo:1/2", "repo:2/2", "e2e"];
+    const results = {};
+    for (const part of parts) {
+      const setupBefore = fs.existsSync(path.join(root, "setup-runs"));
+      results[part] = run(part);
+      assert.equal(
+        results[part].status,
+        0,
+        part + "\n" + results[part].stdout + results[part].stderr,
+      );
+      // Only the part that runs an E2E file pays for the E2E runtime.
+      const prepared = fs.existsSync(path.join(root, "setup-runs")) !== setupBefore;
+      assert.equal(prepared, part === "e2e", part);
+    }
+    assert.equal(fs.readFileSync(path.join(root, "setup-runs"), "utf8"), "x");
+    assert.equal(fs.readFileSync(path.join(root, "node-runs"), "utf8"), "x");
+    const bare = fs
+      .readFileSync(path.join(root, "pnpm-runs"), "utf8")
+      .trim()
+      .split("\n")
+      .flatMap((line) =>
+        line
+          .replace(/ prebuilt=.*$/, "")
+          .split(" ")
+          .slice(3),
+      );
+    assert.deepEqual(bare.sort(), [...files.bare].sort());
+    const repoRuns = fs
+      .readFileSync(path.join(root, "runner-runs"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    assert.deepEqual(repoRuns.flatMap((r) => r.args).sort(), [files.e2e, ...files.repo].sort());
+    // The E2E file runs on the prepared runtime; the plain slices run as `pnpm test` would.
+    for (const r of repoRuns) {
+      assert.equal(r.prebuilt, r.args.includes(files.e2e) ? "1" : null, JSON.stringify(r));
+    }
+    assert.match(results["e2e"].stdout, /held=1 of 1 in part e2e/);
+    assert.match(results["node,vitest:1/2"].stdout, /held=2 of 2 in part node,vitest:1\/2/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a patch split across parts goes red in the part whose share fails", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "patch-parts-red-"));
+  try {
+    const { manifest, files } = partsFixture(root);
+    fs.writeFileSync(path.join(root, files.repo[0] + ".fails"), "");
+    const env = { ...process.env, NUCLEO_MANIFEST: manifest, NUCLEO_TEST_PART: "repo" };
+    delete env.NODE_TEST_CONTEXT;
+    const red = spawnSync(process.execPath, [runner, root], {
+      encoding: "utf8",
+      timeout: 15_000,
+      env,
+    });
+    assert.equal(red.status, 1, red.stdout + red.stderr);
+    assert.match(red.stdout, /a sliced test failed/);
+    assert.match(red.stdout, /not satisfied: split \(shared repository runner 1\/1 run\), plain/);
+    const unknown = spawnSync(process.execPath, [runner, root], {
+      encoding: "utf8",
+      timeout: 15_000,
+      env: { ...env, NUCLEO_TEST_PART: "lint" },
+    });
+    assert.equal(unknown.status, 2);
+    assert.match(unknown.stderr, /unknown test part selector/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

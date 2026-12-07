@@ -10,6 +10,7 @@ import { readdirSync } from "node:fs";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkParts } from "./test-parts.mjs";
 
 const m = JSON.parse(readFileSync("nucleo.json", "utf8"));
 const problems = [];
@@ -115,6 +116,9 @@ for (const [i, p] of (m.patches || []).entries()) {
   seenBranches.add(p.branch);
   seenNumbers.add(p.n);
 }
+
+// The CI tests jobs are built from this list, so a list that drops or repeats work fails here.
+for (const p of checkParts(m.testParts)) problems.push(`testParts: ${p}`);
 
 if (problems.length) {
   for (const p of problems) console.log(`FAIL ${p}`);
