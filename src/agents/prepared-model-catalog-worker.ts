@@ -118,6 +118,7 @@ export type PreparedModelWorkerResult =
 export const PREPARED_MODEL_CATALOG_WORKER_TIMEOUT_MS = 180_000;
 
 const GATEWAY_CATALOG_WORKERS = 1;
+export const PREPARED_MODEL_CATALOG_WORKER_IDLE_MS = 5 * 60_000;
 // Leave room for source loaders and overlapping generations without inheriting the host heap budget.
 const CATALOG_WORKER_HEAP_LIMIT_MB = 512;
 type CatalogPool = WorkerTaskPool<PreparedModelCatalogWorkerTask, PreparedModelWorkerResult>;
@@ -163,9 +164,11 @@ function createCatalogPool(
     workerUrl: resolveRuntimeWorkerUrl(runtimeProcessEntrypoints.preparedModelCatalog),
     workerOptions: { resourceLimits: { maxOldGenerationSizeMb: CATALOG_WORKER_HEAP_LIMIT_MB } },
     maxWorkers: GATEWAY_CATALOG_WORKERS,
-    // Only the inventory owner can replace captured code; idle retirement or crash restart
-    // would import a different source generation into an existing publication.
-    idleTimeoutMs: 0,
+    // The catalog isolate is the largest worker (about 4,000 modules) and is needed only while a
+    // catalog or auth refresh runs. Retire it when idle; the next request captures sources again
+    // and the worker rebuilds the generation fingerprint, so a replacement that reconstructs a
+    // different generation is fenced as a mismatch before any reply is used.
+    idleTimeoutMs: PREPARED_MODEL_CATALOG_WORKER_IDLE_MS,
     restartOnError: false,
     prepareWorker: () => {
       assertCurrent?.();

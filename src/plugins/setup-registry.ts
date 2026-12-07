@@ -36,6 +36,13 @@ import {
   resolvePreferredBundledRootArtifact,
 } from "./plugin-runtime-artifact-selection.js";
 import { getPluginSetupModuleLoader } from "./plugin-setup-module.js";
+import {
+  isPluginSetupResultReuseEnabled,
+  readPluginSetupResult,
+  recordPluginSetupResult,
+  resolvePluginSetupInputsFingerprint,
+  type PluginSetupResultKind,
+} from "./plugin-setup-results.js";
 import { resolvePluginRootArtifactPath } from "./root-artifact-path.js";
 import { listSetupCliBackendIds, listSetupProviderIds } from "./setup-descriptors.js";
 import type {
@@ -738,6 +745,62 @@ export const resolvePluginSetupCliBackend = withPluginSetupCache(function (param
   );
 });
 
+/** The inputs of a setup pass over these plugins, or undefined when reuse is off or unpinnable. */
+function resolveSetupInputsFingerprint(params: {
+  kind: PluginSetupResultKind;
+  config: OpenClawConfig;
+  workspaceDir?: string;
+  env?: NodeJS.ProcessEnv;
+  pluginIds?: readonly string[];
+  manifestRegistry?: PluginManifestRegistry;
+}): string | undefined {
+  const env = params.env ?? process.env;
+  if (!isPluginSetupResultReuseEnabled(env)) {
+    return undefined;
+  }
+  const scopedPluginIds = params.pluginIds ? new Set(params.pluginIds) : null;
+  const records = params.manifestRegistry
+    ? params.manifestRegistry.plugins.filter(
+        (record) => !scopedPluginIds || scopedPluginIds.has(record.id),
+      )
+    : loadSetupManifestRecords({
+        config: params.config,
+        workspaceDir: params.workspaceDir,
+        env,
+        pluginIds: params.pluginIds,
+      });
+  return resolvePluginSetupInputsFingerprint({
+    kind: params.kind,
+    config: params.config,
+    env,
+    scope: {
+      workspaceDir: params.workspaceDir ?? null,
+      pluginIds: params.pluginIds ? [...params.pluginIds].toSorted() : null,
+    },
+    plugins: records.map((record) => {
+      const setup =
+        record.setup?.requiresRuntime === false ? null : resolveLoadableSetupRuntimeSource(record);
+      return {
+        id: record.id,
+        origin: record.origin,
+        rootDir: record.rootDir,
+        files: [record.manifestPath, setup?.source].filter(
+          (file): file is string => typeof file === "string" && file.length > 0,
+        ),
+      };
+    }),
+  });
+}
+
+/** A setup entry that failed to load registered nothing, so its silence proves nothing. */
+function setupRegistryLoadedEverything(registry: PluginSetupRegistry): boolean {
+  return !registry.diagnostics.some(
+    (diagnostic) =>
+      diagnostic.code === "setup-entry-load-failed" ||
+      diagnostic.code === "setup-registration-failed",
+  );
+}
+
 export const runPluginSetupConfigMigrations = withPluginSetupCache(function (params: {
   config: OpenClawConfig;
   workspaceDir?: string;
@@ -757,12 +820,29 @@ export const runPluginSetupConfigMigrations = withPluginSetupCache(function (par
   let next = params.config;
   const changes: string[] = [];
   const pluginIds = resolveRelevantSetupMigrationPluginIds(params);
-  for (const entry of resolvePluginSetupRegistry({ ...params, pluginIds }).configMigrations) {
+  const env = params.env ?? process.env;
+  // Only a pass that migrated nothing is recorded: a migrated config is written, and the next
+  // pass reads different inputs.
+  const fingerprint = resolveSetupInputsFingerprint({
+    kind: "config-migrations",
+    config: params.config,
+    workspaceDir: params.workspaceDir,
+    env,
+    pluginIds,
+  });
+  if (fingerprint && readPluginSetupResult("config-migrations", fingerprint, env)) {
+    return { config: next, changes };
+  }
+  const registry = resolvePluginSetupRegistry({ ...params, pluginIds });
+  for (const entry of registry.configMigrations) {
     const migration = entry.migrate(next);
     if (migration?.changes.length) {
       next = migration.config;
       changes.push(...migration.changes);
     }
+  }
+  if (fingerprint && changes.length === 0 && setupRegistryLoadedEverything(registry)) {
+    recordPluginSetupResult("config-migrations", fingerprint, null, env);
   }
 
   return { config: next, changes };
@@ -778,14 +858,23 @@ export const resolvePluginSetupAutoEnableReasons = withPluginSetupCache(function
   const env = params.env ?? process.env;
   const reasons: SetupAutoEnableReason[] = [];
   const seen = new Set<string>();
+  if (params.pluginIds?.length === 0) {
+    return reasons;
+  }
+  const fingerprint = resolveSetupInputsFingerprint({ kind: "auto-enable", ...params, env });
+  const recorded = fingerprint ? readPluginSetupResult("auto-enable", fingerprint, env) : undefined;
+  if (recorded && isSetupAutoEnableReasonList(recorded.value)) {
+    return recorded.value.map((entry) => ({ pluginId: entry.pluginId, reason: entry.reason }));
+  }
 
-  for (const entry of resolvePluginSetupRegistry({
+  const registry = resolvePluginSetupRegistry({
     config: params.config,
     workspaceDir: params.workspaceDir,
     env,
     pluginIds: params.pluginIds,
     manifestRegistry: params.manifestRegistry,
-  }).autoEnableProbes) {
+  });
+  for (const entry of registry.autoEnableProbes) {
     const raw = entry.probe({
       config: params.config,
       env,
@@ -807,7 +896,23 @@ export const resolvePluginSetupAutoEnableReasons = withPluginSetupCache(function
       });
     }
   }
+  if (fingerprint && setupRegistryLoadedEverything(registry)) {
+    recordPluginSetupResult("auto-enable", fingerprint, reasons, env);
+  }
 
   return reasons;
 });
+
+function isSetupAutoEnableReasonList(value: unknown): value is SetupAutoEnableReason[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (entry) =>
+        typeof entry === "object" &&
+        entry !== null &&
+        typeof (entry as SetupAutoEnableReason).pluginId === "string" &&
+        typeof (entry as SetupAutoEnableReason).reason === "string",
+    )
+  );
+}
 /* oxlint-disable max-lines -- TODO: split this grandfathered oversized file. */

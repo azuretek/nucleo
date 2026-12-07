@@ -9,6 +9,8 @@ import {
   maintenanceLane,
   projectionLane,
   rotateDatabaseWorkers,
+  SESSION_BACKGROUND_WORKER_IDLE_MS,
+  SESSION_LIST_WORKER_IDLE_MS,
   withSessionHistoryWorkerReadCandidates,
 } from "./session-transcript-worker-resources.js";
 import {
@@ -132,6 +134,37 @@ it("dedupes prewarm through history custody without extending idle retirement", 
   observed.run.mockResolvedValue({ ok: true, value: { kind: "prewarm" } });
   await prewarmSessionHistoryWorker(request.database);
   expect(observed.run).toHaveBeenCalledTimes(2);
+});
+
+it("retires background lanes on their own idle windows while history stays warm", async () => {
+  await Promise.all([historyLane, projectionLane, maintenanceLane].map(rotateDatabaseWorkers));
+  observed.rotate.mockClear();
+  const request = input();
+  observed.run.mockResolvedValue({ ok: true, value: false });
+  for (const lane of [historyLane, projectionLane, maintenanceLane]) {
+    await withSessionHistoryWorkerDatabase(
+      request.database,
+      (owner) => owner.readEntryPresence(request.scope),
+      lane,
+    );
+  }
+  for (const lane of [historyLane, projectionLane, maintenanceLane]) {
+    expect(lane.retiredSequence).toBeLessThan(lane.nativeSequence);
+  }
+
+  await vi.advanceTimersByTimeAsync(SESSION_BACKGROUND_WORKER_IDLE_MS);
+  expect(maintenanceLane.retiredSequence).toBe(maintenanceLane.nativeSequence);
+  expect(projectionLane.retiredSequence).toBeLessThan(projectionLane.nativeSequence);
+  expect(historyLane.retiredSequence).toBeLessThan(historyLane.nativeSequence);
+
+  await vi.advanceTimersByTimeAsync(
+    SESSION_LIST_WORKER_IDLE_MS - SESSION_BACKGROUND_WORKER_IDLE_MS,
+  );
+  expect(projectionLane.retiredSequence).toBe(projectionLane.nativeSequence);
+  expect(historyLane.retiredSequence).toBeLessThan(historyLane.nativeSequence);
+
+  await vi.advanceTimersByTimeAsync(SQLITE_IDLE_HANDLE_TTL_MS - SESSION_LIST_WORKER_IDLE_MS);
+  expect(historyLane.retiredSequence).toBe(historyLane.nativeSequence);
 });
 
 it("settles failed and revoked prewarms without rejecting callers", async () => {

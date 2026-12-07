@@ -19,6 +19,7 @@ import { getSessionRowProjection } from "../session-row-projection-access.js";
 import type { SessionRowProjection } from "../session-row-projection.js";
 import { invalidateSessionSharingSnapshot } from "../session-sharing.js";
 import { resolveSessionStoreKey } from "../session-store-key.js";
+import { SESSION_TRANSCRIPT_CHANGE_REASONS } from "../session-transcript-change-reasons.js";
 import { resolveVisibleActiveSessionRunState } from "./session-active-runs.js";
 import type { GatewayRequestContext } from "./types.js";
 
@@ -63,6 +64,8 @@ type PendingSessionChange = {
   scope: SessionEventAgentScope | null;
   oldestTombstone?: SessionChange;
   latest?: SessionChange;
+  /** A transcript change that a newer notice of another kind displaced before publication. */
+  transcript?: SessionChange;
   refresh: boolean;
   catalogChanged: boolean;
   due: boolean;
@@ -316,10 +319,13 @@ function startPendingSessionChange(pending: PendingSessionChange, leading?: Sess
         await publishSessionChange(pending.context, leading);
       }
       while (pending.due) {
-        const next = pending.oldestTombstone ?? pending.latest;
+        const next = pending.oldestTombstone ?? pending.transcript ?? pending.latest;
         if (next) {
           if (pending.oldestTombstone === next) {
             pending.oldestTombstone = undefined;
+          }
+          if (pending.transcript === next) {
+            pending.transcript = undefined;
           }
           if (pending.latest === next) {
             pending.latest = undefined;
@@ -348,7 +354,10 @@ function startPendingSessionChange(pending: PendingSessionChange, leading?: Sess
     })
     .then(() => {
       pending.work = undefined;
-      if (pending.due && (pending.oldestTombstone || pending.latest || pending.refresh)) {
+      if (
+        pending.due &&
+        (pending.oldestTombstone || pending.transcript || pending.latest || pending.refresh)
+      ) {
         startPendingSessionChange(pending);
       } else if (!pending.timer) {
         releasePendingSessionChange(pending);
@@ -362,7 +371,7 @@ function finishPendingSessionChange(pending: PendingSessionChange): void {
     pending.timer = null;
   }
   pending.due = true;
-  if (pending.oldestTombstone || pending.latest || pending.refresh) {
+  if (pending.oldestTombstone || pending.transcript || pending.latest || pending.refresh) {
     startPendingSessionChange(pending);
   } else if (!pending.work) {
     releasePendingSessionChange(pending);
@@ -441,6 +450,18 @@ export function emitSessionsChanged(
       ...payload,
       ...(pending.catalogChanged ? { catalogChanged: true as const } : {}),
     };
+    const displaced = pending.latest;
+    if (
+      displaced &&
+      displaced !== pending.oldestTombstone &&
+      displaced.payload.reason !== payload.reason &&
+      SESSION_TRANSCRIPT_CHANGE_REASONS.has(displaced.payload.reason)
+    ) {
+      // Clients reread the transcript only for a transcript reason. Publish this notice
+      // with its own reason before the newer one instead of letting the newer one replace it.
+      pending.transcript = displaced;
+      pending.latest = undefined;
+    }
     if (pending.latest?.key === key) {
       const next = captureSessionChange(context, latestPayload, scope, key);
       pending.latest.payload = latestPayload;
