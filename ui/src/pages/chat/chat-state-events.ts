@@ -1,5 +1,6 @@
 import { readSessionMessageIdentity } from "@openclaw/gateway-client/browser";
 import { asNullableRecord } from "@openclaw/normalization-core/record-coerce";
+import { SESSION_TRANSCRIPT_CHANGE_REASONS } from "../../../../src/gateway/session-transcript-change-reasons.js";
 import type { GatewayEventFrame } from "../../api/gateway.ts";
 import { isSessionRunStateActive } from "../../lib/session-run-state.ts";
 import { visibleSessionMatches } from "../../lib/sessions/navigation.ts";
@@ -45,12 +46,8 @@ import { applySessionMessagePayload } from "./session-message-apply.ts";
 import { rememberAuthoritativeTerminal } from "./terminal-message-identity.ts";
 
 const BRANCH_TOPOLOGY_REASONS = new Set(["rewind", "branch-switch", "fork", "reset", "new"]);
-const PENDING_INPUT_REASONS = new Set([
-  "send",
-  "agent.run.started",
-  "agent.input.steering",
-  "agent.input.settled",
-]);
+// Shared with the publisher, which never coalesces these away behind a newer notice.
+const PENDING_INPUT_REASONS = SESSION_TRANSCRIPT_CHANGE_REASONS;
 type ChatPanePresentation = () => boolean;
 
 function refreshChatEventHistory(
