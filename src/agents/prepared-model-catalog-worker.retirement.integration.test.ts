@@ -55,6 +55,32 @@ describe("catalog worker generation retirement", () => {
     }
   });
 
+  it("retires the idle catalog worker and serves the next request from a new isolate", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    try {
+      const fixture = await createFleetFixture();
+      await Promise.all(fixture.snapshots.map((snapshot) => loadCompletedFullCatalog(snapshot)));
+      await loadPreparedModelRuntimeAuth(fixture.snapshots[0]!, { providerIds: [] });
+      const settled = catalogWorker.getPreparedModelCatalogWorkerPoolSnapshot();
+      expect(settled).toMatchObject({ workers: 1, activeTasks: 0, pendingTasks: 0 });
+
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      await expect
+        .poll(() => catalogWorker.getPreparedModelCatalogWorkerPoolSnapshot().workers)
+        .toBe(0);
+
+      await loadPreparedModelRuntimeAuth(fixture.snapshots[0]!, { providerIds: [] });
+      expect(catalogWorker.getPreparedModelCatalogWorkerPoolSnapshot()).toMatchObject({
+        workers: 1,
+        workersCreated: settled.workersCreated + 1,
+      });
+      expect(fixture.snapshots.every((snapshot) => snapshot.isCurrent())).toBe(true);
+    } finally {
+      await closePreparedModelRuntimeSnapshots();
+      vi.useRealTimers();
+    }
+  });
+
   it("joins a parent capture retired synchronously before its promise is registered", async () => {
     const fixture = await createFleetFixture(undefined, false, { asyncSyntheticAuth: true });
     await Promise.all(fixture.snapshots.map((snapshot) => loadCompletedFullCatalog(snapshot)));
