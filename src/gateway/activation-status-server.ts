@@ -30,6 +30,8 @@ import {
 
 /** Startup probes name this reason while activation repairs hold the gateway back. */
 export const GATEWAY_ACTIVATION_PENDING_REASON = "activation-repairs";
+/** Startup probes name this reason while the gateway process loads, before its own server binds. */
+export const GATEWAY_BOOT_PENDING_REASON = "gateway-boot";
 /** Clients retry a connect after this long; the startup protocol caps it at 2 s. */
 const ACTIVATION_RETRY_AFTER_MS = 2_000;
 const ACTIVATION_RETRY_AFTER_SECONDS = 5;
@@ -49,6 +51,10 @@ export type GatewayActivationStatusOptions = {
   commandOptions: readonly string[];
   /** File the activation Doctor rewrites with its current step. */
   progressFile?: string;
+  /** In-process progress, read when there is no progress file. */
+  progress?: () => GatewayActivationProgress;
+  /** The pending reason probes report; activation repairs unless the caller names another. */
+  pendingReason?: string;
   now?: () => number;
   log?: (message: string) => void;
 };
@@ -102,11 +108,12 @@ export function gatewayActivationProbeBody(params: {
   nowMs: number;
   progress: GatewayActivationProgress;
   includeDetails: boolean;
+  pendingReason?: string;
 }): Record<string, unknown> {
   const base = {
     ok: false,
     status: "starting",
-    pendingReason: GATEWAY_ACTIVATION_PENDING_REASON,
+    pendingReason: params.pendingReason ?? GATEWAY_ACTIVATION_PENDING_REASON,
   };
   if (!params.includeDetails) {
     return base;
@@ -189,6 +196,11 @@ export async function startGatewayActivationStatus(
     return undefined;
   }
   const startedAtMs = now();
+  const pendingReason = params.pendingReason ?? GATEWAY_ACTIVATION_PENDING_REASON;
+  const readProgress = (): GatewayActivationProgress =>
+    params.progressFile
+      ? readGatewayActivationProgress(params.progressFile)
+      : (params.progress?.() ?? {});
   const answer = (req: IncomingMessage, res: ServerResponse) => {
     const pathname = new URL(req.url ?? "/", "http://activation.invalid").pathname;
     const probe = classifyGatewayProbePath(pathname);
@@ -206,8 +218,9 @@ export async function startGatewayActivationStatus(
       gatewayActivationProbeBody({
         startedAtMs,
         nowMs: now(),
-        progress: readGatewayActivationProgress(params.progressFile),
+        progress: readProgress(),
         includeDetails: probe !== "outside" && probe !== "namespace" && isLocalDirect(req),
+        pendingReason,
       }),
     );
     res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -248,17 +261,13 @@ export async function startGatewayActivationStatus(
             ok: false,
             error: errorShape(
               ErrorCodes.UNAVAILABLE,
-              gatewayActivationConnectMessage(
-                startedAtMs,
-                now(),
-                readGatewayActivationProgress(params.progressFile).step,
-              ),
+              gatewayActivationConnectMessage(startedAtMs, now(), readProgress().step),
               {
                 retryable: true,
                 retryAfterMs: ACTIVATION_RETRY_AFTER_MS,
                 details: {
                   ...gatewayStartupUnavailableDetails(),
-                  phase: GATEWAY_ACTIVATION_PENDING_REASON,
+                  phase: pendingReason,
                 },
               },
             ),

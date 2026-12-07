@@ -9,6 +9,19 @@ export const ACTIVATION_RELEASE_REQUEST = "release";
 export const ACTIVATION_RELEASE_REPLY = "released";
 const RELEASE_TIMEOUT_MS = 5_000;
 
+type BootListener = { close: () => Promise<void> };
+let bootListener: BootListener | undefined;
+
+/** The gateway's own pre-bind listener; the bind frees it exactly like the activation listener. */
+export function registerGatewayBootListener(listener: BootListener): () => void {
+  bootListener = listener;
+  return () => {
+    if (bootListener === listener) {
+      bootListener = undefined;
+    }
+  };
+}
+
 /**
  * Asks the activation listener to free the gateway port and waits until it has, bounded so a
  * stranded or missing listener never holds startup; the bind's own EADDRINUSE retry covers the
@@ -18,11 +31,14 @@ export async function releaseGatewayActivationListener(
   env: NodeJS.ProcessEnv = process.env,
   timeoutMs = RELEASE_TIMEOUT_MS,
 ): Promise<"released" | "absent" | "unanswered"> {
+  const local = bootListener;
+  bootListener = undefined;
+  await local?.close();
   const socketPath = env[ACTIVATION_CONTROL_SOCKET_ENV]?.trim();
   delete env[ACTIVATION_CONTROL_SOCKET_ENV];
   delete env[ACTIVATION_COMMAND_OPTIONS_ENV];
   if (!socketPath) {
-    return "absent";
+    return local ? "released" : "absent";
   }
   return await new Promise((resolve) => {
     let reply = "";

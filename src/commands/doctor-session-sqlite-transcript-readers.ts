@@ -15,6 +15,7 @@ type ReadOnlyTranscriptSnapshot =
 
 export class ReadOnlySqliteTranscriptReader {
   private labelDetection?: StatementSync;
+  private labelDetectionSince?: StatementSync;
   private labelSnapshot?: StatementSync;
   private firstHeaderRow?: StatementSync;
   private headerSnapshot?: StatementSync;
@@ -32,15 +33,23 @@ export class ReadOnlySqliteTranscriptReader {
     this.labelRowsSql = `SELECT ${this.eventJsonSql} AS event_json, seq FROM transcript_events WHERE session_id = ? ORDER BY seq ASC`;
   }
 
-  sessionIds(): string[] {
+  /** `sinceRowid` limits the list to sessions that gained rows after a completed pass. */
+  sessionIds(sinceRowid?: number): string[] {
     if (!tableExists(this.database, "transcript_events")) {
       return [];
     }
     // Enumerate the schema-stable events table, not post-ship sessions columns.
     // Materialize IDs so enumeration cannot hold a read transaction across repairs.
-    const rows = this.database
-      .prepare("SELECT DISTINCT session_id FROM transcript_events ORDER BY session_id ASC")
-      .all();
+    const rows =
+      sinceRowid === undefined
+        ? this.database
+            .prepare("SELECT DISTINCT session_id FROM transcript_events ORDER BY session_id ASC")
+            .all()
+        : this.database
+            .prepare(
+              "SELECT DISTINCT session_id FROM transcript_events WHERE rowid > ? ORDER BY session_id ASC",
+            )
+            .all(sinceRowid);
     return rows.flatMap((row) => (typeof row.session_id === "string" ? [row.session_id] : []));
   }
 
@@ -48,13 +57,22 @@ export class ReadOnlySqliteTranscriptReader {
     sessionId: string,
     needsRepair: (event: unknown) => boolean,
     mayNeedRepair: (eventJson: string) => boolean,
+    sinceRowid?: number,
   ): ReadOnlyTranscriptSnapshot {
     let iterator: ReturnType<StatementSync["iterate"]> | undefined;
     try {
       // Unchanged histories retain one payload. Re-read positive candidates in full so
       // malformed siblings and exact-snapshot guards still govern the surgical repair.
-      this.labelDetection ??= this.database.prepare(this.labelRowsSql);
-      iterator = this.labelDetection.iterate(sessionId);
+      // Rows at or below `sinceRowid` were already checked by a completed pass.
+      if (sinceRowid === undefined) {
+        this.labelDetection ??= this.database.prepare(this.labelRowsSql);
+        iterator = this.labelDetection.iterate(sessionId);
+      } else {
+        this.labelDetectionSince ??= this.database.prepare(
+          `SELECT ${this.eventJsonSql} AS event_json, seq FROM transcript_events WHERE session_id = ? AND rowid > ? ORDER BY seq ASC`,
+        );
+        iterator = this.labelDetectionSince.iterate(sessionId, sinceRowid);
+      }
       for (const row of iterator) {
         if (typeof row.event_json !== "string" || typeof row.seq !== "number") {
           continue;

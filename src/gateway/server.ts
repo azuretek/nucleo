@@ -29,6 +29,15 @@ export async function startGatewayServer(
     ? null
     : await acquireGatewayLock({ port, listenerMode: "foreground" });
   const gatewayStateOwner = opts.gatewayStateOwner ?? ownedLock ?? undefined;
+  // Answer "starting" on the port from here until the server below binds it, so every boot,
+  // an in-process restart included, gives clients a reason instead of a closed port.
+  const { startGatewayBootStatus } = await import("./gateway-boot-status.js");
+  const closeBootStatus = await startGatewayBootStatus({
+    port,
+    ...(opts.bind ? { bind: opts.bind } : {}),
+    ...(opts.host ? { host: opts.host } : {}),
+    log: (message) => void logGatewayBootStatus(message),
+  });
   try {
     gatewayStateOwner?.assertDatabaseAccess(resolveOpenClawStateSqlitePath());
     const server = await startGatewayServerWithRuntime(port, { ...opts, gatewayStateOwner });
@@ -45,7 +54,15 @@ export async function startGatewayServer(
       await ownedLock?.release();
     }
     throw error;
+  } finally {
+    // The bind already freed it; this covers a boot that failed before binding.
+    await closeBootStatus?.();
   }
+}
+
+async function logGatewayBootStatus(message: string): Promise<void> {
+  const { createSubsystemLogger } = await import("../logging/subsystem.js");
+  createSubsystemLogger("gateway").info(message);
 }
 
 async function startGatewayServerWithRuntime(
