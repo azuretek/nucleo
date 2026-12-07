@@ -1,4 +1,5 @@
 import type { AgentMessage, SessionTreeEntry } from "@openclaw/agent-core";
+import { isCompactionReplayCheckpoint } from "@openclaw/llm-core/types";
 import { sql, type AliasableExpression } from "kysely";
 import {
   iterateSessionContextEntries,
@@ -16,7 +17,6 @@ import type { UserTurnTranscriptAdmissionReceipt } from "../../sessions/user-tur
 import { withOpenClawAgentDatabaseReadOnly } from "../../state/openclaw-agent-db-readonly.js";
 import type { OpenClawAgentDatabase } from "../../state/openclaw-agent-db.js";
 import { chunkItems } from "../../utils/chunk-items.js";
-import { isCompactionReplayCheckpoint } from "./compaction-replay-checkpoint.js";
 import type {
   SessionTranscriptContextVersion,
   SessionTranscriptReadScope,
