@@ -14,10 +14,12 @@ import {
   closeSync,
   readSync,
   fstatSync,
+  writeSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nextDevBuildNumber, tagNamesFromLsRemote } from "./build-number.mjs";
+import { lintCommands } from "./gate-parts.mjs";
 import { failureReport, failureSummary, workflowCommands } from "./gate-report.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -658,35 +660,62 @@ function gate() {
     process.exit(1);
   }
   let green = true;
+  // A CI job running one part of the lint step names it; see gate-parts.mjs.
+  const lintPart = process.env.NUCLEO_LINT_PART || "";
   for (const step of steps) {
-    // 'tests' runs every carried patch's own tests; every other step is a pnpm script.
-    const [bin, args] =
-      step === "tests"
-        ? [
-            process.execPath,
-            [
-              decodeURIComponent(new URL("./patch-tests.mjs", import.meta.url).pathname),
-              MANIFEST.checkout,
-            ],
-          ]
-        : ["pnpm", ["run", step]];
-    log(`gate: ${step === "tests" ? "our patch tests" : "pnpm run " + step}`);
+    // 'tests' runs every carried patch's own tests; every other step is a pnpm script, and a lint
+    // part runs its share of upstream's lint through upstream's own shard runner.
+    let commands;
+    try {
+      commands =
+        step === "tests"
+          ? [
+              [
+                process.execPath,
+                [
+                  decodeURIComponent(new URL("./patch-tests.mjs", import.meta.url).pathname),
+                  MANIFEST.checkout,
+                ],
+              ],
+            ]
+          : step === "lint" && lintPart
+            ? lintCommands(lintPart)
+            : [["pnpm", ["run", step]]];
+    } catch (error) {
+      log(error.message);
+      process.exit(2);
+    }
+    log(
+      `gate: ${step === "tests" ? "our patch tests" : step === "lint" && lintPart ? "lint part " + lintPart : "pnpm run " + step}`,
+    );
     const stepFile = file.replace(/\.log$/, "-" + step + ".log");
     event("gate step " + step + " start log=" + stepFile);
     const started = Date.now();
     // ★ Each step streams to its own file and never into memory. Captured output was capped at
     // spawnSync default of 1 MiB, the test step prints far more, and overrunning the cap killed it
     // with no exit code (rc=null), which read as a red with no failing test.
-    const fd = openSync(stepFile, "a");
+    // Every command of a part runs, so a red part names every reason; the first red one decides.
     let r;
-    try {
-      r = spawnSync(bin, args, {
-        cwd: MANIFEST.checkout,
-        env,
-        stdio: ["ignore", fd, fd],
-      });
-    } finally {
-      closeSync(fd);
+    for (const [bin, args] of commands) {
+      const fd = openSync(stepFile, "a");
+      let one;
+      try {
+        if (commands.length > 1) writeSync(fd, "\n$ " + bin + " " + args.join(" ") + "\n");
+        const commandStarted = Date.now();
+        one = spawnSync(bin, args, {
+          cwd: MANIFEST.checkout,
+          env,
+          stdio: ["ignore", fd, fd],
+        });
+        if (commands.length > 1) {
+          const took = Math.round((Date.now() - commandStarted) / 1000);
+          writeSync(fd, "\n$ rc=" + one.status + " in " + took + "s\n");
+          log(`  ${bin} ${args.join(" ")}: rc=${one.status} in ${took}s`);
+        }
+      } finally {
+        closeSync(fd);
+      }
+      if (!r || (r.status === 0 && one.status !== 0)) r = one;
     }
     const seconds = Math.round((Date.now() - started) / 1000);
     const why =

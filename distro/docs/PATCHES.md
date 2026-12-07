@@ -37,7 +37,8 @@ One row per patch in `nucleo.json`, which is the machine-readable copy. Upstream
 | 42  | ours     | `nucleo/bounded-transcript-loading`            | stop a busy turn at once and resume a long chat with one reconnect   |
 | 44  | ours     | `nucleo/startup-fast-listen`                   | answer starting through every boot, skip finished transcript passes  |
 | 45  | ours     | `nucleo/resume-maintenance-bounds`             | keep transcript maintenance, warming and tool reads off resume       |
-| 48  | ours     | `nucleo/chat-sync-status`                      | say when a chat is catching up or busy, catch up on resume           |
+| 46  | ours     | `nucleo/restart-steady-state`                  | reuse plugin setup answers whose inputs have not changed             |
+| 47  | ours     | `nucleo/chat-sync-status`                      | say when a chat is catching up or busy, catch up on resume           |
 
 ## How a patch is carried
 
