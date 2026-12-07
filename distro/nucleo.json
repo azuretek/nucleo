@@ -32,6 +32,19 @@
   ],
   "patches": [
     {
+      "n": 48,
+      "pr": null,
+      "branch": "nucleo/chat-sync-status",
+      "runner": "repo",
+      "subject": "say when a chat is catching up or busy, and catch up on resume",
+      "featureOrFix": "the open chat shows one status read from its history load: catching up while a startup read or a reconnect is pending with cached messages on screen, busy with the gateway's or the network's reason while a busy read is retried, failed with Retry and Cancel, and nothing when idle; returning to the page after a second catches the chat up through its delta cursor when the socket stayed open, and retries a read that failed busy, so a resumed chat does not keep old messages behind a spinner",
+      "tests": [
+        "ui/src/pages/chat/chat-sync-status.test.ts",
+        "ui/src/pages/chat/chat-resume-catch-up.test.ts",
+        "ui/src/e2e/chat-sync-status.real-gateway.e2e.test.ts"
+      ]
+    },
+    {
       "n": 45,
       "pr": null,
       "branch": "nucleo/resume-maintenance-bounds",
