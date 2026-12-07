@@ -329,6 +329,14 @@ suite.define(() => {
             await newest(text).waitFor({ timeout: 8000 });
           } catch {
             shown = false;
+            const transcript = await page
+              .locator("openclaw-app")
+              .evaluate((element) =>
+                (element as HTMLElement).innerText.replace(/\s+/g, " ").slice(-1200),
+              );
+            console.log(
+              "[chat-sync-status] " + label + " reply not shown; page tail: " + transcript,
+            );
           }
           await page.waitForTimeout(1000);
           const after = await observe(label + "-after-resume");
