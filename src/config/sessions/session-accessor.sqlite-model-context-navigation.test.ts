@@ -64,8 +64,10 @@ it("does not scan discarded content arrays for compacted model-context pairing",
         maxBytes: 100000,
         maxEvents: 20,
       });
-      expect(context.events.map((event) => event.id)).toContain("current");
-      expect(context.events.map((event) => event.id)).not.toContain("history-0");
+      expect(context.events.map((event) => (event as { id?: unknown }).id)).toContain("current");
+      expect(context.events.map((event) => (event as { id?: unknown }).id)).not.toContain(
+        "history-0",
+      );
       expect(reads.rowCounts.pairing).toBeLessThanOrEqual(3);
       expect(plans).toHaveLength(0);
     } finally {
