@@ -132,7 +132,9 @@ export type HistoryDatabaseResource = {
  * separate while busy, so a slow background read never queues a foreground one.
  */
 export const SESSION_LIST_WORKER_IDLE_MS = 5 * 60_000;
-export const SESSION_BACKGROUND_WORKER_IDLE_MS = 60_000;
+// Longer than the one-minute cadence of a forced disk budget check, so a store over its budget
+// keeps one maintenance isolate instead of starting a new one every minute.
+export const SESSION_BACKGROUND_WORKER_IDLE_MS = 2 * 60_000;
 
 const historyDatabases = new Map<string, HistoryDatabaseResource>();
 const historySetTimeout = setTimeout;
