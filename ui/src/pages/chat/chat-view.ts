@@ -36,11 +36,7 @@ import { showToast } from "../../lib/toast.ts";
 import { uploadsEnabled, uploadsDisabledMessage } from "../../lib/uploads.ts";
 import { renderPluginSurface } from "../../plugins/control-ui-view.ts";
 import { releaseChatAttachmentPayloads } from "./attachment-payload-store.ts";
-import {
-  chatHistoryRequests,
-  dismissChatHistoryFailure,
-  getChatHistoryLoadState,
-} from "./chat-history-state.ts";
+import { dismissChatHistoryFailure, getChatHistoryLoadState } from "./chat-history-state.ts";
 import {
   buildPendingInputQueueItems,
   getChatPendingInputs,
@@ -49,6 +45,7 @@ import {
 import { chatStartupStatusLabel, type ChatRunStartupStatus } from "./chat-run-startup.ts";
 import { forwardChatWheelToTranscript } from "./chat-scroll-input.ts";
 import type { ChatState } from "./chat-state-contract.ts";
+import { resolveChatSyncStatus } from "./chat-sync-status.ts";
 import {
   type ChatPlacementStartupNoticeProps,
   renderChatComposerNotices,
@@ -543,6 +540,7 @@ export function renderChat(props: ChatProps) {
     html`<div
       class="chat-history-error${inline ? " chat-history-error--inline" : ""}"
       role=${inline ? "status" : "alert"}
+      data-chat-sync="failed"
     >
       ${
         historyLoadState?.phase === "failed" && historyLoadState.cause
@@ -581,19 +579,43 @@ export function renderChat(props: ChatProps) {
         ${t("common.cancel")}
       </button>
     </div>`;
-  const historyRetry = historyState ? chatHistoryRequests(historyState).historyRetry : undefined;
-  const historyRetryNotice = historyRetry
-    ? html`<div class="chat-history-error chat-history-error--inline" role="status">
-        <span
-          >${t(
-            historyRetry.cause === "gateway"
-              ? "chat.historySlow.gatewayRetrying"
-              : "chat.historySlow.networkRetrying",
-            { attempt: String(historyRetry.attempt), max: String(historyRetry.max) },
-          )}</span
+  // One status for the open chat: catching up, busy with its cause, failed, or nothing.
+  const syncStatus = historyState
+    ? resolveChatSyncStatus({
+        owner: historyState,
+        sessionKey: props.sessionKey,
+        connected: props.connected,
+        transcriptEmpty,
+      })
+    : undefined;
+  const historyRetryNotice =
+    syncStatus?.kind === "busy"
+      ? html`<div
+          class="chat-history-error chat-history-error--inline"
+          role="status"
+          data-chat-sync="busy"
         >
-      </div>`
-    : nothing;
+          <span
+            >${t(
+              syncStatus.cause === "gateway"
+                ? "chat.historySlow.gatewayRetrying"
+                : "chat.historySlow.networkRetrying",
+              { attempt: String(syncStatus.attempt), max: String(syncStatus.max) },
+            )}</span
+          >
+        </div>`
+      : syncStatus?.kind === "catching-up"
+        ? html`<div class="chat-sync-status" role="status" data-chat-sync="catching-up">
+            <span class="btn__spinner" aria-hidden="true"></span>
+            <span
+              >${t(
+                syncStatus.connected
+                  ? "chat.historySync.catchingUp"
+                  : "chat.historySync.waitingForConnection",
+              )}</span
+            >
+          </div>`
+        : nothing;
   const historyError = historyFailed && transcriptEmpty ? renderHistoryFailure(false) : nothing;
   const historyRefreshNotice =
     historyFailed && !transcriptEmpty ? renderHistoryFailure(true) : historyRetryNotice;

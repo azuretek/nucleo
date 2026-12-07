@@ -52,6 +52,7 @@ import {
   subscribeChatPaneStartup,
 } from "./chat-pane-startup-subscriptions.ts";
 import { getChatPendingInputs } from "./chat-pending-inputs.ts";
+import { createChatResumeCatchUp } from "./chat-resume-catch-up.ts";
 import { cancelChatModelRecovery } from "./chat-session.ts";
 import { handlePageGatewayEvent } from "./chat-state-events.ts";
 import { createPageState } from "./chat-state-page.ts";
@@ -293,6 +294,12 @@ export abstract class ChatPaneLifecycle extends ChatPaneSessionObservation {
     chatState.addCleanup(() =>
       document.removeEventListener("visibilitychange", refreshPresentedReads),
     );
+    const catchUpOnResume = createChatResumeCatchUp({
+      state: () => pageState,
+      isPresented: () => this.presented,
+    });
+    document.addEventListener("visibilitychange", catchUpOnResume);
+    chatState.addCleanup(() => document.removeEventListener("visibilitychange", catchUpOnResume));
     const paneAgentId = parseAgentSessionKey(this.sessionKey)?.agentId ?? this.agentId;
     if (paneAgentId) {
       pageState.assistantAgentId = paneAgentId;
