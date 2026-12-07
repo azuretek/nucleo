@@ -239,7 +239,8 @@ suite.define(() => {
           await page.screenshot({ path: path.join(artifactDir, label + ".png") });
           return state;
         };
-        const newest = (text: string) => page.getByText(text, { exact: true });
+        // The session preview in the header can repeat the newest message; read the transcript copy.
+        const newest = (text: string) => page.getByText(text, { exact: true }).last();
         await page.goto(suite.server.baseUrl + "chat/main/sync-proof");
         await waitForControlUiGatewayReady(page);
         await newest("Earlier message 6.").waitFor();
@@ -329,14 +330,6 @@ suite.define(() => {
             await newest(text).waitFor({ timeout: 8000 });
           } catch {
             shown = false;
-            const transcript = await page
-              .locator("openclaw-app")
-              .evaluate((element) =>
-                (element as HTMLElement).innerText.replace(/\s+/g, " ").slice(-1200),
-              );
-            console.log(
-              "[chat-sync-status] " + label + " reply not shown; page tail: " + transcript,
-            );
           }
           await page.waitForTimeout(1000);
           const after = await observe(label + "-after-resume");
