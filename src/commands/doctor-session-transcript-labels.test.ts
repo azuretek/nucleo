@@ -31,6 +31,7 @@ const note = vi.hoisted(() => vi.fn());
 
 vi.mock("../../packages/terminal-core/src/note.js", () => ({ note }));
 
+import { ReadOnlySqliteTranscriptReader } from "./doctor-session-sqlite-transcript-readers.js";
 import { probeTranscriptHealthMemory } from "./doctor-session-transcript-health.memory.test-support.js";
 import { noteSessionTranscriptLabelHealth } from "./doctor-session-transcript-labels.js";
 
@@ -295,6 +296,61 @@ describe("doctor SQLite session transcript label migration", () => {
 
     expect(readTranscriptSnapshot(database, SESSION_ID).rows).toEqual(afterFirstRepair);
     expect(note).not.toHaveBeenCalled();
+  });
+
+  it("does not rescan an unchanged store after a completed pass, yet finds a later legacy row", async () => {
+    const databaseOptions = { agentId: AGENT_ID, env: state.env };
+    seedMessageTranscript(databaseOptions, [{ id: "clean-user", content: "plain question" }]);
+    const snapshots = vi.spyOn(ReadOnlySqliteTranscriptReader.prototype, "repairSnapshot");
+
+    await runTranscriptLabelHealth(state, true);
+    expect(snapshots).toHaveBeenCalledTimes(1);
+
+    snapshots.mockClear();
+    await runTranscriptLabelHealth(state, true);
+    expect(snapshots).not.toHaveBeenCalled();
+
+    const laterSessionId = "later-legacy-session";
+    const { legacyContent } = createLegacyLabelEvents();
+    const database = appendTranscriptFixture(
+      databaseOptions,
+      [
+        createSessionEvent(laterSessionId),
+        createMessageEvent({ id: "later-legacy-user", content: legacyContent }),
+      ],
+      { sessionId: laterSessionId, sessionKey: `agent:main:${laterSessionId}` },
+    );
+    snapshots.mockClear();
+    note.mockClear();
+    await runTranscriptLabelHealth(state, true);
+
+    expect(snapshots.mock.calls.map((call) => call[0])).toEqual([laterSessionId]);
+    const repaired = findMessageContent(
+      readTranscriptSnapshot(database, laterSessionId).events,
+      "later-legacy-user",
+    );
+    expect(repaired).toContain(`Conversation info: ${INBOUND_CONTEXT_MARKER}`);
+    expect(note).toHaveBeenCalledWith(
+      "- Rewrote legacy inbound-context labels in 1 session (1 event).",
+      "Session transcript labels",
+    );
+  });
+
+  it("keeps rescanning while a report-only run leaves legacy labels in place", async () => {
+    const databaseOptions = { agentId: AGENT_ID, env: state.env };
+    seedLegacyLabelTranscript(databaseOptions);
+    const snapshots = vi.spyOn(ReadOnlySqliteTranscriptReader.prototype, "repairSnapshot");
+
+    await runTranscriptLabelHealth(state, false);
+    snapshots.mockClear();
+    note.mockClear();
+    await runTranscriptLabelHealth(state, true);
+
+    expect(snapshots).toHaveBeenCalledTimes(1);
+    expect(note).toHaveBeenCalledWith(
+      "- Rewrote legacy inbound-context labels in 1 session (1 event).",
+      "Session transcript labels",
+    );
   });
 
   it("rejects a sibling change between detection and label repair", async () => {

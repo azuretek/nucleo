@@ -25,6 +25,7 @@ const note = vi.hoisted(() => vi.fn());
 
 vi.mock("../../packages/terminal-core/src/note.js", () => ({ note }));
 
+import { ReadOnlySqliteTranscriptReader } from "./doctor-session-sqlite-transcript-readers.js";
 import { noteSessionTranscriptHeaderHealth } from "./doctor-session-transcript-headers.js";
 import { probeTranscriptHealthMemory } from "./doctor-session-transcript-health.memory.test-support.js";
 
@@ -93,6 +94,55 @@ describe("doctor SQLite session transcript header repair", () => {
       });
     },
   );
+
+  it("does not re-read unchanged transcripts after a completed pass, yet repairs a later one", async () => {
+    const headeredScope = {
+      ...scope,
+      sessionId: "headered-session",
+      sessionKey: "agent:main:headered-session",
+    };
+    await upsertSessionEntryCore(headeredScope, { sessionId: "headered-session", updatedAt: 10 });
+    expect(
+      replaceTranscriptEventsSync(headeredScope, [
+        {
+          type: "session",
+          version: 3,
+          id: "headered-session",
+          timestamp: "2026-07-15T21:23:03.000Z",
+        },
+        {
+          type: "message",
+          id: "headered-user",
+          parentId: null,
+          timestamp: "2026-07-15T21:23:03.698Z",
+          message: { role: "user", content: "hello" },
+        },
+      ]),
+    ).toBe(true);
+    const snapshots = vi.spyOn(ReadOnlySqliteTranscriptReader.prototype, "headerlessSnapshot");
+
+    await noteSessionTranscriptHeaderHealth({ cfg, env: state.env, shouldRepair: true });
+    expect(snapshots).toHaveBeenCalledTimes(1);
+    snapshots.mockClear();
+    await noteSessionTranscriptHeaderHealth({ cfg, env: state.env, shouldRepair: true });
+    expect(snapshots).not.toHaveBeenCalled();
+
+    await seedTranscript([
+      {
+        type: "message",
+        id: "user-1",
+        parentId: null,
+        timestamp: "2026-07-15T21:23:03.698Z",
+        message: { role: "user", content: "later headerless history" },
+      },
+    ]);
+    snapshots.mockClear();
+    note.mockClear();
+    await expect(
+      noteSessionTranscriptHeaderHealth({ cfg, env: state.env, shouldRepair: true }),
+    ).resolves.toEqual({ found: 1, repaired: 1 });
+    expect(snapshots.mock.calls.map((call) => call[0])).toEqual([SESSION_ID]);
+  });
 
   it("repairs headerless history with legacy projection and unchanged event bytes", async () => {
     const userText =

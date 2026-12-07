@@ -32,6 +32,22 @@
   ],
   "patches": [
     {
+      "n": 44,
+      "pr": null,
+      "branch": "nucleo/startup-fast-listen",
+      "runner": "repo",
+      "subject": "answer starting through every boot and stop rescanning finished transcript passes",
+      "featureOrFix": "every gateway boot, an in-process restart included, answers its port with 503 status starting (reason gateway-boot) and the retryable startup error from the moment it holds the gateway lock until its own server binds, unless a container activation listener still holds the port; the activation Doctor's session transcript label and header passes record, per agent database file, the newest transcript row a completed pass covered, so a restart scans only rows written since and skips an unchanged database outright, while a replaced file, a removed or renumbered marker row, a failed or report-only pass, or a new pass version scans in full again",
+      "tests": [
+        "src/gateway/gateway-boot-status.test.ts",
+        "src/gateway/activation-status-server.test.ts",
+        "src/gateway/activation-status-release.test.ts",
+        "src/commands/doctor-transcript-pass-watermarks.test.ts",
+        "src/commands/doctor-session-transcript-labels.test.ts",
+        "src/commands/doctor-session-transcript-headers.test.ts"
+      ]
+    },
+    {
       "n": 43,
       "pr": null,
       "branch": "nucleo/saved-branch-and-cached-draw",
