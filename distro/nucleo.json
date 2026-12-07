@@ -32,6 +32,18 @@
   ],
   "patches": [
     {
+      "n": 46,
+      "pr": null,
+      "branch": "nucleo/restart-steady-state",
+      "runner": "repo",
+      "subject": "reuse the answers of plugin setup passes whose inputs have not changed",
+      "featureOrFix": "a plugin setup pass (the config migrations the activation Doctor runs, and the auto-enable probes the Doctor and the gateway's startup secrets preflight run) records the inputs it read and its answer in the state directory: the config, the whole environment as a hash, the runtime build, and the stat identity of every file under each relevant plugin root outside its dependencies, its manifest and its setup entry; a later pass over the same inputs reuses the answer instead of loading every setup entry, so an unchanged restart stops capturing installed plugin packages just to learn there is nothing to migrate or enable; a changed config, environment or build, an edited, added or removed plugin file, a pass that migrated something, a setup entry that failed to load, or a plugin from a workspace or configured load path loads every setup entry as before, and OPENCLAW_PLUGIN_SETUP_RESULTS=0 turns reuse off",
+      "tests": [
+        "src/plugins/setup-registry.recorded-results.test.ts",
+        "src/plugins/setup-registry.migrations.test.ts"
+      ]
+    },
+    {
       "n": 45,
       "pr": null,
       "branch": "nucleo/resume-maintenance-bounds",
