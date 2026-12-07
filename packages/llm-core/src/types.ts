@@ -293,6 +293,32 @@ export interface ProviderReplayState {
   authProfileHash?: string;
 }
 
+// Session storage and the agent harness only need to recognise and drop prefix-bound compaction
+// checkpoints, so the check lives here instead of in the provider transports, whose SDK imports
+// would otherwise load into every session worker.
+const COMPACTION_REPLAY_CHECKPOINT_TYPES: ReadonlySet<unknown> = new Set([
+  "anthropic-compaction",
+  "openai-responses-compaction",
+  "openai-responses-retained-compaction",
+]);
+
+/** Whether provider replay state is a prefix-bound server compaction checkpoint. */
+export function isCompactionReplayCheckpoint(replay: unknown): replay is ProviderReplayState {
+  const type =
+    replay && typeof replay === "object" ? (replay as { type?: unknown }).type : undefined;
+  return COMPACTION_REPLAY_CHECKPOINT_TYPES.has(type);
+}
+
+/** Strip prefix-bound checkpoints after local history rewrites. */
+export function stripCompactionReplayCheckpoint(message: AssistantMessage): AssistantMessage {
+  if (!isCompactionReplayCheckpoint(message.providerReplay)) {
+    return message;
+  }
+  const replaySafeMessage = { ...message };
+  delete replaySafeMessage.providerReplay;
+  return replaySafeMessage;
+}
+
 /** Base64 image content block with MIME type metadata. */
 export interface ImageContent {
   type: "image";
