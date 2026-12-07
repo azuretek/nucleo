@@ -455,7 +455,11 @@ it("backfills navigation-only legacy rows through the native maintenance publish
   const expected = database.db.prepare("SELECT count(*) n FROM transcript_events").get()?.n;
   await closeOpenClawAgentDatabasesAsync();
   await closeOpenClawStateDatabaseAsync();
-  const maintenance = createOpenClawDatabaseMaintenanceScope({ schemaMaintenance: true });
+  const maintenance = createOpenClawDatabaseMaintenanceScope({
+    schemaMaintenance: true,
+    // This test owns the whole state directory, so its ownership never lapses.
+    assertOwnerCurrent: () => undefined,
+  });
   try {
     await maintenance.run(async () => {
       await expect(reconcileSessionTranscriptIndexes(options)).resolves.toEqual({

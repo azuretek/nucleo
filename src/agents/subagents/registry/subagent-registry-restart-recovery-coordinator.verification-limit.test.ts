@@ -18,7 +18,7 @@ function setup(result: RestartRecoveryResult) {
   const entry = savedResult("run-1");
   const runs = new Map([[entry.runId, entry]]);
   const recoverRow = vi.fn(async () => result);
-  const finalizeRun = vi.fn(async () => false);
+  const finalizeRun = vi.fn(async () => 0);
   const warn = vi.fn();
   const runtime = {};
   const coordinator = createInterruptedRecoveryCoordinator({
