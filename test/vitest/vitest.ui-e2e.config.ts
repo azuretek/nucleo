@@ -21,6 +21,7 @@ const uiE2eIncludePatterns = [
 // Keep any shared source-module optimizer cache under one worker.
 export const uiE2ePrivateServerTestFiles = [
   "ui/src/e2e/chat-busy-controlled.real-gateway.e2e.test.ts",
+  "ui/src/e2e/chat-sync-status.real-gateway.e2e.test.ts",
   "ui/src/e2e/agent-file-lifecycle.real-gateway.e2e.test.ts",
   "ui/src/e2e/agent-switch-roster.e2e.test.ts",
   "ui/src/e2e/approval-bootstrap.e2e.test.ts",

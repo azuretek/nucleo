@@ -2976,6 +2976,10 @@ export const en: TranslationMap & {
       gatewayRetrying: "The gateway is busy. Retrying ({attempt} of {max})…",
       networkRetrying: "The connection is slow. Retrying ({attempt} of {max})…",
     },
+    historySync: {
+      catchingUp: "Catching up on new messages…",
+      waitingForConnection: "Waiting for the connection to catch up…",
+    },
     clawhub: {
       retryStatus: "Status unavailable · Retry",
       viewDetails: "View details",

@@ -724,6 +724,19 @@ openclaw-pending-session-create {
   border-block-end: 1px solid var(--border);
 }
 
+/* Cached messages stay on screen while the chat catches up; say so above them. */
+.chat-sync-status {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-block-end: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 12px;
+}
+
 /* In-flow boundary above the virtualized transcript. The fixed height is a
    contract with CHAT_HISTORY_BOUNDARY_HEIGHT_PX (chat-history-boundary.ts):
    it becomes the virtualizer scrollMargin, so drift misaligns row offsets. */
