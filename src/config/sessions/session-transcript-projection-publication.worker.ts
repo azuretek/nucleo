@@ -9,7 +9,6 @@ import type { DB } from "../../state/openclaw-agent-db.generated.js";
 import { OPENCLAW_SQLITE_BUSY_TIMEOUT_MS } from "../../state/openclaw-state-db-contract.js";
 import {
   backfillBranchNavigationChunk,
-  hasPendingBranchNavigation,
   type BranchNavigationCursor,
 } from "./session-branch-navigation.js";
 import {
@@ -27,7 +26,7 @@ import {
 export type TranscriptProjectionPublicationOperations = {
   preflight: { input: undefined; output: boolean };
   navigationChunk: {
-    input: BranchNavigationCursor | undefined;
+    input: { cursor?: BranchNavigationCursor; sessionId?: string };
     output: BranchNavigationCursor | null;
   };
   claim: {
@@ -67,13 +66,16 @@ export function bindSqliteWorkerBackend(
           context.admit("transaction");
           switch (command.type) {
             case "preflight":
+              // Navigation completeness is the reconcile owner's: probing it here read every
+              // transcript row while this transaction held the write lock.
               deleteOrphanedTranscriptIndexRowsInTransaction(db);
-              return (
-                listSessionsNeedingTranscriptIndexReconcile(db).length > 0 ||
-                hasPendingBranchNavigation(db)
-              );
+              return listSessionsNeedingTranscriptIndexReconcile(db).length > 0;
             case "navigationChunk":
-              return backfillBranchNavigationChunk(db, command.input);
+              return backfillBranchNavigationChunk(
+                db,
+                command.input.cursor,
+                command.input.sessionId,
+              );
             case "claim":
               return claimPreparedSessionTranscriptProjectionInTransaction(
                 db,

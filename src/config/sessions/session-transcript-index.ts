@@ -12,6 +12,7 @@ import {
   executeSqliteQueryTakeFirstSync,
   getNodeSqliteKysely,
   prepareSqliteQuerySync,
+  prepareSqliteQueryTakeFirstSync,
 } from "../../infra/kysely-sync.js";
 import type { DB as OpenClawAgentKyselyDatabase } from "../../state/openclaw-agent-db.generated.js";
 import {
@@ -576,39 +577,115 @@ const transcriptIndexTables = [
   "session_transcript_index_state",
 ] as const;
 
-/** Orphan-only cleanup is independent of live sessions' projection watermarks. */
-export function hasOrphanedTranscriptIndexRows(db: DatabaseSync): boolean {
-  const kysely = getIndexKysely(db);
-  return transcriptIndexTables.some(
-    (table) =>
-      executeSqliteQueryTakeFirstSync(
+type TranscriptIndexTable = (typeof transcriptIndexTables)[number];
+type OrphanProbe = {
+  first: (params: Record<string, never>) => { session_id: string } | undefined;
+  next: (params: { after: string }) => { session_id: string } | undefined;
+};
+const orphanProbes = new WeakMap<DatabaseSync, Map<TranscriptIndexTable, OrphanProbe>>();
+const transcriptPresence = new WeakMap<
+  DatabaseSync,
+  (params: { sessionId: string }) => { session_id: string } | undefined
+>();
+
+function orphanProbe(db: DatabaseSync, table: TranscriptIndexTable): OrphanProbe {
+  let probes = orphanProbes.get(db);
+  if (!probes) {
+    probes = new Map();
+    orphanProbes.set(db, probes);
+  }
+  let probe = probes.get(table);
+  if (!probe) {
+    const kysely = getIndexKysely(db);
+    probe = {
+      first: prepareSqliteQueryTakeFirstSync<Record<string, never>, { session_id: string }>(
         db,
-        kysely
-          .selectFrom(table)
+        () => kysely.selectFrom(table).select("session_id").orderBy("session_id").limit(1),
+      ),
+      next: prepareSqliteQueryTakeFirstSync<{ after: string }, { session_id: string }>(
+        db,
+        (parameter) =>
+          kysely
+            .selectFrom(table)
+            .select("session_id")
+            .where(
+              "session_id",
+              ">",
+              parameter((row) => row.after),
+            )
+            .orderBy("session_id")
+            .limit(1),
+      ),
+    };
+    probes.set(table, probe);
+  }
+  return probe;
+}
+
+function hasTranscriptRows(db: DatabaseSync, sessionId: string): boolean {
+  let probe = transcriptPresence.get(db);
+  if (!probe) {
+    probe = prepareSqliteQueryTakeFirstSync<{ sessionId: string }, { session_id: string }>(
+      db,
+      (parameter) =>
+        getIndexKysely(db)
+          .selectFrom("transcript_events")
           .select("session_id")
           .where(
             "session_id",
-            "not in",
-            kysely.selectFrom("transcript_events").select("session_id").distinct(),
+            "=",
+            parameter((row) => row.sessionId),
           )
           .limit(1),
-      ) !== undefined,
+    );
+    transcriptPresence.set(db, probe);
+  }
+  return probe({ sessionId }) !== undefined;
+}
+
+/**
+ * Index sessions with no transcript rows, found by one index seek per distinct session. A
+ * NOT IN against every transcript row read the whole table each time, and it ran on every
+ * projection status probe and inside the reconcile write transaction.
+ */
+function findOrphanedTranscriptIndexSessions(
+  db: DatabaseSync,
+  table: TranscriptIndexTable,
+  limit = Number.POSITIVE_INFINITY,
+): string[] {
+  const probe = orphanProbe(db, table);
+  const orphaned: string[] = [];
+  let row = probe.first({});
+  while (row && orphaned.length < limit) {
+    if (!hasTranscriptRows(db, row.session_id)) {
+      orphaned.push(row.session_id);
+    }
+    row = probe.next({ after: row.session_id });
+  }
+  return orphaned;
+}
+
+/** Orphan-only cleanup is independent of live sessions' projection watermarks. */
+export function hasOrphanedTranscriptIndexRows(db: DatabaseSync): boolean {
+  return transcriptIndexTables.some(
+    (table) => findOrphanedTranscriptIndexSessions(db, table, 1).length > 0,
   );
 }
+
+const ORPHAN_DELETE_BATCH = 256;
 
 /** Drops index rows for sessions whose transcript rows are gone. */
 export function deleteOrphanedTranscriptIndexRowsInTransaction(db: DatabaseSync): void {
   const kysely = getIndexKysely(db);
   for (const table of transcriptIndexTables) {
-    executeSqliteQuerySync(
-      db,
-      kysely
-        .deleteFrom(table)
-        .where(
-          "session_id",
-          "not in",
-          kysely.selectFrom("transcript_events").select("session_id").distinct(),
-        ),
-    );
+    const orphaned = findOrphanedTranscriptIndexSessions(db, table);
+    for (let offset = 0; offset < orphaned.length; offset += ORPHAN_DELETE_BATCH) {
+      executeSqliteQuerySync(
+        db,
+        kysely
+          .deleteFrom(table)
+          .where("session_id", "in", orphaned.slice(offset, offset + ORPHAN_DELETE_BATCH)),
+      );
+    }
   }
 }
