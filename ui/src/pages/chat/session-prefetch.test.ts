@@ -3,6 +3,7 @@
 import type { ReactiveControllerHost } from "lit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDeferred } from "../../../../test/helpers/promise.js";
+import { GatewayRequestError } from "../../api/gateway.ts";
 import type { GatewaySessionRow } from "../../api/types.ts";
 import {
   createTestGatewayClient,
@@ -836,5 +837,39 @@ describe("recent session prefetch", () => {
     expect(
       request.mock.calls.filter((call) => sessionKeyFromCall(call).endsWith("failed")),
     ).toHaveLength(1);
+  });
+
+  it("gives way to a busy gateway: no retries, no further candidates, then a pause", async () => {
+    vi.spyOn(console, "debug").mockImplementation(() => undefined);
+    let busy = true;
+    const request = vi.fn(async (_method: string, params: unknown) => {
+      const sessionKey = (params as { sessionKey: string }).sessionKey;
+      if (busy) {
+        throw new GatewayRequestError({
+          code: "UNAVAILABLE",
+          message:
+            "session history is busy: the read waited 5 s behind other reads and did not start; try again",
+          retryable: true,
+          retryAfterMs: 250,
+          details: { method: "chat.history", reason: "worker_queue" },
+        });
+      }
+      return historyResult(sessionKey);
+    });
+    updatePrefetch(
+      prefetchState(request, [row("agent:main:first", NOW - 1), row("agent:main:second", NOW - 2)]),
+    );
+
+    await advancePrefetch(10_000);
+    // One attempt for the first candidate, none for the second: warming never queues behind
+    // the reads the visible chat is waiting on.
+    expect(request.mock.calls.map(sessionKeyFromCall)).toEqual(["agent:main:first"]);
+
+    busy = false;
+    await advancePrefetch(40_000);
+    expect(request).toHaveBeenCalledTimes(1);
+
+    await advancePrefetch(30_000);
+    expect(request.mock.calls.map(sessionKeyFromCall)).toContain("agent:main:second");
   });
 });

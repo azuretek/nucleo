@@ -11,6 +11,7 @@ import {
   CHAT_TRANSCRIPT_LOADING_CHANGED_EVENT,
 } from "./chat-history-events.ts";
 import { requestChatSessionSnapshot } from "./chat-history-request.ts";
+import { isRetryableStartupUnavailable } from "./chat-history-retry.ts";
 import type { ChatPaneElement } from "./route-draft-focus-handoff.ts";
 import { MAX_CACHED_CHAT_SESSIONS } from "./session-cache.ts";
 import {
@@ -28,6 +29,10 @@ const SESSION_PREFETCH_INITIAL_DELAY_MS = 250;
 // Coalesce row sweeps for 75 ms while leaving time to warm history before a click.
 const SESSION_PREFETCH_INTENT_DELAY_MS = 75;
 const SESSION_PREFETCH_COOLDOWN_MS = 30_000;
+// A busy gateway pauses all warming: the visible chat and the user's next click need the reader.
+const SESSION_PREFETCH_BUSY_BACKOFF_MS = 60_000;
+// After a resume the visible chat catches up first; warming waits until that burst has passed.
+const SESSION_PREFETCH_RESUME_DELAY_MS = 10_000;
 const SESSION_PREFETCH_LOCK_NAME = "openclaw-chat-prefetch";
 
 type ChatSnapshotKeyHost = Parameters<typeof resolveChatSnapshotKey>[0];
@@ -111,6 +116,7 @@ class SessionPrefetcher {
   private running = false;
   private rescheduleDelayMs: number | null = null;
   private rescheduleIntent = false;
+  private busyUntil = 0;
 
   constructor(
     private readonly cache: ChatMessageCache,
@@ -158,7 +164,7 @@ class SessionPrefetcher {
 
   private readonly handleVisibilityChange = () => {
     if (document.visibilityState === "visible") {
-      this.schedule();
+      this.schedule(SESSION_PREFETCH_RESUME_DELAY_MS);
     }
   };
 
@@ -258,6 +264,11 @@ class SessionPrefetcher {
     ) {
       return;
     }
+    const busyFor = this.busyUntil - Date.now();
+    if (busyFor > 0) {
+      this.schedule(busyFor);
+      return;
+    }
     const { client } = snapshot;
     await this.snapshotStore.loadSavedAtIndex();
     if (!this.isCurrent(snapshot)) {
@@ -285,7 +296,11 @@ class SessionPrefetcher {
       if (!mayPrefetchHistory(this.snapshot, candidate.sessionKey)) {
         return;
       }
-      await this.prefetchCandidate(snapshot, client, candidate);
+      if ((await this.prefetchCandidate(snapshot, client, candidate)) === "busy") {
+        this.busyUntil = Date.now() + SESSION_PREFETCH_BUSY_BACKOFF_MS;
+        this.schedule(SESSION_PREFETCH_BUSY_BACKOFF_MS);
+        return;
+      }
     }
   }
 
@@ -293,7 +308,7 @@ class SessionPrefetcher {
     snapshot: SessionPrefetchSnapshot,
     client: GatewayBrowserClient,
     candidate: SessionPrefetchCandidate,
-  ): Promise<void> {
+  ): Promise<"busy" | "done"> {
     // Hydration and cursor removal are synchronous owned writes. Renew
     // only after checking the previous claim, before another await.
     let ownsCache = this.snapshotStore.captureReadScope(candidate.snapshotKey);
@@ -302,7 +317,7 @@ class SessionPrefetcher {
     // loading during the persisted snapshot read or between history pages.
     const mayRequest = () => isCurrent() && mayPrefetchHistory(this.snapshot, candidate.sessionKey);
     if (!mayRequest() || this.isOpen(candidate.snapshotKey, this.snapshot)) {
-      return;
+      return "done";
     }
     try {
       let existing = readChatSessionSnapshot(this.cache, snapshot.snapshotHost, {
@@ -311,7 +326,7 @@ class SessionPrefetcher {
       if (!existing && this.snapshotStore.readSavedAt(candidate.snapshotKey) !== null) {
         existing = await this.snapshotStore.read(candidate.snapshotKey);
         if (!mayRequest()) {
-          return;
+          return "done";
         }
         if (existing) {
           cacheChatSessionSnapshot(
@@ -334,7 +349,7 @@ class SessionPrefetcher {
         existing?.deltaCursor,
       );
       if (!isCurrent()) {
-        return;
+        return "done";
       }
       if (result.kind === "reset") {
         if (existing?.deltaCursor !== undefined) {
@@ -349,15 +364,15 @@ class SessionPrefetcher {
           ownsCache = this.snapshotStore.captureReadScope(candidate.snapshotKey);
         }
         if (!mayRequest()) {
-          return;
+          return "done";
         }
         result = await requestChatSessionSnapshot(client, candidate.snapshotKey, this, mayRequest);
         if (!isCurrent()) {
-          return;
+          return "done";
         }
       }
       if (this.isOpen(candidate.snapshotKey, this.snapshot)) {
-        return;
+        return "done";
       }
       let cached: ChatSessionSnapshot;
       if (result.kind === "delta") {
@@ -378,7 +393,7 @@ class SessionPrefetcher {
           sessionKey: candidate.snapshotKey,
         });
         if (!updated) {
-          return;
+          return "done";
         }
         cached = {
           ...updated,
@@ -403,7 +418,11 @@ class SessionPrefetcher {
       );
     } catch (error) {
       debugSessionPrefetch(`history fetch failed for ${candidate.snapshotKey}`, error);
+      if (isRetryableStartupUnavailable(error, "chat.history")) {
+        return "busy";
+      }
     }
+    return "done";
   }
 
   private selectCandidates(snapshot: SessionPrefetchSnapshot): {
