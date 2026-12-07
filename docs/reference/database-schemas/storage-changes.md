@@ -19,10 +19,14 @@ session lifecycles, or host-owned leases safe across Gateway instances.
 ### Rebuildable branch navigation
 
 The agent database keeps branch navigation in the derived
-`transcript_branch_navigation` companion table. Canonical transcript bytes stay
+`transcript_event_navigation` companion table. Canonical transcript bytes stay
 unchanged. The transcript writer maintains navigation in the same transaction, and rewrite
 generations fence stale rows left by older writers. The transcript foreign key
-cascades deletion. Old same-version
+cascades deletion and follows a row moved to another sequence. The first release
+named the table `transcript_branch_navigation` with a key that did not follow a
+moved row; an updated binary copies its rows into the current table at admission
+and drops it, and a binary that still expects that name finds it missing and
+creates it empty, as it does for any older store. Old same-version
 stores receive the empty table at admission, without a transcript rewrite or
 schema-version bump. Existing projection reconciliation fills legacy rows in
 64-row keyset canonical-worker transactions, yielding between commits and retaining

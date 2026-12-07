@@ -450,7 +450,7 @@ it("rejects a prepared projection from a replaced transcript generation", async 
 it("backfills navigation-only legacy rows through the native maintenance publisher", async () => {
   const { options, database } = await fixture();
   database.db.exec(
-    "UPDATE session_transcript_index_state SET needs_rebuild = 0; DELETE FROM transcript_branch_navigation",
+    "UPDATE session_transcript_index_state SET needs_rebuild = 0; DELETE FROM transcript_event_navigation",
   );
   const expected = database.db.prepare("SELECT count(*) n FROM transcript_events").get()?.n;
   await closeOpenClawAgentDatabasesAsync();
@@ -463,7 +463,7 @@ it("backfills navigation-only legacy rows through the native maintenance publish
       });
       const reopened = openOpenClawAgentDatabase(options);
       expect(
-        reopened.db.prepare("SELECT count(*) n FROM transcript_branch_navigation").get()?.n,
+        reopened.db.prepare("SELECT count(*) n FROM transcript_event_navigation").get()?.n,
       ).toBe(expected);
     });
   } finally {

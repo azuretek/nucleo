@@ -28,7 +28,7 @@ export function branchNavigationGenerationMatches(): RawBuilder<boolean> {
 function missingNavigation(db: DatabaseSync, sessionId?: string) {
   const query = getNodeSqliteKysely<DB>(db)
     .selectFrom("transcript_events")
-    .leftJoin("transcript_branch_navigation as branch", (join) =>
+    .leftJoin("transcript_event_navigation as branch", (join) =>
       join
         .onRef("branch.session_id", "=", "transcript_events.session_id")
         .onRef("branch.seq", "=", "transcript_events.seq")
@@ -54,7 +54,7 @@ function prepareNavigationWriter(db: DatabaseSync) {
     const query = getNodeSqliteKysely<DB>(db);
     const sessionId = parameter((row) => row.sessionId);
     return query
-      .insertInto("transcript_branch_navigation")
+      .insertInto("transcript_event_navigation")
       .columns(["session_id", "seq", "generation", "navigation_json"])
       .expression(
         query
@@ -115,7 +115,7 @@ export function backfillBranchNavigationChunk(
 ): BranchNavigationCursor | null {
   let query = getNodeSqliteKysely<DB>(db)
     .selectFrom("transcript_events")
-    .leftJoin("transcript_branch_navigation as branch", (join) =>
+    .leftJoin("transcript_event_navigation as branch", (join) =>
       join
         .onRef("branch.session_id", "=", "transcript_events.session_id")
         .onRef("branch.seq", "=", "transcript_events.seq")

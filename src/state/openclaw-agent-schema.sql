@@ -708,13 +708,13 @@ CREATE INDEX IF NOT EXISTS idx_agent_context_engine_turn_outbox_engine
   ON context_engine_turn_outbox(engine_id, created_at);
 
 
-CREATE TABLE IF NOT EXISTS transcript_branch_navigation (
+CREATE TABLE IF NOT EXISTS transcript_event_navigation (
  session_id TEXT NOT NULL,
  seq INTEGER NOT NULL,
  generation TEXT,
  navigation_json TEXT NOT NULL,
  PRIMARY KEY (session_id, seq),
- FOREIGN KEY (session_id, seq) REFERENCES transcript_events(session_id, seq) ON DELETE CASCADE
+ FOREIGN KEY (session_id, seq) REFERENCES transcript_events(session_id, seq) ON DELETE CASCADE ON UPDATE CASCADE
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS cache_entries (

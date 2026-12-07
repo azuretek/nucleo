@@ -999,13 +999,13 @@ it("rebuilds saved branch navigation after cold archive and restore", async () =
   const before = readSessionBranchSummaries({ db: database }, historicalId);
   expect(
     database
-      .prepare("SELECT count(*) n FROM transcript_branch_navigation WHERE session_id = ?")
+      .prepare("SELECT count(*) n FROM transcript_event_navigation WHERE session_id = ?")
       .get(historicalId)?.n,
   ).toBeGreaterThan(0);
   await archiveFixture(fixture);
   expect(
     database
-      .prepare("SELECT count(*) n FROM transcript_branch_navigation WHERE session_id = ?")
+      .prepare("SELECT count(*) n FROM transcript_event_navigation WHERE session_id = ?")
       .get(historicalId)?.n,
   ).toBe(0);
   await restoreSessionColdTranscript({ ...fixture.scope, sessionId: historicalId });

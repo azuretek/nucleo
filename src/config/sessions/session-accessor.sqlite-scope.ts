@@ -75,7 +75,7 @@ type SessionSqliteDatabase = Pick<
   | "transcript_rewrite_watermarks"
   | "trajectory_runtime_events"
   | "transcript_event_identities"
-  | "transcript_branch_navigation"
+  | "transcript_event_navigation"
   | "transcript_events"
 > & {
   sqlite_schema: { name: string | null; type: string };
