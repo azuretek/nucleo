@@ -43,8 +43,8 @@
         "src/gateway/activation-status-server.test.ts",
         "src/gateway/activation-status-release.test.ts",
         "src/commands/doctor-transcript-pass-watermarks.test.ts",
-        "src/commands/doctor-session-transcript-labels.test.ts",
-        "src/commands/doctor-session-transcript-headers.test.ts"
+        "src/commands/doctor-transcript-passes.incremental.test.ts",
+        "src/commands/doctor-session-sqlite-transcript-readers.test.ts"
       ]
     },
     {
