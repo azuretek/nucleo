@@ -37,12 +37,15 @@
       "branch": "nucleo/resume-maintenance-bounds",
       "runner": "repo",
       "subject": "keep transcript maintenance and background warming off the resume path",
-      "featureOrFix": "branch navigation maintenance inspects one bounded window per write grant and is verified once per store, status probes and the reconcile preflight stop scanning every transcript row, orphaned index rows are found by index seeks, the waiting session publishes before navigation repair, the whole-store status probe leaves the foreground history lane, and background chat warming gives way to a busy gateway instead of retrying into it",
+      "featureOrFix": "branch navigation maintenance inspects one bounded window per write grant and is verified once per store, status probes and the reconcile preflight stop scanning every transcript row, orphaned index rows are found by index seeks, the waiting session publishes before navigation repair, the whole-store status probe leaves the foreground history lane, background chat warming gives way to a busy gateway instead of retrying into it, and the effective tool inventory prepares a dynamic model's runtime once instead of on every read",
       "tests": [
         "src/config/sessions/session-transcript-maintenance-bounds.test.ts",
         "src/config/sessions/session-accessor.sqlite-branch-summaries.test.ts",
         "src/config/sessions/session-transcript-reconcile.publication.test.ts",
-        "ui/src/pages/chat/session-prefetch.test.ts"
+        "ui/src/pages/chat/session-prefetch.test.ts",
+        "src/gateway/server-methods/tools-effective.runtime-model-cache.test.ts",
+        "src/gateway/server-methods/tools-effective.test.ts",
+        "src/gateway/server-methods/tools-effective.cache.test.ts"
       ]
     },
     {
