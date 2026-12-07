@@ -54,6 +54,19 @@
   "gatePartsNote": "CI runs the lint and tests gate steps as one parallel job per entry of lintParts and testParts; scripts/gate-parts.mjs says what each selector runs and refuses a list that leaves work out or runs it twice. The lint split is the one upstream's CI uses on hosted runners.",
   "patches": [
     {
+      "n": 50,
+      "pr": 184,
+      "branch": "nucleo/navigation-follows-moved-rows",
+      "runner": "repo",
+      "subject": "let saved branch navigation follow a transcript row that moves",
+      "featureOrFix": "the saved branch navigation table's key follows a transcript row moved to another sequence as well as a deleted one, so a transaction that renumbers a transcript row commits instead of failing its foreign key check; the first table, whose key followed deletion only, is copied into the new one at admission and dropped, so a binary that still expects it finds it missing and creates it again",
+      "tests": [
+        "src/config/sessions/session-accessor.sqlite-branch-summaries.test.ts",
+        "src/commands/doctor-session-transcript-labels.test.ts",
+        "src/commands/doctor-session-transcript-headers.test.ts"
+      ]
+    },
+    {
       "n": 49,
       "pr": null,
       "branch": "nucleo/chat-sync-status",

@@ -367,19 +367,35 @@ export function readSqliteTableColumns(db: DatabaseSync, tableName: string): Set
   return new Set(rows.flatMap((row) => (typeof row.name === "string" ? [row.name] : [])));
 }
 
+/**
+ * The first saved-navigation table. Its key followed a deleted transcript row but not a moved
+ * one, so a transaction that renumbered a transcript row failed its foreign key check at commit.
+ * Binaries that still know this name check its exact constraint, so it is replaced rather than
+ * altered: they find it missing and create it again, as they already do for an older store.
+ */
+export const RETIRED_BRANCH_NAVIGATION_TABLE = "transcript_branch_navigation";
+
 /** Installs same-version session projections on first updated-binary open. */
 export function ensureSessionAdditiveColumns(db: DatabaseSync): void {
   ensurePendingInputConsumptionColumn(db);
   const transcriptColumns = readSqliteTableColumns(db, "transcript_events");
   if (transcriptColumns?.has("navigation_json")) {
     const start = OPENCLAW_AGENT_SCHEMA_SQL.indexOf(
-      "CREATE TABLE IF NOT EXISTS transcript_branch_navigation (",
+      "CREATE TABLE IF NOT EXISTS transcript_event_navigation (",
     );
     const end = OPENCLAW_AGENT_SCHEMA_SQL.indexOf(
       "CREATE TABLE IF NOT EXISTS cache_entries (",
       start,
     );
     db.exec(OPENCLAW_AGENT_SCHEMA_SQL.slice(start, end));
+    if (tableExists(db, RETIRED_BRANCH_NAVIGATION_TABLE)) {
+      // Saved rows keep their generation, so a row an older writer left stale stays fenced.
+      db.exec(/* sqlite-allow-raw -- Move one derived same-version table inside the admission transaction. */ `
+        INSERT OR IGNORE INTO transcript_event_navigation (session_id, seq, generation, navigation_json)
+        SELECT session_id, seq, generation, navigation_json FROM ${RETIRED_BRANCH_NAVIGATION_TABLE};
+        DROP TABLE ${RETIRED_BRANCH_NAVIGATION_TABLE};
+      `);
+    }
   }
   if (hasPendingSessionTranscriptContextEligibilityColumn(db)) {
     // NULL records an older writer's unclassified projection; the transcript

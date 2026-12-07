@@ -77,7 +77,7 @@ it("inspects one bounded window per navigation chunk on a complete store", async
   const rows = database.db
     .prepare("SELECT seq FROM transcript_events ORDER BY session_id, seq")
     .all() as Array<{ seq: number }>;
-  expect(database.db.prepare("SELECT count(*) n FROM transcript_branch_navigation").get()?.n).toBe(
+  expect(database.db.prepare("SELECT count(*) n FROM transcript_event_navigation").get()?.n).toBe(
     rows.length,
   );
   // Nothing is missing, yet the first chunk stops after one window instead of reading every row.
@@ -134,14 +134,14 @@ it("finds orphaned index rows with index seeks, never a transcript scan", async 
 
 it("reports a clean index as clean without probing branch navigation", async () => {
   const { options, database } = await fixture();
-  database.db.exec("DELETE FROM transcript_branch_navigation");
+  database.db.exec("DELETE FROM transcript_event_navigation");
   expect(isTranscriptReconcilePreflightClean(options)).toBe(true);
 });
 
 it("publishes the waiting session before navigation repair, then repairs only reconciled sessions", async () => {
   const { options, database, scope, sibling } = await fixture();
   database.db.exec(
-    "DELETE FROM transcript_branch_navigation; UPDATE session_transcript_index_state SET needs_rebuild = 1 WHERE session_id = 'visible'",
+    "DELETE FROM transcript_event_navigation; UPDATE session_transcript_index_state SET needs_rebuild = 1 WHERE session_id = 'visible'",
   );
   const order: string[] = [];
   observer.onTask = ({ observeMessage }) =>
@@ -159,10 +159,10 @@ it("publishes the waiting session before navigation repair, then repairs only re
   // Verified once: a later pass repairs the session it reconciles and leaves the rest alone.
   const siblingSummary = readSessionBranchSummaries(database, sibling.sessionId);
   database.db
-    .prepare("DELETE FROM transcript_branch_navigation WHERE session_id = ?")
+    .prepare("DELETE FROM transcript_event_navigation WHERE session_id = ?")
     .run(sibling.sessionId);
   database.db
-    .prepare("DELETE FROM transcript_branch_navigation WHERE session_id = ?")
+    .prepare("DELETE FROM transcript_event_navigation WHERE session_id = ?")
     .run(scope.sessionId);
   database.db
     .prepare("UPDATE session_transcript_index_state SET needs_rebuild = 1 WHERE session_id = ?")
@@ -172,7 +172,7 @@ it("publishes the waiting session before navigation repair, then repairs only re
   });
   const counts = database.db
     .prepare(
-      "SELECT e.session_id, count(b.seq) saved, count(*) total FROM transcript_events e LEFT JOIN transcript_branch_navigation b ON b.session_id = e.session_id AND b.seq = e.seq GROUP BY e.session_id ORDER BY e.session_id",
+      "SELECT e.session_id, count(b.seq) saved, count(*) total FROM transcript_events e LEFT JOIN transcript_event_navigation b ON b.session_id = e.session_id AND b.seq = e.seq GROUP BY e.session_id ORDER BY e.session_id",
     )
     .all() as Array<{ session_id: string; saved: number; total: number }>;
   const visibleRow = counts.find((row) => row.session_id === scope.sessionId)!;

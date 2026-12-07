@@ -41,9 +41,9 @@ export function readSessionBranchSummaries(
     // Read-only admission never installs optional same-version projection storage.
     // Its recorded table facts choose the exact native fallback without probing each read.
     const events = db.selectFrom("transcript_events");
-    const navigation = schema.tables.has("transcript_branch_navigation")
+    const navigation = schema.tables.has("transcript_event_navigation")
       ? events
-          .leftJoin("transcript_branch_navigation as branch", (join) =>
+          .leftJoin("transcript_event_navigation as branch", (join) =>
             join
               .onRef("branch.session_id", "=", "transcript_events.session_id")
               .onRef("branch.seq", "=", "transcript_events.seq")

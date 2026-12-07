@@ -42,7 +42,7 @@ const LEGACY_STORAGE_TABLES = {
 export function withLegacyAgentStorageSchema(schema: string, version = 21): string {
   let historicalSchema = withoutSessionEntrySnapshotsSchema(schema);
   const navigationStart = historicalSchema.indexOf(
-    "CREATE TABLE IF NOT EXISTS transcript_branch_navigation (",
+    "CREATE TABLE IF NOT EXISTS transcript_event_navigation (",
   );
   if (navigationStart >= 0) {
     const navigationEnd = historicalSchema.indexOf(

@@ -38,6 +38,7 @@ import {
   hasPendingSessionProjectColumn,
   hasPendingSessionTranscriptContextEligibilityColumn,
   ensureSessionEntryValidityProjection,
+  RETIRED_BRANCH_NAVIGATION_TABLE,
 } from "./openclaw-agent-db-session-migrations.js";
 import {
   LEGACY_PARTICIPANT_OPTIONAL_COLUMNS,
@@ -329,7 +330,8 @@ function hasPendingSessionKeyContractSchemaMigration(db: DatabaseSync): boolean 
 
 export function hasPendingCurrentVersionAgentDatabaseMigration(database: DatabaseSync): boolean {
   return (
-    !tableExists(database, "transcript_branch_navigation") ||
+    !tableExists(database, "transcript_event_navigation") ||
+    tableExists(database, RETIRED_BRANCH_NAVIGATION_TABLE) ||
     hasPendingMemoryChunkMetadataMigration(database) ||
     hasPendingSessionKeyContractSchemaMigration(database) ||
     hasRetiredAgentStateLeaseSchema(database) ||
