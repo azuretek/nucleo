@@ -18,8 +18,14 @@ import {
 import { runOpenClawAgentWriteTransaction } from "../state/openclaw-agent-db.js";
 import { ReadOnlySqliteTranscriptReader } from "./doctor-session-sqlite-transcript-readers.js";
 import { countLabel } from "./doctor-state-integrity-format.js";
+import {
+  recordTranscriptPassComplete,
+  resolveTranscriptPassScope,
+} from "./doctor-transcript-pass-watermarks.js";
 
 const NOTE_TITLE = "Session transcript labels";
+/** Bump when the rewrite rules change, so every database is scanned in full once more. */
+export const SESSION_TRANSCRIPT_LABELS_PASS_ID = "session-transcript-labels/v1";
 
 // Frozen copy of the shipped timestamp envelope. Local, not imported: this migration must match
 // historical bytes even if the runtime pattern later evolves.
@@ -215,16 +221,30 @@ export async function noteSessionTranscriptLabelHealth(params: {
     try {
       readDatabase = openNodeSqliteDatabase(sqlitePath, { readOnly: true });
       const reader = new ReadOnlySqliteTranscriptReader(readDatabase);
+      // Current writers emit canonical labels, so a completed pass only needs to see rows written
+      // after it: imports and older writers. Nothing new since the last pass means nothing to do.
+      const scope = resolveTranscriptPassScope({
+        db: readDatabase,
+        sqlitePath,
+        passId: SESSION_TRANSCRIPT_LABELS_PASS_ID,
+        env,
+      });
+      if (scope.complete) {
+        continue;
+      }
+      let incomplete = false;
       // Detect read-only, then repair each session in its own transaction as it is found, so a large
       // store never buffers every plan at once. Enumerate from transcript_events, not sessions: the
       // latter gained its columns post-ship and is not safe to assume on old databases.
-      for (const sessionId of reader.sessionIds()) {
+      for (const sessionId of reader.sessionIds(scope.sinceRowid)) {
         const readResult = reader.repairSnapshot(
           sessionId,
           normalizeLegacyInboundContextLabels,
           mayContainLegacyInboundContextLabels,
+          scope.sinceRowid,
         );
         if (!readResult.ok) {
+          incomplete = true;
           const detail = formatErrorMessage(readResult.error).replace(/\s+/g, " ").trim();
           note(
             `- Failed to read transcript for session ${sessionId} (${agentId}): ${detail}`,
@@ -257,6 +277,8 @@ export async function noteSessionTranscriptLabelHealth(params: {
 
         foundSessions += 1;
         foundEvents += updates.length;
+        // A report-only run leaves the rewrite, and so the rescan, to a repairing run.
+        incomplete ||= !params.shouldRepair;
 
         if (params.shouldRepair) {
           try {
@@ -278,6 +300,7 @@ export async function noteSessionTranscriptLabelHealth(params: {
             repairedSessions += 1;
             repairedEvents += updates.length;
           } catch (repairError) {
+            incomplete = true;
             const detail = formatErrorMessage(repairError).replace(/\s+/g, " ").trim();
             note(
               `- Failed to rewrite labels for session ${sessionId} (${agentId}): ${detail}`,
@@ -285,6 +308,14 @@ export async function noteSessionTranscriptLabelHealth(params: {
             );
           }
         }
+      }
+      if (!incomplete) {
+        recordTranscriptPassComplete({
+          sqlitePath,
+          passId: SESSION_TRANSCRIPT_LABELS_PASS_ID,
+          env,
+          scope,
+        });
       }
     } catch (error) {
       const detail = formatErrorMessage(error).replace(/\s+/g, " ").trim();

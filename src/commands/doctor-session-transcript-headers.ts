@@ -32,8 +32,14 @@ import {
 } from "../state/openclaw-agent-db.js";
 import { ReadOnlySqliteTranscriptReader } from "./doctor-session-sqlite-transcript-readers.js";
 import { countLabel } from "./doctor-state-integrity-format.js";
+import {
+  recordTranscriptPassComplete,
+  resolveTranscriptPassScope,
+} from "./doctor-transcript-pass-watermarks.js";
 
 const NOTE_TITLE = "Session transcript headers";
+/** Bump when header detection or repair changes, so every database is scanned in full once more. */
+export const SESSION_TRANSCRIPT_HEADERS_PASS_ID = "session-transcript-headers/v1";
 
 type HeaderRepairContext = {
   sessionKey: string;
@@ -213,13 +219,26 @@ export async function noteSessionTranscriptHeaderHealth(params: {
       // connection holds no read transaction across a guarded writer transaction.
       readDatabase = openNodeSqliteDatabase(sqlitePath, { readOnly: true });
       const reader = new ReadOnlySqliteTranscriptReader(readDatabase);
-      for (const sessionId of reader.sessionIds()) {
+      // Current writers start every transcript with a header, so after a completed pass only
+      // sessions that gained rows since can need one. Unrepairable sessions are not re-read.
+      const scope = resolveTranscriptPassScope({
+        db: readDatabase,
+        sqlitePath,
+        passId: SESSION_TRANSCRIPT_HEADERS_PASS_ID,
+        env,
+      });
+      if (scope.complete) {
+        continue;
+      }
+      let incomplete = false;
+      for (const sessionId of reader.sessionIds(scope.sinceRowid)) {
         const parser = createCanonicalHeaderlessEventParser(sessionId);
         const snapshot = reader.headerlessSnapshot(
           sessionId,
           (row) => parser.parse(row) !== undefined,
         );
         if (!snapshot.ok) {
+          incomplete = true;
           const detail = formatErrorMessage(snapshot.error).replace(/\s+/g, " ").trim();
           note(
             `- Failed to read transcript ${sessionId} (${target.agentId}): ${detail}`,
@@ -232,6 +251,7 @@ export async function noteSessionTranscriptHeaderHealth(params: {
         }
         const headerTimestamp = timestampMsToIsoString(snapshot.rows[0]?.createdAt ?? Number.NaN);
         if (!headerTimestamp) {
+          incomplete = true;
           note(
             `- Failed to repair transcript ${sessionId} (${target.agentId}): invalid first-row timestamp`,
             NOTE_TITLE,
@@ -240,6 +260,7 @@ export async function noteSessionTranscriptHeaderHealth(params: {
         }
         found += 1;
         if (!params.shouldRepair) {
+          incomplete = true;
           continue;
         }
 
@@ -298,12 +319,21 @@ export async function noteSessionTranscriptHeaderHealth(params: {
           );
           repaired += 1;
         } catch (error) {
+          incomplete = true;
           const detail = formatErrorMessage(error).replace(/\s+/g, " ").trim();
           note(
             `- Failed to repair transcript ${sessionId} (${target.agentId}): ${detail}`,
             NOTE_TITLE,
           );
         }
+      }
+      if (!incomplete) {
+        recordTranscriptPassComplete({
+          sqlitePath,
+          passId: SESSION_TRANSCRIPT_HEADERS_PASS_ID,
+          env,
+          scope,
+        });
       }
     } catch (error) {
       const detail = formatErrorMessage(error).replace(/\s+/g, " ").trim();

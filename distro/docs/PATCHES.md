@@ -35,6 +35,8 @@ One row per patch in `nucleo.json`, which is the machine-readable copy. Upstream
 | 40  | ours     | `nucleo/cold-start-listen-early`               | answer starting during activation repairs, keep full scans out       |
 | 41  | ours     | `nucleo/attempt-session-store-target`          | read quota resume state from the run's own session store             |
 | 42  | ours     | `nucleo/bounded-transcript-loading`            | stop a busy turn at once and resume a long chat with one reconnect   |
+| 44  | ours     | `nucleo/startup-fast-listen`                   | answer starting through every boot, skip finished transcript passes  |
+| 45  | ours     | `nucleo/resume-maintenance-bounds`             | keep transcript maintenance, warming and tool reads off resume       |
 
 ## How a patch is carried
 
