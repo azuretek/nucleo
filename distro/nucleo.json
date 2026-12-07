@@ -54,6 +54,18 @@
   "gatePartsNote": "CI runs the lint and tests gate steps as one parallel job per entry of lintParts and testParts; scripts/gate-parts.mjs says what each selector runs and refuses a list that leaves work out or runs it twice. The lint split is the one upstream's CI uses on hosted runners.",
   "patches": [
     {
+      "n": 48,
+      "pr": null,
+      "branch": "nucleo/transcript-change-notices",
+      "runner": "repo",
+      "subject": "never let a newer session notice erase one that says the transcript changed",
+      "featureOrFix": "sessions.changed notices for one session are coalesced for 100 ms and the newest reason used to replace the waiting one, so a rename or other row change landing right after a busy turn's failure notice turned chat.dispatch-error into patch and the open chat never reread its transcript, leaving the turn without Retry and Cancel until a reload; a waiting notice whose reason says the transcript changed is now published first with its own reason, the set of such reasons lives in one module the publisher and the Control UI share, and repeated notices of one kind still fold into one",
+      "tests": [
+        "src/gateway/server-methods/session-change-event.transcript.test.ts",
+        "ui/src/e2e/chat-busy-controlled.real-gateway.e2e.test.ts"
+      ]
+    },
+    {
       "n": 46,
       "pr": null,
       "branch": "nucleo/restart-steady-state",
