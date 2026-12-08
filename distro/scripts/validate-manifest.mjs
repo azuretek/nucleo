@@ -69,6 +69,11 @@ need(
   "image.tagScheme is gone: the tag scheme always carries our version now",
 );
 need(
+  typeof m.image?.buildCache === "string" &&
+    /^[a-z0-9][a-z0-9._/-]*:[A-Za-z_][A-Za-z0-9_.-]*$/.test(m.image.buildCache),
+  "image.buildCache must be name:tag with a tag no version can take: the registry reference the image build keeps its layer cache in",
+);
+need(
   Number.isInteger(m.image?.keepDevImages) && m.image.keepDevImages >= 1,
   "image.keepDevImages must be a positive integer: the rule bounds how many dev images we keep",
 );
