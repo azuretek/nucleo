@@ -181,9 +181,9 @@ function summarize(census: FirstScreenCensus) {
 }
 
 suite.define(() => {
-  it.each(APP_ROUTE_IDS)(
+  it.for(APP_ROUTE_IDS)(
     "%s draws its first screen with only its declared Gateway calls, cold and warm",
-    async (routeId) => {
+    async (routeId, { annotate }) => {
       await suite.withPage(
         { viewport: { width: 1280, height: 900 }, serviceWorkers: "block" },
         async ({ page }) => {
@@ -213,16 +213,16 @@ suite.define(() => {
           const declared = ROUTE_FIRST_SCREEN_CALLS[routeId];
           const coldSummary = summarize(cold);
           const warmSummary = summarize(warm);
-          // One line per route keeps the census readable in a CI log.
-          console.info(
-            "[route-census] " +
-              JSON.stringify({
-                routeId,
-                cold: { calls: coldSummary.calls, bytes: coldSummary.responseBytes },
-                warm: { calls: warmSummary.calls, bytes: warmSummary.responseBytes },
-                coldMethods: coldSummary.methods,
-                warmMethods: warmSummary.methods,
-              }),
+          // One annotation per route carries the census numbers into a CI log.
+          await annotate(
+            JSON.stringify({
+              routeId,
+              cold: { calls: coldSummary.calls, bytes: coldSummary.responseBytes },
+              warm: { calls: warmSummary.calls, bytes: warmSummary.responseBytes },
+              coldMethods: coldSummary.methods,
+              warmMethods: warmSummary.methods,
+            }),
+            "route-census",
           );
           await writeFile(
             path.join(suite.artifactDir, routeId + ".json"),
