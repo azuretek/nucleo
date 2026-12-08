@@ -19,6 +19,8 @@
     "releaseTagScheme": "<version>",
     "buildFirst": 1,
     "keepDevImages": 10,
+    "buildCache": "nucleo-gateway-cache:main",
+    "buildCacheNote": "The registry reference the image build keeps its layer cache in, beside the image. A package of its own, so the dev image pruning never counts or deletes it; the release job deletes its untagged versions, which each build leaves behind.",
     "extensions": [
       "lobster"
     ],
@@ -54,16 +56,44 @@
   "gatePartsNote": "CI runs the lint and tests gate steps as one parallel job per entry of lintParts and testParts; scripts/gate-parts.mjs says what each selector runs and refuses a list that leaves work out or runs it twice. The lint split is the one upstream's CI uses on hosted runners.",
   "patches": [
     {
-      "n": 51,
+      "n": 53,
       "pr": 163639,
       "branch": "nucleo/bundled-source-host-identity",
       "subject": "load bundled TypeScript plugins through the host loader instead of copying them",
-      "featureOrFix": "a bundled plugin whose entry is TypeScript, as every bundled plugin is in a source checkout and in Vitest, shares the host's code identity like a compiled bundled plugin instead of going through the installed-plugin source capture, which copied its package tree and dependency packages synchronously on every load and kept a gateway start in the catalog startup test busy for 40 to 90 s; backport of upstream's merged change, dropped once the pin includes it",
+      "featureOrFix": "a bundled plugin whose entry is TypeScript, as every bundled plugin is in a source checkout and in Vitest, shares the host's code identity like a compiled bundled plugin instead of going through the installed-plugin source capture, which copied its package tree and dependency packages synchronously on every load before it ran; backport of upstream's merged change, dropped once the pin includes it",
       "tests": [
         "src/plugins/plugin-module-loader-recovery.test.ts",
         "src/plugins/capability-provider-runtime.generation.test.ts",
         "src/plugins/provider-policy-surface.generation.test.ts",
         "src/plugins/public-surface-generation.test.ts"
+      ]
+    },
+    {
+      "n": 52,
+      "pr": 192,
+      "branch": "nucleo/chat-startup-first",
+      "runner": "repo",
+      "subject": "send the chat transcript request first after the handshake",
+      "featureOrFix": "an opened chat route sends its subscription and transcript request before any other Gateway call, and off-screen calls (roster, config, profile, presence, agents and the rest) wait until the transcript is drawn or four seconds pass",
+      "tests": [
+        "ui/src/app/foreground-request-gate.test.ts",
+        "ui/src/app/connection-bootstrap.test.ts",
+        "ui/src/e2e/cache-first-loading.e2e.test.ts"
+      ]
+    },
+    {
+      "n": 51,
+      "pr": 190,
+      "branch": "nucleo/config-get-sections",
+      "runner": "repo",
+      "subject": "read only the config sections the chat screen needs at boot",
+      "featureOrFix": "config.get accepts an optional list of top-level sections and returns only those sections of every config projection, cut from the same redacted response as a whole read, with the hash, validity, issues and existence metadata, no raw text, and a partial marker; the Gateway advertises this in hello, the Control UI's chat boot asks only for the sections its boot readers use when the Gateway advertises it, keeps that read apart from the editable snapshot, refuses a partial answer to a whole read, and reads the whole config as soon as any other screen opens or a section read fails; a read without sections is unchanged",
+      "tests": [
+        "src/gateway/config-get-sections.test.ts",
+        "src/gateway/server.config-get-sections.test.ts",
+        "ui/src/lib/config/runtime-config-capability.sections.test.ts",
+        "ui/src/app/app-shell-navigation.config-sections.test.ts",
+        "ui/src/e2e/cache-first-loading.e2e.test.ts"
       ]
     },
     {

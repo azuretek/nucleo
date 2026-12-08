@@ -345,6 +345,12 @@ async function readConfig(
     if (!isCurrent()) {
       return failure("The configuration refresh was superseded.");
     }
+    if (res.partial === true) {
+      // A partial snapshot must never become the editable whole config.
+      const message = "The gateway returned part of the configuration for a whole-config read.";
+      state.lastError = message;
+      return failure(message);
+    }
     state.configValid = typeof res.valid === "boolean" ? res.valid : null;
     state.configIssues = Array.isArray(res.issues) ? res.issues : [];
     if (res.writeError) {

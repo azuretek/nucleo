@@ -17,6 +17,7 @@ import {
   type BoardViewCallbacks,
 } from "../../lib/board/provider.ts";
 import { updateBoardSessionView } from "../../lib/board/settings.ts";
+import { readableConfigSnapshot } from "../../lib/config/config-state-model.ts";
 import { formatUiError } from "../../lib/format-error.ts";
 import {
   isGatewayCapabilityAdvertised,
@@ -484,7 +485,12 @@ export abstract class ChatPaneBoard extends ChatPaneHistory {
         }
         const enabled =
           state.connected &&
-          isSwarmEnabledInConfig(context.runtimeConfig?.state.configSnapshot?.config, agentId);
+          isSwarmEnabledInConfig(
+            context.runtimeConfig
+              ? readableConfigSnapshot(context.runtimeConfig.state)?.config
+              : null,
+            agentId,
+          );
         if (!enabled) {
           if (this.swarmHydrator) {
             this.swarmHydrator.dispose();

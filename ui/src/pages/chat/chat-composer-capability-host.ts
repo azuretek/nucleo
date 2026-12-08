@@ -5,14 +5,15 @@ import type { ConfigSnapshot, GatewaySessionRow, ToolsEffectiveResult } from "..
 import type { ApplicationContext } from "../../app/context.ts";
 import { readGatewayOperatorAccess } from "../../app/operator-access.ts";
 import { renderMcpServerForm, type McpServerForm } from "../../components/mcp-server-form.ts";
-import "../../components/modal-dialog.ts";
 import { renderSettingsSegmented } from "../../components/settings-ui.ts";
+import "../../components/modal-dialog.ts";
 import { t } from "../../i18n/index.ts";
 import { registerMcpEnglish } from "../../i18n/locales/en-mcp.ts";
 import {
   buildToolsEffectiveRequestKey,
   loadToolsEffective,
 } from "../../lib/agents/tools-effective.ts";
+import { readableConfigSnapshot } from "../../lib/config/config-state-model.ts";
 import {
   buildAddMcpServerPatch,
   MCP_SERVER_NAME_PATTERN,
@@ -125,9 +126,10 @@ export class ChatComposerCapabilityHost {
   }
 
   private loadSkills(context: ApplicationContext, state: ChatPageHost, agentId: string): void {
-    const config = context.runtimeConfig.state;
-    if (!config.configSnapshot && !config.configLoading) {
-      void context.runtimeConfig.ensureLoaded().catch(() => undefined);
+    const runtimeConfig = context.runtimeConfig;
+    if (!readableConfigSnapshot(runtimeConfig.state) && !runtimeConfig.state.configLoading) {
+      const load = runtimeConfig.ensureBootLoaded ?? runtimeConfig.ensureLoaded;
+      void load().catch(() => undefined);
     }
     const client = state.client;
     const connectionEpoch = state.connectionEpoch;
@@ -153,7 +155,7 @@ export class ChatComposerCapabilityHost {
       { agentId, sessionKey: state.sessionKey },
     );
     const configFingerprint = activeConfigFingerprint(
-      context.runtimeConfig.state.configSnapshot ?? null,
+      readableConfigSnapshot(context.runtimeConfig.state),
     );
     return { cacheKey: `${requestKey}\0config=${configFingerprint}`, requestKey };
   }
@@ -538,7 +540,8 @@ export class ChatComposerCapabilityHost {
     );
     // Sparse session overrides resolve against active runtime defaults, so display and key
     // removal decisions must use the same runtime snapshot that executes the session.
-    const runtimeConfig = context.runtimeConfig.state.configSnapshot?.runtimeConfig ?? null;
+    const runtimeConfig =
+      readableConfigSnapshot(context.runtimeConfig.state)?.runtimeConfig ?? null;
     const access = readGatewayOperatorAccess(context.gateway.snapshot);
     const gatewayAvailable = state.connected && Boolean(state.client);
     const effectiveToolsAvailable =

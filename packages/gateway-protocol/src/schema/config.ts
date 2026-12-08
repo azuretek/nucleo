@@ -24,8 +24,20 @@ const ConfigDeliveryContextSchema = closedObject({
   threadId: Type.Optional(Type.Union([Type.String(), Type.Number()])),
 });
 
-/** Empty request payload for reading the current raw config. */
-export const ConfigGetParamsSchema = closedObject({});
+/** Top-level config section name, such as "ui" or "agents". */
+const ConfigSectionName = Type.String({
+  minLength: 1,
+  maxLength: 64,
+  pattern: "^[A-Za-z0-9_-]+$",
+});
+
+/**
+ * Config read request. Without sections the whole config is returned; with sections
+ * only those top-level sections are returned, marked partial and without raw text.
+ */
+export const ConfigGetParamsSchema = closedObject({
+  sections: Type.Optional(Type.Array(ConfigSectionName, { minItems: 1, maxItems: 64 })),
+});
 
 /** Full raw config replacement request with optional base hash guard. */
 export const ConfigSetParamsSchema = closedObject({

@@ -21,6 +21,7 @@ import { sessionRefFromPath } from "../app-session-route-paths.ts";
 import { createAgentIdentityCapability } from "../lib/agents/identity.ts";
 import { createAgentCapability } from "../lib/agents/index.ts";
 import { createChannelCapability } from "../lib/channels/index.ts";
+import { CHAT_BOOT_CONFIG_SECTIONS } from "../lib/config/chat-boot-config-sections.ts";
 import { createRuntimeConfigCapability } from "../lib/config/runtime-config-capability.ts";
 import { loadCurrentDeviceAuthToken } from "../lib/nodes/index.ts";
 import { createSessionCapability } from "../lib/sessions/index.ts";
@@ -58,6 +59,7 @@ import { createApplicationConfigCapability } from "./config.ts";
 import { createConnectionBootstrapCoordinator } from "./connection-bootstrap.ts";
 import type { ApplicationNavigationOptions, ApplicationContext } from "./context.ts";
 import { createScopeUpgradeCapability } from "./device-scope-upgrade.ts";
+import { createForegroundRequestGate } from "./foreground-request-gate.ts";
 import { startGatewayPageActivation } from "./gateway-page-activation.ts";
 import { startGatewayPresenceActivity } from "./gateway-presence-activity.ts";
 import { createApplicationGateway } from "./gateway-store.ts";
@@ -150,6 +152,12 @@ export function bootstrapApplication(): ApplicationRuntime {
   const firstRunDefaultLanding =
     startsApplicationRouter && isDefaultChatLanding(applicationLocation, basePath, routeIdFromPath);
   const hasPendingGateway = startup.pendingGatewayUrl !== null;
+  // An opened chat sends its transcript request first; off-screen calls follow once it is drawn.
+  // The bare chat landing is left out: resolving its saved session needs the agent list first.
+  const openedChatRoute =
+    startsApplicationRouter &&
+    sessionRefFromPath(applicationLocation.pathname, basePath)?.namespace === "chat";
+  const foregroundRequests = createForegroundRequestGate({ armed: openedChatRoute });
   const gateway = createApplicationGateway(
     settings,
     startup.password ?? "",
@@ -158,6 +166,7 @@ export function bootstrapApplication(): ApplicationRuntime {
     {
       persistDefaultConnectionSettings: documentMode === null,
       resourceBasePath,
+      requestGate: foregroundRequests,
       getModelCatalogTarget: (gatewayUrl) =>
         resolveBootstrapModelCatalogTarget(history.location(), basePath, gatewayUrl),
       ...(!hasPendingGateway && startup.pendingBootstrapProfile
@@ -180,6 +189,8 @@ export function bootstrapApplication(): ApplicationRuntime {
       : {},
   );
   const connectionBootstrap = createConnectionBootstrapCoordinator();
+  // Release is one-shot; later foreground changes are no-ops for the gate.
+  connectionBootstrap.onForegroundSettled(() => foregroundRequests.release());
   const chatSubmissions = createChatSubmissions();
   const router = createApplicationRouter();
   const bootRecord = readBootRecord(gatewayCredentialScope(settings.gatewayUrl), (method) => {
@@ -274,6 +285,10 @@ export function bootstrapApplication(): ApplicationRuntime {
     { requireConfiguredAgent: true },
   );
   const channels = createChannelCapability(gateway);
+  const initialChatRoute =
+    startsApplicationRouter &&
+    (firstRunDefaultLanding ||
+      sessionRefFromPath(applicationLocation.pathname, basePath)?.namespace === "chat");
   const stopForegroundBootstrap = subscribeForegroundChatBootstrap({
     router,
     chatSubmissions,
@@ -281,9 +296,7 @@ export function bootstrapApplication(): ApplicationRuntime {
     agents,
     agentSelection,
     connectionBootstrap,
-    initialChatRoute:
-      startsApplicationRouter &&
-      sessionRefFromPath(applicationLocation.pathname, basePath)?.namespace === "chat",
+    initialChatRoute,
   });
   const scopeUpgrade = createScopeUpgradeCapability(gateway);
   const config = createApplicationConfigCapability({
@@ -295,7 +308,9 @@ export function bootstrapApplication(): ApplicationRuntime {
     connectionBootstrap,
   });
   const stopBootRecordPersistence = subscribeBootRecordPersistence({ gateway, agents, sessions });
-  const runtimeConfig = createRuntimeConfigCapability(gateway);
+  const runtimeConfig = createRuntimeConfigCapability(gateway, {
+    bootSections: initialChatRoute ? CHAT_BOOT_CONFIG_SECTIONS : null,
+  });
   const overlays = createApplicationOverlays(gateway, {
     connectionBootstrap,
     getActiveSessionKey: () => gateway.snapshot.sessionKey || undefined,
