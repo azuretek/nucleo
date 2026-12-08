@@ -24,7 +24,8 @@ async function loadDevicesRouteData(context: ApplicationContext): Promise<Device
     loadNodes(devices),
     Promise.allSettled([
       canPair && loadDevices(devices),
-      context.runtimeConfig.refresh(),
+      // Shares the shell's config read for this connection instead of a second one.
+      context.runtimeConfig.ensureLoaded(),
       canAdmin && loadExecApprovals(devices),
     ]),
   ]);

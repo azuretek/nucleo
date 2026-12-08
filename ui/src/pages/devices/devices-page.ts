@@ -314,6 +314,8 @@ class DevicesPage extends OpenClawLightDomElement {
       connected: snapshot.phase === "connected",
       requestGeneration: this.gateway.epoch,
     };
+    // The route loader already read this inventory, empty or not.
+    this.inventoryRead.add(this.pageState);
     const initialPresence = readPresenceEntries(snapshot.hello?.snapshot);
     if (initialPresence) {
       this.presence = initialPresence;

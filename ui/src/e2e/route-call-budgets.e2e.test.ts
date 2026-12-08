@@ -21,6 +21,8 @@ const transcriptText = "The route census conversation.";
 // Answers in the shape each screen reads, so every route can finish drawing.
 const censusResponses = {
   "config.get": { config: {}, hash: "census-config", issues: [], raw: "{}", valid: true },
+  "config.schema": { schema: { type: "object", properties: {} }, uiHints: {}, version: "census" },
+  "webSearch.status": { enabled: false, provider: null, agentId: "main" },
   "doctor.memory.status": {
     agentId: "main",
     provider: "none",
@@ -135,7 +137,7 @@ function summarize(census: FirstScreenCensus) {
     calls: census.calls.length,
     responseBytes: census.calls.reduce((sum, call) => sum + (call.responseBytes ?? 0), 0),
     methods: census.calls.map(({ method }) => method),
-    calls: census.calls.map(({ method, params, responseBytes }) => ({
+    recorded: census.calls.map(({ method, params, responseBytes }) => ({
       method,
       params,
       responseBytes,
