@@ -1,13 +1,19 @@
+import { GATEWAY_SERVER_CAPS } from "../../../../packages/gateway-protocol/src/server-capabilities.js";
 import { registerControlUiReloadGuard } from "../../app/document-reload-guard.ts";
 import { hasOperatorReadAccess } from "../../app/operator-access.ts";
 import { t } from "../../i18n/index.ts";
-import { canCallGatewayMethod, isGatewayMethodAdvertised } from "../gateway-methods.ts";
+import {
+  canCallGatewayMethod,
+  isGatewayCapabilityAdvertised,
+  isGatewayMethodAdvertised,
+} from "../gateway-methods.ts";
 import { showToast } from "../toast.ts";
 import { createAppliedConfigRefreshController } from "./applied-refresh.ts";
 import { clearConfigDraftTracking } from "./config-draft-model.ts";
 import {
   loadConfig,
   loadConfigSchema,
+  loadConfigSections,
   lookupConfigSchemaPath,
   openConfigFile,
   type ConfigWriteCoordinator,
@@ -22,8 +28,22 @@ import {
 } from "./config-state-model.ts";
 import { createConfigWriteCoordinator } from "./config-write-coordinator.ts";
 
-export function createRuntimeConfigCapability(gateway: RuntimeConfigGateway) {
+export type RuntimeConfigCapabilityOptions = {
+  /**
+   * Top-level sections to read instead of the whole config until a screen needs it.
+   * Null (the default) reads the whole config, exactly as before section reads existed.
+   */
+  bootSections?: readonly string[] | null;
+};
+
+export function createRuntimeConfigCapability(
+  gateway: RuntimeConfigGateway,
+  options: RuntimeConfigCapabilityOptions = {},
+) {
   const state = createInitialConfigState(gateway.snapshot);
+  const bootSections = options.bootSections?.length ? [...options.bootSections] : null;
+  // Sticky: once any screen asks for the whole config, every later read is whole.
+  let wholeConfigWanted = bootSections === null;
   // Raw edits never autosave; form edits and outstanding writes also remain
   // owned by this capability when a worker update or reconnect wants to reload.
   const stopReloadGuard = registerControlUiReloadGuard(
@@ -35,7 +55,7 @@ export function createRuntimeConfigCapability(gateway: RuntimeConfigGateway) {
     () => showToast({ message: t("configView.reloadBlocked") }),
   );
   const listeners = new Set<(state: RuntimeConfigState) => void>();
-  const loads = new Map<"config" | "schema", Promise<unknown>>();
+  const loads = new Map<"config" | "schema" | "sections", Promise<unknown>>();
   let disposed = false;
 
   const canCallConfigMethod = (
@@ -60,7 +80,10 @@ export function createRuntimeConfigCapability(gateway: RuntimeConfigGateway) {
       listener(state);
     }
   };
-  const run = async <T>(task: () => Promise<T>, loadKey?: "config" | "schema"): Promise<T> => {
+  const run = async <T>(
+    task: () => Promise<T>,
+    loadKey?: "config" | "schema" | "sections",
+  ): Promise<T> => {
     let result: Promise<T> | undefined;
     try {
       result = task();
@@ -87,7 +110,7 @@ export function createRuntimeConfigCapability(gateway: RuntimeConfigGateway) {
     publish();
   };
   const loadOnce = async (
-    key: "config" | "schema",
+    key: "config" | "schema" | "sections",
     task: () => Promise<unknown>,
   ): Promise<void> => {
     await (loads.get(key) ?? run(task, key));
@@ -104,10 +127,37 @@ export function createRuntimeConfigCapability(gateway: RuntimeConfigGateway) {
         loadConfig(state, { background: true, draftWrites: writes }, isCurrent),
       ),
   });
+  // Section reads serve screens that never edit; anything holding a draft or a whole
+  // snapshot keeps whole reads, and a gateway that does not advertise them is never asked.
+  const canReadSections = () =>
+    !wholeConfigWanted &&
+    bootSections !== null &&
+    state.configSnapshot === null &&
+    !state.configFormDirty &&
+    !writes.hasUnacknowledgedDraftWrite() &&
+    state.connected &&
+    isGatewayCapabilityAdvertised(gateway.snapshot, GATEWAY_SERVER_CAPS.CONFIG_GET_SECTIONS) ===
+      true;
+  const readSections = async (): Promise<boolean> => {
+    const outcome = bootSections ? await loadConfigSections(state, bootSections) : "failed";
+    if (outcome === "loaded") {
+      return true;
+    }
+    if (outcome === "superseded" || !state.connected || disposed) {
+      return false;
+    }
+    // A failed section read falls back to the whole config, as before section reads existed.
+    wholeConfigWanted = true;
+    await loadOnce("config", () => loadConfig(state, { draftWrites: writes }));
+    return state.configSnapshot !== null;
+  };
   const refreshConnectionState = (
     beforeApplySnapshot?: () => void,
     preservePendingChanges = false,
   ) => {
+    if (canReadSections()) {
+      return run(readSections, "sections");
+    }
     const config = run(
       () =>
         loadConfig(state, {
@@ -144,10 +194,30 @@ export function createRuntimeConfigCapability(gateway: RuntimeConfigGateway) {
   });
 
   const ensureLoaded = async () => {
+    wholeConfigWanted = true;
     if (!state.configSnapshot) {
       await loadOnce("config", () => loadConfig(state, { draftWrites: writes }));
     }
     appliedRefresh.reconcile();
+  };
+  // The chat screen's boot read: its sections when the gateway supports them, else the whole config.
+  const ensureBootLoaded = async () => {
+    if (!canReadSections()) {
+      return ensureLoaded();
+    }
+    if (!state.configSectionsSnapshot) {
+      await loadOnce("sections", readSections);
+    }
+  };
+  // Leaving the chat screen: every other screen may read or edit any section.
+  const requireWholeConfig = () => {
+    if (wholeConfigWanted) {
+      return;
+    }
+    wholeConfigWanted = true;
+    if (state.connected && !state.configSnapshot) {
+      void ensureLoaded().catch(() => undefined);
+    }
   };
   // Schema reads fail open like operator-access: only a definitive denial
   // (method advertised absent, or advertised scopes without read) skips the
@@ -184,10 +254,16 @@ export function createRuntimeConfigCapability(gateway: RuntimeConfigGateway) {
       return canCallConfigMethod("config.openFile", { requireAdvertisement: false });
     },
     ensureLoaded,
+    ensureBootLoaded,
+    requireWholeConfig,
     ensureSchemaLoaded,
     refresh: async (options?: { background?: boolean }) => {
       appliedRefresh.cancel();
       try {
+        if (canReadSections()) {
+          await run(readSections, "sections");
+          return;
+        }
         await run(() => loadConfig(state, { ...options, draftWrites: writes }), "config");
       } finally {
         appliedRefresh.reconcile();
@@ -232,7 +308,13 @@ export function createRuntimeConfigCapability(gateway: RuntimeConfigGateway) {
 }
 
 type ProducedRuntimeConfigCapability = ReturnType<typeof createRuntimeConfigCapability>;
-type OptionalRuntimeConfigCapabilityKey = "canSet" | "canApply" | "canPatch" | "canOpenFile";
+type OptionalRuntimeConfigCapabilityKey =
+  | "canSet"
+  | "canApply"
+  | "canPatch"
+  | "canOpenFile"
+  | "ensureBootLoaded"
+  | "requireWholeConfig";
 
 export type RuntimeConfigCapability = Omit<
   ProducedRuntimeConfigCapability,

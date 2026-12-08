@@ -6,6 +6,7 @@ import {
   resolveControlUiFollowUpMode,
   resolveControlUiServerQueueMode,
 } from "../../lib/chat/follow-up-mode.ts";
+import { readableConfigSnapshot } from "../../lib/config/config-state-model.ts";
 import { getChatHistoryLoadState } from "./chat-history-state.ts";
 import type { ChatState } from "./chat-state-contract.ts";
 import type { ChatPageHost } from "./chat-state-host.ts";
@@ -146,7 +147,7 @@ export function resolveChatPaneFollowUpMode(
 ) {
   return resolveControlUiFollowUpMode(
     state.settings.chatFollowUpMode,
-    resolveControlUiServerQueueMode(runtimeConfig.configSnapshot?.runtimeConfig, {
+    resolveControlUiServerQueueMode(readableConfigSnapshot(runtimeConfig)?.runtimeConfig, {
       configNeedsApply: runtimeConfig.configNeedsApply,
       effectiveMode: state.chatEffectiveQueueMode,
       sessionMetadataLoaded: session !== undefined || state.chatEffectiveQueueMode !== undefined,

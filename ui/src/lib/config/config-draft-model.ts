@@ -23,6 +23,7 @@ import {
   replayConfigDraftEdits,
 } from "./config-draft-replay.ts";
 import {
+  assertWholeConfigSnapshot,
   resolveAgentConfigEntryTarget,
   resolveEditableSnapshotConfig,
   setConfigSnapshot,
@@ -137,6 +138,7 @@ export function applyConfigSnapshot(
   snapshot: ConfigSnapshot,
   options: LoadConfigOptions = {},
 ) {
+  assertWholeConfigSnapshot(snapshot);
   const preservePendingChanges =
     (state.configFormDirty ||
       state.configRecoveryError !== null ||

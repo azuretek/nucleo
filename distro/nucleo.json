@@ -54,6 +54,21 @@
   "gatePartsNote": "CI runs the lint and tests gate steps as one parallel job per entry of lintParts and testParts; scripts/gate-parts.mjs says what each selector runs and refuses a list that leaves work out or runs it twice. The lint split is the one upstream's CI uses on hosted runners.",
   "patches": [
     {
+      "n": 51,
+      "pr": null,
+      "branch": "nucleo/config-get-sections",
+      "runner": "repo",
+      "subject": "read only the config sections the chat screen needs at boot",
+      "featureOrFix": "config.get accepts an optional list of top-level sections and returns only those sections of every config projection, cut from the same redacted response as a whole read, with the hash, validity, issues and existence metadata, no raw text, and a partial marker; the Gateway advertises this in hello, the Control UI's chat boot asks only for the sections its boot readers use when the Gateway advertises it, keeps that read apart from the editable snapshot, refuses a partial answer to a whole read, and reads the whole config as soon as any other screen opens or a section read fails; a read without sections is unchanged",
+      "tests": [
+        "src/gateway/config-get-sections.test.ts",
+        "src/gateway/server.config-get-sections.test.ts",
+        "ui/src/lib/config/runtime-config-capability.sections.test.ts",
+        "ui/src/app/app-shell-navigation.config-sections.test.ts",
+        "ui/src/e2e/cache-first-loading.e2e.test.ts"
+      ]
+    },
+    {
       "n": 50,
       "pr": 184,
       "branch": "nucleo/navigation-follows-moved-rows",

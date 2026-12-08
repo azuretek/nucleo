@@ -30,6 +30,7 @@ import {
   isCurrentRequest,
   nextRequestVersion,
   resolveEditableSnapshotConfig,
+  setConfigSectionsSnapshot,
   type ConfigRead,
   type ConfigGatewayClient,
   type LoadConfigOptions,
@@ -345,6 +346,9 @@ async function readConfig(
     if (!isCurrent()) {
       return failure("The configuration refresh was superseded.");
     }
+    if (res.partial === true) {
+      return failure("The gateway returned part of the configuration for a whole-config read.");
+    }
     state.configValid = typeof res.valid === "boolean" ? res.valid : null;
     state.configIssues = Array.isArray(res.issues) ? res.issues : [];
     if (res.writeError) {
@@ -401,6 +405,35 @@ async function readConfig(
       state.configLoading = false;
     }
   }
+}
+
+/**
+ * Reads only the named top-level sections for screens that never edit the config.
+ * "failed" lets the caller fall back to the whole config; "superseded" means the connection changed.
+ */
+export async function loadConfigSections(
+  state: RuntimeConfigState,
+  sections: readonly string[],
+): Promise<"loaded" | "failed" | "superseded"> {
+  const client = state.client;
+  if (!client || !state.connected) {
+    return "superseded";
+  }
+  const connectionEpoch = currentConfigConnectionEpoch(state);
+  let res: ConfigSnapshot | undefined;
+  try {
+    res = await client.request<ConfigSnapshot>("config.get", { sections: [...sections] });
+  } catch {
+    res = undefined;
+  }
+  if (!isCurrentConfigConnection(state, client, connectionEpoch)) {
+    return "superseded";
+  }
+  if (res?.partial !== true) {
+    return "failed";
+  }
+  setConfigSectionsSnapshot(state, res);
+  return "loaded";
 }
 
 export async function loadConfigSchema(state: RuntimeConfigState) {
