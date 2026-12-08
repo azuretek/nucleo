@@ -106,24 +106,36 @@ describe("worker task priority", () => {
     expect(order.slice(9)).toEqual(["foreground-8", "foreground-9"]);
   });
 
-  it("releases queued input custody when a queued task is cancelled", async () => {
+  it("releases task and byte custody when a queued task is cancelled, and never runs it", async () => {
     const pool = createPool();
-    const counters = new Int32Array(new SharedArrayBuffer(8));
-    const active = pool.run({ label: "active", counters: counters.buffer, wait: true }, {});
-    await expect.poll(() => Atomics.load(counters, 0)).toBe(1);
+    const activeCounters = new Int32Array(new SharedArrayBuffer(8));
+    const queuedCounters = new Int32Array(new SharedArrayBuffer(8));
+    const active = pool.run(
+      { label: "active", counters: activeCounters.buffer, wait: true },
+      {},
+    );
+    await expect.poll(() => Atomics.load(activeCounters, 0)).toBe(1);
     const controller = new AbortController();
     const queued = pool.run(
-      { label: "queued" },
-      { priority: "foreground", signal: controller.signal, timeoutMs: 60_000 },
+      { label: "queued", counters: queuedCounters.buffer, wait: false },
+      {
+        priority: "foreground",
+        signal: controller.signal,
+        timeoutMs: 60_000,
+        inputBytes: 128,
+      },
     );
-    expect(pool.getSnapshot().pendingTasks).toBe(2);
+    expect(pool.getSnapshot()).toMatchObject({ pendingTasks: 2, pendingBytes: 128 });
     controller.abort();
     await expect(queued).rejects.toBeInstanceOf(Error);
-    // The cancelled queued task released its admission; only the active task remains.
-    expect(pool.getSnapshot().pendingTasks).toBe(1);
-    release(counters);
+    // The cancelled queued task released both its task and byte admission; only the active remains.
+    expect(pool.getSnapshot()).toMatchObject({ pendingTasks: 1, pendingBytes: 0 });
+    release(activeCounters);
     await active;
-    expect(pool.getSnapshot().pendingTasks).toBe(0);
+    // A later task proves the cancelled one never enters the slot after the release.
+    await pool.run({ label: "after" }, {});
+    expect(Atomics.load(queuedCounters, 0)).toBe(0);
+    expect(pool.getSnapshot()).toMatchObject({ pendingTasks: 0, pendingBytes: 0 });
   });
 
   it("never overtakes a task that has already started", async () => {
