@@ -4722,7 +4722,15 @@ public struct ConfigApplyParams: Codable, Sendable {
     }
 }
 
-public struct ConfigGetParams: Codable, Sendable {}
+public struct ConfigGetParams: Codable, Sendable {
+    public let sections: [String]?
+
+    public init(
+        sections: [String]? = nil)
+    {
+        self.sections = sections
+    }
+}
 
 public struct ConfigPatchParams: Codable, Sendable {
     public let raw: String
