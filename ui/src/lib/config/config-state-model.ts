@@ -45,6 +45,8 @@ export function createInitialConfigState(snapshot?: Partial<RuntimeConfigGateway
     configRecoveryError: initialConfigValue<string | null>(null),
     configNeedsApply: false,
     configSnapshot: initialConfigValue<ConfigSnapshot | null>(null),
+    // A section read for the chat screen; never editable, and never stored as configSnapshot.
+    configSectionsSnapshot: initialConfigValue<ConfigSnapshot | null>(null),
     configDraftBaseHash: initialConfigValue<string | null>(null),
     configSchema: initialConfigValue<unknown>(null),
     configSchemaVersion: initialConfigValue<string | null>(null),
@@ -62,8 +64,11 @@ export function createInitialConfigState(snapshot?: Partial<RuntimeConfigGateway
 }
 
 type ProducedRuntimeConfigState = ReturnType<typeof createInitialConfigState>;
-export type RuntimeConfigState = Omit<ProducedRuntimeConfigState, "configDraftBaseHash"> &
-  Partial<Pick<ProducedRuntimeConfigState, "configDraftBaseHash">> & {
+export type RuntimeConfigState = Omit<
+  ProducedRuntimeConfigState,
+  "configDraftBaseHash" | "configSectionsSnapshot"
+> &
+  Partial<Pick<ProducedRuntimeConfigState, "configDraftBaseHash" | "configSectionsSnapshot">> & {
     chatError?: string | null;
   };
 
@@ -146,8 +151,34 @@ export function currentConfigConnectionEpoch(state: object): number {
   return connectionEpochsByState.get(state) ?? 0;
 }
 
+/** The whole config when it has been read, otherwise the chat screen's section read. */
+export function readableConfigSnapshot(state: {
+  readonly configSnapshot?: ConfigSnapshot | null;
+  readonly configSectionsSnapshot?: ConfigSnapshot | null;
+}): ConfigSnapshot | null {
+  return state.configSnapshot ?? state.configSectionsSnapshot ?? null;
+}
+
+export function assertWholeConfigSnapshot(snapshot: ConfigSnapshot): void {
+  if (snapshot.partial === true) {
+    throw new Error("A partial config snapshot cannot stand in for the whole config.");
+  }
+}
+
+export function setConfigSectionsSnapshot(
+  state: RuntimeConfigState,
+  snapshot: ConfigSnapshot,
+): void {
+  // A whole snapshot read meanwhile is newer and complete, so it keeps precedence.
+  if (!state.configSnapshot) {
+    state.configSectionsSnapshot = snapshot;
+  }
+}
+
 export function setConfigSnapshot(state: RuntimeConfigState, snapshot: ConfigSnapshot): void {
+  assertWholeConfigSnapshot(snapshot);
   state.configSnapshot = snapshot;
+  state.configSectionsSnapshot = null;
   staleConfigSnapshots.delete(state);
 }
 

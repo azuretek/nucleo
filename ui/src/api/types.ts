@@ -215,6 +215,9 @@ export type ConfigSnapshot = {
   runtimeConfig?: Record<string, unknown> | null;
   config?: Record<string, unknown> | null;
   issues?: ConfigSnapshotIssue[] | null;
+  /** Set on a section read: only `sections` are present and the snapshot must never be edited or saved. */
+  partial?: boolean;
+  sections?: string[];
 };
 
 export type { PresenceEntry } from "../../../packages/gateway-protocol/src/schema/snapshot.js";
