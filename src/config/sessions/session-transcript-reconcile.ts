@@ -152,6 +152,11 @@ export type SessionTranscriptReconcileResult = {
 
 type SessionTranscriptReconcileParams = OpenClawAgentDatabaseOptions & {
   preferredSessionId?: string;
+  /**
+   * Gateway startup: leave branch navigation that is not current to a deferred pass. Readers keep
+   * the native fallback for rows without saved navigation, so the caller need not wait for it.
+   */
+  deferNavigation?: boolean;
 };
 
 type PreparedReconcileParams = SessionTranscriptReconcileParams & {
@@ -200,14 +205,22 @@ function decodeFtsChunk(chunk: EncodedTranscriptFtsChunk) {
 export async function reconcileSessionTranscriptIndexes(
   params: SessionTranscriptReconcileParams,
 ): Promise<SessionTranscriptReconcileResult> {
+  const { deferNavigation, ...deferred } = params;
   const prepared = prepareReconcileParams(params);
-  return runSessionTranscriptReconcileOperation(
+  const incognito = isIncognitoOpenClawAgentSqlitePath(reconcileKey(prepared), prepared);
+  const result = await runSessionTranscriptReconcileOperation(
     prepared.generation,
     (operation) => reconcilePreparedTranscriptIndexes(prepared, operation),
-    isIncognitoOpenClawAgentSqlitePath(reconcileKey(prepared), prepared)
-      ? undefined
-      : { agentId: prepared.agentId, path: reconcileKey(prepared) },
+    incognito ? undefined : { agentId: prepared.agentId, path: reconcileKey(prepared) },
   );
+  if (
+    deferNavigation &&
+    !incognito &&
+    !isNavigationVerified(prepared, navigationOwnerKey(reconcileKey(prepared)))
+  ) {
+    startSessionTranscriptIndexReconcile(deferred);
+  }
+  return result;
 }
 
 async function reconcilePreparedTranscriptIndexes(
@@ -236,6 +249,10 @@ async function reconcilePreparedTranscriptIndexes(
   // Memory stores never run the navigation pass, so only disk stores wait on its verification.
   const navigationOwner = memorySource ? undefined : navigationOwnerKey(databasePath);
   let navigationPending = !memorySource && !isNavigationVerified(params, navigationOwner);
+  if (params.deferNavigation) {
+    // The caller schedules the navigation pass after this one; see reconcileSessionTranscriptIndexes.
+    navigationPending = false;
+  }
   // What the store's own mark leaves to check, read once per lifecycle while navigation is pending.
   const navigation: { scope?: BranchNavigationScope } = {};
   let memorySessionIds: string[] = [];

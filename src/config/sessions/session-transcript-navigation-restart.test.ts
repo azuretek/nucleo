@@ -166,3 +166,26 @@ it("walks the whole store once when the mark is unusable, then records a new one
   await reconcileSessionTranscriptIndexes(options);
   expect(counter.chunks).toBe(0);
 }, 60_000);
+
+it("leaves navigation written while the gateway was down to a pass startup does not wait for", async () => {
+  const { options, sibling, stateDir } = await fixture();
+  await persistSessionTranscriptTurn(sibling, {
+    messages: [{ eventId: "late", message: { role: "user", content: "late" } }],
+    touchSessionEntry: false,
+  });
+  await waitForSessionTranscriptIndexReconcilesInStateDir(stateDir);
+  const database = await restart(options);
+  database.db
+    .prepare(
+      "DELETE FROM transcript_event_navigation WHERE session_id = ? AND seq = (SELECT max(seq) FROM transcript_events WHERE session_id = ?)",
+    )
+    .run(sibling.sessionId, sibling.sessionId);
+  await reconcileSessionTranscriptIndexes({ ...options, deferNavigation: true });
+  // Read before the deferred pass gets a turn: the awaited startup reconcile repaired nothing.
+  const pending = savedNavigation(database).find((row) => row.session_id === "sibling")!;
+  expect(pending.saved).toBe(pending.total - 1);
+  await waitForSessionTranscriptIndexReconcilesInStateDir(stateDir);
+  for (const row of savedNavigation(openOpenClawAgentDatabase(options))) {
+    expect(row.saved).toBe(row.total);
+  }
+}, 60_000);
