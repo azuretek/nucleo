@@ -148,12 +148,36 @@ function recordFirstScreen(): void {
     observer.disconnect();
   };
   observer.observe(document, { childList: true, subtree: true, attributes: true });
+  // Connection and router changes need not touch the DOM; check once per frame as well.
+  const tick = () => {
+    check();
+    if (!census.routeFirstScreen) {
+      requestAnimationFrame(tick);
+    }
+  };
+  requestAnimationFrame(tick);
 }
 
 async function readFirstScreen(page: Page): Promise<FirstScreenCensus> {
-  const handle = await page.waitForFunction(
-    () => (window as typeof window & { routeFirstScreen?: FirstScreenCensus }).routeFirstScreen,
-  );
+  const handle = await page
+    .waitForFunction(
+      () => (window as typeof window & { routeFirstScreen?: FirstScreenCensus }).routeFirstScreen,
+    )
+    .catch(async (error: unknown) => {
+      // Name what kept the screen from counting as drawn.
+      const blockers = await page.evaluate(() =>
+        [
+          ...(document
+            .querySelector("openclaw-router-outlet")
+            ?.querySelectorAll(".loading-skeleton, .skeleton, [aria-busy='true']") ?? []),
+        ]
+          .slice(0, 4)
+          .map((element) => element.outerHTML.slice(0, 200)),
+      );
+      throw new Error("first screen never drawn; placeholders: " + JSON.stringify(blockers), {
+        cause: error,
+      });
+    });
   const census = (await handle.jsonValue()) as FirstScreenCensus;
   await handle.dispose();
   return census;
