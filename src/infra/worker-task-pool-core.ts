@@ -23,6 +23,7 @@ import {
   armWorkerTaskTimeout,
 } from "./worker-task-deadline.js";
 import { createWorkerTaskTimingError, WorkerTaskError } from "./worker-task-error.js";
+import { advanceForegroundStreak, enqueueTask, nextTaskIndex } from "./worker-task-pool-priority.js";
 import {
   createWorkerNativeSectionState,
   releaseWorkerNativeSectionsOnExit,
@@ -105,6 +106,7 @@ export class WorkerTaskPoolCore<Input, Output> {
   private workers = 0;
   private workersCreated = 0;
   private activeTasks = 0;
+  private foregroundStreak = 0;
   private readonly computeCapacity: ReturnType<typeof getWorkerComputeCapacity> | undefined;
   private readonly resumeCompute = () => this.dispatch();
   private closedError?: Error;
@@ -211,7 +213,7 @@ export class WorkerTaskPoolCore<Input, Output> {
     this.pendingBytes += inputBytes;
     armWorkerTaskQueueDeadline(this.poolName, task, (error) => this.cancel(task, error));
     options.signal?.addEventListener("abort", task.abort, { once: true });
-    this.queue.push(task);
+    enqueueTask(this.queue, task);
     if (options.signal?.aborted) {
       task.abort();
     } else {
@@ -230,7 +232,7 @@ export class WorkerTaskPoolCore<Input, Output> {
       workers: this.workers,
       workersCreated: this.workersCreated,
       activeTasks: this.activeTasks,
-      pendingTasks: this.pendingTasks,
+      pendingTasks: this.pendingTasks, pendingBytes: this.pendingBytes,
     };
   }
 
@@ -331,7 +333,8 @@ export class WorkerTaskPoolCore<Input, Output> {
           return;
         }
       }
-      const nextTask = this.queue[0]!;
+      const nextIndex = nextTaskIndex(this.queue, this.foregroundStreak);
+      const nextTask = this.queue[nextIndex]!;
       if (this.computeCapacity) {
         const permit = this.computeCapacity.acquire(this.resumeCompute, () => {
           if (nextTask.exchange && !nextTask.exchange.sent) {
@@ -350,7 +353,8 @@ export class WorkerTaskPoolCore<Input, Output> {
         this.slots.add(slot);
       }
       this.retirement.clearIdle(slot);
-      const task = this.queue.shift()!;
+      const task = this.queue.splice(nextIndex, 1)[0]!;
+      this.foregroundStreak = advanceForegroundStreak(task.options.priority, this.foregroundStreak);
       slot.task = task;
       this.activeTasks++;
       task.slot = slot;

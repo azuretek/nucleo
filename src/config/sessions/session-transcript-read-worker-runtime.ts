@@ -76,7 +76,13 @@ export async function readSessionTranscriptModelContextAsync(
   const value = unwrapSessionTranscriptWorkerReply<"model-context" | "sqlite-target">(
     await modelContextReads.run(
       { kind: "model-context", target, admission, through, limits },
-      { timeoutMs: 60_000, queueTimeoutMs: MODEL_CONTEXT_QUEUE_BUDGET_MS, signal },
+      {
+        timeoutMs: 60_000,
+        queueTimeoutMs: MODEL_CONTEXT_QUEUE_BUDGET_MS,
+        // A user turn must not queue behind background context reads on the single worker.
+        priority: "foreground",
+        signal,
+      },
     ),
   );
   if (!("events" in value)) {

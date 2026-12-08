@@ -56,6 +56,22 @@
   "gatePartsNote": "CI runs the lint and tests gate steps as one parallel job per entry of lintParts and testParts; scripts/gate-parts.mjs says what each selector runs and refuses a list that leaves work out or runs it twice. The lint split is the one upstream's CI uses on hosted runners.",
   "patches": [
     {
+      "n": 57,
+      "pr": 200,
+      "branch": "fix/queued-turn-start",
+      "runner": "repo",
+      "subject": "start a foreground turn read ahead of background work and record the busy pool",
+      "featureOrFix": "a foreground worker task starts ahead of already queued background work in both the model-context pool and the foreground session history lane, while a bounded streak admits a waiting background task so sustained foreground arrivals cannot starve it; cancelling a queued task releases its admission and the task never starts; a busy worker failure keeps its typed pool and queue and run timing into the retry receipt instead of a generic busy notice",
+      "tests": [
+        "src/infra/worker-task-pool.priority.test.ts",
+        "src/infra/worker-task-pool.queue-budget.test.ts",
+        "src/sessions/session-run-error.timing.test.ts",
+        "src/sessions/session-run-error.worker-busy.test.ts",
+        "src/gateway/server-methods/chat-send-dispatch-errors.test.ts",
+        "src/gateway/server-methods/chat-failed-turn.retry-key.test.ts"
+      ]
+    },
+    {
       "n": 56,
       "pr": 189,
       "branch": "nucleo/route-call-budgets",

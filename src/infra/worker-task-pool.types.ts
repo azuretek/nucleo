@@ -53,9 +53,16 @@ type WorkerTaskExecutionSettlement = {
   retired: boolean;
 };
 
+export type WorkerTaskPriority = "foreground" | "background";
+
 export type WorkerTaskOptions<Input> = {
   /** Known retained input bytes, including inputs captured by a factory. No serialization pass. */
   inputBytes?: number;
+  /**
+   * Foreground work starts as soon as a worker frees, ahead of already queued background
+   * work. It never overtakes a task that has already started, and FIFO holds within a class.
+   */
+  priority?: WorkerTaskPriority;
   /**
    * When supplied, queueing and asynchronous preparation consume the execution deadline,
    * unless queueTimeoutMs is also supplied: then this deadline starts when the task starts.
