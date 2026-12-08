@@ -233,6 +233,9 @@ export class ChatPane extends ChatPaneLayoutRender {
     const historyHasMore = catalogKey
       ? Boolean(this.catalogCursor)
       : state.chatHistoryPagination.hasMore;
+    // Above a dropped range the transcript draws only the reader's history;
+    // the live end, its stream and its typing return when the range is read back.
+    const away = this.renderedHistory(state) !== state.chatMessages;
     const fetchLinkFavicon = resolveChatLinkFaviconFetcher(state);
     const sessionActionCallbacks = createChatPaneSessionActionCallbacks({
       getSnapshot: () => this.context.gateway.snapshot,
@@ -436,7 +439,7 @@ export class ChatPane extends ChatPaneLayoutRender {
           composerAvailability.canSend && !catalogKey && !suggestionViewer && state.connected,
         isCurrent: () => this.state === state,
       }),
-      messages: catalogKey ? this.catalogMessages : state.chatMessages,
+      messages: catalogKey ? this.catalogMessages : this.renderedHistory(state),
       historyPagination:
         historyHasMore || this.loadingOlder
           ? {
@@ -445,11 +448,11 @@ export class ChatPane extends ChatPaneLayoutRender {
               onShowEarlier: () => void this.loadOlderMessages(),
             }
           : undefined,
-      toolMessages: catalogKey ? this.emptyTranscriptItems : state.chatToolMessages,
+      toolMessages: catalogKey || away ? this.emptyTranscriptItems : state.chatToolMessages,
       guardianNotices: catalogKey ? this.emptyTranscriptItems : state.guardianNotices,
-      streamSegments: catalogKey ? this.emptyTranscriptItems : state.chatStreamSegments,
-      stream: catalogKey ? null : state.chatStream,
-      streamStartedAt: catalogKey ? null : state.chatStreamStartedAt,
+      streamSegments: catalogKey || away ? this.emptyTranscriptItems : state.chatStreamSegments,
+      stream: catalogKey || away ? null : state.chatStream,
+      streamStartedAt: catalogKey || away ? null : state.chatStreamStartedAt,
       runId: catalogKey ? null : projectionRunId,
       runUsageById: catalogKey ? undefined : state.chatRunUsageById,
       assistantAvatarUrl: resolveChatAvatarUrl(state),
@@ -494,7 +497,7 @@ export class ChatPane extends ChatPaneLayoutRender {
       onOpenTalkSettings: () => this.context.navigate("talk"),
       onOpenDictationSettings: () => this.context.navigate("model-setup"),
       suggestionComposer: suggestionViewer,
-      typingActors: multiIdentity ? this.typingActorViews() : [],
+      typingActors: multiIdentity && !away ? this.typingActorViews() : [],
       typingOverflow: multiIdentity ? this.typingOverflow : undefined,
       onTypingChange: typingEnabled
         ? (typing, preview) => this.sendTypingState(typing, preview)
@@ -585,7 +588,7 @@ export class ChatPane extends ChatPaneLayoutRender {
         suggestionViewer || catalogKey
           ? undefined
           : (command) => void state.handleSendChat(command),
-      showNewMessages: state.chatNewMessagesBelow,
+      showNewMessages: state.chatNewMessagesBelow || away,
       onScrollToBottom: state.scrollToBottom,
       ...this.chatState.attachmentInputProps(state),
       cameraActive: this.conversationPresented,

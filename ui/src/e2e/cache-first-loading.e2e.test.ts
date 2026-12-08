@@ -16,18 +16,16 @@ const suite = createControlUiE2eSuite({
 });
 const sessionKey = "agent:main:cached-conversation";
 const text = "The cached conversation is available before the server answers.";
+// A cold load resolves the route's session, then subscribes and reads the transcript; every
+// off-screen call waits until the transcript is drawn.
 const chatStartupMethods = [
   "connect",
-  "sessions.subscribe",
-  "config.get",
-  "sessions.observer.visibility",
-  "presence.activity",
-  "users.self",
-  "agents.list",
   "sessions.resolve",
   "sessions.messages.subscribe",
   "chat.startup",
 ];
+// A warm load makes the same calls while its saved chat is already on screen.
+const warmChatStartupMethods = chatStartupMethods;
 
 // The whole config.get answer for a realistic config, as a current Gateway returns it.
 async function realisticConfigGetResponse() {
@@ -128,6 +126,10 @@ suite.define(() => {
             ),
           );
           expect(firstMethods).toEqual(chatStartupMethods);
+          // Nothing off-screen leaves before the transcript request.
+          expect(cold.findIndex(({ method }) => method === "chat.startup")).toBe(
+            chatStartupMethods.indexOf("chat.startup"),
+          );
           expect(new Set(firstMethods).size).toBe(firstMethods.length);
           await writeFile(
             path.join(suite.artifactDir, "first-usable-" + cpuRate + "x.json"),
@@ -153,9 +155,18 @@ suite.define(() => {
             drawMs: Reflect.get(window, "firstUsableMs"),
             responseBytes: Reflect.get(window, "firstUsableBytes"),
           }));
-          const bootConfigGet = (
-            firstUsable.calls as { method: string; params?: unknown; responseBytes?: number }[]
-          ).find(({ method }) => method === "config.get");
+          // Off-screen work, config included, leaves once the transcript is drawn.
+          await gateway.waitForRequest("config.get");
+          await expect
+            .poll(async () =>
+              (await gateway.getRequests()).some(
+                (call) => call.method === "config.get" && call.responseBytes !== undefined,
+              ),
+            )
+            .toBe(true);
+          const bootConfigGet = (await gateway.getRequests()).find(
+            ({ method }) => method === "config.get",
+          );
           await writeFile(
             path.join(suite.artifactDir, "boot-config-get-" + cpuRate + "x.json"),
             JSON.stringify(
@@ -226,16 +237,11 @@ suite.define(() => {
             warm.length,
             "held startup admits only foreground prerequisites",
           ).toBeLessThanOrEqual(10);
-          expect(warm.map(({ method }) => method).toSorted()).toEqual(
-            chatStartupMethods.toSorted(),
-          );
+          expect(warm.map(({ method }) => method)).toEqual(warmChatStartupMethods);
           expect(warm.reduce((sum, call) => sum + (call.responseBytes ?? 0), 0)).toBeLessThan(
             400_000,
           );
           expect(warm.filter((call) => call.method === "chat.startup")).toHaveLength(1);
-          expect(
-            warm.filter((call) => call.method === "config.get").map(({ params }) => params),
-          ).toEqual([{ sections: [...CHAT_BOOT_CONFIG_SECTIONS] }]);
           expect(warm.filter((call) => call.method === "chat.history")).toHaveLength(0);
           await page.screenshot({
             path: path.join(suite.artifactDir, "warm-refresh-held-" + cpuRate + "x.png"),
@@ -265,6 +271,12 @@ suite.define(() => {
             ),
           );
           await gateway.resolveDeferred("chat.startup");
+          await gateway.waitForRequest("config.get");
+          expect(
+            (await gateway.getRequests())
+              .filter((call) => call.method === "config.get")
+              .map(({ params }) => params),
+          ).toEqual([{ sections: [...CHAT_BOOT_CONFIG_SECTIONS] }]);
         },
       );
     },

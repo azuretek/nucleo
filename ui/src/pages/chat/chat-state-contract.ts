@@ -12,6 +12,7 @@ import type {
 } from "../../lib/chat/chat-types.ts";
 import type { SessionCapability, SessionMessageSubscription } from "../../lib/sessions/index.ts";
 import type { ChatHistoryCursor, ChatHistoryPagination } from "./chat-history-pagination.ts";
+import type { ChatHistoryGap } from "./chat-history-window.ts";
 import type { ChatRunStartupState } from "./chat-run-startup.ts";
 import type { ChatRunError, LocalTerminalReconcile } from "./run-lifecycle.ts";
 import type { ChatMessageCache } from "./session-message-cache.ts";
@@ -42,6 +43,8 @@ export type ChatState = StreamCausalBoundaryState & {
   chatLoading: boolean;
   chatHistoryPagination: ChatHistoryPagination;
   chatMessages: unknown[];
+  /** History that was dropped between the reader's pages and the live end. */
+  chatHistoryGap?: ChatHistoryGap | null;
   chatMessagesBySession?: ChatMessageCache;
   chatHistoryCursor?: ChatHistoryCursor;
   /** Active leaf of the history snapshot currently rendered by this pane. */

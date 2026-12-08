@@ -108,6 +108,8 @@ export type GatewayBrowserClientOptions = GatewayBrowserConnectOptions & {
   onRequestTiming?: (timing: GatewayProtocolRequestTiming) => void;
   onConnectTiming?: (timing: GatewayConnectTiming) => void;
   onRecoveryScopeChange?: () => void;
+  /** Lets the first screen's calls leave before off-screen ones; see foreground-request-gate.ts. */
+  requestGate?: { hold: (method: string) => Promise<void> | undefined };
 };
 
 export type GatewayEventListener = (evt: EventFrame) => void;
@@ -549,6 +551,13 @@ export class GatewayBrowserClient {
     params?: unknown,
     options?: GatewayProtocolRequestOptions,
   ): Promise<T> {
+    const held = this.opts.requestGate?.hold(method);
+    if (held) {
+      return held.then(() => {
+        options?.signal?.throwIfAborted();
+        return this.chatEvents.request<T>(this.client, method, params, options);
+      });
+    }
     return this.chatEvents.request<T>(this.client, method, params, options);
   }
 
