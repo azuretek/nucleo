@@ -58,6 +58,7 @@ import {
 } from "../../secrets/runtime.js";
 import { diffConfigPaths, diffGatewayReloadPaths } from "../config-diff.js";
 import { invalidateConfigGetResponseCache, readConfigGetResponse } from "../config-get-response.js";
+import { projectConfigGetSections } from "../config-get-sections.js";
 import {
   listConfigReloadRefinementPrefixes,
   resolveConfigReloadMetadata,
@@ -896,6 +897,10 @@ export const configHandlers: GatewayRequestHandlers = {
     if (!assertValidParams(params, validateConfigGetParams, "config.get", respond)) {
       return;
     }
+    const sections = (params as { sections?: string[] }).sections;
+    // Sections narrow the same redacted response, so secrets are withheld exactly as in a full read.
+    const project = (payload: Record<string, unknown>) =>
+      sections ? projectConfigGetSections(payload, sections) : payload;
     const gateway = context.configRevisionProjector;
     const recoveryAtStart = configWriteRecovery.get(gateway);
     const snapshot = await readConfigGetResponse({
@@ -909,11 +914,11 @@ export const configHandlers: GatewayRequestHandlers = {
       if (recovery === recoveryAtStart && snapshot.exists && snapshot.valid) {
         configWriteRecovery.delete(gateway);
       } else {
-        respond(true, { ...snapshot, writeError: recovery.error }, undefined);
+        respond(true, project({ ...snapshot, writeError: recovery.error }), undefined);
         return;
       }
     }
-    respond(true, snapshot, undefined);
+    respond(true, project(snapshot), undefined);
   },
   "config.schema": ({ params, respond }) => {
     if (!assertValidParams(params, validateConfigSchemaParams, "config.schema", respond)) {
