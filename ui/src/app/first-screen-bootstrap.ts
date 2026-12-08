@@ -18,6 +18,40 @@ type FirstScreenRouter = {
   subscribe: (listener: () => void) => () => unknown;
 };
 
+function isSessionRouteData(data: unknown): boolean {
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    (data as { kind?: unknown }).kind === "session" &&
+    typeof (data as { sessionKey?: unknown }).sessionKey === "string"
+  );
+}
+
+const LOADING_PLACEHOLDER = ".skeleton, .loading-skeleton, [aria-busy='true']";
+
+/** The routed view is drawn once it shows no loading placeholder. */
+function routedViewDrawn(): boolean {
+  if (typeof document === "undefined") {
+    return true;
+  }
+  return !document.querySelector("openclaw-router-outlet")?.querySelector(LOADING_PLACEHOLDER);
+}
+
+function whenDrawn(isDrawn: () => boolean, callback: () => void): () => void {
+  if (isDrawn() || typeof MutationObserver === "undefined") {
+    callback();
+    return () => undefined;
+  }
+  const observer = new MutationObserver(() => {
+    if (isDrawn()) {
+      observer.disconnect();
+      callback();
+    }
+  });
+  observer.observe(document, { attributes: true, childList: true, subtree: true });
+  return () => observer.disconnect();
+}
+
 function afterNextPaint(callback: () => void): void {
   if (typeof requestAnimationFrame === "function") {
     requestAnimationFrame(() => setTimeout(callback, 0));
@@ -30,21 +64,28 @@ function afterNextPaint(callback: () => void): void {
  * Holds background bootstrap work (the sidebar roster, approvals, update status,
  * session groups) until the first screen of a non-chat route is drawn: the route
  * has committed, the Gateway is connected, the reads that screen sent have
- * answered, and the browser has painted. The chat route keeps its own gate, which
- * waits for the selected transcript instead.
+ * answered, the browser has painted, and the routed view shows no loading
+ * placeholder. A deadline bounds the hold. The chat route keeps its own gate,
+ * which waits for the selected transcript instead.
  */
 export function holdBackgroundUntilFirstScreen<TClient extends FirstScreenClient | null>(params: {
   coordinator: Pick<ConnectionBootstrapCoordinator, "setFirstScreenPending">;
   gateway: FirstScreenGateway<TClient>;
   router: FirstScreenRouter;
   afterPaint?: (callback: () => void) => void;
+  isDrawn?: () => boolean;
   deadlineMs?: number;
 }): () => void {
   const afterPaint = params.afterPaint ?? afterNextPaint;
+  const isDrawn = params.isDrawn ?? routedViewDrawn;
   let released = false;
   let settling = false;
-  let deadline: ReturnType<typeof setTimeout> | undefined;
   const stops: Array<() => unknown> = [];
+  params.coordinator.setFirstScreenPending(true);
+  const deadline = setTimeout(
+    () => release(),
+    params.deadlineMs ?? FIRST_SCREEN_BACKGROUND_DEADLINE_MS,
+  );
   const stop = () => {
     clearTimeout(deadline);
     for (const unsubscribe of stops.splice(0)) {
@@ -65,7 +106,9 @@ export function holdBackgroundUntilFirstScreen<TClient extends FirstScreenClient
     }
     const state = params.router.getState();
     const match = state.pendingMatches[0] ?? state.matches[0];
-    if (match?.routeId === "chat") {
+    // A chat route that names its session waits on its transcript gate instead.
+    // A bare chat route is still resolving its session and is held like any screen.
+    if (match?.routeId === "chat" && isSessionRouteData(match.data)) {
       release();
       return;
     }
@@ -76,13 +119,14 @@ export function holdBackgroundUntilFirstScreen<TClient extends FirstScreenClient
     }
     settling = true;
     const settled = params.gateway.snapshot.client?.whenRequestsSettled?.() ?? Promise.resolve();
-    void settled.then(
-      () => afterPaint(release),
-      () => afterPaint(release),
-    );
+    const draw = () =>
+      afterPaint(() => {
+        if (!released) {
+          stops.push(whenDrawn(isDrawn, release));
+        }
+      });
+    void settled.then(draw, draw);
   };
-  params.coordinator.setFirstScreenPending(true);
-  deadline = setTimeout(release, params.deadlineMs ?? FIRST_SCREEN_BACKGROUND_DEADLINE_MS);
   const unsubscribeRouter = params.router.subscribe(check);
   const unsubscribeGateway = params.gateway.subscribe(check);
   stops.push(unsubscribeRouter, unsubscribeGateway);

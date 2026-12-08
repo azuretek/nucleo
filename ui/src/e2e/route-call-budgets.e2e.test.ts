@@ -18,6 +18,19 @@ import { createControlUiE2eSuite } from "./control-ui-e2e-suite.test-support.ts"
 const suite = createControlUiE2eSuite({ name: "Route call budgets" });
 const sessionKey = "agent:main:cached-conversation";
 const transcriptText = "The route census conversation.";
+// Answers in the shape each screen reads, so every route can finish drawing.
+const censusResponses = {
+  "config.get": { config: {}, hash: "census-config", issues: [], raw: "{}", valid: true },
+  "doctor.memory.status": {
+    agentId: "main",
+    provider: "none",
+    embedding: { ok: false, checked: false },
+  },
+  "migrations.memory.plan": { agentId: "main", workspace: "/tmp/census-workspace", providers: [] },
+  "plugins.catalog.browse": { items: [] },
+  "plugins.catalog.categories": { categories: [] },
+  "transcripts.list": { sessions: [], nextCursor: null },
+};
 
 type FirstScreenCall = RouteCallRecord & { sentAt?: number; responseBytes?: number };
 type FirstScreenCensus = { routeId: string; drawnAt: number; calls: FirstScreenCall[] };
@@ -122,6 +135,11 @@ function summarize(census: FirstScreenCensus) {
     calls: census.calls.length,
     responseBytes: census.calls.reduce((sum, call) => sum + (call.responseBytes ?? 0), 0),
     methods: census.calls.map(({ method }) => method),
+    calls: census.calls.map(({ method, params, responseBytes }) => ({
+      method,
+      params,
+      responseBytes,
+    })),
   };
 }
 
@@ -136,6 +154,7 @@ suite.define(() => {
             sessionKey,
             authMethod: "device-token",
             awaitInitialRoster: false,
+            methodResponses: censusResponses,
             sessions: [
               { key: sessionKey, kind: "direct", label: "Census conversation", updatedAt: 1 },
             ],

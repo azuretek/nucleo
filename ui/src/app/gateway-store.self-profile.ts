@@ -17,8 +17,9 @@ export function createGatewaySelfProfile(options: {
   resourceBasePath?: string;
 }) {
   let selfProfileRequest: Promise<UserProfile | null> | null = null;
+  const settledSelfProfile = new WeakSet<Promise<UserProfile | null>>();
   let fallbackAvatarUrl: string | undefined;
-  const loadSelfProfile = (): Promise<UserProfile | null> => {
+  const loadSelfProfile = (load?: { refresh?: boolean }): Promise<UserProfile | null> => {
     const requestClient = options.getSnapshot().client;
     const hello = options.getSnapshot().hello;
     if (
@@ -28,6 +29,10 @@ export function createGatewaySelfProfile(options: {
       !hasOperatorSelfReadAccess(hello.auth ?? null)
     ) {
       return Promise.resolve(null);
+    }
+    if (load?.refresh && selfProfileRequest) {
+      // An explicit refresh replaces a settled answer; a read still in flight is fresh enough.
+      selfProfileRequest = settledSelfProfile.has(selfProfileRequest) ? null : selfProfileRequest;
     }
     if (selfProfileRequest) {
       return selfProfileRequest;
@@ -88,22 +93,19 @@ export function createGatewaySelfProfile(options: {
         }
         throw error;
       })
-      .then(
-        (profile) => {
-          // An answered profile serves later readers on this connection; identity
-          // changes, reconnects and local edits invalidate it.
-          if (!profile && selfProfileRequest === request) {
-            selfProfileRequest = null;
-          }
-          return profile;
-        },
-        (error: unknown) => {
-          if (selfProfileRequest === request) {
-            selfProfileRequest = null;
-          }
-          throw error;
-        },
-      );
+      .catch((error: unknown) => {
+        // A profile or a definitive denial answers later readers on this
+        // connection; identity changes, reconnects and local edits invalidate it.
+        // Any other failure stays retryable.
+        if (selfProfileRequest === request) {
+          selfProfileRequest = null;
+        }
+        throw error;
+      });
+    void request.then(
+      () => settledSelfProfile.add(request),
+      () => undefined,
+    );
     selfProfileRequest = request;
     return request;
   };

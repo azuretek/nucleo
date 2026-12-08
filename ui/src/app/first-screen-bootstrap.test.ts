@@ -5,8 +5,8 @@ import { holdBackgroundUntilFirstScreen } from "./first-screen-bootstrap.ts";
 
 type RouterFixtureState = {
   status: "idle" | "loading" | "success" | "error" | "notFound" | "redirected";
-  matches: { routeId: string }[];
-  pendingMatches: { routeId: string }[];
+  matches: { routeId: string; data?: unknown }[];
+  pendingMatches: { routeId: string; data?: unknown }[];
 };
 
 function createRouterFixture(initial: RouterFixtureState) {
@@ -28,7 +28,7 @@ function createRouterFixture(initial: RouterFixtureState) {
 }
 
 function createGatewayFixture() {
-  const settled = createDeferred<void>();
+  const settled = createDeferred();
   const client = { whenRequestsSettled: vi.fn(() => settled.promise) };
   let snapshot: { phase: string; client: typeof client | null } = {
     phase: "connecting",
@@ -93,12 +93,14 @@ describe("first screen background gate", () => {
     stop();
   });
 
-  it("leaves the chat route to the transcript gate", async () => {
+  it("leaves a chat route that names its session to the transcript gate", async () => {
     const coordinator = createConnectionBootstrapCoordinator();
     const router = createRouterFixture({
       status: "loading",
       matches: [],
-      pendingMatches: [{ routeId: "chat" }],
+      pendingMatches: [
+        { routeId: "chat", data: { kind: "session", sessionKey: "agent:main:selected" } },
+      ],
     });
     const gateway = createGatewayFixture();
     holdBackgroundUntilFirstScreen({ coordinator, gateway, router, afterPaint: () => {} });

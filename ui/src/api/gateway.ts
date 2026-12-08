@@ -572,7 +572,9 @@ export class GatewayBrowserClient {
     if (this.pendingRequestCount === 0) {
       return Promise.resolve();
     }
-    return new Promise((resolve) => this.requestSettleWaiters.add(resolve));
+    return new Promise((resolve) => {
+      this.requestSettleWaiters.add(resolve);
+    });
   }
 
   async requestScopeUpgrade(options: { onPending?: (requestId: string) => void } = {}) {

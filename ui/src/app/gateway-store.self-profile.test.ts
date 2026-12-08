@@ -275,7 +275,7 @@ describe("Gateway self-profile ownership", () => {
     await gateway.loadSelfProfile();
     expect(gateway.snapshot.selfUser?.avatarUrl).toContain("?v=2");
     current().request.mockResolvedValue({ profile: { ...profile, updatedAt: 3 } });
-    await gateway.loadSelfProfile();
+    await gateway.loadSelfProfile({ refresh: true });
     expect(gateway.snapshot.selfUser?.avatarUrl).toContain("?v=3");
     gateway.stop();
   });
