@@ -224,8 +224,8 @@ jobs:
       build: ${{ steps.build.outputs.build }}
     steps:
       # Deleting the preinstalled toolchains took 80 to 135 s. A hosted runner starts with about
-      # 87 GB free and the build and smoke test use about 20 GB, so they are deleted only when a
-      # runner image ever starts with less than twice that.
+      # 87 GB free and the build uses about 20 GB, so they are deleted only when a runner image
+      # ever starts with less than twice that.
       - name: free runner disk when short
         run: |
           avail=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)
@@ -258,25 +258,6 @@ jobs:
           build=$(node distro/scripts/nucleo.mjs build-number)
           echo "build=$build" >> "$GITHUB_OUTPUT"
           NUCLEO_BUILD_NUMBER="$build" node distro/scripts/nucleo.mjs build
-      # The image is an artifact only once it can start. The Dockerfile's own
-      # version assertion gates the build, and this runs the pushed image, which
-      # is what the release step would publish. Measured on dev.104: the entry
-      # point imported a module the runtime stage never copied, and every start
-      # died before the gateway bound.
-      - name: smoke test the pushed image
-        env:
-          NUCLEO_BUILD_NUMBER: ${{ steps.build.outputs.build }}
-        run: |
-          image=$(node distro/scripts/nucleo.mjs build --dry-run | sed -n 's/^image \([^ ]*\) from .*/\1/p' | tail -1)
-          test -n "$image" || { echo "could not resolve the built image tag" >&2; exit 1; }
-          docker pull "$image"
-          version=$(docker run --rm --entrypoint node "$image" /app/openclaw.mjs --version)
-          echo "image version: $version"
-          pin=$(node -p 'require("./distro/nucleo.json").pinnedTag.replace(/^v/, "")')
-          printf '%s\n' "$version" | grep -q "Núcleo"
-          printf '%s\n' "$version" | grep -q -- "-dev.$NUCLEO_BUILD_NUMBER"
-          printf '%s\n' "$version" | grep -q -- "OpenClaw $pin"
-
   release:
     needs: build
     runs-on: ubuntu-latest
@@ -294,6 +275,31 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
+      - uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # The image is an artifact only once it can start. The Dockerfile's own
+      # version assertion gates the build, and this runs the pushed image before
+      # the next step publishes it. Measured on dev.104: the entry point imported
+      # a module the runtime stage never copied, and every start died before the
+      # gateway bound. It runs here rather than in the build job because pulling
+      # the image took about 50 s there, leaving that job seconds under ten minutes.
+      - name: smoke test the pushed image
+        env:
+          NUCLEO_IMAGE_REGISTRY: ghcr.io/${{ github.repository_owner }}
+          NUCLEO_BUILD_NUMBER: ${{ needs.build.outputs.build }}
+        run: |
+          image=$(node distro/scripts/nucleo.mjs build --dry-run | sed -n 's/^image \([^ ]*\) from .*/\1/p' | tail -1)
+          test -n "$image" || { echo "could not resolve the built image tag" >&2; exit 1; }
+          docker pull "$image"
+          version=$(docker run --rm --entrypoint node "$image" /app/openclaw.mjs --version)
+          echo "image version: $version"
+          pin=$(node -p 'require("./distro/nucleo.json").pinnedTag.replace(/^v/, "")')
+          printf '%s\n' "$version" | grep -q "Núcleo"
+          printf '%s\n' "$version" | grep -q -- "-dev.$NUCLEO_BUILD_NUMBER"
+          printf '%s\n' "$version" | grep -q -- "OpenClaw $pin"
       - name: publish the dev pre-release, keeping the newest ten
         env:
           GH_TOKEN: ${{ github.token }}
