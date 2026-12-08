@@ -39,7 +39,7 @@ describe("foreground request gate", () => {
     const gate = createForegroundRequestGate({ armed: true, setTimer: timer.setTimer });
     const held = gate.hold("agents.list");
     expect(timer.count()).toBe(1);
-    gate.hold("config.get");
+    void gate.hold("config.get");
     expect(timer.count()).toBe(1);
     timer.fire();
     await expect(held).resolves.toBeUndefined();

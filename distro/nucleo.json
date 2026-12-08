@@ -55,7 +55,7 @@
   "patches": [
     {
       "n": 51,
-      "pr": null,
+      "pr": 192,
       "branch": "nucleo/chat-startup-first",
       "runner": "repo",
       "subject": "send the chat transcript request first after the handshake",

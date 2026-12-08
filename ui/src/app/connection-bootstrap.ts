@@ -48,7 +48,7 @@ export function createConnectionBootstrapCoordinator(): ConnectionBootstrapCoord
 
   const drain = () => {
     if (client && !isForegroundPending()) {
-      for (const listener of [...settledListeners]) {
+      for (const listener of settledListeners) {
         listener();
       }
     }
