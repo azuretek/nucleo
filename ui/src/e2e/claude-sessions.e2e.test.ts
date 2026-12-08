@@ -826,7 +826,7 @@ suite.define(() => {
         ),
       ).toEqual([2, 6, 22]);
       for (const request of await gateway.getRequests("chat.history")) {
-        expect(request.params).toMatchObject({ limit: 1000 });
+        expect(request.params).toMatchObject({ limit: 200 });
         expect(request.params).not.toHaveProperty("maxBytes");
       }
     } finally {
@@ -1000,8 +1000,8 @@ suite.define(() => {
       .poll(() => gateway.getRequests("chat.history").then((requests) => requests.length))
       .toBe(failedRequestCount + 2);
     const requestsAfterPrefetch = await gateway.getRequests("chat.history");
-    expect(requestsAfterPrefetch.at(-2)?.params).toMatchObject({ limit: 1000, offset: 100 });
-    expect(requestsAfterPrefetch.at(-1)?.params).toMatchObject({ limit: 1000, offset: 1100 });
+    expect(requestsAfterPrefetch.at(-2)?.params).toMatchObject({ limit: 200, offset: 100 });
+    expect(requestsAfterPrefetch.at(-1)?.params).toMatchObject({ limit: 200, offset: 1100 });
     await page.evaluate(
       () =>
         new Promise<void>((resolve) => {

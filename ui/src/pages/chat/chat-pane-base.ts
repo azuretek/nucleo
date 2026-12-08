@@ -51,6 +51,7 @@ import {
   CHAT_TRANSCRIPT_LOADING_CHANGED_EVENT,
 } from "./chat-history-events.ts";
 import { getAcceptedChatHistorySession, getChatHistoryLoadState } from "./chat-history-state.ts";
+import { resolveChatHistoryGap } from "./chat-history-window.ts";
 import { sameChatPanePresence } from "./chat-pane-presence.ts";
 import type { PendingSessionPanelToggle } from "./chat-pane-session-panel-toggle.ts";
 import type { ChatPaneConnectionScope, PaneSessionChangeOptions } from "./chat-pane-shared.ts";
@@ -380,7 +381,11 @@ export abstract class ChatPaneBase extends OpenClawLightDomElement {
   protected readonly transcript = new ChatTranscriptController(this, () => this.paneId, {
     visuallyPresented: () => this.visuallyPresented,
     onViewportResize: () => this.chatState.handleTranscriptResize(),
-    canFollowEnd: () => this.state !== undefined && canAutoFollowChat(this.state),
+    // The bottom of history above a dropped range is not the live end.
+    canFollowEnd: () =>
+      this.state !== undefined &&
+      canAutoFollowChat(this.state) &&
+      resolveChatHistoryGap(this.state) === null,
     onReaderScroll: (towardEnd) => this.state && handleChatScrollTakeover(this.state, towardEnd),
   });
   protected readonly progressCard = new SessionProgressCardController(this, {
