@@ -36,7 +36,7 @@ else if (process.env.GITHUB_ACTIONS === "true") {
   MANIFEST.checkout = process.env.GITHUB_WORKSPACE;
   MANIFEST.logs = join(process.env.RUNNER_TEMP, "nucleo-logs");
 }
-// A registry prefix means build with buildx, push, and reuse layers through the runner's cache.
+// A registry prefix means build with buildx, push, and reuse layers through a cache in that registry.
 const REGISTRY = (process.env.NUCLEO_IMAGE_REGISTRY || "").trim();
 {
   const unresolved = [MANIFEST.checkout, MANIFEST.logs].filter(function (p) {
@@ -783,6 +783,15 @@ function build() {
   if (DRY) return;
   event("build start " + image);
   const heap = String(MANIFEST.buildHeapMb || 3072);
+  // ★ The layer cache lives in the registry beside the image, not in the Actions cache. Exporting it
+  // there took about 130 s of every build, and at several GB per build it pushed the repository past
+  // its Actions cache quota, evicting the dependency caches the gate jobs restore. mode=max keeps
+  // every stage, so the dependency install layers, which the final image never holds, are still
+  // reused by the next build. zstd only compresses the cache's own layers (the image keeps gzip);
+  // it cut the export's compression from about 58 s to 22 s.
+  const cache = REGISTRY ? REGISTRY + "/" + MANIFEST.image.buildCache : "";
+  if (REGISTRY && !MANIFEST.image.buildCache)
+    throw new Error("image.buildCache is required to build into a registry");
   // The pinned tree ships the Dockerfile, and it is already built for this: type declaration
   // emission is off by default, the base images are pinned by digest, and the runtime stage
   // asserts OPENCLAW_DOCKER_BUILD_VERSION in three places. So the recipe is this invocation,
@@ -796,9 +805,11 @@ function build() {
             "build",
             "--push",
             "--cache-from",
-            "type=gha,scope=nucleo-image",
+            "type=registry,ref=" + cache,
             "--cache-to",
-            "type=gha,scope=nucleo-image,mode=max",
+            "type=registry,ref=" +
+              cache +
+              ",mode=max,image-manifest=true,oci-mediatypes=true,compression=zstd",
           ]
         : ["build"]),
       "-f",

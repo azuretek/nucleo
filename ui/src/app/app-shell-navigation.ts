@@ -187,6 +187,10 @@ export class ShellNavigationOwner {
 
   updateRouteState(routeState: ShellRouteState): void {
     this.host.routeState = routeState;
+    if (routeState.routeId !== undefined && routeState.routeId !== "chat") {
+      // Section reads serve only the chat screen; every other screen reads the whole config.
+      this.host.context?.runtimeConfig?.requireWholeConfig?.();
+    }
     if (routeState.routeId !== undefined) {
       if (this.host.lastConcreteRouteId === "custodian" && routeState.routeId !== "custodian") {
         this.host.custodianMinimizeRequestId += 1;
