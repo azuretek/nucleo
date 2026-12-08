@@ -22,7 +22,42 @@ const transcriptText = "The route census conversation.";
 const censusResponses = {
   "config.get": { config: {}, hash: "census-config", issues: [], raw: "{}", valid: true },
   "config.schema": { schema: { type: "object", properties: {} }, uiHints: {}, version: "census" },
-  "webSearch.status": { enabled: false, provider: null, agentId: "main" },
+  "channels.status": {
+    ts: 1,
+    channelOrder: [],
+    channelLabels: {},
+    channelMeta: [],
+    channels: {},
+    channelAccounts: {},
+    channelDefaultAccountId: {},
+  },
+  "channels.pairing.list": { accounts: [], requests: [], commandOwnerConfigured: true },
+  "webSearch.status": {
+    enabled: true,
+    provider: null,
+    agentId: "main",
+    model: {
+      provider: "openai",
+      id: "census-model",
+      runtime: "openclaw",
+      runtimeLabel: "OpenClaw",
+    },
+    route: { kind: "managed", provider: "census-search", label: "Census search", testable: true },
+    providers: [
+      {
+        id: "census-search",
+        pluginId: "census",
+        label: "Census search",
+        hint: "Census search",
+        configured: true,
+        installed: true,
+        available: true,
+        requiresCredential: false,
+        credentialSource: "none",
+        configPath: [],
+      },
+    ],
+  },
   "doctor.memory.status": {
     agentId: "main",
     provider: "none",
@@ -83,7 +118,7 @@ function recordFirstScreen(): void {
     const outlet = document.querySelector("openclaw-router-outlet");
     if (
       !outlet ||
-      outlet.querySelectorAll("*").length < 3 ||
+      outlet.getElementsByTagName("*").length < 3 ||
       document.querySelector(".connect-splash") ||
       outlet.querySelector(".loading-skeleton, .skeleton, [aria-busy='true']")
     ) {

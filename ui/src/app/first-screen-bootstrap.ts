@@ -29,12 +29,18 @@ function isSessionRouteData(data: unknown): boolean {
 
 const LOADING_PLACEHOLDER = ".skeleton, .loading-skeleton, [aria-busy='true']";
 
-/** The routed view is drawn once it shows no loading placeholder. */
+/** The routed view is drawn once it has rendered content and shows no loading placeholder. */
 function routedViewDrawn(): boolean {
   if (typeof document === "undefined") {
     return true;
   }
-  return !document.querySelector("openclaw-router-outlet")?.querySelector(LOADING_PLACEHOLDER);
+  const outlet = document.querySelector("openclaw-router-outlet");
+  // A lazy page element that has not rendered yet is the only element under the outlet.
+  return Boolean(
+    outlet &&
+    outlet.getElementsByTagName("*").length >= 3 &&
+    !outlet.querySelector(LOADING_PLACEHOLDER),
+  );
 }
 
 function whenDrawn(isDrawn: () => boolean, callback: () => void): () => void {

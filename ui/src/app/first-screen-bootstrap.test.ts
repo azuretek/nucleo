@@ -69,6 +69,7 @@ describe("first screen background gate", () => {
       gateway,
       router,
       afterPaint: (callback) => paints.push(callback),
+      isDrawn: () => true,
     });
     coordinator.synchronize({ client: gateway.client, connected: true });
     const roster = vi.fn(async () => {});
