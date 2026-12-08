@@ -9,7 +9,12 @@ import type { DB } from "../../state/openclaw-agent-db.generated.js";
 import { OPENCLAW_SQLITE_BUSY_TIMEOUT_MS } from "../../state/openclaw-state-db-contract.js";
 import {
   backfillBranchNavigationChunk,
+  backfillBranchNavigationSinceChunk,
+  readBranchNavigationScope,
+  recordBranchNavigationVerified,
   type BranchNavigationCursor,
+  type BranchNavigationMark,
+  type BranchNavigationScope,
 } from "./session-branch-navigation.js";
 import {
   deleteOrphanedTranscriptIndexRowsInTransaction,
@@ -29,6 +34,9 @@ export type TranscriptProjectionPublicationOperations = {
     input: { cursor?: BranchNavigationCursor; sessionId?: string };
     output: BranchNavigationCursor | null;
   };
+  navigationScope: { input: undefined; output: BranchNavigationScope };
+  navigationSinceChunk: { input: { afterRowid: number }; output: number | null };
+  navigationRecord: { input: { mark: BranchNavigationMark }; output: null };
   claim: {
     input: { plan: PreparedSessionTranscriptProjectionMetadata; claimId: number };
     output: boolean;
@@ -76,6 +84,13 @@ export function bindSqliteWorkerBackend(
                 command.input.cursor,
                 command.input.sessionId,
               );
+            case "navigationScope":
+              return readBranchNavigationScope(db);
+            case "navigationSinceChunk":
+              return backfillBranchNavigationSinceChunk(db, command.input.afterRowid);
+            case "navigationRecord":
+              recordBranchNavigationVerified(db, command.input.mark);
+              return null;
             case "claim":
               return claimPreparedSessionTranscriptProjectionInTransaction(
                 db,
