@@ -152,11 +152,12 @@ export function bootstrapApplication(): ApplicationRuntime {
   const firstRunDefaultLanding =
     startsApplicationRouter && isDefaultChatLanding(applicationLocation, basePath, routeIdFromPath);
   const hasPendingGateway = startup.pendingGatewayUrl !== null;
-  const initialChatRoute =
+  // An opened chat sends its transcript request first; off-screen calls follow once it is drawn.
+  // The bare chat landing is left out: resolving its saved session needs the agent list first.
+  const openedChatRoute =
     startsApplicationRouter &&
     sessionRefFromPath(applicationLocation.pathname, basePath)?.namespace === "chat";
-  // An opened chat sends its transcript request first; off-screen calls follow once it is drawn.
-  const foregroundRequests = createForegroundRequestGate({ armed: initialChatRoute });
+  const foregroundRequests = createForegroundRequestGate({ armed: openedChatRoute });
   const gateway = createApplicationGateway(
     settings,
     startup.password ?? "",
