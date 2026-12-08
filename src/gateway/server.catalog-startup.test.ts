@@ -1,3 +1,4 @@
+import { Session } from "node:inspector/promises";
 import { afterEach, describe, expect, it, onTestFailed, onTestFinished, vi } from "vitest";
 import { createFixtureLifetime } from "../../test/helpers/fixture-lifetime.js";
 import { createDeferred } from "../../test/helpers/promise.js";
@@ -74,6 +75,61 @@ describe("Gateway startup catalog", () => {
     }
   });
 });
+
+type CpuNode = {
+  id: number;
+  callFrame: { url: string; functionName: string };
+  children?: number[];
+};
+// Diagnostic only: summarize where the start spent its main-thread time.
+function summarizeCpuProfile(profile: {
+  nodes: CpuNode[];
+  samples: number[];
+  timeDeltas: number[];
+}) {
+  const nodes = new Map(profile.nodes.map((n) => [n.id, n]));
+  const parent = new Map<number, number>();
+  for (const n of profile.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
+  const self = new Map<number, number>();
+  profile.samples.forEach((id, i) =>
+    self.set(id, (self.get(id) ?? 0) + (profile.timeDeltas[i] ?? 0)),
+  );
+  const group = (url: string) => {
+    if (!url) return "(native)";
+    const pkg = /node_modules\/\.pnpm\/([^/]+)/.exec(url);
+    if (pkg) return "pkg:" + pkg[1].replace(/@[0-9][^_]*$/, "");
+    const ext = /\/(extensions\/[^/]+)\//.exec(url);
+    if (ext) return ext[1];
+    const src = /\/(src\/[^/]+\/[^/]+)/.exec(url);
+    if (src) return src[1];
+    return url.startsWith("node:") ? url : url.slice(-50);
+  };
+  const inclusive = new Map<string, number>();
+  const selfByGroup = new Map<string, number>();
+  for (const [id, t] of self) {
+    const seen = new Set<string>();
+    let cur: number | undefined = id;
+    const leaf = nodes.get(id)!;
+    const lg = leaf.callFrame.functionName === "(idle)" ? "(idle)" : group(leaf.callFrame.url);
+    selfByGroup.set(lg, (selfByGroup.get(lg) ?? 0) + t);
+    while (cur !== undefined) {
+      const n = nodes.get(cur)!;
+      const g = group(n.callFrame.url);
+      if (!seen.has(g)) {
+        seen.add(g);
+        inclusive.set(g, (inclusive.get(g) ?? 0) + t);
+      }
+      cur = parent.get(cur);
+    }
+  }
+  const top = (m: Map<string, number>) =>
+    [...m]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 30)
+      .map(([g, t]) => `${Math.round(t / 1000)}ms ${g}`);
+  console.warn("[catalog-startup-cpu] inclusive", JSON.stringify(top(inclusive)));
+  console.warn("[catalog-startup-cpu] self", JSON.stringify(top(selfByGroup)));
+}
 
 type StartupPhase = { phase: string; elapsedMs: number };
 
@@ -166,6 +222,11 @@ describe("Gateway provider settings startup", () => {
             gateway: { auth: { mode: "token", token } },
           });
           state.applyEnv();
+          const cpu = new Session();
+          cpu.connect();
+          await cpu.post("Profiler.enable");
+          await cpu.post("Profiler.setSamplingInterval", { interval: 2000 });
+          await cpu.post("Profiler.start");
           trace.phase("gateway-startup");
           server = await startGatewayServer(port, {
             bind: "loopback",
@@ -175,6 +236,9 @@ describe("Gateway provider settings startup", () => {
           trace.phase("startup-settled");
           await server.startupSettled;
           expect(getRuntimeConfigSnapshot()?.channels?.telegram).toMatchObject({ enabled: true });
+          const { profile } = await cpu.post("Profiler.stop");
+          cpu.disconnect();
+          summarizeCpuProfile(profile as never);
           trace.phase("readyz-probe");
           const readiness = await fetch(`http://127.0.0.1:${port}/readyz`);
           expect(readiness.status).toBe(200);
