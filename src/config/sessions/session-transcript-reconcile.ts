@@ -238,6 +238,22 @@ async function reconcilePreparedTranscriptIndexes(
   let navigationPending = !memorySource && !isNavigationVerified(params, navigationOwner);
   // What the store's own mark leaves to check, read once per lifecycle while navigation is pending.
   const navigation: { scope?: BranchNavigationScope } = {};
+  if (navigationPending) {
+    // An unchanged store is answered by three index reads, so a clean restart learns it before
+    // the status probe and the publication worker, which are what a pending store needs.
+    try {
+      const probe = withOpenClawAgentDatabaseReadOnly(
+        ({ db }) => readBranchNavigationScope(db),
+        databaseOptions,
+      );
+      if (probe.found && probe.value.kind === "verified") {
+        markNavigationVerified(params, databaseOptions, navigationOwner);
+        navigationPending = false;
+      }
+    } catch {
+      // The read under write admission below decides instead.
+    }
+  }
   let memorySessionIds: string[] = [];
   try {
     if (execution) {
