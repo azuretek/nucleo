@@ -176,13 +176,22 @@ suite.define(() => {
           await page.reload({ waitUntil: "domcontentloaded" });
           const warm = await readFirstScreen(page);
           const declared = ROUTE_FIRST_SCREEN_CALLS[routeId];
+          const coldSummary = summarize(cold);
+          const warmSummary = summarize(warm);
+          // One line per route keeps the census readable in a CI log.
+          console.info(
+            "[route-census] " +
+              JSON.stringify({
+                routeId,
+                cold: { calls: coldSummary.calls, bytes: coldSummary.responseBytes },
+                warm: { calls: warmSummary.calls, bytes: warmSummary.responseBytes },
+                coldMethods: coldSummary.methods,
+                warmMethods: warmSummary.methods,
+              }),
+          );
           await writeFile(
             path.join(suite.artifactDir, routeId + ".json"),
-            JSON.stringify(
-              { routeId, declared, cold: summarize(cold), warm: summarize(warm) },
-              null,
-              2,
-            ),
+            JSON.stringify({ routeId, declared, cold: coldSummary, warm: warmSummary }, null, 2),
           );
           expect(
             {
