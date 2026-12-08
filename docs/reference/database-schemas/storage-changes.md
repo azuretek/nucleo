@@ -36,6 +36,15 @@ maintenance catches up. Malformed JSON still reaches the branch parser and
 rejects the read. The companion can be discarded and rebuilt; older binaries
 ignore it; a later updated binary rebuilds any stale generation.
 
+A completed navigation pass records, as a cache entry in the same store, the
+newest transcript row and rewrite rotation it covered. The first reconcile of a
+later Gateway lifecycle checks only the rows above that mark and the sessions
+whose generation rotated since, so an unchanged store skips navigation
+maintenance at startup. A missing or unreadable mark, a marked row that was
+removed, moved or renumbered or has no saved navigation, or a new mark version
+checks the whole store once and records a new mark; the entry can be deleted at
+any time.
+
 ### Keep operations at the owning store
 
 Deferred transcript projection reconciliation publishes bounded active-event and

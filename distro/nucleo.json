@@ -54,6 +54,19 @@
   "gatePartsNote": "CI runs the lint and tests gate steps as one parallel job per entry of lintParts and testParts; scripts/gate-parts.mjs says what each selector runs and refuses a list that leaves work out or runs it twice. The lint split is the one upstream's CI uses on hosted runners.",
   "patches": [
     {
+      "n": 51,
+      "pr": null,
+      "branch": "nucleo/navigation-restart-mark",
+      "runner": "repo",
+      "subject": "check only the transcript rows written since the last navigation pass when the gateway starts",
+      "featureOrFix": "a completed branch navigation pass records in the agent store the newest transcript row and rewrite rotation it covered, and the first reconcile of a gateway lifecycle checks only the rows above that mark and the sessions rotated since, instead of walking every transcript row in navigation windows before the port binds; an unchanged store skips navigation outright, while a missing or unreadable mark, a marked row that was removed, moved or renumbered or lost its saved navigation, or a new mark version walks the whole store once and records a fresh mark",
+      "tests": [
+        "src/config/sessions/session-transcript-navigation-restart.test.ts",
+        "src/config/sessions/session-transcript-maintenance-bounds.test.ts",
+        "src/config/sessions/session-accessor.sqlite-branch-summaries.test.ts"
+      ]
+    },
+    {
       "n": 50,
       "pr": 184,
       "branch": "nucleo/navigation-follows-moved-rows",

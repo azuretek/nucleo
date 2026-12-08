@@ -45,7 +45,12 @@ import {
 } from "./session-accessor.sqlite-scope.js";
 import {
   backfillBranchNavigationChunk,
+  backfillBranchNavigationSinceChunk,
+  readBranchNavigationScope,
+  recordBranchNavigationVerified,
   type BranchNavigationCursor,
+  type BranchNavigationMark,
+  type BranchNavigationScope,
 } from "./session-branch-navigation.js";
 import {
   deleteOrphanedTranscriptIndexRowsInTransaction,
@@ -93,10 +98,12 @@ type RunningReconcile = {
 };
 
 const runningReconciles = new Map<string, RunningReconcile>();
-// Store files whose branch navigation one complete windowed pass verified, by reconcile generation.
+// Store files whose branch navigation a completed pass verified, by reconcile generation.
 // Appends write their navigation rows in the same transaction, and later passes repair only the
 // sessions they reconcile, so neither a status probe nor a write grant scans every transcript row.
-// Closing the store forgets it, since another writer may change the file while it is closed.
+// Closing the store forgets it, since another writer may change the file while it is closed; the
+// store keeps its own mark of how far a pass verified it, so the next lifecycle checks only the
+// rows written since instead of every transcript row before the gateway can bind.
 const verifiedNavigation = new Map<string, number>();
 
 function navigationOwnerKey(databasePath: string): string | undefined {
@@ -228,7 +235,9 @@ async function reconcilePreparedTranscriptIndexes(
   const memorySource = captureMemorySource(databaseOptions);
   // Memory stores never run the navigation pass, so only disk stores wait on its verification.
   const navigationOwner = memorySource ? undefined : navigationOwnerKey(databasePath);
-  const navigationPending = !memorySource && !isNavigationVerified(params, navigationOwner);
+  let navigationPending = !memorySource && !isNavigationVerified(params, navigationOwner);
+  // What the store's own mark leaves to check, read once per lifecycle while navigation is pending.
+  const navigation: { scope?: BranchNavigationScope } = {};
   let memorySessionIds: string[] = [];
   try {
     if (execution) {
@@ -275,6 +284,13 @@ async function reconcilePreparedTranscriptIndexes(
             execution.assertCurrent();
           }),
       };
+      if (navigationPending) {
+        navigation.scope = await publication.execute({ type: "navigationScope", input: undefined });
+        if (navigation.scope.kind === "verified") {
+          markNavigationVerified(params, databaseOptions, navigationOwner);
+          navigationPending = false;
+        }
+      }
       if (
         !(await publication.execute({ type: "preflight", input: undefined })) &&
         !navigationPending
@@ -303,7 +319,13 @@ async function reconcilePreparedTranscriptIndexes(
         (database) => {
           deleteOrphanedTranscriptIndexRowsInTransaction(database.db);
           const sessionIds = listSessionsNeedingTranscriptIndexReconcile(database.db);
-          if (sessionIds.length > 0 || navigationPending) {
+          if (navigationPending) {
+            navigation.scope = readBranchNavigationScope(database.db);
+          }
+          if (
+            sessionIds.length > 0 ||
+            (navigationPending && navigation.scope?.kind !== "verified")
+          ) {
             // Retain this verified handle across worker awaits; explicit disposal still revokes it.
             releaseDatabase = borrowOpenClawAgentDatabase(databaseOptions).release;
             if (memorySource) {
@@ -317,6 +339,10 @@ async function reconcilePreparedTranscriptIndexes(
         },
         memorySource,
       );
+      if (navigation.scope?.kind === "verified") {
+        markNavigationVerified(params, databaseOptions, navigationOwner);
+        navigationPending = false;
+      }
       if (!releaseDatabase) {
         return { reconciledSessions: 0 };
       }
@@ -349,9 +375,34 @@ async function reconcilePreparedTranscriptIndexes(
           settled = true;
           finish();
         };
-        let navigationCursor: BranchNavigationCursor | undefined;
-        // Unverified stores get one whole-store pass; verified ones repair the reconciled sessions.
-        let navigationSessions: string[] | null | undefined;
+        // Verified stores repair the reconciled sessions. An unverified store checks the rows written
+        // after its recorded mark and the sessions rotated since, or the whole store without a
+        // usable mark, then records the new mark.
+        type NavigationPlan = {
+          since?: number;
+          sessions: string[] | null;
+          cursor?: BranchNavigationCursor;
+          mark?: BranchNavigationMark;
+          verified?: boolean;
+        };
+        let navigationPlan: NavigationPlan | undefined;
+        const planNavigation = (reconciled: readonly string[]): NavigationPlan => {
+          const scope = navigation.scope;
+          if (!navigationPending) {
+            return { sessions: [...reconciled] };
+          }
+          if (scope?.kind === "since") {
+            return {
+              since: scope.afterRowid,
+              sessions: [...new Set([...scope.sessionIds, ...reconciled])],
+              mark: scope.mark,
+            };
+          }
+          return {
+            sessions: null,
+            ...(scope?.kind === "full" && scope.mark ? { mark: scope.mark } : {}),
+          };
+        };
         const handleMessage = async (
           message: Exclude<
             SessionTranscriptReconcileWorkerMessage,
@@ -402,29 +453,62 @@ async function reconcilePreparedTranscriptIndexes(
               return;
             }
             if (message.type === "navigation-backfill") {
-              navigationSessions ??= !navigationPending ? [...message.sessionIds] : null;
-              const sessionId = navigationSessions?.[0];
-              if (navigationSessions && sessionId === undefined) {
-                continueProjectionWorker(worker, false);
-                return;
-              }
-              const cursor = navigationCursor;
-              let next: BranchNavigationCursor | null;
+              const plan = (navigationPlan ??= planNavigation(message.sessionIds));
               try {
-                next = publication
-                  ? await publication.execute({
-                      type: "navigationChunk",
-                      input: {
-                        ...(cursor ? { cursor } : {}),
-                        ...(sessionId !== undefined ? { sessionId } : {}),
-                      },
-                    })
-                  : await runProjectionWrite(
-                      databaseOptions,
-                      "sessions.transcript-index.active-chunk",
-                      (database) => backfillBranchNavigationChunk(database.db, cursor, sessionId),
-                      memorySource,
-                    );
+                if (plan.since !== undefined) {
+                  const afterRowid = plan.since;
+                  const next = publication
+                    ? await publication.execute({
+                        type: "navigationSinceChunk",
+                        input: { afterRowid },
+                      })
+                    : await runProjectionWrite(
+                        databaseOptions,
+                        "sessions.transcript-index.active-chunk",
+                        (database) => backfillBranchNavigationSinceChunk(database.db, afterRowid),
+                        memorySource,
+                      );
+                  plan.since = next ?? undefined;
+                } else if (plan.sessions === null || plan.sessions.length > 0) {
+                  const sessionId = plan.sessions?.[0];
+                  const cursor = plan.cursor;
+                  const next = publication
+                    ? await publication.execute({
+                        type: "navigationChunk",
+                        input: {
+                          ...(cursor ? { cursor } : {}),
+                          ...(sessionId !== undefined ? { sessionId } : {}),
+                        },
+                      })
+                    : await runProjectionWrite(
+                        databaseOptions,
+                        "sessions.transcript-index.active-chunk",
+                        (database) => backfillBranchNavigationChunk(database.db, cursor, sessionId),
+                        memorySource,
+                      );
+                  plan.cursor = next ?? undefined;
+                  if (next === null) {
+                    plan.sessions = plan.sessions?.slice(1) ?? [];
+                  }
+                }
+                const finished =
+                  plan.since === undefined && plan.sessions !== null && plan.sessions.length === 0;
+                if (finished && navigationPending && !plan.verified) {
+                  const mark = plan.mark;
+                  if (mark) {
+                    await (publication
+                      ? publication.execute({ type: "navigationRecord", input: { mark } })
+                      : runProjectionWrite(
+                          databaseOptions,
+                          "sessions.transcript-index.active-chunk",
+                          (database) => recordBranchNavigationVerified(database.db, mark),
+                          memorySource,
+                        ));
+                  }
+                  plan.verified = true;
+                  markNavigationVerified(params, databaseOptions, navigationOwner);
+                }
+                continueProjectionWorker(worker, !finished);
               } catch (error) {
                 // Navigation repair follows the published projections and is maintenance: once
                 // the pass is revoked it leaves the rest to the next pass, as the sweep does.
@@ -432,20 +516,7 @@ async function reconcilePreparedTranscriptIndexes(
                   throw error;
                 }
                 continueProjectionWorker(worker, false);
-                return;
               }
-              navigationCursor = next ?? undefined;
-              if (next === null) {
-                if (navigationSessions) {
-                  navigationSessions.shift();
-                } else {
-                  markNavigationVerified(params, databaseOptions, navigationOwner);
-                }
-              }
-              continueProjectionWorker(
-                worker,
-                next !== null || (navigationSessions?.length ?? 0) > 0,
-              );
               return;
             }
             if (message.type === "plan-start") {
