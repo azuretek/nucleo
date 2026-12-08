@@ -66,6 +66,7 @@
         "ui/src/pages/chat/chat-pane-history-reply.test.ts",
         "ui/src/pages/chat/chat-pane-history-maintenance.test.ts",
         "ui/src/e2e/chat-history-window.e2e.test.ts",
+        "ui/src/e2e/chat-history-prepend-anchor.e2e.test.ts",
         "ui/src/e2e/claude-sessions.e2e.test.ts"
       ]
     },

@@ -14,10 +14,13 @@ const TRANSCRIPT_LENGTH = 2000;
 // Three pages of 200 (chat-history-window.ts). Kept literal so the same test
 // measures a build that has no window at all.
 const CHAT_HISTORY_WINDOW_MAX_MESSAGES = 3 * 200;
-// Growth allowed from the first screen to the top of the chat, after a forced
-// collection. A three-page window measures about 5.5 MiB here; holding all
-// 2,000 messages costs several times the budget.
+// Growth allowed from the first screen, after a forced collection. A three-page
+// window measures about 5.5 MiB here at the top and back at the live end;
+// keeping every message measured 7.7 MiB at the top and 10 MiB back at the end.
 const HEAP_GROWTH_BUDGET_BYTES = 8 * 1024 * 1024;
+// Returning to the live end must not keep what the way up loaded: the window
+// measured slightly less there than at the top, keeping every message 2.3 MiB more.
+const HEAP_RETURN_BUDGET_BYTES = 1024 * 1024;
 
 type HistoryWindowTestWindow = MockGatewayWindow & {
   historyWindowTranscript: unknown[];
@@ -177,7 +180,14 @@ suite.define(() => {
         result.heapGrowthToTopBytes,
         "scrolling to the top must not grow the heap with every page read",
       ).toBeLessThan(HEAP_GROWTH_BUDGET_BYTES);
-      expect(result.heapGrowthToBottomBytes).toBeLessThan(HEAP_GROWTH_BUDGET_BYTES);
+      expect(
+        result.heapGrowthToBottomBytes,
+        "after scrolling back to the live end the heap must stay within the window budget",
+      ).toBeLessThan(HEAP_GROWTH_BUDGET_BYTES);
+      expect(
+        heapAtBottom - heapAtTop,
+        "scrolling back down must release the pages it drops",
+      ).toBeLessThan(HEAP_RETURN_BUDGET_BYTES);
       // Back at the live end, the newest messages are contiguous and the live one is last.
       const tail = await pane.evaluate((element) =>
         (element as PaneElement).state.chatMessages
