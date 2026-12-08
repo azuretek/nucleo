@@ -63,6 +63,15 @@ export type WorkerTaskOptions<Input> = {
   timeoutMs?: number;
   /** Fail as overloaded, at once and retryably, when the task cannot start within this budget. */
   queueTimeoutMs?: number;
+  /**
+   * Stay queued and report wait state until a worker frees, then start. The bound only
+   * fails a task that is genuinely stuck behind capacity; cancellation stays immediate.
+   */
+  queueWaitMs?: number;
+  /** Called once when the task is admitted to the queue and is waiting for a worker. */
+  onQueued?: () => void;
+  /** Called once when the task leaves the queue and begins preparation. */
+  onStarted?: () => void;
   signal?: AbortSignal;
   transferList?: (input: Input) => readonly Transferable[];
   onRequest?: (value: unknown, context: WorkerTaskRequestContext) => Promise<WorkerTaskResponse>;

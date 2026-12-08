@@ -161,8 +161,8 @@ export function prepareSessionEntryPresenceRead(input: SessionAccessScope): Read
 
 /** How long one history read may run once it has started. */
 export const SESSION_HISTORY_READ_TIMEOUT_MS = 60_000;
-/** How long a foreground history read may wait for the worker before it fails as busy. */
-export const SESSION_HISTORY_QUEUE_BUDGET_MS = 5_000;
+/** How long a foreground history read may wait for the worker before it gives up. */
+export const SESSION_HISTORY_QUEUE_WAIT_MS = 10 * 60_000;
 
 /** Single and batch reads synchronously retain the same lane-aware database owner. */
 export function retainSessionHistoryWorkerDatabase(
@@ -240,8 +240,9 @@ export function retainSessionHistoryWorkerDatabase(
           {
             inputBytes,
             timeoutMs: SESSION_HISTORY_READ_TIMEOUT_MS,
-            // A foreground read that cannot start soon fails fast as busy instead of waiting.
-            ...(lane === historyLane ? { queueTimeoutMs: SESSION_HISTORY_QUEUE_BUDGET_MS } : {}),
+            // A foreground read waits for the worker and starts by itself rather than
+            // being refused after a short deadline.
+            ...(lane === historyLane ? { queueWaitMs: SESSION_HISTORY_QUEUE_WAIT_MS } : {}),
             signal,
             onRequest: onRequest
               ? async (value, context) => {

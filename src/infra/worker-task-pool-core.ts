@@ -210,6 +210,7 @@ export class WorkerTaskPoolCore<Input, Output> {
     this.pendingTasks++;
     this.pendingBytes += inputBytes;
     armWorkerTaskQueueDeadline(this.poolName, task, (error) => this.cancel(task, error));
+    options.onQueued?.();
     options.signal?.addEventListener("abort", task.abort, { once: true });
     this.queue.push(task);
     if (options.signal?.aborted) {
@@ -351,6 +352,7 @@ export class WorkerTaskPoolCore<Input, Output> {
       }
       this.retirement.clearIdle(slot);
       const task = this.queue.shift()!;
+      task.options.onStarted?.();
       slot.task = task;
       this.activeTasks++;
       task.slot = slot;

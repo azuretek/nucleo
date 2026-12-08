@@ -1,6 +1,10 @@
 import { emitSessionLifecycleEvent } from "../sessions/session-lifecycle-events.js";
 import { bumpAgentRunIndexVersion } from "./agent-run-registry-state.js";
-import { getAgentRunContext, getAgentRunLifecycleGeneration } from "./agent-run-registry.js";
+import {
+  getAgentRunContext,
+  getAgentRunLifecycleGeneration,
+  listAgentRunsForSession,
+} from "./agent-run-registry.js";
 
 export function isAgentRunWaitingForCapacity(runId: string): boolean {
   const context = getAgentRunContext(runId);
@@ -9,6 +13,27 @@ export function isAgentRunWaitingForCapacity(runId: string): boolean {
     context.lifecycleGeneration === getAgentRunLifecycleGeneration() &&
     (context.capacityWaits?.size ?? 0) > 0
   );
+}
+
+/**
+ * Marks the current runs that own this session as waiting for capacity. Used while a
+ * foreground worker queue has not started yet, so the session projects as queued.
+ */
+export function registerSessionCapacityWait(sessionKey: string, sessionId?: string): () => void {
+  const generation = getAgentRunLifecycleGeneration();
+  const releases = listAgentRunsForSession({ sessionKey, ...(sessionId ? { sessionId } : {}) })
+    .map((run) => registerAgentRunCapacityWait(run.runId, generation))
+    .filter((release): release is () => void => release !== undefined);
+  let released = false;
+  return () => {
+    if (released) {
+      return;
+    }
+    released = true;
+    for (const release of releases) {
+      release();
+    }
+  };
 }
 
 /** Records a scheduler-owned wait and releases only the exact captured run instance. */

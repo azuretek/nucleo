@@ -1,4 +1,5 @@
 import { ensureSqliteLibrarySelected } from "../../infra/bun-sqlite-library.js";
+import { registerSessionCapacityWait } from "../../infra/agent-run-capacity-wait.js";
 import { runtimeProcessEntrypoints } from "../../infra/runtime-process-entrypoints.js";
 import { resolveRuntimeWorkerUrl } from "../../infra/runtime-worker-url.js";
 import { WorkerTaskPool } from "../../infra/worker-task-pool.js";
@@ -62,8 +63,12 @@ const branchSummaries = new WorkerTaskPool<
   sharedCompute: true,
 });
 
-/** A turn's context read fails fast as busy, so the user hears at once instead of after 60 s. */
-const MODEL_CONTEXT_QUEUE_BUDGET_MS = 15_000;
+/**
+ * A turn's context read waits for the singleton worker instead of being refused after a
+ * short deadline. The bound only stops a read that is genuinely stuck; the signal cancels
+ * a disconnected or aborted turn immediately.
+ */
+const MODEL_CONTEXT_QUEUE_WAIT_MS = 10 * 60_000;
 
 export async function readSessionTranscriptModelContextAsync(
   target: SessionTranscriptRuntimeTarget,
@@ -73,16 +78,31 @@ export async function readSessionTranscriptModelContextAsync(
   limits?: SessionModelContextWorkerInput["limits"],
 ): Promise<ReturnType<typeof readSessionTranscriptModelContext>> {
   signal?.throwIfAborted();
-  const value = unwrapSessionTranscriptWorkerReply<"model-context" | "sqlite-target">(
-    await modelContextReads.run(
-      { kind: "model-context", target, admission, through, limits },
-      { timeoutMs: 60_000, queueTimeoutMs: MODEL_CONTEXT_QUEUE_BUDGET_MS, signal },
-    ),
-  );
-  if (!("events" in value)) {
-    throw new Error("Session context worker returned a database target instead of context");
+  // Project the wait as a queued run so the client says it is waiting to start.
+  let releaseWait = registerSessionCapacityWait(target.sessionKey);
+  const releaseWaitState = () => {
+    releaseWait?.();
+    releaseWait = undefined;
+  };
+  try {
+    const value = unwrapSessionTranscriptWorkerReply<"model-context" | "sqlite-target">(
+      await modelContextReads.run(
+        { kind: "model-context", target, admission, through, limits },
+        {
+          timeoutMs: 60_000,
+          queueWaitMs: MODEL_CONTEXT_QUEUE_WAIT_MS,
+          signal,
+          onStarted: releaseWaitState,
+        },
+      ),
+    );
+    if (!("events" in value)) {
+      throw new Error("Session context worker returned a database target instead of context");
+    }
+    return value;
+  } finally {
+    releaseWaitState();
   }
-  return value;
 }
 
 export async function resolveSessionSqliteTargetInWorker(
@@ -96,7 +116,7 @@ export async function resolveSessionSqliteTargetInWorker(
       {
         inputBytes: JSON.stringify(input).length * 2,
         timeoutMs: 60_000,
-        queueTimeoutMs: MODEL_CONTEXT_QUEUE_BUDGET_MS,
+        queueWaitMs: MODEL_CONTEXT_QUEUE_WAIT_MS,
         signal,
       },
     ),
