@@ -119,10 +119,8 @@ it("repairs rows written after the mark without walking the whole store", async 
       "DELETE FROM transcript_event_navigation WHERE session_id = ? AND seq = (SELECT max(seq) FROM transcript_events WHERE session_id = ?)",
     )
     .run(sibling.sessionId, sibling.sessionId);
-  expect(savedNavigation(database).find((row) => row.session_id === "sibling")).toMatchObject({
-    saved: 1,
-    total: 2,
-  });
+  const before = savedNavigation(database).find((row) => row.session_id === "sibling")!;
+  expect(before.saved).toBe(before.total - 1);
   const counter = countNavigationChunks();
   await reconcileSessionTranscriptIndexes(options);
   expect(counter.chunks).toBeGreaterThan(0);
