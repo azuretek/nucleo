@@ -215,7 +215,7 @@ function readBranchNavigationHighWater(db: DatabaseSync): BranchNavigationMark |
     maxRowid: newest.row_id,
     sessionId: newest.session_id,
     seq: newest.seq,
-    rewrittenAt: Number(rotated?.rewritten_at ?? 0),
+    rewrittenAt: rotated?.rewritten_at ?? 0,
   };
 }
 
