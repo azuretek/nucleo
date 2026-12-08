@@ -65,6 +65,49 @@ describe("worker task priority", () => {
     expect(order).toEqual(["first", "second"]);
   });
 
+  it("does not starve background work under sustained foreground arrivals", async () => {
+    const pool = createPool();
+    const counters = new Int32Array(new SharedArrayBuffer(8));
+    const order: string[] = [];
+    const active = pool.run({ label: "active", counters: counters.buffer, wait: true }, {});
+    await expect.poll(() => Atomics.load(counters, 0)).toBe(1);
+    const background = pool
+      .run({ label: "background" }, {})
+      .then((value) => (order.push(value.label), value));
+    const foreground = Array.from({ length: 10 }, (_, index) =>
+      pool
+        .run({ label: `foreground-${index}` }, { priority: "foreground" })
+        .then((value) => (order.push(value.label), value)),
+    );
+    release(counters);
+    await active;
+    await Promise.all([background, ...foreground]);
+    // The bounded streak admits the waiting background task after eight foreground starts.
+    expect(order.slice(0, 8)).toEqual(Array.from({ length: 8 }, (_, i) => `foreground-${i}`));
+    expect(order[8]).toBe("background");
+    expect(order.slice(9)).toEqual(["foreground-8", "foreground-9"]);
+  });
+
+  it("releases queued input custody when a queued task is cancelled", async () => {
+    const pool = createPool();
+    const counters = new Int32Array(new SharedArrayBuffer(8));
+    const active = pool.run({ label: "active", counters: counters.buffer, wait: true }, {});
+    await expect.poll(() => Atomics.load(counters, 0)).toBe(1);
+    const controller = new AbortController();
+    const queued = pool.run(
+      { label: "queued" },
+      { priority: "foreground", signal: controller.signal, timeoutMs: 60_000 },
+    );
+    expect(pool.getSnapshot().pendingTasks).toBe(2);
+    controller.abort();
+    await expect(queued).rejects.toBeInstanceOf(Error);
+    // The cancelled queued task released its admission; only the active task remains.
+    expect(pool.getSnapshot().pendingTasks).toBe(1);
+    release(counters);
+    await active;
+    expect(pool.getSnapshot().pendingTasks).toBe(0);
+  });
+
   it("never overtakes a task that has already started", async () => {
     const pool = createPool();
     const counters = new Int32Array(new SharedArrayBuffer(8));

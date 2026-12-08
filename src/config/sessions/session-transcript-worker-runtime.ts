@@ -240,8 +240,14 @@ export function retainSessionHistoryWorkerDatabase(
           {
             inputBytes,
             timeoutMs: SESSION_HISTORY_READ_TIMEOUT_MS,
-            // A foreground read that cannot start soon fails fast as busy instead of waiting.
-            ...(lane === historyLane ? { queueTimeoutMs: SESSION_HISTORY_QUEUE_BUDGET_MS } : {}),
+            // A foreground history read starts ahead of queued background work, so a user
+            // turn does not hit the short start bound behind background reads.
+            ...(lane === historyLane
+              ? {
+                  queueTimeoutMs: SESSION_HISTORY_QUEUE_BUDGET_MS,
+                  priority: "foreground" as const,
+                }
+              : {}),
             signal,
             onRequest: onRequest
               ? async (value, context) => {

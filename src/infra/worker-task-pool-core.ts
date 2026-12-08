@@ -52,6 +52,9 @@ import type {
 
 export { WorkerTaskError };
 
+/** Consecutive foreground starts before one queued background task is admitted. */
+const MAX_FOREGROUND_STREAK = 8;
+
 // Reusable workers must not retain the first submitting caller's async scope.
 const runInWorkerPoolContext = AsyncLocalStorage.snapshot();
 
@@ -105,6 +108,7 @@ export class WorkerTaskPoolCore<Input, Output> {
   private workers = 0;
   private workersCreated = 0;
   private activeTasks = 0;
+  private foregroundStreak = 0;
   private readonly computeCapacity: ReturnType<typeof getWorkerComputeCapacity> | undefined;
   private readonly resumeCompute = () => this.dispatch();
   private closedError?: Error;
@@ -340,7 +344,8 @@ export class WorkerTaskPoolCore<Input, Output> {
           return;
         }
       }
-      const nextTask = this.queue[0]!;
+      const nextIndex = this.nextTaskIndex();
+      const nextTask = this.queue[nextIndex]!;
       if (this.computeCapacity) {
         const permit = this.computeCapacity.acquire(this.resumeCompute, () => {
           if (nextTask.exchange && !nextTask.exchange.sent) {
@@ -359,7 +364,12 @@ export class WorkerTaskPoolCore<Input, Output> {
         this.slots.add(slot);
       }
       this.retirement.clearIdle(slot);
-      const task = this.queue.shift()!;
+      const task = this.queue.splice(nextIndex, 1)[0]!;
+      if (task.options.priority === "foreground") {
+        this.foregroundStreak++;
+      } else {
+        this.foregroundStreak = 0;
+      }
       slot.task = task;
       this.activeTasks++;
       task.slot = slot;
@@ -368,6 +378,20 @@ export class WorkerTaskPoolCore<Input, Output> {
       slot.worker?.ref();
       void task.runInContext(() => this.start(slot, task));
     }
+  }
+
+  /**
+   * Foreground runs ahead of background, but only for a bounded streak, so sustained
+   * foreground arrivals cannot starve background work indefinitely.
+   */
+  private nextTaskIndex(): number {
+    if (this.foregroundStreak < MAX_FOREGROUND_STREAK) {
+      return 0;
+    }
+    const background = this.queue.findIndex(
+      (task) => task.options.priority !== "foreground",
+    );
+    return background === -1 ? 0 : background;
   }
 
   // Worker listeners outlive tasks; their creation scope must not retain an async task frame.
