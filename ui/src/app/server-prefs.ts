@@ -54,6 +54,7 @@ type ServerUiPrefsWriter = Pick<RuntimeConfigCapability, "canPatch" | "runExtern
     readonly client: GatewayBrowserClient | null;
     readonly connected: boolean;
     readonly configSnapshot?: { readonly config?: unknown } | null;
+    readonly configSectionsSnapshot?: { readonly config?: unknown } | null;
   };
 };
 type ServerUiPrefsCommit = {
@@ -587,7 +588,9 @@ async function drainPendingPrefs(writer: ServerUiPrefsWriter, epoch: number): Pr
           pushProfileId,
         );
         if (useProfile && profilePrefs) {
-          const configPrefs = extractServerUiPrefs(writer.state.configSnapshot?.config);
+          const configPrefs = extractServerUiPrefs(
+            (writer.state.configSnapshot ?? writer.state.configSectionsSnapshot)?.config,
+          );
           for (const key of SYNCED_PREF_KEYS) {
             if (!Object.hasOwn(batch, key)) {
               continue;

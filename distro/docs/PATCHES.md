@@ -42,7 +42,8 @@ One row per patch in `nucleo.json`, which is the machine-readable copy. Upstream
 | 48  | ours     | `nucleo/transcript-change-notices`             | keep a transcript-change notice when a newer notice follows it       |
 | 49  | ours     | `nucleo/chat-sync-status`                      | say when a chat is catching up or busy, catch up on resume           |
 | 50  | ours     | `nucleo/navigation-follows-moved-rows`         | saved branch navigation follows a moved transcript row               |
-| 51  | ours     | `nucleo/chat-startup-first`                    | send the chat transcript request first after the handshake           |
+| 51  | ours     | `nucleo/config-get-sections`                   | read only the config sections the chat screen needs at boot          |
+| 52  | ours     | `nucleo/chat-startup-first`                    | send the chat transcript request first after the handshake           |
 
 ## How a patch is carried
 

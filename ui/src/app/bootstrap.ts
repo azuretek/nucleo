@@ -21,6 +21,7 @@ import { sessionRefFromPath } from "../app-session-route-paths.ts";
 import { createAgentIdentityCapability } from "../lib/agents/identity.ts";
 import { createAgentCapability } from "../lib/agents/index.ts";
 import { createChannelCapability } from "../lib/channels/index.ts";
+import { CHAT_BOOT_CONFIG_SECTIONS } from "../lib/config/chat-boot-config-sections.ts";
 import { createRuntimeConfigCapability } from "../lib/config/runtime-config-capability.ts";
 import { loadCurrentDeviceAuthToken } from "../lib/nodes/index.ts";
 import { createSessionCapability } from "../lib/sessions/index.ts";
@@ -283,6 +284,10 @@ export function bootstrapApplication(): ApplicationRuntime {
     { requireConfiguredAgent: true },
   );
   const channels = createChannelCapability(gateway);
+  const initialChatRoute =
+    startsApplicationRouter &&
+    (firstRunDefaultLanding ||
+      sessionRefFromPath(applicationLocation.pathname, basePath)?.namespace === "chat");
   const stopForegroundBootstrap = subscribeForegroundChatBootstrap({
     router,
     chatSubmissions,
@@ -302,7 +307,9 @@ export function bootstrapApplication(): ApplicationRuntime {
     connectionBootstrap,
   });
   const stopBootRecordPersistence = subscribeBootRecordPersistence({ gateway, agents, sessions });
-  const runtimeConfig = createRuntimeConfigCapability(gateway);
+  const runtimeConfig = createRuntimeConfigCapability(gateway, {
+    bootSections: initialChatRoute ? CHAT_BOOT_CONFIG_SECTIONS : null,
+  });
   const overlays = createApplicationOverlays(gateway, {
     connectionBootstrap,
     getActiveSessionKey: () => gateway.snapshot.sessionKey || undefined,

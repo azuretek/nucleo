@@ -223,8 +223,17 @@ jobs:
     outputs:
       build: ${{ steps.build.outputs.build }}
     steps:
-      - name: free runner disk
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      # Deleting the preinstalled toolchains took 80 to 135 s. A hosted runner starts with about
+      # 87 GB free and the build uses about 20 GB, so they are deleted only when a runner image
+      # ever starts with less than twice that.
+      - name: free runner disk when short
+        run: |
+          avail=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)
+          echo "free on /: ${avail} GB"
+          if [ "$avail" -lt 40 ]; then
+            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+            df -h /
+          fi
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # Full history for the gate's pin comparison and the build number, but no old file
@@ -235,38 +244,20 @@ jobs:
         with:
           node-version: 24
       - uses: docker/setup-buildx-action@b5ca514318bd6ebac0fb2aedd5d36ec1b5c232a2 # v3.10.0
+        with:
+          # Removing the builder at job end took 50 to 100 s, on a runner that is discarded anyway.
+          cleanup: false
       - uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      # Exposes the cache service to buildx, so layers are reused between image builds.
-      - uses: crazy-max/ghaction-github-runtime@3cb05d89e1f492524af3d41a1c98c83bc3025124 # v3.1.0
       - id: build
         name: build and push the image
         run: |
           build=$(node distro/scripts/nucleo.mjs build-number)
           echo "build=$build" >> "$GITHUB_OUTPUT"
           NUCLEO_BUILD_NUMBER="$build" node distro/scripts/nucleo.mjs build
-      # The image is an artifact only once it can start. The Dockerfile's own
-      # version assertion gates the build, and this runs the pushed image, which
-      # is what the release step would publish. Measured on dev.104: the entry
-      # point imported a module the runtime stage never copied, and every start
-      # died before the gateway bound.
-      - name: smoke test the pushed image
-        env:
-          NUCLEO_BUILD_NUMBER: ${{ steps.build.outputs.build }}
-        run: |
-          image=$(node distro/scripts/nucleo.mjs build --dry-run | sed -n 's/^image \([^ ]*\) from .*/\1/p' | tail -1)
-          test -n "$image" || { echo "could not resolve the built image tag" >&2; exit 1; }
-          docker pull "$image"
-          version=$(docker run --rm --entrypoint node "$image" /app/openclaw.mjs --version)
-          echo "image version: $version"
-          pin=$(node -p 'require("./distro/nucleo.json").pinnedTag.replace(/^v/, "")')
-          printf '%s\n' "$version" | grep -q "Núcleo"
-          printf '%s\n' "$version" | grep -q -- "-dev.$NUCLEO_BUILD_NUMBER"
-          printf '%s\n' "$version" | grep -q -- "OpenClaw $pin"
-
   release:
     needs: build
     runs-on: ubuntu-latest
@@ -284,6 +275,31 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
+      - uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # The image is an artifact only once it can start. The Dockerfile's own
+      # version assertion gates the build, and this runs the pushed image before
+      # the next step publishes it. Measured on dev.104: the entry point imported
+      # a module the runtime stage never copied, and every start died before the
+      # gateway bound. It runs here rather than in the build job because pulling
+      # the image took about 50 s there, leaving that job seconds under ten minutes.
+      - name: smoke test the pushed image
+        env:
+          NUCLEO_IMAGE_REGISTRY: ghcr.io/${{ github.repository_owner }}
+          NUCLEO_BUILD_NUMBER: ${{ needs.build.outputs.build }}
+        run: |
+          image=$(node distro/scripts/nucleo.mjs build --dry-run | sed -n 's/^image \([^ ]*\) from .*/\1/p' | tail -1)
+          test -n "$image" || { echo "could not resolve the built image tag" >&2; exit 1; }
+          docker pull "$image"
+          version=$(docker run --rm --entrypoint node "$image" /app/openclaw.mjs --version)
+          echo "image version: $version"
+          pin=$(node -p 'require("./distro/nucleo.json").pinnedTag.replace(/^v/, "")')
+          printf '%s\n' "$version" | grep -q "Núcleo"
+          printf '%s\n' "$version" | grep -q -- "-dev.$NUCLEO_BUILD_NUMBER"
+          printf '%s\n' "$version" | grep -q -- "OpenClaw $pin"
       - name: publish the dev pre-release, keeping the newest ten
         env:
           GH_TOKEN: ${{ github.token }}
@@ -297,3 +313,13 @@ jobs:
           package-name: nucleo-gateway
           package-type: container
           min-versions-to-keep: 10
+      # Each build re-tags the image layer cache (image.buildCache) and leaves the previous version
+      # untagged; only the tagged one is ever read.
+      - name: drop the image cache's untagged versions
+        continue-on-error: true
+        uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55
+        with:
+          package-name: nucleo-gateway-cache
+          package-type: container
+          min-versions-to-keep: 0
+          delete-only-untagged-versions: "true"
