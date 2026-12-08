@@ -148,7 +148,7 @@ it.each(["idle measurement", "end-command measurement", "native end clamp"] as c
     await vi.advanceTimersByTimeAsync(0);
     expect(request).toHaveBeenCalledExactlyOnceWith("chat.history", {
       sessionKey: state.sessionKey,
-      limit: 1000,
+      limit: 200,
       offset: 2,
     });
     expect(state.chatFollowLocked).toBe(true);

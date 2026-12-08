@@ -24,17 +24,12 @@ import {
   replaceChatAttachmentsFromEditor,
 } from "./attachment-payload-store.ts";
 import { rewindChatHistory, switchChatHistoryBranch } from "./chat-history-actions.ts";
+import { publishOlderPageWindow } from "./chat-history-newer-page.ts";
 import type { ChatHistoryPagination } from "./chat-history-pagination.ts";
-import {
-  fetchStagedOlderHistoryPage,
-  isStagedOlderHistoryPageCurrent,
-  loadOlderChatHistoryPage,
-  type StagedOlderHistoryPage,
-} from "./chat-history-request.ts";
+import { loadOlderChatHistoryPage } from "./chat-history-request.ts";
 import {
   commitCurrentChatHistorySnapshot,
   resolveChatHistoryPagination,
-  type ChatHistoryResult,
 } from "./chat-history-snapshot.ts";
 import {
   chatHistoryRequests,
@@ -42,7 +37,9 @@ import {
   type InitialChatSnapshotHydration,
 } from "./chat-history-state.ts";
 import { syncSelectedSessionMessageSubscription } from "./chat-history-subscription.ts";
+import { renderedChatHistoryMessages } from "./chat-history-window.ts";
 import { loadChatHistory } from "./chat-history.ts";
+import { ChatHistoryWindowController } from "./chat-pane-history-window.ts";
 import { ChatPaneReplyNavigation } from "./chat-pane-reply-navigation.ts";
 import {
   CHAT_HISTORY_PREFETCH_EDGE_PX,
@@ -53,15 +50,10 @@ import {
   preparePaneSessionHandoff,
 } from "./chat-pane-shared.ts";
 import { isTranscriptScrollKey } from "./chat-scroll-input.ts";
-import type { ChatState } from "./chat-state-contract.ts";
 import { refreshPageChat } from "./chat-state-refresh.ts";
 import { resolveChatAgentId } from "./chat-state-route.ts";
 import { persistChatComposerState } from "./composer-persistence.ts";
-import {
-  getChatSessionProjection,
-  publishChatSessionProjectionMessages,
-  retireChatSubmissionDisplay,
-} from "./history-merge.ts";
+import { getChatSessionProjection, retireChatSubmissionDisplay } from "./history-merge.ts";
 import {
   captureChatSessionScrollPosition,
   saveChatSessionScrollPosition,
@@ -78,16 +70,22 @@ import { maybeResetToolStream } from "./stream-reconciliation.ts";
 export abstract class ChatPaneHistory extends ChatPaneReplyNavigation {
   private activeCatalogContinuation: symbol | null = null;
   private activeOlderLoad: Promise<boolean> | null = null;
-  // Staged prefetch: after a consumed older page, the next page is fetched in
-  // the background and parked here, so the following boundary crossing
-  // prepends without a visible round trip. One slot per pane; the claim is
-  // validated at consume time. Catalog sessions stay reactive: their opaque
-  // cursor loads apply directly to pane state and cannot be parked.
-  private stagedOlderPage: StagedOlderHistoryPage | null = null;
-  private stagedOlderLoad: Promise<void> | null = null;
-  // Bumped only by viewport resets: ordinary loads must not invalidate an
-  // in-flight prefetch or the join path could never consume it.
-  private stagedOlderGeneration = 0;
+  protected readonly historyWindow = new ChatHistoryWindowController({
+    state: () => this.state,
+    whenUpdated: () => this.updateComplete,
+    scrollElement: () => this.transcript.scrollElement,
+    olderBusy: () => this.loadingOlder || this.activeOlderLoad !== null,
+    canAutoLoadOlder: () => !this.historyAutoLoadBlocked && this.hasOlderMessages(),
+    loadOlder: () => this.loadOlderMessages(),
+    retireOlderReads: () => this.retireOlderReads(),
+  });
+
+  private retireOlderReads(): void {
+    this.olderLoadGeneration += 1;
+    this.activeOlderLoad = null;
+    this.loadingOlder = false;
+    this.historyWindow.retireStaged();
+  }
 
   protected hydrateStoredChatSnapshot(
     state: NonNullable<ChatPaneHistory["state"]>,
@@ -176,13 +174,9 @@ export abstract class ChatPaneHistory extends ChatPaneReplyNavigation {
   }
 
   protected resetOlderMessagesViewport(): void {
-    this.olderLoadGeneration += 1;
-    this.activeOlderLoad = null;
-    this.stagedOlderGeneration += 1;
-    this.stagedOlderPage = null;
-    this.stagedOlderLoad = null;
+    this.retireOlderReads();
+    this.historyWindow.reset();
     this.resetReplyNavigation();
-    this.loadingOlder = false;
     this.historyObserverArmed = false;
     this.historyAutoLoadBlocked = false;
     this.historyIntentConsumed = false;
@@ -306,6 +300,7 @@ export abstract class ChatPaneHistory extends ChatPaneReplyNavigation {
       root.scrollTop < previousScrollTop &&
       root.scrollTop < root.scrollHeight - root.clientHeight &&
       root.scrollTop <= CHAT_HISTORY_PREFETCH_EDGE_PX;
+    this.historyWindow.observeScroll(root, previousScrollTop, this.transcript);
     const newHistoryIntent = hasUpwardIntent && this.consumeHistoryIntent();
     // A failed request or exhausted bootstrap stays disarmed until renewed
     // upward intent, preventing request loops without stranding older history.
@@ -317,6 +312,16 @@ export abstract class ChatPaneHistory extends ChatPaneReplyNavigation {
     // Preserve the normal at-bottom/new-message bookkeeping while layering
     // history-sentinel arming onto the same scroll event.
     this.state?.handleChatScroll(event);
+  }
+
+  /** What the transcript draws: the reader's history above a dropped range, or everything. */
+  protected renderedHistory(state: NonNullable<ChatPaneHistory["state"]>): unknown[] {
+    return renderedChatHistoryMessages(state);
+  }
+
+  /** Return to the live end before a command scrolls there. */
+  protected releaseHistoryGap(): void {
+    this.historyWindow.release();
   }
 
   protected consumeHistoryIntent(): boolean {
@@ -336,6 +341,7 @@ export abstract class ChatPaneHistory extends ChatPaneReplyNavigation {
 
   protected handleTranscriptHistoryIntent(event: Event): void {
     const root = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+    this.historyWindow.observeWheel(event);
     let upward =
       (event instanceof WheelEvent && event.deltaY < 0) ||
       (event instanceof KeyboardEvent &&
@@ -385,7 +391,7 @@ export abstract class ChatPaneHistory extends ChatPaneReplyNavigation {
     const load = this.performOlderMessagesLoad();
     this.activeOlderLoad = load;
     try {
-      return await load;
+      return this.historyWindow.afterLoad("older", await load);
     } finally {
       if (this.activeOlderLoad === load) {
         this.activeOlderLoad = null;
@@ -396,7 +402,7 @@ export abstract class ChatPaneHistory extends ChatPaneReplyNavigation {
   private async performOlderMessagesLoad(): Promise<boolean> {
     const state = this.state;
     const catalogKey = state ? parseCatalogSessionKey(state.sessionKey) : null;
-    if (!state || this.loadingOlder || !this.hasOlderMessages()) {
+    if (!state || this.loadingOlder || this.historyWindow.newerBusy || !this.hasOlderMessages()) {
       return false;
     }
     const generation = ++this.olderLoadGeneration;
@@ -421,15 +427,15 @@ export abstract class ChatPaneHistory extends ChatPaneReplyNavigation {
         const requestedOffset = pagination.nextOffset;
         const expectedSessionId =
           typeof state.currentSessionId === "string" ? state.currentSessionId.trim() : "";
-        let result = this.takeStagedOlderPage(state);
-        if (!result && this.stagedOlderLoad) {
+        let result = this.historyWindow.takeStagedOlderPage(state);
+        if (!result && this.historyWindow.stagedOlderLoad) {
           // Join the in-flight prefetch instead of issuing a duplicate request.
           markLoading();
-          await this.stagedOlderLoad;
+          await this.historyWindow.stagedOlderLoad;
           if (generation !== this.olderLoadGeneration) {
             return false;
           }
-          result = this.takeStagedOlderPage(state);
+          result = this.historyWindow.takeStagedOlderPage(state);
         }
         if (!result) {
           markLoading();
@@ -501,7 +507,7 @@ export abstract class ChatPaneHistory extends ChatPaneReplyNavigation {
         }
         const nextMessages = prependUniqueNativeMessages(messages, state.chatMessages);
         const grew = nextMessages.length > state.chatMessages.length;
-        publishChatSessionProjectionMessages(state, nextMessages);
+        publishOlderPageWindow(state, nextMessages);
         const appliedPagination: ChatHistoryPagination = exhausted
           ? {
               hasMore: false,
@@ -516,7 +522,7 @@ export abstract class ChatPaneHistory extends ChatPaneReplyNavigation {
         scheduleChatScroll(state, false);
         prepended = grew || !exhausted;
         if (!exhausted) {
-          this.stageNextOlderPage(state);
+          this.historyWindow.stageNextOlderPage(state);
         }
       }
     } catch (error) {
@@ -538,47 +544,6 @@ export abstract class ChatPaneHistory extends ChatPaneReplyNavigation {
       }
     }
     return prepended;
-  }
-
-  private stageNextOlderPage(state: ChatState): void {
-    if (this.stagedOlderPage || this.stagedOlderLoad) {
-      return;
-    }
-    const pagination = state.chatHistoryPagination;
-    if (!pagination.hasMore || parseCatalogSessionKey(state.sessionKey)) {
-      return;
-    }
-    const generation = this.stagedOlderGeneration;
-    // One async closure keeps the bookkeeping inside the awaited promise, so a
-    // joiner resuming from this load always observes the staged page and the
-    // cleared in-flight slot together. The generation guard keeps a stale
-    // finally (fetch outliving a viewport reset) off a successor's slot.
-    this.stagedOlderLoad = (async () => {
-      try {
-        const staged = await fetchStagedOlderHistoryPage(state, pagination.nextOffset);
-        if (staged && generation === this.stagedOlderGeneration && this.state === state) {
-          this.stagedOlderPage = staged;
-        }
-      } catch {
-        // Prefetch is best-effort: the reactive path owns retries, error
-        // surfacing, and the blocked-until-intent machinery.
-      } finally {
-        if (generation === this.stagedOlderGeneration) {
-          this.stagedOlderLoad = null;
-        }
-      }
-    })();
-  }
-
-  // Single-consume: an invalid staged page is discarded rather than retried so
-  // stale prefetches can never shadow the reactive path's fresh cursor.
-  private takeStagedOlderPage(state: ChatState): ChatHistoryResult | null {
-    const staged = this.stagedOlderPage;
-    if (!staged) {
-      return null;
-    }
-    this.stagedOlderPage = null;
-    return isStagedOlderHistoryPageCurrent(state, staged) ? staged.result : null;
   }
 
   protected async continueCatalogSession(key: CatalogSessionKey) {

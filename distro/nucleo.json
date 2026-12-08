@@ -54,6 +54,22 @@
   "gatePartsNote": "CI runs the lint and tests gate steps as one parallel job per entry of lintParts and testParts; scripts/gate-parts.mjs says what each selector runs and refuses a list that leaves work out or runs it twice. The lint split is the one upstream's CI uses on hosted runners.",
   "patches": [
     {
+      "n": 51,
+      "pr": null,
+      "branch": "perf/chat-history-window",
+      "runner": "repo",
+      "subject": "keep a fixed three-page history window while scrolling a long chat",
+      "featureOrFix": "the Control UI reads history in pages of 200 and keeps three of them in memory: an older page is read when the reader is within 50 messages of the oldest loaded one, the newest history beyond two pages is then dropped while one page stays at the live end, and scrolling back down reads the dropped range again by sequence and drops the oldest page, with the message being read held in place; live messages, the delta cursor catch-up and the saved snapshot keep working on the live end while the reader is in history, the saved snapshot never contains the dropped range, and a jump to latest or a send returns to the live end",
+      "tests": [
+        "ui/src/pages/chat/chat-history-window.test.ts",
+        "ui/src/pages/chat/chat-pane-history.test.ts",
+        "ui/src/pages/chat/chat-pane-history-reply.test.ts",
+        "ui/src/pages/chat/chat-pane-history-maintenance.test.ts",
+        "ui/src/e2e/chat-history-window.e2e.test.ts",
+        "ui/src/e2e/claude-sessions.e2e.test.ts"
+      ]
+    },
+    {
       "n": 50,
       "pr": 184,
       "branch": "nucleo/navigation-follows-moved-rows",

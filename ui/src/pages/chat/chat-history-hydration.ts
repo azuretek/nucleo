@@ -320,6 +320,10 @@ export async function hydrateChatHistory(
       state.chatDisplayedLeafEntryId = nextDisplayedLeafEntryId;
     }
     state.chatHistoryPagination = reconciledHistory?.pagination ?? nextPagination;
+    if (!reconciledHistory) {
+      // Only a reconciled tail keeps the history above a dropped range.
+      state.chatHistoryGap = null;
+    }
     state.currentSessionId = nextSessionId;
     applyChatPendingInputs(state, res.pendingInputs, {
       queriedRunIds: inputRunIds,

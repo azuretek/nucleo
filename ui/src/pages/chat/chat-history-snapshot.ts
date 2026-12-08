@@ -12,6 +12,7 @@ import {
   resolveUiSelectedSessionAgentId,
 } from "../../lib/sessions/session-key.ts";
 import type { ChatHistoryPagination } from "./chat-history-pagination.ts";
+import { olderPaginationForWindow, resolveChatHistoryGap } from "./chat-history-window.ts";
 import type { ChatHistorySessions, ChatState } from "./chat-state-contract.ts";
 import type { ChatHistoryRunObservation } from "./run-lifecycle.ts";
 import {
@@ -200,6 +201,10 @@ export function commitCurrentChatHistorySnapshot(
   const agentId = isUiSelectedGlobalSessionKey(state, sessionKey)
     ? resolveUiSelectedSessionAgentId(state)
     : undefined;
+  // The saved chat always starts at the live end. History the reader scrolled
+  // to above a dropped range is not saved, so a later start never draws a hole.
+  const gap = resolveChatHistoryGap(state);
+  const messages = gap ? state.chatMessages.slice(gap.liveStart) : state.chatMessages;
   cacheChatSessionSnapshot(
     state.chatMessagesBySession,
     state,
@@ -209,8 +214,10 @@ export function commitCurrentChatHistorySnapshot(
       ...(state.chatDisplayedLeafEntryId !== undefined
         ? { displayedLeafEntryId: state.chatDisplayedLeafEntryId }
         : {}),
-      messages: state.chatMessages,
-      pagination: state.chatHistoryPagination,
+      messages,
+      pagination: gap
+        ? olderPaginationForWindow(messages, state.chatHistoryPagination)
+        : state.chatHistoryPagination,
       sessionId: state.currentSessionId ?? null,
     },
   );
