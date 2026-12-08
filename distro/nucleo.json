@@ -91,11 +91,13 @@
       "branch": "nucleo/chat-startup-first",
       "runner": "repo",
       "subject": "send the chat transcript request first after the handshake",
-      "featureOrFix": "an opened chat route sends its subscription and transcript request before any other Gateway call, and off-screen calls (roster, config, profile, presence, agents and the rest) wait until the transcript is drawn or four seconds pass",
+      "featureOrFix": "an opened chat route sends its subscription and transcript request before any other Gateway call, and off-screen calls (roster, config, profile, presence, agents and the rest) wait until the transcript is drawn or four seconds pass; a warm literal route waits for its scoped cached roster before asking the Gateway, draws before hello, and cancels its own wait without cancelling shared hydration",
       "tests": [
         "ui/src/app/foreground-request-gate.test.ts",
         "ui/src/app/connection-bootstrap.test.ts",
-        "ui/src/e2e/cache-first-loading.e2e.test.ts"
+        "ui/src/e2e/cache-first-loading.e2e.test.ts",
+        "ui/src/pages/chat/route-resolution.test.ts",
+        "ui/src/app/session-route-recovery.test.ts"
       ]
     },
     {

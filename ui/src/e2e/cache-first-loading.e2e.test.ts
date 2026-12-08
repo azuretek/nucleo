@@ -24,8 +24,13 @@ const chatStartupMethods = [
   "sessions.messages.subscribe",
   "chat.startup",
 ];
-// A warm load makes the same calls while its saved chat is already on screen.
-const warmChatStartupMethods = chatStartupMethods;
+// A warm load draws before hello, then subscribes and reads before route revalidation.
+const warmChatStartupMethods = [
+  "connect",
+  "sessions.messages.subscribe",
+  "chat.startup",
+  "sessions.resolve",
+];
 
 // The whole config.get answer for a realistic config, as a current Gateway returns it.
 async function realisticConfigGetResponse() {
@@ -77,6 +82,13 @@ suite.define(() => {
             ],
           });
           await page.addInitScript(() => {
+            const bubbleObserver = new MutationObserver(() => {
+              if (document.querySelector(".chat-bubble")) {
+                Reflect.set(window, "firstBubbleMs", performance.now());
+                bubbleObserver.disconnect();
+              }
+            });
+            bubbleObserver.observe(document, { childList: true, subtree: true });
             const observer = new MutationObserver(() => {
               const bubble = document.querySelector(".chat-bubble");
               const textarea = document.querySelector<HTMLTextAreaElement>(
@@ -221,6 +233,7 @@ suite.define(() => {
             const pageGateway = (
               window as import("../test-helpers/control-ui-e2e.ts").MockGatewayWindow
             ).openclawControlUiE2eGateway;
+            pageGateway?.deferNext("connect");
             pageGateway?.deferNext("chat.startup");
           });
           // The harness wraps reload with roster readiness, which intentionally waits
@@ -229,8 +242,16 @@ suite.define(() => {
             page.waitForNavigation({ waitUntil: "domcontentloaded" }),
             page.evaluate(() => window.location.reload()),
           ]);
-          await gateway.waitForRequest("chat.startup");
+          await gateway.waitForRequest("connect");
           await page.locator(".chat-bubble", { hasText: text }).first().waitFor();
+          const warmCachedDrawMs = await page.evaluate(() => Reflect.get(window, "firstBubbleMs"));
+          await page.screenshot({
+            path: path.join(suite.artifactDir, "warm-connect-held-" + cpuRate + "x.png"),
+          });
+          expect((await gateway.getRequests()).map(({ method }) => method)).toEqual(["connect"]);
+          await gateway.resolveDeferred("connect");
+          await gateway.waitForRequest("chat.startup");
+          await gateway.waitForRequest("sessions.resolve");
           const warm = await gateway.getRequests();
           const warmDrawMs = await page.evaluate(() => performance.now());
           expect(
@@ -251,6 +272,7 @@ suite.define(() => {
             JSON.stringify(
               {
                 coldDrawMs,
+                warmCachedDrawMs,
                 warmDrawMs,
                 firstUsable,
                 coldResponseBytes: cold.reduce((sum, call) => sum + (call.responseBytes ?? 0), 0),

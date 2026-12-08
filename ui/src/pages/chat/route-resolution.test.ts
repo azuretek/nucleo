@@ -747,6 +747,59 @@ describe("gateway-backed session route resolution", () => {
     expect(list).not.toHaveBeenCalled();
   });
 
+  it("cancels a literal route without waiting for shared roster hydration", async () => {
+    const { context, request, publishGateway } = contextFor({ ok: false });
+    publishGateway({ phase: "connecting", client: null, hello: null });
+    const hydration = createDeferred();
+    const waiting = createDeferred();
+    vi.spyOn(context.sessions, "whenCachedRosterSettled").mockImplementation(() => {
+      waiting.resolve();
+      return hydration.promise;
+    });
+    const controller = new AbortController();
+    const pending = loadChatRoute(
+      context,
+      { pathname: "/chat/roboclaw/standup", search: "", hash: "" },
+      "chat",
+      controller.signal,
+    );
+    await waiting.promise;
+    const rejected = expect(pending).rejects.toThrow("Navigation replaced");
+    controller.abort(new Error("Navigation replaced"));
+    await rejected;
+    expect(request).not.toHaveBeenCalled();
+    hydration.resolve();
+  });
+
+  it("waits for warm literal roster hydration before asking the Gateway", async () => {
+    const literal = row({ key: "agent:roboclaw:standup", agentId: "roboclaw" });
+    const { context, request, publishGateway } = contextFor({ ok: false });
+    publishGateway({ phase: "connecting", client: null, hello: null });
+    const hydration = createDeferred();
+    const waiting = createDeferred();
+    vi.spyOn(context.sessions, "whenCachedRosterSettled").mockImplementation(() => {
+      waiting.resolve();
+      return hydration.promise;
+    });
+    const pending = loadChatRoute(
+      context,
+      { pathname: "/chat/roboclaw/standup", search: "", hash: "" },
+      "chat",
+      new AbortController().signal,
+    );
+    await waiting.promise;
+    expect(request).not.toHaveBeenCalled();
+    context.sessions.state.result = result([literal]);
+    context.sessions.state.resultCached = true;
+    hydration.resolve();
+    await expect(pending).resolves.toMatchObject({
+      kind: "session",
+      sessionKey: literal.key,
+      sessionResolutionFromCache: true,
+    });
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it("resolves a cached literal without a gateway round-trip", async () => {
     const literal = row({
       key: "agent:roboclaw:standup",
