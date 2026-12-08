@@ -750,8 +750,8 @@ describe("gateway-backed session route resolution", () => {
   it("cancels a literal route without waiting for shared roster hydration", async () => {
     const { context, request, publishGateway } = contextFor({ ok: false });
     publishGateway({ phase: "connecting", client: null, hello: null });
-    const hydration = createDeferred<void>();
-    const waiting = createDeferred<void>();
+    const hydration = createDeferred();
+    const waiting = createDeferred();
     vi.spyOn(context.sessions, "whenCachedRosterSettled").mockImplementation(() => {
       waiting.resolve();
       return hydration.promise;
@@ -775,8 +775,8 @@ describe("gateway-backed session route resolution", () => {
     const literal = row({ key: "agent:roboclaw:standup", agentId: "roboclaw" });
     const { context, request, publishGateway } = contextFor({ ok: false });
     publishGateway({ phase: "connecting", client: null, hello: null });
-    const hydration = createDeferred<void>();
-    const waiting = createDeferred<void>();
+    const hydration = createDeferred();
+    const waiting = createDeferred();
     vi.spyOn(context.sessions, "whenCachedRosterSettled").mockImplementation(() => {
       waiting.resolve();
       return hydration.promise;
