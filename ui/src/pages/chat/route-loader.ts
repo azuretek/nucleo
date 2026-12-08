@@ -25,6 +25,7 @@ import {
   resolveAgentIdFromSessionKey,
   resolveUiConfiguredMainKey,
 } from "../../lib/sessions/session-key.ts";
+import { subscribeToSharedRequest } from "../../lib/shared-request-subscription.ts";
 import { draftRouteDataFromLocation, draftSearchFromLocation } from "./route-draft.ts";
 import { loadCatalogShareRouteFromLocation } from "./route-loader-catalog-share.ts";
 import type { SessionRouteContext as ApplicationContext } from "./route-loader-context.ts";
@@ -411,6 +412,19 @@ export async function loadChatRoute(
       }
     }
     if (needsGatewayResolution) {
+      if (defaultsKnown && !revalidation && context.gateway.snapshot.phase !== "connected") {
+        // The roster reader owns credential/profile admission and retires at hello.
+        // Let that bounded pre-hello read finish before treating an exact key as an unknown slug.
+        await subscribeToSharedRequest(
+          {
+            promise: context.sessions.whenCachedRosterSettled(),
+            subscribers: new Set<AbortSignal>(),
+          },
+          signal,
+          signal,
+        );
+        signal.throwIfAborted();
+      }
       // Any single non-short-id segment is a slug candidate, so a plain literal route
       // would otherwise pay a resolution round-trip on every open. A cached row is
       // already proof the segment is a real key, which settles the exact lookup for
