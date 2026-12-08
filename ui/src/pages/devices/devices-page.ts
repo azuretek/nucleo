@@ -59,6 +59,8 @@ export type DevicesRouteData = {
   gateway: ApplicationContext["gateway"];
   gatewaySnapshot: ApplicationGatewaySnapshot;
   devices: DevicesPageDataState;
+  /** True when the loader read the node inventory, so an empty list is an answer. */
+  inventoryRead?: boolean;
 };
 
 const DEVICES_ACTIVE_POLL_INTERVAL_MS = 30_000;
@@ -96,6 +98,7 @@ class DevicesPage extends OpenClawLightDomElement {
   });
 
   private routeDataInitialized = false;
+  private readonly inventoryRead = new WeakSet<object>();
   private readonly gateway = new GatewayPageController(this, {
     getGateway: () => this.context?.gateway,
     onIdentityChange: (change) => this.resetServerState(change.snapshot),
@@ -313,6 +316,10 @@ class DevicesPage extends OpenClawLightDomElement {
       connected: snapshot.phase === "connected",
       requestGeneration: this.gateway.epoch,
     };
+    // An inventory the route loader read is an answer, empty or not.
+    if (data.inventoryRead) {
+      this.inventoryRead.add(this.pageState);
+    }
     const initialPresence = readPresenceEntries(snapshot.hello?.snapshot);
     if (initialPresence) {
       this.presence = initialPresence;
@@ -356,7 +363,8 @@ class DevicesPage extends OpenClawLightDomElement {
     if (!pageState.connected || !pageState.client || !this.routeDataInitialized) {
       return;
     }
-    if (!pageState.nodes.length && !pageState.nodesLoading) {
+    // An empty inventory is an answer; the initial read runs once per page state.
+    if (!pageState.nodes.length && !pageState.nodesLoading && !this.inventoryRead.has(pageState)) {
       this.refreshNodeInventory();
     }
     if (this.canManagePairing && !pageState.devicesList && !pageState.devicesLoading) {
@@ -364,7 +372,8 @@ class DevicesPage extends OpenClawLightDomElement {
     }
     const config = this.context.runtimeConfig.state;
     if (!config.configSnapshot && !config.configLoading) {
-      void this.context.runtimeConfig.refresh();
+      // Shares the shell's config read when it is still in flight.
+      void this.context.runtimeConfig.ensureLoaded();
     }
     if (this.canAdmin && !pageState.execApprovalsSnapshot && !pageState.execApprovalsLoading) {
       void this.runPageTask((current) =>
@@ -408,6 +417,7 @@ class DevicesPage extends OpenClawLightDomElement {
   }
 
   private refreshNodeInventory(quiet = false) {
+    this.inventoryRead.add(this.pageState);
     this.refreshSystemInfo();
     if (this.canLoadDesktopEnvironments && this.environmentsTask.status !== TaskStatus.PENDING) {
       void this.environmentsTask.run();

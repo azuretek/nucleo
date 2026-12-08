@@ -17,6 +17,8 @@ export type ConnectionBootstrapCoordinator = {
   ) => void;
   /** Calls the listener whenever a connected foreground route needs nothing more before other work. */
   onForegroundSettled: (listener: () => void) => () => void;
+  /** True holds background work until the first committed screen is drawn; false releases it. */
+  setFirstScreenPending: (pending: boolean) => void;
 };
 
 const MAX_CONNECTION_BOOTSTRAP_CONCURRENCY = 2;
@@ -35,16 +37,18 @@ export function createConnectionBootstrapCoordinator(): ConnectionBootstrapCoord
   let generation = 0;
   let active = 0;
   let foregroundRoute: string | null | undefined = null;
+  let firstScreenPending = false;
   let foregroundPane:
     | { owner: object; sessionKey: string; client: object | null; ready: boolean }
     | undefined;
   const tasks = new Map<string | object, QueuedBootstrapTask>();
   const settledListeners = new Set<() => void>();
   const isForegroundPending = () =>
-    foregroundRoute !== null &&
-    (!foregroundPane?.ready ||
-      foregroundPane.client !== client ||
-      foregroundPane.sessionKey !== foregroundRoute);
+    firstScreenPending ||
+    (foregroundRoute !== null &&
+      (!foregroundPane?.ready ||
+        foregroundPane.client !== client ||
+        foregroundPane.sessionKey !== foregroundRoute));
 
   const drain = () => {
     if (client && !isForegroundPending()) {
@@ -106,6 +110,10 @@ export function createConnectionBootstrapCoordinator(): ConnectionBootstrapCoord
     },
     setForegroundRoute(sessionKey) {
       foregroundRoute = sessionKey;
+      drain();
+    },
+    setFirstScreenPending(pending) {
+      firstScreenPending = pending;
       drain();
     },
     setForegroundPane(owner, state) {

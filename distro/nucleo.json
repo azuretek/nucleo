@@ -56,6 +56,26 @@
   "gatePartsNote": "CI runs the lint and tests gate steps as one parallel job per entry of lintParts and testParts; scripts/gate-parts.mjs says what each selector runs and refuses a list that leaves work out or runs it twice. The lint split is the one upstream's CI uses on hosted runners.",
   "patches": [
     {
+      "n": 56,
+      "pr": 189,
+      "branch": "nucleo/route-call-budgets",
+      "runner": "repo",
+      "subject": "declare each route's first-screen Gateway calls and hold the rest until it is drawn",
+      "featureOrFix": "every Control UI route declares the Gateway calls its first screen needs in one module, and a census loads each route cold and warm and fails on a call outside that list or a repeated call; the shell's background reads (sidebar roster, approvals, update status, session groups) wait until a non-chat route's first screen has committed, answered its own reads, painted and shows no loading placeholder, with a deadline; the self profile answered on a connection serves later readers on it unless a reader asks to refresh, the broad session observer is requested once per connection however many owners need it, and the devices route shares the shell's config read and reads its node inventory once",
+      "tests": [
+        "ui/src/e2e/route-call-budgets.e2e.test.ts",
+        "ui/src/e2e/cache-first-loading.e2e.test.ts",
+        "ui/src/app/route-first-screen-calls.test.ts",
+        "ui/src/app/first-screen-bootstrap.test.ts",
+        "ui/src/app/connection-bootstrap.test.ts",
+        "ui/src/app/gateway-store.self-profile.test.ts",
+        "ui/src/lib/sessions/session-event-subscription.test.ts",
+        "ui/src/pages/devices/route.test.ts",
+        "ui/src/pages/devices/devices-page.test.ts",
+        "test/vitest-ui-e2e-config.test.ts"
+      ]
+    },
+    {
       "n": 55,
       "pr": 188,
       "branch": "nucleo/navigation-restart-mark",

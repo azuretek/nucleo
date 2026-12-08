@@ -6,6 +6,45 @@ import { GatewayRequestError } from "../../api/gateway.ts";
 import { formatUiError } from "../format-error.ts";
 import type { SessionConnectionScope } from "./session-capability.ts";
 
+type SubscriptionResponse = { subscribed?: boolean };
+type SharedSubscription = { generation: number; response: Promise<SubscriptionResponse> };
+
+// The broad observer belongs to the socket, not to its owners: the sidebar roster
+// and the agents roster share one acknowledgement per client connection.
+const sharedSubscriptions = new WeakMap<object, SharedSubscription>();
+
+function requestSessionSubscription(
+  client: SessionConnectionScope["client"],
+): Promise<SubscriptionResponse> {
+  const send = () =>
+    client.request<SubscriptionResponse>(
+      "sessions.subscribe",
+      {},
+      { timeoutMs: DEFAULT_GATEWAY_REQUEST_TIMEOUT_MS },
+    );
+  const generation = (client as { connectionGeneration?: unknown }).connectionGeneration;
+  if (typeof generation !== "number") {
+    return send();
+  }
+  const shared = sharedSubscriptions.get(client);
+  if (shared?.generation === generation) {
+    return shared.response;
+  }
+  const entry = { generation, response: send() };
+  sharedSubscriptions.set(client, entry);
+  const forget = () => {
+    if (sharedSubscriptions.get(client) === entry) {
+      sharedSubscriptions.delete(client);
+    }
+  };
+  void entry.response.then((response) => {
+    if (response?.subscribed !== true) {
+      forget();
+    }
+  }, forget);
+  return entry.response;
+}
+
 type SessionEventSubscriptionOwner = {
   ensure: (scope: SessionConnectionScope) => Promise<void>;
   reset: () => void;
@@ -44,9 +83,7 @@ export function createSessionEventSubscriptionOwner(params: {
     const expectedGeneration = generation;
     const request = (async () => {
       try {
-        const response = await scope.client.request<{
-          subscribed?: boolean;
-        }>("sessions.subscribe", {}, { timeoutMs: DEFAULT_GATEWAY_REQUEST_TIMEOUT_MS });
+        const response = await requestSessionSubscription(scope.client);
         if (!isCurrent(scope, expectedGeneration)) {
           return;
         }

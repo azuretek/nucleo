@@ -151,6 +151,8 @@ async function deriveLegacyV4RecoveryScope(material: string | undefined): Promis
 }
 
 export class GatewayBrowserClient {
+  private pendingRequestCount = 0;
+  private readonly requestSettleWaiters = new Set<() => void>();
   private readonly client: GatewayProtocolClient<ConnectPlan>;
   private readonly chatEvents = new GatewayChatEvents((reason) => this.forceReconnect(reason));
   private maxPayloadBytes: number | undefined;
@@ -552,13 +554,35 @@ export class GatewayBrowserClient {
     options?: GatewayProtocolRequestOptions,
   ): Promise<T> {
     const held = this.opts.requestGate?.hold(method);
-    if (held) {
-      return held.then(() => {
-        options?.signal?.throwIfAborted();
-        return this.chatEvents.request<T>(this.client, method, params, options);
-      });
+    const pending = held
+      ? held.then(() => {
+          options?.signal?.throwIfAborted();
+          return this.chatEvents.request<T>(this.client, method, params, options);
+        })
+      : this.chatEvents.request<T>(this.client, method, params, options);
+    this.pendingRequestCount += 1;
+    const settle = () => {
+      this.pendingRequestCount -= 1;
+      if (this.pendingRequestCount === 0) {
+        const waiters = [...this.requestSettleWaiters];
+        this.requestSettleWaiters.clear();
+        for (const resolve of waiters) {
+          resolve();
+        }
+      }
+    };
+    void pending.then(settle, settle);
+    return pending;
+  }
+
+  /** Resolves once every request sent so far has its response or its failure. */
+  whenRequestsSettled(): Promise<void> {
+    if (this.pendingRequestCount === 0) {
+      return Promise.resolve();
     }
-    return this.chatEvents.request<T>(this.client, method, params, options);
+    return new Promise((resolve) => {
+      this.requestSettleWaiters.add(resolve);
+    });
   }
 
   async requestScopeUpgrade(options: { onPending?: (requestId: string) => void } = {}) {

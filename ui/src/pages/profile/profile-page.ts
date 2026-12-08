@@ -176,7 +176,7 @@ export class ProfilePage extends OpenClawLightDomElement {
     });
   }
 
-  private async loadIdentity() {
+  private async loadIdentity(options?: { refresh?: boolean }) {
     const client = this.client;
     if (!client || !this.connected || this.identityLoading) {
       return;
@@ -189,7 +189,7 @@ export class ProfilePage extends OpenClawLightDomElement {
     this.identityLoading = true;
     this.identityError = null;
     try {
-      const profile = await this.context.gateway.loadSelfProfile();
+      const profile = await this.context.gateway.loadSelfProfile(options);
       if (requestId !== this.identityRequestId) {
         return;
       }
@@ -328,7 +328,7 @@ export class ProfilePage extends OpenClawLightDomElement {
       }
     }
     if (isCurrent()) {
-      void this.loadIdentity();
+      void this.loadIdentity({ refresh: true });
     }
   }
 
@@ -456,7 +456,7 @@ export class ProfilePage extends OpenClawLightDomElement {
       if (this.client) {
         invalidateUserPreferences(this.client);
       }
-      void this.loadIdentity();
+      void this.loadIdentity({ refresh: true });
     }
   }
 

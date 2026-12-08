@@ -23,6 +23,7 @@ import { resolveChatSnapshotKey } from "../pages/chat/session-snapshot-key.ts";
 import { isDefaultChatLanding } from "../pages/model-setup/first-run.ts";
 import { newSessionLocationFromSearch } from "../pages/new-session/location.ts";
 import type { ApplicationContext, ApplicationGateway } from "./context.ts";
+import { holdBackgroundUntilFirstScreen } from "./first-screen-bootstrap.ts";
 import { waitForGatewayClient } from "./gateway-readiness.ts";
 import { releasedSessionQuery, resolvePersistedAgentId } from "./released-session-query.ts";
 import { loadGatewaySessionSelection } from "./settings.ts";
@@ -319,6 +320,16 @@ export function subscribeForegroundChatBootstrap({
   };
   const synchronize = () => synchronizeRoute(router.getState());
   const stops = [
+    ...(initialChatRoute
+      ? []
+      : [
+          holdBackgroundUntilFirstScreen({
+            coordinator: connectionBootstrap,
+            gateway,
+            router,
+            beforeChatHandoff: synchronize,
+          }),
+        ]),
     stopConnection,
     router.subscribe(synchronizeRoute),
     agentSelection.subscribe(synchronize),

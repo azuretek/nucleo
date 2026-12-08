@@ -82,6 +82,8 @@ export const uiE2eSerialTestFiles = [
     ...uiE2ePrivateServerTestFiles,
     ...uiE2eRealGatewayTestFiles,
     uiE2eRuntimeBudgetTestFile,
+    // CPU-throttled load measurements need an otherwise idle browser host.
+    "ui/src/e2e/cache-first-loading.e2e.test.ts",
   ]),
 ].toSorted();
 

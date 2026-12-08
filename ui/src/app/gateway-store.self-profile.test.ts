@@ -121,6 +121,24 @@ describe("Gateway self-profile ownership", () => {
     },
   );
 
+  it("answers a later reader on the same connection from the loaded profile", async () => {
+    const { gateway, current } = createStore();
+    gateway.start();
+    current().request.mockResolvedValue({ profile });
+    current().opts.onHello?.(hello(["operator.read"]));
+    await vi.waitFor(() => expect(gateway.snapshot.selfUser?.id).toBe(profile.id));
+
+    await expect(gateway.loadSelfProfile()).resolves.toMatchObject({ id: profile.id });
+    expect(current().request).toHaveBeenCalledTimes(1);
+
+    current().opts.onEvent?.(
+      createGatewayEvent("sessions.changed", { reason: "profile-identity" }),
+    );
+    await gateway.loadSelfProfile();
+    expect(current().request).toHaveBeenCalledTimes(2);
+    gateway.stop();
+  });
+
   it("keeps absent grants and identity-less connections unidentified", async () => {
     const { gateway, current } = createStore();
     gateway.start();
@@ -222,7 +240,8 @@ describe("Gateway self-profile ownership", () => {
       await gateway.loadSelfProfile();
       const pending = createDeferred<{ profile: UserProfile }>();
       current().request.mockReturnValueOnce(pending.promise);
-      const read = gateway.loadSelfProfile();
+      const read = gateway.loadSelfProfile({ refresh: true });
+      expect(current().request).toHaveBeenCalledTimes(2);
       const user = {
         id: profile.id,
         name: "New Name",
@@ -257,7 +276,7 @@ describe("Gateway self-profile ownership", () => {
     await gateway.loadSelfProfile();
     expect(gateway.snapshot.selfUser?.avatarUrl).toContain("?v=2");
     current().request.mockResolvedValue({ profile: { ...profile, updatedAt: 3 } });
-    await gateway.loadSelfProfile();
+    await gateway.loadSelfProfile({ refresh: true });
     expect(gateway.snapshot.selfUser?.avatarUrl).toContain("?v=3");
     gateway.stop();
   });

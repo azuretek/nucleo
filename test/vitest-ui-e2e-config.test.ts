@@ -113,12 +113,14 @@ const qaLabFiles = [
 const realGatewayFiles = [
   "agent-file-lifecycle.real-gateway",
   "chat-agent-avatar.real-gateway",
+  "chat-busy-controlled.real-gateway",
   "chat-collaborator-scroll.real-gateway",
   "chat-composer-websearch-kill-switch.real-gateway",
   "chat-flow.catalog-bootstrap",
   "chat-loading-performance.real-gateway",
   "chat-project-media.real-gateway",
   "chat-stop-finished-run.real-gateway",
+  "chat-sync-status.real-gateway",
   "chat-thinking-metadata.real-gateway",
   "chat-tts-supplement.real-gateway",
   "chat-widget-sandbox.real-gateway",
@@ -520,6 +522,14 @@ describe("Control UI E2E resource ownership", () => {
     },
   );
 
+  it("serializes the throttled first-screen timing census away from other browser work", () => {
+    const file = "ui/src/e2e/cache-first-loading.e2e.test.ts";
+    const result = probeOwnership({ filters: [file, bundledFile] });
+    const timing = result.files.find((entry) => entry.file === file);
+    expect(timing).toMatchObject({ project: "ui-e2e-serial", phase: 1, workers: 1 });
+    expect(result.files.find((entry) => entry.file === bundledFile)?.phase).toBe(0);
+  });
+
   it("owns the complete inventory once and shards the project union without losing QA Lab or real-Gateway siblings", async () => {
     const { createUiE2eVitestConfig, uiE2ePrivateServerTestFiles, uiE2eSerialTestFiles } =
       await import("./vitest/vitest.ui-e2e.config.ts");
@@ -605,7 +615,21 @@ describe("Control UI E2E resource ownership", () => {
       }
       expect(result.files.filter((entry) => entry.phase === 1)).toEqual([
         {
+          file: "ui/src/e2e/chat-busy-controlled.real-gateway.e2e.test.ts",
+          project: "ui-e2e-serial-standalone",
+          phase: 1,
+          workers: 1,
+          fileParallelism: false,
+        },
+        {
           file: "ui/src/e2e/chat-collaborator-scroll.real-gateway.e2e.test.ts",
+          project: "ui-e2e-serial-standalone",
+          phase: 1,
+          workers: 1,
+          fileParallelism: false,
+        },
+        {
+          file: "ui/src/e2e/chat-sync-status.real-gateway.e2e.test.ts",
           project: "ui-e2e-serial-standalone",
           phase: 1,
           workers: 1,

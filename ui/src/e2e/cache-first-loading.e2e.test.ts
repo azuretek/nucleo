@@ -2,6 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, it } from "vitest";
 import { GATEWAY_SERVER_CAPS } from "../../../packages/gateway-protocol/src/server-capabilities.js";
+import { ROUTE_FIRST_SCREEN_CALLS } from "../app/route-first-screen-calls.ts";
 import { CHAT_BOOT_CONFIG_SECTIONS } from "../lib/config/chat-boot-config-sections.ts";
 import {
   controlUiSessionUrl,
@@ -18,12 +19,7 @@ const sessionKey = "agent:main:cached-conversation";
 const text = "The cached conversation is available before the server answers.";
 // A cold load resolves the route's session, then subscribes and reads the transcript; every
 // off-screen call waits until the transcript is drawn.
-const chatStartupMethods = [
-  "connect",
-  "sessions.resolve",
-  "sessions.messages.subscribe",
-  "chat.startup",
-];
+const chatStartupMethods = [...ROUTE_FIRST_SCREEN_CALLS.chat];
 // A warm load draws before hello, then subscribes and reads before route revalidation.
 const warmChatStartupMethods = [
   "connect",
