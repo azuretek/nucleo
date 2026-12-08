@@ -322,7 +322,14 @@ export function subscribeForegroundChatBootstrap({
   const stops = [
     ...(initialChatRoute
       ? []
-      : [holdBackgroundUntilFirstScreen({ coordinator: connectionBootstrap, gateway, router })]),
+      : [
+          holdBackgroundUntilFirstScreen({
+            coordinator: connectionBootstrap,
+            gateway,
+            router,
+            beforeChatHandoff: synchronize,
+          }),
+        ]),
     stopConnection,
     router.subscribe(synchronizeRoute),
     agentSelection.subscribe(synchronize),

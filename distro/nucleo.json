@@ -71,7 +71,8 @@
         "ui/src/app/gateway-store.self-profile.test.ts",
         "ui/src/lib/sessions/session-event-subscription.test.ts",
         "ui/src/pages/devices/route.test.ts",
-        "ui/src/pages/devices/devices-page.test.ts"
+        "ui/src/pages/devices/devices-page.test.ts",
+        "test/vitest-ui-e2e-config.test.ts"
       ]
     },
     {

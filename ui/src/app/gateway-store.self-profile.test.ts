@@ -240,7 +240,8 @@ describe("Gateway self-profile ownership", () => {
       await gateway.loadSelfProfile();
       const pending = createDeferred<{ profile: UserProfile }>();
       current().request.mockReturnValueOnce(pending.promise);
-      const read = gateway.loadSelfProfile();
+      const read = gateway.loadSelfProfile({ refresh: true });
+      expect(current().request).toHaveBeenCalledTimes(2);
       const user = {
         id: profile.id,
         name: "New Name",
