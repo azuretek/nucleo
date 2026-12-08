@@ -273,8 +273,20 @@ suite.define(() => {
     },
   );
 
-  // One annotation carries every route's numbers into a CI log, which caps notices per step.
+  // One compact annotation carries every route's numbers into a CI log, which caps
+  // notices per step and cuts each one at 4 KB: [route, cold calls, cold bytes, warm calls, warm bytes].
   it("reports the census", async ({ annotate }) => {
-    await annotate(JSON.stringify(censusRows), "route-census");
+    await annotate(
+      JSON.stringify(
+        censusRows.map(({ routeId, cold, warm }) => [
+          routeId,
+          cold.calls,
+          cold.bytes,
+          warm.calls,
+          warm.bytes,
+        ]),
+      ),
+      "route-census",
+    );
   });
 });
