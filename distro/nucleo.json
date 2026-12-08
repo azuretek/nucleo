@@ -56,7 +56,7 @@
   "gatePartsNote": "CI runs the lint and tests gate steps as one parallel job per entry of lintParts and testParts; scripts/gate-parts.mjs says what each selector runs and refuses a list that leaves work out or runs it twice. The lint split is the one upstream's CI uses on hosted runners.",
   "patches": [
     {
-      "n": 54,
+      "n": 55,
       "pr": 189,
       "branch": "nucleo/route-call-budgets",
       "runner": "repo",
@@ -73,6 +73,19 @@
         "ui/src/pages/devices/route.test.ts",
         "ui/src/pages/devices/devices-page.test.ts",
         "test/vitest-ui-e2e-config.test.ts"
+      ]
+    },
+    {
+      "n": 54,
+      "pr": 163639,
+      "branch": "nucleo/bundled-source-host-identity",
+      "subject": "load bundled TypeScript plugins through the host loader instead of copying them",
+      "featureOrFix": "a bundled plugin whose entry is TypeScript, as every bundled plugin is in a source checkout and in Vitest, shares the host's code identity like a compiled bundled plugin instead of going through the installed-plugin source capture, which copied its package tree and dependency packages synchronously on every load before it ran; backport of upstream's merged change, dropped once the pin includes it",
+      "tests": [
+        "src/plugins/plugin-module-loader-recovery.test.ts",
+        "src/plugins/capability-provider-runtime.generation.test.ts",
+        "src/plugins/provider-policy-surface.generation.test.ts",
+        "src/plugins/public-surface-generation.test.ts"
       ]
     },
     {

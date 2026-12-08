@@ -45,7 +45,8 @@ One row per patch in `nucleo.json`, which is the machine-readable copy. Upstream
 | 51  | ours     | `nucleo/config-get-sections`                   | read only the config sections the chat screen needs at boot          |
 | 52  | ours     | `nucleo/chat-startup-first`                    | send the chat transcript request first after the handshake           |
 | 53  | ours     | `perf/chat-history-window`                     | keep a fixed three-page history window while scrolling a long chat   |
-| 54  | ours     | `nucleo/route-call-budgets`                    | each route loads only its first-screen calls, the rest after drawing |
+| 54  | #163639  | `nucleo/bundled-source-host-identity`          | bundled TypeScript plugins load through the host loader, not copies  |
+| 55  | ours     | `nucleo/route-call-budgets`                    | each route loads only its first-screen calls, the rest after drawing |
 
 ## How a patch is carried
 

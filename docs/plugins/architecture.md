@@ -210,13 +210,14 @@ unchanged plugin preserves that proof; changing its selected runtime files
 invalidates it.
 
 A managed runtime instance owns its module results, registered callables, and
-runtime-store slots. With Node's synchronous module hooks, it also owns a captured
-source artifact. Package plugins capture their package inputs when the instance
-is created. Standalone files capture their entry and statically known inputs
-without copying the surrounding workspace. Compiled bundled runtime and setup
-modules share the host's code identity; each inventory still owns its registered
-callbacks and cleanup. Replacing that compiled code requires a build and Gateway
-restart. Conditional package aliases retain their package metadata, and native
+runtime-store slots. With Node's synchronous module hooks, a non-bundled instance
+also owns a captured source artifact. Package plugins capture their package inputs
+when the instance is created. Standalone files capture their entry and statically
+known inputs without copying the surrounding workspace. Bundled runtime and setup
+modules, including TypeScript source entries, share the host's code identity; each
+inventory still owns its registered callbacks and cleanup. Loading edited bundled
+code requires a Gateway restart; rebuild first when the installation loads compiled
+output. Conditional package aliases retain their package metadata, and native
 Node conditions select the target from that captured metadata. Legacy packages
 without an exports map also admit their existing main or index entry without
 executing unselected code. Native entries reuse the recorded admission below.
