@@ -55,7 +55,7 @@
   "patches": [
     {
       "n": 51,
-      "pr": null,
+      "pr": 188,
       "branch": "nucleo/navigation-restart-mark",
       "runner": "repo",
       "subject": "check only the transcript rows written since the last navigation pass when the gateway starts",
