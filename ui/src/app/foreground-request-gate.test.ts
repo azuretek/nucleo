@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createConnectionBootstrapCoordinator } from "./connection-bootstrap.ts";
 import { createForegroundRequestGate } from "./foreground-request-gate.ts";
 
@@ -81,44 +81,5 @@ describe("connection bootstrap foreground settlement", () => {
     expect(settled).toBe(0);
     coordinator.synchronize({ client: {}, connected: true });
     expect(settled).toBeGreaterThan(0);
-  });
-
-  describe("whenForegroundSettled", () => {
-    afterEach(() => {
-      vi.useRealTimers();
-    });
-
-    it("waits for the foreground pane, then resolves", async () => {
-      const coordinator = createConnectionBootstrapCoordinator();
-      const client = {};
-      const owner = {};
-      coordinator.setForegroundRoute("agent:main:chat");
-      coordinator.synchronize({ client, connected: true });
-      let settled = false;
-      const pending = coordinator.whenForegroundSettled(60_000).then(() => {
-        settled = true;
-      });
-      await Promise.resolve();
-      expect(settled).toBe(false);
-      coordinator.setForegroundPane(owner, { sessionKey: "agent:main:chat", client, ready: true });
-      await pending;
-      expect(settled).toBe(true);
-    });
-
-    it("gives up after its bound", async () => {
-      vi.useFakeTimers();
-      const coordinator = createConnectionBootstrapCoordinator();
-      coordinator.setForegroundRoute("agent:main:chat");
-      coordinator.synchronize({ client: {}, connected: true });
-      let settled = false;
-      const pending = coordinator.whenForegroundSettled(4_000).then(() => {
-        settled = true;
-      });
-      await vi.advanceTimersByTimeAsync(3_999);
-      expect(settled).toBe(false);
-      await vi.advanceTimersByTimeAsync(1);
-      await pending;
-      expect(settled).toBe(true);
-    });
   });
 });

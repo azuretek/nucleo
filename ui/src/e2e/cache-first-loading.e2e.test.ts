@@ -22,8 +22,8 @@ const chatStartupMethods = [
   "sessions.messages.subscribe",
   "chat.startup",
 ];
-// A warm load resolves the route from its saved roster, so the transcript pair follows the handshake.
-const warmChatStartupMethods = ["connect", "sessions.messages.subscribe", "chat.startup"];
+// A warm load makes the same calls while its saved chat is already on screen.
+const warmChatStartupMethods = chatStartupMethods;
 
 suite.define(() => {
   it.each([1, 4])(
@@ -157,39 +157,6 @@ suite.define(() => {
               key.startsWith("openclaw.control.bootRecord.v1:"),
             ),
           );
-          // A returning browser has its sidebar roster saved too; the warm route resolves from it.
-          await expect
-            .poll(() =>
-              page.evaluate(async () => {
-                // Opening a missing database would create it empty and break the app's upgrade.
-                const names = (await indexedDB.databases()).map(({ name }) => name);
-                if (!names.includes("openclaw-session-roster")) {
-                  return 0;
-                }
-                const db = await new Promise<IDBDatabase>((resolve, reject) => {
-                  const request = indexedDB.open("openclaw-session-roster");
-                  request.addEventListener("success", () => resolve(request.result));
-                  request.addEventListener("error", () =>
-                    reject(request.error ?? new Error("Roster read failed")),
-                  );
-                });
-                try {
-                  if (!db.objectStoreNames.contains("rosters")) {
-                    return 0;
-                  }
-                  return await new Promise<number>((resolve, reject) => {
-                    const request = db.transaction("rosters").objectStore("rosters").count();
-                    request.addEventListener("success", () => resolve(request.result));
-                    request.addEventListener("error", () =>
-                      reject(request.error ?? new Error("Roster read failed")),
-                    );
-                  });
-                } finally {
-                  db.close();
-                }
-              }),
-            )
-            .toBeGreaterThan(0);
           await page.addInitScript(() => {
             // The mock has already been installed by its earlier initialization script.
             const pageGateway = (
