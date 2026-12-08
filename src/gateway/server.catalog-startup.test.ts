@@ -157,10 +157,7 @@ describe("Gateway provider settings startup", () => {
           trace.phase("write-config");
           await state.writeConfig({
             agents: { entries: { main: { default: true } } },
-            // Credentials or settings without model rows are what startup must tolerate; any bundled
-            // provider shows it. Codex is not used here: preparing its agent harness loads that plugin
-            // and the plugin SDK from source on the test thread, 40 to 90 s on a hosted runner.
-            models: { providers: { openai: { apiKey: "synthetic-provider-key" }, anthropic: {} } },
+            models: { providers: { openai: { apiKey: "synthetic-provider-key" }, codex: {} } },
             channels: { telegram: { botToken: "123456:synthetic-test-token" } },
             gateway: { auth: { mode: "token", token } },
           });
