@@ -1,6 +1,8 @@
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, it } from "vitest";
+import { GATEWAY_SERVER_CAPS } from "../../../packages/gateway-protocol/src/server-capabilities.js";
+import { CHAT_BOOT_CONFIG_SECTIONS } from "../lib/config/chat-boot-config-sections.ts";
 import {
   controlUiSessionUrl,
   installMockGateway,
@@ -27,6 +29,30 @@ const chatStartupMethods = [
   "chat.startup",
 ];
 
+// The whole config.get answer for a realistic config, as a current Gateway returns it.
+async function realisticConfigGetResponse() {
+  const raw = await readFile(
+    new URL("../../../test/fixtures/config/realistic-config.json", import.meta.url),
+    "utf8",
+  );
+  const config = JSON.parse(raw) as Record<string, unknown>;
+  return {
+    path: "/state/openclaw.json",
+    exists: true,
+    valid: true,
+    hash: "realistic-config-hash",
+    raw,
+    parsed: config,
+    sourceConfig: config,
+    resolved: config,
+    runtimeConfig: config,
+    config,
+    issues: [],
+    warnings: [],
+    legacyIssues: [],
+  };
+}
+
 suite.define(() => {
   it.each([1, 4])(
     "draws cached history with foreground-only startup at %sx CPU",
@@ -36,9 +62,15 @@ suite.define(() => {
         async ({ page }) => {
           const cdp = await page.context().newCDPSession(page);
           await cdp.send("Emulation.setCPUThrottlingRate", { rate: cpuRate });
+          const wholeConfigGet = await realisticConfigGetResponse();
+          const wholeConfigGetBytes = new TextEncoder().encode(
+            JSON.stringify(wholeConfigGet),
+          ).byteLength;
           const gateway = await installMockGateway(page, {
             sessionKey,
             authMethod: "device-token",
+            featureCapabilities: [GATEWAY_SERVER_CAPS.CONFIG_GET_SECTIONS],
+            methodResponses: { "config.get": wholeConfigGet },
             sessions: [
               { key: sessionKey, kind: "direct", label: "Cached conversation", updatedAt: 1 },
             ],
@@ -121,6 +153,24 @@ suite.define(() => {
             drawMs: Reflect.get(window, "firstUsableMs"),
             responseBytes: Reflect.get(window, "firstUsableBytes"),
           }));
+          const bootConfigGet = (
+            firstUsable.calls as { method: string; params?: unknown; responseBytes?: number }[]
+          ).find(({ method }) => method === "config.get");
+          await writeFile(
+            path.join(suite.artifactDir, "boot-config-get-" + cpuRate + "x.json"),
+            JSON.stringify(
+              {
+                params: bootConfigGet?.params,
+                responseBytes: bootConfigGet?.responseBytes,
+                wholeConfigGetBytes,
+              },
+              null,
+              2,
+            ),
+          );
+          // The chat screen reads only its sections, never the whole config, at boot.
+          expect(bootConfigGet?.params).toEqual({ sections: [...CHAT_BOOT_CONFIG_SECTIONS] });
+          expect(bootConfigGet?.responseBytes).toBeLessThan(wholeConfigGetBytes);
           await page.screenshot({
             path: path.join(suite.artifactDir, "cold-" + cpuRate + "x.png"),
           });
@@ -183,6 +233,9 @@ suite.define(() => {
             400_000,
           );
           expect(warm.filter((call) => call.method === "chat.startup")).toHaveLength(1);
+          expect(
+            warm.filter((call) => call.method === "config.get").map(({ params }) => params),
+          ).toEqual([{ sections: [...CHAT_BOOT_CONFIG_SECTIONS] }]);
           expect(warm.filter((call) => call.method === "chat.history")).toHaveLength(0);
           await page.screenshot({
             path: path.join(suite.artifactDir, "warm-refresh-held-" + cpuRate + "x.png"),

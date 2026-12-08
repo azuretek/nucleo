@@ -3,6 +3,7 @@ import path from "node:path";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import chokidar from "chokidar";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, vi, type TestContext } from "vitest";
+import type { HelloOk } from "../../../packages/gateway-protocol/src/schema/frames.js";
 import { resolveDefaultAgentDir } from "../../../src/agents/agent-scope.js";
 import { prepareHostConfigSnapshot } from "../../../src/config/io.snapshot-preparation.js";
 import { GatewayClient, GatewayClientRequestError } from "../../../src/gateway/client.js";
@@ -26,6 +27,7 @@ const GATEWAY_TOKEN = "config-rpc-synthetic-token";
 let state: Awaited<ReturnType<typeof createOpenClawTestState>>;
 let server: Awaited<ReturnType<typeof startGatewayServer>> | undefined;
 let client: GatewayClient | undefined;
+let hello: HelloOk | undefined;
 const hotReloadRecovery = vi.fn(() => ({ status: "emitted" as const }));
 const unarmedConfigWatchers: ReturnType<typeof chokidar.watch>[] = [];
 
@@ -33,6 +35,13 @@ type ConfigRpcGatewayOptions = {
   configRelativePath?: string;
   watchConfigFiles?: boolean;
 };
+
+export function requireHello(): HelloOk {
+  if (!hello) {
+    throw new Error("gateway test client has not received hello");
+  }
+  return hello;
+}
 
 export function requireClient(): GatewayClient {
   if (!client) {
@@ -165,7 +174,10 @@ async function startConfigRpcGateway(
       storeDeviceAuthToken: () => {},
       clearDeviceAuthToken: () => {},
     },
-    onHelloOk: () => connected.resolve(),
+    onHelloOk: (helloOk) => {
+      hello = helloOk;
+      connected.resolve();
+    },
     onConnectError: (error) => connected.reject(error),
     onClose: (code, reason) => connected.reject(new Error(`closed ${code}: ${reason}`)),
   });
