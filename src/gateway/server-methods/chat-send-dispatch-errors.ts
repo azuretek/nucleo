@@ -11,7 +11,10 @@ import {
   WORKER_BUSY_SUMMARY,
   resolveStateContentionPresentation,
 } from "../../sessions/session-run-error-presentation.js";
-import { recordGatewaySessionRunFailure } from "../../sessions/session-run-error.js";
+import {
+  readWorkerTaskFailureTiming,
+  recordGatewaySessionRunFailure,
+} from "../../sessions/session-run-error.js";
 import type { UserTurnTranscriptRecorder } from "../../sessions/user-turn-transcript.js";
 import { captureAgentJobSession, setGatewayDedupeEntry } from "../agent-turn/agent-job.js";
 import { ExpectedProfileMismatchError } from "../expected-profile.js";
@@ -50,6 +53,8 @@ type PendingDispatchLifecycleError = {
   endedAt: number;
   error: string;
   errorKind?: "state_contention";
+  /** The typed failure, so its worker pool and queue/run timing survive to the receipt. */
+  cause?: unknown;
   sessionId: string;
   startedAt: number;
 };
@@ -326,10 +331,19 @@ export function createChatSendDispatchErrorLifecycle(params: {
       abortMarkerAtDispatchReject === undefined &&
       !agentTerminalPersistenceOwnedAtDispatchReject
     ) {
+      const workerTiming = readWorkerTaskFailureTiming(err);
+      if (workerTiming) {
+        // Name the pool and the queue/run split when a busy refusal is recorded, so a later
+        // report can tell a run deadline from a start-queue wait instead of only "busy".
+        context.logGateway.warn(
+          `chat.send worker busy pool=${workerTiming.pool} queuedMs=${workerTiming.queuedMs} runMs=${workerTiming.runMs} runId=${clientRunId}`,
+        );
+      }
       pendingDispatchLifecycleError = {
         endedAt: Date.now(),
         error: findWorkerTaskError(err) ? String(findWorkerTaskError(err)) : errorMessage,
         errorKind,
+        cause: err,
         sessionId: activeRunAbort.entry?.sessionId ?? backingSessionId ?? clientRunId,
         startedAt: activeRunAbort.entry?.startedAtMs ?? now,
       };
@@ -445,7 +459,7 @@ export function createChatSendDispatchErrorLifecycle(params: {
             sessionId: dispatchError.sessionId,
           },
           runId: clientRunId,
-          error: dispatchError.error,
+          error: dispatchError.cause ?? dispatchError.error,
         });
         emitSessionsChanged(context, {
           sessionKey,

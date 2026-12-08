@@ -53,9 +53,16 @@ type WorkerTaskExecutionSettlement = {
   retired: boolean;
 };
 
+export type WorkerTaskPriority = "foreground" | "background";
+
 export type WorkerTaskOptions<Input> = {
   /** Known retained input bytes, including inputs captured by a factory. No serialization pass. */
   inputBytes?: number;
+  /**
+   * Foreground work starts as soon as a worker frees, ahead of already queued background
+   * work. It never overtakes a task that has already started, and FIFO holds within a class.
+   */
+  priority?: WorkerTaskPriority;
   /**
    * When supplied, queueing and asynchronous preparation consume the execution deadline,
    * unless queueTimeoutMs is also supplied: then this deadline starts when the task starts.
@@ -63,15 +70,6 @@ export type WorkerTaskOptions<Input> = {
   timeoutMs?: number;
   /** Fail as overloaded, at once and retryably, when the task cannot start within this budget. */
   queueTimeoutMs?: number;
-  /**
-   * Stay queued and report wait state until a worker frees, then start. The bound only
-   * fails a task that is genuinely stuck behind capacity; cancellation stays immediate.
-   */
-  queueWaitMs?: number;
-  /** Called once when the task is admitted to the queue and is waiting for a worker. */
-  onQueued?: () => void;
-  /** Called once when the task leaves the queue and begins preparation. */
-  onStarted?: () => void;
   signal?: AbortSignal;
   transferList?: (input: Input) => readonly Transferable[];
   onRequest?: (value: unknown, context: WorkerTaskRequestContext) => Promise<WorkerTaskResponse>;

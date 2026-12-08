@@ -210,9 +210,17 @@ export class WorkerTaskPoolCore<Input, Output> {
     this.pendingTasks++;
     this.pendingBytes += inputBytes;
     armWorkerTaskQueueDeadline(this.poolName, task, (error) => this.cancel(task, error));
-    options.onQueued?.();
     options.signal?.addEventListener("abort", task.abort, { once: true });
-    this.queue.push(task);
+    if (task.options.priority === "foreground") {
+      // Start as soon as a worker frees, ahead of already queued background work.
+      // FIFO holds among foreground tasks; a running task is never overtaken.
+      const firstBackground = this.queue.findIndex(
+        (queued) => queued.options.priority !== "foreground",
+      );
+      this.queue.splice(firstBackground === -1 ? this.queue.length : firstBackground, 0, task);
+    } else {
+      this.queue.push(task);
+    }
     if (options.signal?.aborted) {
       task.abort();
     } else {
@@ -352,7 +360,6 @@ export class WorkerTaskPoolCore<Input, Output> {
       }
       this.retirement.clearIdle(slot);
       const task = this.queue.shift()!;
-      task.options.onStarted?.();
       slot.task = task;
       this.activeTasks++;
       task.slot = slot;

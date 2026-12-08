@@ -6,7 +6,7 @@ export const WORKER_BUSY_SUMMARY =
   "This message did not run because the server was too busy to start it. It is saved: retry it or cancel it.";
 
 const WORKER_BUSY_TEXT =
-  /\bworker task (?:timed out|did not start in time|waited too long to start|capacity reached)\b|\bThe gateway is busy\b/;
+  /\bworker task (?:timed out|did not start in time|capacity reached)\b|\bThe gateway is busy\b/;
 
 /**
  * A worker queue, a worker deadline or the gateway start queue stopped the turn before the model

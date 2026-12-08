@@ -4,9 +4,6 @@ import type { Task } from "./worker-task-pool.types.js";
 
 type CancelTask = (error: WorkerTaskError) => void;
 
-/** Upper bound on a queue wait; long enough to outlast real contention, still finite. */
-const MAX_QUEUE_WAIT_MS = 30 * 60_000;
-
 /** The run deadline: a task still running when it passes is cancelled as timed out. */
 export function armWorkerTaskTimeout<Input, Output>(
   pool: string,
@@ -21,13 +18,13 @@ export function armWorkerTaskTimeout<Input, Output>(
   );
 }
 
-/** At enqueue: a start budget fails fast as busy; a queue wait stays queued until its bound. */
+/** At enqueue: a task with a start budget fails fast as busy; otherwise its deadline starts now. */
 export function armWorkerTaskQueueDeadline<Input, Output>(
   pool: string,
   task: Task<Input, Output>,
   cancel: CancelTask,
 ): void {
-  const { queueTimeoutMs, queueWaitMs, timeoutMs } = task.options;
+  const { queueTimeoutMs, timeoutMs } = task.options;
   if (queueTimeoutMs !== undefined) {
     task.timer = setTimeout(
       () =>
@@ -41,22 +38,6 @@ export function armWorkerTaskQueueDeadline<Input, Output>(
         ),
       resolveTimerTimeoutMs(queueTimeoutMs, 5_000),
     );
-  } else if (queueWaitMs !== undefined) {
-    // A bounded wait, not a refusal: the task keeps its place in the queue and
-    // starts by itself when a worker frees. The bound only stops a task that
-    // would otherwise wait forever behind genuine capacity exhaustion.
-    task.timer = setTimeout(
-      () =>
-        cancel(
-          createWorkerTaskTimingError(
-            pool,
-            task,
-            "worker task waited too long to start",
-            "overloaded",
-          ),
-        ),
-      resolveTimerTimeoutMs(queueWaitMs, MAX_QUEUE_WAIT_MS),
-    );
   } else if (timeoutMs !== undefined) {
     armWorkerTaskTimeout(pool, task, timeoutMs, cancel);
   }
@@ -68,7 +49,7 @@ export function armWorkerTaskRunDeadline<Input, Output>(
   task: Task<Input, Output>,
   cancel: CancelTask,
 ): void {
-  if (task.options.queueTimeoutMs === undefined && task.options.queueWaitMs === undefined) {
+  if (task.options.queueTimeoutMs === undefined) {
     return;
   }
   clearTimeout(task.timer);
