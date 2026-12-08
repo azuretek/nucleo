@@ -25,15 +25,21 @@ const SHELL = [
 /** Settings screens also draw the selected agent's identity in their header. */
 const SETTINGS = [...SHELL, "agent.identity.get"] as const;
 
-/** The chat route draws the saved transcript; cache-first-loading.e2e.test.ts asserts this order. */
+/**
+ * The chat route draws the saved transcript first: it resolves the session, subscribes and
+ * reads the transcript, and every other call waits until the transcript is drawn.
+ * cache-first-loading.e2e.test.ts asserts this order.
+ */
 const CHAT = [
   "connect",
-  "sessions.subscribe",
-  "config.get",
-  "sessions.observer.visibility",
-  "presence.activity",
-  "users.self",
-  "agents.list",
+  "sessions.resolve",
+  "sessions.messages.subscribe",
+  "chat.startup",
+] as const;
+
+/** Settings on a browser opens the chat route after the shell has started its own reads. */
+const SETTINGS_TO_CHAT = [
+  ...SHELL,
   "sessions.resolve",
   "sessions.messages.subscribe",
   "chat.startup",
@@ -41,8 +47,7 @@ const CHAT = [
 
 export const ROUTE_FIRST_SCREEN_CALLS: Readonly<Record<RouteId, RouteFirstScreenCalls>> = {
   chat: CHAT,
-  // Settings on a browser opens the chat route.
-  settings: CHAT,
+  settings: SETTINGS_TO_CHAT,
   terminal: SHELL,
   dashboard: [...SHELL, "sessions.resolve"],
   dashboards: [...SHELL, "sessions.list"],

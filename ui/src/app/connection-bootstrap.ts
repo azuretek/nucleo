@@ -15,6 +15,8 @@ export type ConnectionBootstrapCoordinator = {
     owner: object,
     state: { sessionKey: string; client: object | null; ready: boolean } | null,
   ) => void;
+  /** Calls the listener whenever a connected foreground route needs nothing more before other work. */
+  onForegroundSettled: (listener: () => void) => () => void;
   /** True holds background work until the first committed screen is drawn; false releases it. */
   setFirstScreenPending: (pending: boolean) => void;
 };
@@ -40,20 +42,26 @@ export function createConnectionBootstrapCoordinator(): ConnectionBootstrapCoord
     | { owner: object; sessionKey: string; client: object | null; ready: boolean }
     | undefined;
   const tasks = new Map<string | object, QueuedBootstrapTask>();
+  const settledListeners = new Set<() => void>();
+  const isForegroundPending = () =>
+    firstScreenPending ||
+    (foregroundRoute !== null &&
+      (!foregroundPane?.ready ||
+        foregroundPane.client !== client ||
+        foregroundPane.sessionKey !== foregroundRoute));
 
   const drain = () => {
+    if (client && !isForegroundPending()) {
+      for (const listener of settledListeners) {
+        listener();
+      }
+    }
     // The map owns both ordering and deduplication; route prerequisites can pass held bulk jobs.
     for (const [key, task] of tasks) {
       if (!client || active >= MAX_CONNECTION_BOOTSTRAP_CONCURRENCY) {
         return;
       }
-      const foregroundPending =
-        firstScreenPending ||
-        (foregroundRoute !== null &&
-          (!foregroundPane?.ready ||
-            foregroundPane.client !== client ||
-            foregroundPane.sessionKey !== foregroundRoute));
-      if (task.started || (foregroundPending && task.background)) {
+      if (task.started || (isForegroundPending() && task.background)) {
         continue;
       }
       task.started = true;
@@ -115,6 +123,13 @@ export function createConnectionBootstrapCoordinator(): ConnectionBootstrapCoord
         foregroundPane = undefined;
       }
       drain();
+    },
+    onForegroundSettled(listener) {
+      settledListeners.add(listener);
+      drain();
+      return () => {
+        settledListeners.delete(listener);
+      };
     },
     run(key, task, options) {
       const current = tasks.get(key);

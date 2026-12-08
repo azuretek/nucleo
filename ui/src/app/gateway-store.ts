@@ -76,6 +76,7 @@ export function createApplicationGateway(
     resourceBasePath?: string;
     bootstrapProfile?: ControlUiBootstrapProfileHint;
     getModelCatalogTarget?: (gatewayUrl: string) => ModelCatalogTarget | undefined;
+    requestGate?: GatewayBrowserClientOptions["requestGate"];
     clientOptions?: Pick<
       GatewayBrowserClientOptions,
       | "clientName"
@@ -394,6 +395,7 @@ export function createApplicationGateway(
       bootstrapProfile: nextConnection.bootstrapProfile,
       password: nextConnection.password.trim() ? nextConnection.password : undefined,
       clientName: options.clientOptions?.clientName ?? "openclaw-control-ui",
+      ...(options.requestGate ? { requestGate: options.requestGate } : {}),
       clientVersion: CONTROL_UI_BUILD_INFO.version ?? "dev",
       clientBuildId: CONTROL_UI_BUILD_INFO.buildId,
       platform: options.clientOptions?.platform,
