@@ -238,22 +238,6 @@ async function reconcilePreparedTranscriptIndexes(
   let navigationPending = !memorySource && !isNavigationVerified(params, navigationOwner);
   // What the store's own mark leaves to check, read once per lifecycle while navigation is pending.
   const navigation: { scope?: BranchNavigationScope } = {};
-  if (navigationPending) {
-    // An unchanged store is answered by three index reads, so a clean restart learns it before
-    // the status probe and the publication worker, which are what a pending store needs.
-    try {
-      const probe = withOpenClawAgentDatabaseReadOnly(
-        ({ db }) => readBranchNavigationScope(db),
-        databaseOptions,
-      );
-      if (probe.found && probe.value.kind === "verified") {
-        markNavigationVerified(params, databaseOptions, navigationOwner);
-        navigationPending = false;
-      }
-    } catch {
-      // The read under write admission below decides instead.
-    }
-  }
   let memorySessionIds: string[] = [];
   try {
     if (execution) {
@@ -262,6 +246,9 @@ async function reconcilePreparedTranscriptIndexes(
         import("./session-transcript-worker-resources.js"),
       ]);
       execution.assertCurrent();
+      // The status probe also reads the store's navigation mark while navigation is pending, so an
+      // unchanged store is answered there without opening the publication worker.
+      const probeNavigation = navigationPending;
       const pending = await runExclusiveSqliteSessionWrite(
         databaseOptions,
         async () => {
@@ -270,13 +257,21 @@ async function reconcilePreparedTranscriptIndexes(
           // resume's history reads, this probe held write admission for as long as that queue took.
           return await withSessionHistoryWorkerDatabase(
             databaseOptions,
-            (owner) => owner.readProjectionStatus({ env: params.env }, operation.signal),
+            (owner) =>
+              owner.readProjectionStatus(
+                { env: params.env, ...(probeNavigation ? { navigation: true } : {}) },
+                operation.signal,
+              ),
             maintenanceLane,
           ).catch(() => true);
         },
         "sessions.transcript-index.preflight",
       );
       execution.assertCurrent();
+      if (!pending && probeNavigation) {
+        markNavigationVerified(params, databaseOptions, navigationOwner);
+        navigationPending = false;
+      }
       if (!pending && !navigationPending) {
         return { reconciledSessions: 0 };
       }

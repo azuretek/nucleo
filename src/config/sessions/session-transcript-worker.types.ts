@@ -236,6 +236,8 @@ type SessionProjectionStatusWorkerInput = {
   database: { agentId: string; path: string };
   env: NodeJS.ProcessEnv;
   sessionId?: string;
+  /** Whole-store probes only: also report a store whose branch navigation mark is not current. */
+  navigation?: boolean;
 };
 
 type SessionMembersWorkerInput = {
