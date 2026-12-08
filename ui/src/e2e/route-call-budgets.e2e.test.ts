@@ -31,7 +31,12 @@ const censusResponses = {
     channelAccounts: {},
     channelDefaultAccountId: {},
   },
-  "channels.pairing.list": { accounts: [], requests: [], commandOwnerConfigured: true },
+  "channels.pairing.list": {
+    accounts: [],
+    requests: [],
+    commandOwnerConfigured: true,
+    limits: { pendingPerAccount: 3, ttlMs: 3_600_000 },
+  },
   "webSearch.status": {
     enabled: true,
     provider: null,
