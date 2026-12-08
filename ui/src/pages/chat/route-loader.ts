@@ -4,6 +4,7 @@ import { INTERNAL_SESSION_PATH_PARAM } from "../../app-route-paths.ts";
 import { pathForSession } from "../../app-session-path-builder.ts";
 import { sessionRefFromPath, type SessionPathTarget } from "../../app-session-route-paths.ts";
 import type { ApplicationContext as FullApplicationContext } from "../../app/context.ts";
+import { FOREGROUND_REQUEST_HOLD_MAX_MS } from "../../app/foreground-request-gate.ts";
 import { waitForGatewayClient } from "../../app/gateway-readiness.ts";
 import type { BoardFace } from "../../lib/board/settings.ts";
 import {
@@ -647,6 +648,12 @@ export async function loadSessionPage(
       : undefined;
   // SAFETY: Matching this face selects only this page's loadChatRoute result.
   const data = current?.data as ChatRouteData | undefined;
+  if (current) {
+    // Revalidating the open chat confirms a route that already drew; it waits behind the
+    // transcript so the reconnect's first call is the transcript request, not this check.
+    await context.connectionBootstrap.whenForegroundSettled(FOREGROUND_REQUEST_HOLD_MAX_MS);
+    signal.throwIfAborted();
+  }
   // Revalidating an established link must not adopt another session with the same prefix.
   const result = await loadChatRoute(
     context,

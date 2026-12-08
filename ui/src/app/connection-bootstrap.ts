@@ -17,6 +17,8 @@ export type ConnectionBootstrapCoordinator = {
   ) => void;
   /** Calls the listener whenever a connected foreground route needs nothing more before other work. */
   onForegroundSettled: (listener: () => void) => () => void;
+  /** Resolves once the foreground route is settled, or after maxMs at the latest. */
+  whenForegroundSettled: (maxMs: number) => Promise<void>;
 };
 
 const MAX_CONNECTION_BOOTSTRAP_CONCURRENCY = 2;
@@ -122,6 +124,23 @@ export function createConnectionBootstrapCoordinator(): ConnectionBootstrapCoord
       return () => {
         settledListeners.delete(listener);
       };
+    },
+    whenForegroundSettled(maxMs) {
+      return new Promise<void>((resolve) => {
+        let stop = () => {};
+        const timer = globalThis.setTimeout(() => {
+          stop();
+          resolve();
+        }, maxMs);
+        const settle = () => {
+          globalThis.clearTimeout(timer);
+          stop();
+          resolve();
+        };
+        settledListeners.add(settle);
+        stop = () => settledListeners.delete(settle);
+        drain();
+      });
     },
     run(key, task, options) {
       const current = tasks.get(key);
