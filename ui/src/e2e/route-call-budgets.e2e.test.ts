@@ -22,7 +22,42 @@ const transcriptText = "The route census conversation.";
 const censusResponses = {
   "config.get": { config: {}, hash: "census-config", issues: [], raw: "{}", valid: true },
   "config.schema": { schema: { type: "object", properties: {} }, uiHints: {}, version: "census" },
-  "webSearch.status": { enabled: false, provider: null, agentId: "main" },
+  "channels.status": {
+    ts: 1,
+    channelOrder: [],
+    channelLabels: {},
+    channelMeta: [],
+    channels: {},
+    channelAccounts: {},
+    channelDefaultAccountId: {},
+  },
+  "channels.pairing.list": { accounts: [], requests: [], commandOwnerConfigured: true },
+  "webSearch.status": {
+    enabled: true,
+    provider: null,
+    agentId: "main",
+    model: {
+      provider: "openai",
+      id: "census-model",
+      runtime: "openclaw",
+      runtimeLabel: "OpenClaw",
+    },
+    route: { kind: "managed", provider: "census-search", label: "Census search", testable: true },
+    providers: [
+      {
+        id: "census-search",
+        pluginId: "census",
+        label: "Census search",
+        hint: "Census search",
+        configured: true,
+        installed: true,
+        available: true,
+        requiresCredential: false,
+        credentialSource: "none",
+        configPath: [],
+      },
+    ],
+  },
   "doctor.memory.status": {
     agentId: "main",
     provider: "none",
@@ -83,7 +118,7 @@ function recordFirstScreen(): void {
     const outlet = document.querySelector("openclaw-router-outlet");
     if (
       !outlet ||
-      outlet.querySelectorAll("*").length < 3 ||
+      outlet.getElementsByTagName("*").length < 3 ||
       document.querySelector(".connect-splash") ||
       outlet.querySelector(".loading-skeleton, .skeleton, [aria-busy='true']")
     ) {
@@ -146,9 +181,9 @@ function summarize(census: FirstScreenCensus) {
 }
 
 suite.define(() => {
-  it.each(APP_ROUTE_IDS)(
+  it.for(APP_ROUTE_IDS)(
     "%s draws its first screen with only its declared Gateway calls, cold and warm",
-    async (routeId) => {
+    async (routeId, { annotate }) => {
       await suite.withPage(
         { viewport: { width: 1280, height: 900 }, serviceWorkers: "block" },
         async ({ page }) => {
@@ -178,16 +213,16 @@ suite.define(() => {
           const declared = ROUTE_FIRST_SCREEN_CALLS[routeId];
           const coldSummary = summarize(cold);
           const warmSummary = summarize(warm);
-          // One line per route keeps the census readable in a CI log.
-          console.info(
-            "[route-census] " +
-              JSON.stringify({
-                routeId,
-                cold: { calls: coldSummary.calls, bytes: coldSummary.responseBytes },
-                warm: { calls: warmSummary.calls, bytes: warmSummary.responseBytes },
-                coldMethods: coldSummary.methods,
-                warmMethods: warmSummary.methods,
-              }),
+          // One annotation per route carries the census numbers into a CI log.
+          await annotate(
+            JSON.stringify({
+              routeId,
+              cold: { calls: coldSummary.calls, bytes: coldSummary.responseBytes },
+              warm: { calls: warmSummary.calls, bytes: warmSummary.responseBytes },
+              coldMethods: coldSummary.methods,
+              warmMethods: warmSummary.methods,
+            }),
+            "route-census",
           );
           await writeFile(
             path.join(suite.artifactDir, routeId + ".json"),
