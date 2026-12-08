@@ -19,6 +19,8 @@
     "releaseTagScheme": "<version>",
     "buildFirst": 1,
     "keepDevImages": 10,
+    "buildCache": "nucleo-gateway-cache:main",
+    "buildCacheNote": "The registry reference the image build keeps its layer cache in, beside the image. A package of its own, so the dev image pruning never counts or deletes it; the release job deletes its untagged versions, which each build leaves behind.",
     "extensions": [
       "lobster"
     ],
