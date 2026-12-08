@@ -47,6 +47,8 @@ export class ChatHistoryWindowController {
   private generation = 0;
   private frame: number | null = null;
   private direction: HistoryDirection | null = null;
+  // Only reads the lookahead started continue it; bootstrap and manual reads keep their own policy.
+  private olderLookaheadPending = false;
   // Staged prefetch: after a consumed older page, the next page is fetched in
   // the background and parked here, so the following boundary crossing
   // prepends without a visible round trip. One slot per pane; the claim is
@@ -112,6 +114,7 @@ export class ChatHistoryWindowController {
   }
 
   reset(): void {
+    this.olderLookaheadPending = false;
     this.generation += 1;
     this.activeNewerLoad = null;
     if (this.frame !== null) {
@@ -139,7 +142,11 @@ export class ChatHistoryWindowController {
 
   /** A reader still within the lookahead after a page landed gets the next page too. */
   afterLoad(direction: HistoryDirection, loaded: boolean): boolean {
-    if (loaded) {
+    const continues = direction === "newer" || this.olderLookaheadPending;
+    if (direction === "older") {
+      this.olderLookaheadPending = false;
+    }
+    if (loaded && continues) {
       void this.pane.whenUpdated().then(() => this.schedule(direction));
     }
     return loaded;
@@ -189,6 +196,7 @@ export class ChatHistoryWindowController {
         this.pane.canAutoLoadOlder() &&
         countMessagesBefore(rendered, range.first) < CHAT_HISTORY_LOOKAHEAD_MESSAGES
       ) {
+        this.olderLookaheadPending = true;
         void this.pane.loadOlder();
       }
       return;

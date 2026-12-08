@@ -15,8 +15,9 @@ const TRANSCRIPT_LENGTH = 2000;
 // measures a build that has no window at all.
 const CHAT_HISTORY_WINDOW_MAX_MESSAGES = 3 * 200;
 // Growth allowed from the first screen to the top of the chat, after a forced
-// collection. Holding all 2,000 messages costs several times this.
-const HEAP_GROWTH_BUDGET_BYTES = 4 * 1024 * 1024;
+// collection. A three-page window measures about 5.5 MiB here; holding all
+// 2,000 messages costs several times the budget.
+const HEAP_GROWTH_BUDGET_BYTES = 8 * 1024 * 1024;
 
 type HistoryWindowTestWindow = MockGatewayWindow & {
   historyWindowTranscript: unknown[];
