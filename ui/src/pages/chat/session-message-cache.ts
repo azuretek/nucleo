@@ -103,10 +103,13 @@ export function applyChatCacheSnapshot(
     chatDisplayedLeafEntryId?: string | null;
     chatHistoryPagination: ChatHistoryPagination;
     chatMessages: unknown[];
+    chatHistoryGap?: unknown;
     currentSessionId?: string | null;
   },
   snapshot: ChatSessionSnapshot,
 ): void {
+  // A snapshot is one contiguous transcript ending at the live end.
+  state.chatHistoryGap = null;
   reduceChatSessionProjection(
     state,
     { type: "snapshotLoaded", messages: snapshot.messages },

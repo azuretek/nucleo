@@ -47,8 +47,7 @@ export type TestChatPane = HTMLElement & {
   syncHistoryObserver: () => void;
   prependUniqueCatalogMessages: (messages: unknown[]) => unknown[];
   loadOlderMessages: () => Promise<boolean>;
-  stagedOlderPage: unknown;
-  stagedOlderLoad: Promise<void> | null;
+  historyWindow: { stagedOlderPage: unknown; stagedOlderLoad: Promise<void> | null };
   requestReplyMessage: (messageId: string) => void;
   readReplyMessage: (messageId: string) => unknown;
   openReplyMessage: (messageId: string) => void;

@@ -101,6 +101,8 @@ export type ChatScrollHost = {
   chatScrollElement?: () => HTMLElement | null;
   chatScrollToEnd?: (options: ChatScrollToEndOptions) => boolean;
   chatCancelScroll?: () => void;
+  /** Return the window to the live end before a command scrolls there. */
+  chatReleaseHistoryGap?: () => void;
 };
 
 export type ChatScrollToEndOptions = {
@@ -203,6 +205,9 @@ function queueChatScroll(
   // requests. Reader takeover and lifecycle cancellation retire the whole request.
   if (options.source !== "manual" && pendingChatScrolls.get(host)?.manual) {
     return;
+  }
+  if (force) {
+    host.chatReleaseHistoryGap?.();
   }
   cancelChatScroll(host);
   let frame: number | null = null;

@@ -276,7 +276,7 @@ describe("chat pane native history pagination", () => {
 
     expect(request).toHaveBeenCalledWith("chat.history", {
       sessionKey: state.sessionKey,
-      limit: 1000,
+      limit: 200,
       offset: 2,
     });
     expect(state.chatMessages.map(nativeHistorySeq)).toEqual([1, 2, 3, 4]);
@@ -555,7 +555,7 @@ describe("chat pane native history pagination", () => {
       await vi.waitFor(() => expect(request).toHaveBeenCalledOnce());
       expect(request).toHaveBeenCalledWith("chat.history", {
         sessionKey: state.sessionKey,
-        limit: 1000,
+        limit: 200,
         offset: 2,
       });
       expect(observedRootMargin).toBe("1200px 0px 0px");
@@ -574,10 +574,10 @@ describe("chat pane native history pagination", () => {
     await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
     expect(request).toHaveBeenNthCalledWith(2, "chat.history", {
       sessionKey: state.sessionKey,
-      limit: 1000,
+      limit: 200,
       offset: 4,
     });
-    await vi.waitFor(() => expect(pane.stagedOlderPage).not.toBeNull());
+    await vi.waitFor(() => expect(pane.historyWindow.stagedOlderPage).not.toBeNull());
 
     const loadingDuringRender: boolean[] = [];
     (state.requestUpdate as ReturnType<typeof vi.fn>).mockImplementation(() => {
@@ -591,7 +591,7 @@ describe("chat pane native history pagination", () => {
     expect(request).toHaveBeenCalledTimes(3);
     expect(request).toHaveBeenNthCalledWith(3, "chat.history", {
       sessionKey: state.sessionKey,
-      limit: 1000,
+      limit: 200,
       offset: 6,
     });
   });
@@ -630,7 +630,7 @@ describe("chat pane native history pagination", () => {
     const { pane, state } = createStagedPrefetchPane(request);
 
     await pane.loadOlderMessages();
-    await vi.waitFor(() => expect(pane.stagedOlderPage).not.toBeNull());
+    await vi.waitFor(() => expect(pane.historyWindow.stagedOlderPage).not.toBeNull());
 
     // A tail reload rebased the cursor beneath the staged page.
     state.chatHistoryPagination = { hasMore: true, nextOffset: 5, totalMessages: 9 };
@@ -638,7 +638,7 @@ describe("chat pane native history pagination", () => {
 
     expect(request).toHaveBeenLastCalledWith("chat.history", {
       sessionKey: state.sessionKey,
-      limit: 1000,
+      limit: 200,
       offset: 5,
     });
     expect(state.chatMessages.map(nativeHistorySeq)).toEqual([31, 32, 5, 6, 7, 8]);
@@ -665,7 +665,7 @@ describe("chat pane native history pagination", () => {
     const { pane, state } = createStagedPrefetchPane(request);
 
     await pane.loadOlderMessages();
-    await vi.waitFor(() => expect(pane.stagedOlderPage).not.toBeNull());
+    await vi.waitFor(() => expect(pane.historyWindow.stagedOlderPage).not.toBeNull());
 
     resetChatHistoryProjection(state);
     // The replacement branch happens to resume at the identical cursor.
@@ -685,11 +685,11 @@ describe("chat pane native history pagination", () => {
     const { pane } = createStagedPrefetchPane(request);
 
     await pane.loadOlderMessages();
-    await vi.waitFor(() => expect(pane.stagedOlderPage).not.toBeNull());
+    await vi.waitFor(() => expect(pane.historyWindow.stagedOlderPage).not.toBeNull());
 
     pane.resetOlderMessagesViewport();
-    expect(pane.stagedOlderPage).toBeNull();
-    expect(pane.stagedOlderLoad).toBeNull();
+    expect(pane.historyWindow.stagedOlderPage).toBeNull();
+    expect(pane.historyWindow.stagedOlderLoad).toBeNull();
 
     await expect(pane.loadOlderMessages()).resolves.toBe(true);
     const offsetFourCalls = request.mock.calls.filter(
@@ -717,7 +717,7 @@ describe("chat pane native history pagination", () => {
 
     await pane.loadOlderMessages();
     await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
-    await vi.waitFor(() => expect(pane.stagedOlderLoad).toBeNull());
+    await vi.waitFor(() => expect(pane.historyWindow.stagedOlderLoad).toBeNull());
 
     expect(state.lastError).toBeNull();
     await expect(pane.loadOlderMessages()).resolves.toBe(true);
@@ -831,7 +831,7 @@ describe("chat pane native history pagination", () => {
 
     expect(request).toHaveBeenCalledWith("chat.history", {
       sessionKey: state.sessionKey,
-      limit: 1000,
+      limit: 200,
       offset: 2,
     });
     expect(state.chatMessages.map(nativeHistorySeq)).toEqual([1, 2, 3, 4]);
@@ -868,7 +868,7 @@ describe("chat pane native history pagination", () => {
 
     expect(request).toHaveBeenNthCalledWith(1, "chat.history", {
       sessionKey: state.sessionKey,
-      limit: 1000,
+      limit: 200,
       offset: 2,
     });
     expect(request).toHaveBeenNthCalledWith(

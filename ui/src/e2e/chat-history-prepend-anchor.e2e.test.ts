@@ -172,15 +172,19 @@ suite.define(() => {
           }
         }
         await gateway.resolveDeferred("chat.history");
+        // The page is in once its oldest message leads the window; the window may
+        // drop newer history below the reader to stay within three pages.
         await expect
           .poll(() =>
             pane.evaluate(
               (element) =>
-                (element as HTMLElement & { state: { chatMessages: unknown[] } }).state.chatMessages
-                  .length,
+                (
+                  (element as HTMLElement & { state: { chatMessages: unknown[] } }).state
+                    .chatMessages[0] as { __openclaw?: { seq?: number } } | undefined
+                )?.["__openclaw"]?.seq,
             ),
           )
-          .toBe(loadedCount);
+          .toBe(onlyGroup ? 995 : 1);
         if (activeTouch) {
           // Let the real projection commit before checking that compensation
           // respects the dependency's active-touch deferral.
