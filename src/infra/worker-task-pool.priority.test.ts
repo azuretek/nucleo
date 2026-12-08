@@ -36,10 +36,16 @@ describe("worker task priority", () => {
     // Background queues first, then a foreground turn arrives.
     const background = pool
       .run({ label: "background" }, {})
-      .then((value) => (order.push(value.label), value));
+      .then((value) => {
+        order.push(value.label);
+        return value;
+      });
     const foreground = pool
       .run({ label: "foreground" }, { priority: "foreground" })
-      .then((value) => (order.push(value.label), value));
+      .then((value) => {
+        order.push(value.label);
+        return value;
+      });
     release(counters);
     await active;
     await Promise.all([background, foreground]);
@@ -55,10 +61,16 @@ describe("worker task priority", () => {
     await expect.poll(() => Atomics.load(counters, 0)).toBe(1);
     const first = pool
       .run({ label: "first" }, { priority: "foreground" })
-      .then((value) => (order.push(value.label), value));
+      .then((value) => {
+        order.push(value.label);
+        return value;
+      });
     const second = pool
       .run({ label: "second" }, { priority: "foreground" })
-      .then((value) => (order.push(value.label), value));
+      .then((value) => {
+        order.push(value.label);
+        return value;
+      });
     release(counters);
     await active;
     await Promise.all([first, second]);
@@ -73,11 +85,17 @@ describe("worker task priority", () => {
     await expect.poll(() => Atomics.load(counters, 0)).toBe(1);
     const background = pool
       .run({ label: "background" }, {})
-      .then((value) => (order.push(value.label), value));
+      .then((value) => {
+        order.push(value.label);
+        return value;
+      });
     const foreground = Array.from({ length: 10 }, (_, index) =>
       pool
         .run({ label: `foreground-${index}` }, { priority: "foreground" })
-        .then((value) => (order.push(value.label), value)),
+        .then((value) => {
+        order.push(value.label);
+        return value;
+      }),
     );
     release(counters);
     await active;
@@ -114,11 +132,17 @@ describe("worker task priority", () => {
     const order: string[] = [];
     const active = pool
       .run({ label: "active", counters: counters.buffer, wait: true }, {})
-      .then((value) => (order.push(value.label), value));
+      .then((value) => {
+        order.push(value.label);
+        return value;
+      });
     await expect.poll(() => Atomics.load(counters, 0)).toBe(1);
     const foreground = pool
       .run({ label: "foreground" }, { priority: "foreground" })
-      .then((value) => (order.push(value.label), value));
+      .then((value) => {
+        order.push(value.label);
+        return value;
+      });
     expect(order).toEqual([]);
     release(counters);
     await Promise.all([active, foreground]);
