@@ -214,7 +214,8 @@ export async function runStartupSessionMigration(params: {
       reconcile ??= (await import("../config/sessions/session-transcript-reconcile.js"))
         .reconcileSessionTranscriptIndexes;
       params.assertCurrent?.();
-      const result = await reconcile(database);
+      // Navigation repair runs as a deferred pass startup does not wait for; reads keep their fallback.
+      const result = await reconcile({ ...database, deferNavigation: true });
       params.assertCurrent?.();
       reconciledSessions += result.reconciledSessions;
     },

@@ -424,6 +424,9 @@ serveOwnedWorkerTasks(
           hasOrphanedTranscriptIndexRows,
           sessionTranscriptIndexNeedsReconcile,
         } = await import("./session-transcript-index.js");
+        const readNavigationScope = request.navigation
+          ? (await import("./session-branch-navigation.js")).readBranchNavigationScope
+          : undefined;
         return await withHistoryDatabase(request.database, request.kind, () => {
           const result = withOpenClawAgentDatabaseReadOnly(
             ({ db }) =>
@@ -433,7 +436,10 @@ serveOwnedWorkerTasks(
                   : // Branch navigation is tracked by the reconcile owner: its probe reads
                     // every transcript row, too slow for a status read that runs per request.
                     hasSessionsNeedingTranscriptIndexReconcile(db) ||
-                    hasOrphanedTranscriptIndexRows(db),
+                    hasOrphanedTranscriptIndexRows(db) ||
+                    // The store's own mark answers this with index reads, never a row scan.
+                    (readNavigationScope !== undefined &&
+                      readNavigationScope(db).kind !== "verified"),
               ),
             { ...request.database, env: request.env },
           );
