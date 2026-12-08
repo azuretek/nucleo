@@ -31,6 +31,7 @@ import {
   beginHistoryRequest,
   acceptsHistoryResult,
 } from "./chat-history-state.ts";
+import { CHAT_HISTORY_PAGE_SIZE } from "./chat-history-window.ts";
 import type { ChatHistorySessions, ChatState } from "./chat-state-contract.ts";
 import type { ChatHistoryRunObservation } from "./run-lifecycle.ts";
 import type { ChatSessionSnapshot } from "./session-message-cache.ts";
@@ -38,10 +39,6 @@ import type { ChatSessionSnapshot } from "./session-message-cache.ts";
 export const CHAT_HISTORY_REQUEST_LIMIT = 80;
 const CHAT_HISTORY_REQUEST_MAX_BYTES = 256 * 1024;
 const CHAT_HISTORY_PREFETCH_BUDGET = { limit: 20, maxBytes: 64 * 1024 };
-
-// Keep startup small, then amortize older-history reads and prepend work across
-// larger pages. The Gateway owns the response byte and single-message limits.
-const CHAT_HISTORY_OLDER_PAGE_LIMIT = 1000;
 
 const CHAT_HISTORY_STARTUP_RETRY_TIMEOUT_MS = 60_000;
 
@@ -370,17 +367,20 @@ export async function requestChatSessionSnapshot(
   };
 }
 
+// Keep startup small, then read history in window pages (chat-history-window.ts).
+// The Gateway owns the response byte and single-message limits.
 async function requestOlderChatHistoryPage(
   client: GatewayBrowserClient,
   sessionKey: string,
   requestAgentId: string | undefined,
   offset: number,
+  limit = CHAT_HISTORY_PAGE_SIZE,
 ): Promise<ChatHistoryResult> {
   const result = attachHistoryActivity(
     await client.request<ChatHistoryResult>("chat.history", {
       sessionKey,
       ...(requestAgentId ? { agentId: requestAgentId } : {}),
-      limit: CHAT_HISTORY_OLDER_PAGE_LIMIT,
+      limit,
       offset,
     }),
   );
@@ -417,19 +417,74 @@ export async function loadOlderChatHistoryPage(
 }
 
 export type StagedOlderHistoryPage = {
-  claim: {
-    client: GatewayBrowserClient;
-    connectionEpoch: number;
-    sessionKey: string;
-    agentId?: string;
-    /** Projection fence: any later history request or reset (tail reload,
-     * rewind, branch switch) advances the version and voids this page even
-     * when the replacement projection lands on the same cursor. */
-    historyVersion: number;
-  };
+  claim: ChatHistoryReadClaim;
   requestedOffset: number;
   result: ChatHistoryResult;
 };
+
+export type ChatHistoryReadClaim = {
+  client: GatewayBrowserClient;
+  connectionEpoch: number;
+  sessionKey: string;
+  agentId?: string;
+  /** Projection fence: any later history request or reset (tail reload,
+   * rewind, branch switch) advances the version and voids this page even
+   * when the replacement projection lands on the same cursor. */
+  historyVersion: number;
+};
+
+function captureHistoryReadClaim(state: ChatState): ChatHistoryReadClaim | undefined {
+  if (!state.client || !state.connected) {
+    return undefined;
+  }
+  const requestAgentId = isUiSelectedGlobalSessionKey(state, state.sessionKey)
+    ? resolveUiSelectedSessionAgentId(state)
+    : undefined;
+  return {
+    client: state.client,
+    connectionEpoch: state.connectionEpoch,
+    sessionKey: state.sessionKey,
+    historyVersion: chatHistoryRequests(state).historyVersion,
+    ...(requestAgentId ? { agentId: requestAgentId } : {}),
+  };
+}
+
+/** A background read applies only to the connection, session and projection it was issued for. */
+export function isHistoryReadClaimCurrent(state: ChatState, claim: ChatHistoryReadClaim): boolean {
+  return (
+    state.client === claim.client &&
+    state.connected &&
+    state.connectionEpoch === claim.connectionEpoch &&
+    chatHistoryRequests(state).historyVersion === claim.historyVersion &&
+    state.sessionKey === claim.sessionKey &&
+    (!isUiSelectedGlobalSessionKey(state, claim.sessionKey) ||
+      resolveUiSelectedSessionAgentId(state) === claim.agentId)
+  );
+}
+
+/**
+ * Read one raw transcript range, newest message at `total - offset`. Like the
+ * staged prefetch it skips request ownership, so it never voids a tail load;
+ * the caller checks the claim before applying the page.
+ */
+export async function fetchChatHistoryRange(
+  state: ChatState,
+  offset: number,
+  limit: number,
+): Promise<{ claim: ChatHistoryReadClaim; result: ChatHistoryResult } | undefined> {
+  const claim = captureHistoryReadClaim(state);
+  if (!claim) {
+    return undefined;
+  }
+  const result = await requestOlderChatHistoryPage(
+    claim.client,
+    claim.sessionKey,
+    claim.agentId,
+    offset,
+    limit,
+  );
+  return { claim, result };
+}
 
 // The staged prefetch deliberately skips beginHistoryRequest: request
 // ownership is last-writer-wins, so a background fetch bumping the version
@@ -439,28 +494,17 @@ export async function fetchStagedOlderHistoryPage(
   state: ChatState,
   offset: number,
 ): Promise<StagedOlderHistoryPage | undefined> {
-  if (!state.client || !state.connected) {
+  const claim = captureHistoryReadClaim(state);
+  if (!claim) {
     return undefined;
   }
-  const client = state.client;
-  const connectionEpoch = state.connectionEpoch;
-  const sessionKey = state.sessionKey;
-  const historyVersion = chatHistoryRequests(state).historyVersion;
-  const requestAgentId = isUiSelectedGlobalSessionKey(state, sessionKey)
-    ? resolveUiSelectedSessionAgentId(state)
-    : undefined;
-  const result = await requestOlderChatHistoryPage(client, sessionKey, requestAgentId, offset);
-  return {
-    claim: {
-      client,
-      connectionEpoch,
-      sessionKey,
-      historyVersion,
-      ...(requestAgentId ? { agentId: requestAgentId } : {}),
-    },
-    requestedOffset: offset,
-    result,
-  };
+  const result = await requestOlderChatHistoryPage(
+    claim.client,
+    claim.sessionKey,
+    claim.agentId,
+    offset,
+  );
+  return { claim, requestedOffset: offset, result };
 }
 
 /** A staged page is valid only for the exact connection, session, and the
@@ -470,16 +514,9 @@ export function isStagedOlderHistoryPageCurrent(
   state: ChatState,
   staged: StagedOlderHistoryPage,
 ): boolean {
-  const claim = staged.claim;
   const pagination = state.chatHistoryPagination;
   return (
-    state.client === claim.client &&
-    state.connected &&
-    state.connectionEpoch === claim.connectionEpoch &&
-    chatHistoryRequests(state).historyVersion === claim.historyVersion &&
-    state.sessionKey === claim.sessionKey &&
-    (!isUiSelectedGlobalSessionKey(state, claim.sessionKey) ||
-      resolveUiSelectedSessionAgentId(state) === claim.agentId) &&
+    isHistoryReadClaimCurrent(state, staged.claim) &&
     pagination.hasMore &&
     pagination.nextOffset === staged.requestedOffset
   );
