@@ -54,6 +54,19 @@
   "gatePartsNote": "CI runs the lint and tests gate steps as one parallel job per entry of lintParts and testParts; scripts/gate-parts.mjs says what each selector runs and refuses a list that leaves work out or runs it twice. The lint split is the one upstream's CI uses on hosted runners.",
   "patches": [
     {
+      "n": 51,
+      "pr": null,
+      "branch": "nucleo/chat-startup-first",
+      "runner": "repo",
+      "subject": "send the chat transcript request first after the handshake",
+      "featureOrFix": "an opened chat route sends its subscription and transcript request before any other Gateway call, and off-screen calls (roster, config, profile, presence, agents and the rest) wait until the transcript is drawn or four seconds pass; a warm load resolves a session route from its saved roster instead of asking the Gateway, so the saved chat draws before the connection is up",
+      "tests": [
+        "ui/src/app/foreground-request-gate.test.ts",
+        "ui/src/app/connection-bootstrap.test.ts",
+        "ui/src/e2e/cache-first-loading.e2e.test.ts"
+      ]
+    },
+    {
       "n": 50,
       "pr": 184,
       "branch": "nucleo/navigation-follows-moved-rows",

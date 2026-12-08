@@ -14,18 +14,16 @@ const suite = createControlUiE2eSuite({
 });
 const sessionKey = "agent:main:cached-conversation";
 const text = "The cached conversation is available before the server answers.";
+// A cold load resolves the route's session, then subscribes and reads the transcript; every
+// off-screen call waits until the transcript is drawn.
 const chatStartupMethods = [
   "connect",
-  "sessions.subscribe",
-  "config.get",
-  "sessions.observer.visibility",
-  "presence.activity",
-  "users.self",
-  "agents.list",
   "sessions.resolve",
   "sessions.messages.subscribe",
   "chat.startup",
 ];
+// A warm load resolves the route from its saved roster, so the transcript pair follows the handshake.
+const warmChatStartupMethods = ["connect", "sessions.messages.subscribe", "chat.startup"];
 
 suite.define(() => {
   it.each([1, 4])(
@@ -96,6 +94,10 @@ suite.define(() => {
             ),
           );
           expect(firstMethods).toEqual(chatStartupMethods);
+          // Nothing off-screen leaves before the transcript request.
+          expect(cold.findIndex(({ method }) => method === "chat.startup")).toBe(
+            chatStartupMethods.indexOf("chat.startup"),
+          );
           expect(new Set(firstMethods).size).toBe(firstMethods.length);
           await writeFile(
             path.join(suite.artifactDir, "first-usable-" + cpuRate + "x.json"),
@@ -176,9 +178,7 @@ suite.define(() => {
             warm.length,
             "held startup admits only foreground prerequisites",
           ).toBeLessThanOrEqual(10);
-          expect(warm.map(({ method }) => method).toSorted()).toEqual(
-            chatStartupMethods.toSorted(),
-          );
+          expect(warm.map(({ method }) => method)).toEqual(warmChatStartupMethods);
           expect(warm.reduce((sum, call) => sum + (call.responseBytes ?? 0), 0)).toBeLessThan(
             400_000,
           );

@@ -415,10 +415,17 @@ export async function loadChatRoute(
       // would otherwise pay a resolution round-trip on every open. A cached row is
       // already proof the segment is a real key, which settles the exact lookup for
       // free; only genuinely unknown references reach the gateway.
-      const cachedRow =
+      let cachedRow =
         defaultsKnown && !revalidation
           ? findUiSessionRow(context, target.sessionKey, target.agentId)
           : undefined;
+      if (defaultsKnown && !revalidation && !cachedRow) {
+        // A warm load reads its saved roster asynchronously. Without waiting for it, the
+        // route asks the Gateway, so the saved chat cannot draw before the connection is up.
+        await context.sessions.whenCachedRosterSettled();
+        signal.throwIfAborted();
+        cachedRow = findUiSessionRow(context, target.sessionKey, target.agentId);
+      }
       const resolution =
         revalidatedResolution ??
         (cachedRow
