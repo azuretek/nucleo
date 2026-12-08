@@ -112,3 +112,30 @@ test("the build job skips the work a discarded runner does not need", () => {
   const free = job.slice(job.indexOf("sudo rm -rf") - 600, job.indexOf("sudo rm -rf"));
   assert.match(free, /if \[ "\$avail" -lt [0-9]+ \]/);
 });
+
+test("the smoke test gates the release instead of lengthening the build job", () => {
+  const workflow = readFileSync(
+    new URL("../../.github/workflows/distro.yml", import.meta.url),
+    "utf8",
+  );
+  const build = workflow.slice(
+    workflow.indexOf("\n  build:\n"),
+    workflow.indexOf("\n  release:\n"),
+  );
+  const release = workflow.slice(workflow.indexOf("\n  release:\n"));
+  assert.doesNotMatch(build, /smoke test/);
+  const smoke = release.indexOf("- name: smoke test the pushed image");
+  const publish = release.indexOf("- name: publish the dev pre-release");
+  assert.ok(
+    smoke > 0 && publish > smoke,
+    "the smoke test must run before the release is published",
+  );
+  assert.match(
+    release,
+    /docker run --rm --entrypoint node "\$image" \/app\/openclaw\.mjs --version/,
+  );
+  assert.match(
+    release.slice(smoke, publish),
+    /NUCLEO_BUILD_NUMBER: \$\{\{ needs\.build\.outputs\.build \}\}/,
+  );
+});
