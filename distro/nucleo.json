@@ -54,6 +54,18 @@
   "gatePartsNote": "CI runs the lint and tests gate steps as one parallel job per entry of lintParts and testParts; scripts/gate-parts.mjs says what each selector runs and refuses a list that leaves work out or runs it twice. The lint split is the one upstream's CI uses on hosted runners.",
   "patches": [
     {
+      "n": 51,
+      "pr": null,
+      "branch": "nucleo/route-call-budgets",
+      "runner": "repo",
+      "subject": "route census on main, proof only",
+      "featureOrFix": "runs the route call census against the code on main without the fixes, to show which routes fail",
+      "tests": [
+        "ui/src/e2e/route-call-budgets.e2e.test.ts",
+        "ui/src/app/route-first-screen-calls.test.ts"
+      ]
+    },
+    {
       "n": 50,
       "pr": 184,
       "branch": "nucleo/navigation-follows-moved-rows",

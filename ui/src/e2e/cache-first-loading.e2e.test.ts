@@ -1,6 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, it } from "vitest";
+import { ROUTE_FIRST_SCREEN_CALLS } from "../app/route-first-screen-calls.ts";
 import {
   controlUiSessionUrl,
   installMockGateway,
@@ -14,18 +15,7 @@ const suite = createControlUiE2eSuite({
 });
 const sessionKey = "agent:main:cached-conversation";
 const text = "The cached conversation is available before the server answers.";
-const chatStartupMethods = [
-  "connect",
-  "sessions.subscribe",
-  "config.get",
-  "sessions.observer.visibility",
-  "presence.activity",
-  "users.self",
-  "agents.list",
-  "sessions.resolve",
-  "sessions.messages.subscribe",
-  "chat.startup",
-];
+const chatStartupMethods = [...ROUTE_FIRST_SCREEN_CALLS.chat];
 
 suite.define(() => {
   it.each([1, 4])(
