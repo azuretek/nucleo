@@ -148,6 +148,7 @@ describe("Gateway provider settings startup", () => {
             OPENCLAW_SKIP_CANVAS_HOST: "1",
             OPENCLAW_SKIP_BROWSER_CONTROL_SERVER: "1",
             OPENCLAW_DISABLE_BUNDLED_PLUGINS: undefined,
+            OPENCLAW_DIAGNOSTICS: "plugin.load-profile",
           },
         });
         let server: Awaited<ReturnType<typeof startGatewayServer>> | undefined;
