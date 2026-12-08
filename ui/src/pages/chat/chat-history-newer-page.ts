@@ -108,14 +108,33 @@ export async function loadNewerChatHistoryPage(
  * newest history beyond two pages above the reader is dropped and read back by
  * range when the reader returns.
  */
-export function publishOlderPageWindow(state: ChatState, nextMessages: unknown[]): void {
+export function publishOlderPageWindow(
+  state: ChatState,
+  nextMessages: unknown[],
+  deferTrim = false,
+): void {
+  if (deferTrim) {
+    publishChatSessionProjectionMessages(state, nextMessages);
+    return;
+  }
+  trimChatHistoryWindow(state, nextMessages, nextMessages.length - state.chatMessages.length);
+}
+
+/** Bound the window, keeping every row above the reader and one page below it. */
+export function trimChatHistoryWindow(
+  state: ChatState,
+  messages: unknown[],
+  rowsAboveReader: number,
+): void {
   const windowed = planWindowAfterOlderPage(
-    nextMessages,
+    messages,
     resolveChatHistoryGap(state)?.gap ?? null,
     { sessionKey: state.sessionKey, sessionId: state.currentSessionId ?? null },
-    nextMessages.length - state.chatMessages.length,
+    rowsAboveReader,
   );
-  publishChatSessionProjectionMessages(state, windowed.messages);
+  if (windowed.messages !== messages || messages !== state.chatMessages) {
+    publishChatSessionProjectionMessages(state, windowed.messages);
+  }
   state.chatHistoryGap = windowed.gap;
 }
 

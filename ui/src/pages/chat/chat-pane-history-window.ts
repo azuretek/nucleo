@@ -1,6 +1,10 @@
 import { formatUiError } from "../../lib/format-error.ts";
 import { parseCatalogSessionKey } from "../../lib/sessions/catalog-key.ts";
-import { loadNewerChatHistoryPage, visibleTranscriptSeqRange } from "./chat-history-newer-page.ts";
+import {
+  loadNewerChatHistoryPage,
+  trimChatHistoryWindow,
+  visibleTranscriptSeqRange,
+} from "./chat-history-newer-page.ts";
 import {
   fetchStagedOlderHistoryPage,
   isStagedOlderHistoryPageCurrent,
@@ -49,6 +53,7 @@ export class ChatHistoryWindowController {
   private direction: HistoryDirection | null = null;
   // Only reads the lookahead started continue it; bootstrap and manual reads keep their own policy.
   private olderLookaheadPending = false;
+  private trimDeferred = false;
   // Staged prefetch: after a consumed older page, the next page is fetched in
   // the background and parked here, so the following boundary crossing
   // prepends without a visible round trip. One slot per pane; the claim is
@@ -115,6 +120,7 @@ export class ChatHistoryWindowController {
 
   reset(): void {
     this.olderLookaheadPending = false;
+    this.trimDeferred = false;
     this.generation += 1;
     this.activeNewerLoad = null;
     if (this.frame !== null) {
@@ -138,6 +144,31 @@ export class ChatHistoryWindowController {
         this.evaluate(pending);
       }
     });
+  }
+
+  /** An older page landed under a touch; bound the window once the touch lifts. */
+  deferTrim(): void {
+    this.trimDeferred = true;
+  }
+
+  flushTrim(): void {
+    if (!this.trimDeferred) {
+      return;
+    }
+    this.trimDeferred = false;
+    void this.pane.whenUpdated().then(() =>
+      requestAnimationFrame(() => {
+        const state = this.pane.state();
+        if (!state || this.pane.olderBusy() || this.activeNewerLoad) {
+          return;
+        }
+        const range = visibleTranscriptSeqRange(this.pane.scrollElement());
+        const rowsAbove = range ? countMessagesBefore(state.chatMessages, range.first) : 0;
+        trimChatHistoryWindow(state, state.chatMessages, rowsAbove);
+        commitCurrentChatHistorySnapshot(state);
+        state.requestUpdate?.();
+      }),
+    );
   }
 
   /** A reader still within the lookahead after a page landed gets the next page too. */

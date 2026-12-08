@@ -355,6 +355,7 @@ export abstract class ChatPaneHistory extends ChatPaneReplyNavigation {
       }
       if (event.type === "touchend" || event.type === "touchcancel") {
         this.historyTouchY = null;
+        this.historyWindow.flushTrim();
         return;
       }
       const previousTouchY = this.historyTouchY;
@@ -507,7 +508,13 @@ export abstract class ChatPaneHistory extends ChatPaneReplyNavigation {
         }
         const nextMessages = prependUniqueNativeMessages(messages, state.chatMessages);
         const grew = nextMessages.length > state.chatMessages.length;
-        publishOlderPageWindow(state, nextMessages);
+        // A touch holds the drawn rows until it lifts: let the prepend land on its
+        // own and bound the window afterwards, so its anchor stays exact.
+        const touching = this.historyTouchY !== null;
+        publishOlderPageWindow(state, nextMessages, touching);
+        if (touching) {
+          this.historyWindow.deferTrim();
+        }
         const appliedPagination: ChatHistoryPagination = exhausted
           ? {
               hasMore: false,
