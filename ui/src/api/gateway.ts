@@ -149,6 +149,8 @@ async function deriveLegacyV4RecoveryScope(material: string | undefined): Promis
 }
 
 export class GatewayBrowserClient {
+  private pendingRequestCount = 0;
+  private readonly requestSettleWaiters = new Set<() => void>();
   private readonly client: GatewayProtocolClient<ConnectPlan>;
   private readonly chatEvents = new GatewayChatEvents((reason) => this.forceReconnect(reason));
   private maxPayloadBytes: number | undefined;
@@ -549,7 +551,28 @@ export class GatewayBrowserClient {
     params?: unknown,
     options?: GatewayProtocolRequestOptions,
   ): Promise<T> {
-    return this.chatEvents.request<T>(this.client, method, params, options);
+    const pending = this.chatEvents.request<T>(this.client, method, params, options);
+    this.pendingRequestCount += 1;
+    const settle = () => {
+      this.pendingRequestCount -= 1;
+      if (this.pendingRequestCount === 0) {
+        const waiters = [...this.requestSettleWaiters];
+        this.requestSettleWaiters.clear();
+        for (const resolve of waiters) {
+          resolve();
+        }
+      }
+    };
+    void pending.then(settle, settle);
+    return pending;
+  }
+
+  /** Resolves once every request sent so far has its response or its failure. */
+  whenRequestsSettled(): Promise<void> {
+    if (this.pendingRequestCount === 0) {
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => this.requestSettleWaiters.add(resolve));
   }
 
   async requestScopeUpgrade(options: { onPending?: (requestId: string) => void } = {}) {

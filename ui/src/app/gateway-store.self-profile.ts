@@ -88,11 +88,22 @@ export function createGatewaySelfProfile(options: {
         }
         throw error;
       })
-      .finally(() => {
-        if (selfProfileRequest === request) {
-          selfProfileRequest = null;
-        }
-      });
+      .then(
+        (profile) => {
+          // An answered profile serves later readers on this connection; identity
+          // changes, reconnects and local edits invalidate it.
+          if (!profile && selfProfileRequest === request) {
+            selfProfileRequest = null;
+          }
+          return profile;
+        },
+        (error: unknown) => {
+          if (selfProfileRequest === request) {
+            selfProfileRequest = null;
+          }
+          throw error;
+        },
+      );
     selfProfileRequest = request;
     return request;
   };
