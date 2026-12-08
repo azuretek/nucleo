@@ -29,7 +29,7 @@ async function loadDevicesRouteData(context: ApplicationContext): Promise<Device
       canAdmin && loadExecApprovals(devices),
     ]),
   ]);
-  return { gateway, gatewaySnapshot, devices };
+  return { gateway, gatewaySnapshot, devices, inventoryRead: true };
 }
 
 export const page = definePage({

@@ -59,6 +59,8 @@ export type DevicesRouteData = {
   gateway: ApplicationContext["gateway"];
   gatewaySnapshot: ApplicationGatewaySnapshot;
   devices: DevicesPageDataState;
+  /** True when the loader read the node inventory, so an empty list is an answer. */
+  inventoryRead?: boolean;
 };
 
 const DEVICES_ACTIVE_POLL_INTERVAL_MS = 30_000;
@@ -314,8 +316,10 @@ class DevicesPage extends OpenClawLightDomElement {
       connected: snapshot.phase === "connected",
       requestGeneration: this.gateway.epoch,
     };
-    // The route loader already read this inventory, empty or not.
-    this.inventoryRead.add(this.pageState);
+    // An inventory the route loader read is an answer, empty or not.
+    if (data.inventoryRead) {
+      this.inventoryRead.add(this.pageState);
+    }
     const initialPresence = readPresenceEntries(snapshot.hello?.snapshot);
     if (initialPresence) {
       this.presence = initialPresence;
