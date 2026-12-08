@@ -1795,6 +1795,39 @@ function installControlUiMockGateway(
   }
 
   function buildResponse(method: string, params: unknown): unknown {
+    if (method === "config.get" && isRecord(params) && params.sections !== undefined) {
+      // Mirrors the Gateway's section read (src/gateway/config-get-sections.ts). Without the
+      // advertised capability this mock rejects the parameter, as an older Gateway does.
+      if (!scenario.featureCapabilities.includes("config-get-sections-v1")) {
+        return {
+          __mockError: { code: "INVALID_REQUEST", message: "invalid config.get params" },
+        };
+      }
+      const wanted = new Set(
+        Array.isArray(params.sections)
+          ? params.sections.filter((name): name is string => typeof name === "string")
+          : [],
+      );
+      const whole = buildResponse(method, {});
+      if (!isRecord(whole)) {
+        return whole;
+      }
+      const projected: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(whole)) {
+        if (
+          ["raw", "includedPaths", "includeProvenance", "agentRosterIncludeOwned"].includes(key) ||
+          key === "bindingsIncludeOwned"
+        ) {
+          continue;
+        }
+        projected[key] =
+          ["parsed", "sourceConfig", "resolved", "runtimeConfig", "config"].includes(key) &&
+          isRecord(value)
+            ? Object.fromEntries(Object.entries(value).filter(([name]) => wanted.has(name)))
+            : value;
+      }
+      return { ...projected, raw: null, partial: true, sections: [...wanted] };
+    }
     if (configState && baseConfigResponse) {
       if (method === "config.get") {
         const configured = responseFixtures.select(method, params);

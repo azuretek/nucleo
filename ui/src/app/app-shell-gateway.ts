@@ -15,6 +15,7 @@ import {
   invalidateChatMetadataForSessionEvent,
   invalidateChatMetadataStore,
 } from "../lib/chat/chat-metadata-cache.ts";
+import { readableConfigSnapshot } from "../lib/config/config-state-model.ts";
 import {
   invalidateModelAuthStatusRequests,
   modelAuthEventInvalidates,
@@ -116,7 +117,7 @@ export class ShellGatewayOwner {
   }
 
   reconcileServerUiPrefs(runtimeConfig: ApplicationContext["runtimeConfig"]): void {
-    const snapshot = runtimeConfig.state.configSnapshot;
+    const snapshot = readableConfigSnapshot(runtimeConfig.state);
     const context = this.host.context;
     if (
       !snapshot?.config ||
@@ -381,7 +382,10 @@ export class ShellGatewayOwner {
       afterCommit: ({ needsRefresh, retainedLocal }) =>
         this.reconcileCommittedServerUiPrefs(runtimeConfig, needsRefresh, retainedLocal),
     });
-    return runtimeConfig.ensureLoaded();
+    // The chat screen reads only its sections at boot; any other screen reads the whole config.
+    return runtimeConfig.ensureBootLoaded
+      ? runtimeConfig.ensureBootLoaded()
+      : runtimeConfig.ensureLoaded();
   }
 
   ensureAgentsList(
@@ -428,7 +432,7 @@ export class ShellGatewayOwner {
       return Promise.resolve();
     }
     const client = snapshot.client;
-    const configObject = context.runtimeConfig.state.configSnapshot?.config;
+    const configObject = readableConfigSnapshot(context.runtimeConfig.state)?.config;
     if (snapshot.phase !== "connected" || !client || !configObject) {
       return Promise.resolve();
     }
