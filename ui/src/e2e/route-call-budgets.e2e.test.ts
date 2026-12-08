@@ -31,7 +31,12 @@ const censusResponses = {
     channelAccounts: {},
     channelDefaultAccountId: {},
   },
-  "channels.pairing.list": { accounts: [], requests: [], commandOwnerConfigured: true },
+  "channels.pairing.list": {
+    accounts: [],
+    requests: [],
+    commandOwnerConfigured: true,
+    limits: { pendingPerAccount: 3, ttlMs: 3_600_000 },
+  },
   "webSearch.status": {
     enabled: true,
     provider: null,
@@ -148,12 +153,36 @@ function recordFirstScreen(): void {
     observer.disconnect();
   };
   observer.observe(document, { childList: true, subtree: true, attributes: true });
+  // Connection and router changes need not touch the DOM; check once per frame as well.
+  const tick = () => {
+    check();
+    if (!census.routeFirstScreen) {
+      requestAnimationFrame(tick);
+    }
+  };
+  requestAnimationFrame(tick);
 }
 
 async function readFirstScreen(page: Page): Promise<FirstScreenCensus> {
-  const handle = await page.waitForFunction(
-    () => (window as typeof window & { routeFirstScreen?: FirstScreenCensus }).routeFirstScreen,
-  );
+  const handle = await page
+    .waitForFunction(
+      () => (window as typeof window & { routeFirstScreen?: FirstScreenCensus }).routeFirstScreen,
+    )
+    .catch(async (error: unknown) => {
+      // Name what kept the screen from counting as drawn.
+      const blockers = await page.evaluate(() =>
+        [
+          ...(document
+            .querySelector("openclaw-router-outlet")
+            ?.querySelectorAll(".loading-skeleton, .skeleton, [aria-busy='true']") ?? []),
+        ]
+          .slice(0, 4)
+          .map((element) => element.outerHTML.slice(0, 200)),
+      );
+      throw new Error("first screen never drawn; placeholders: " + JSON.stringify(blockers), {
+        cause: error,
+      });
+    });
   const census = (await handle.jsonValue()) as FirstScreenCensus;
   await handle.dispose();
   return census;
@@ -164,6 +193,13 @@ function routeUrl(routeId: RouteId): string {
     ? controlUiSessionUrl(suite.server.baseUrl, sessionKey, routeId)
     : new URL(pathForRoute(routeId).slice(1), suite.server.baseUrl).toString();
 }
+
+type CensusRow = {
+  routeId: string;
+  cold: { calls: number; bytes: number };
+  warm: { calls: number; bytes: number };
+};
+const censusRows: CensusRow[] = [];
 
 function summarize(census: FirstScreenCensus) {
   return {
@@ -183,7 +219,7 @@ function summarize(census: FirstScreenCensus) {
 suite.define(() => {
   it.for(APP_ROUTE_IDS)(
     "%s draws its first screen with only its declared Gateway calls, cold and warm",
-    async (routeId, { annotate }) => {
+    async (routeId) => {
       await suite.withPage(
         { viewport: { width: 1280, height: 900 }, serviceWorkers: "block" },
         async ({ page }) => {
@@ -213,17 +249,11 @@ suite.define(() => {
           const declared = ROUTE_FIRST_SCREEN_CALLS[routeId];
           const coldSummary = summarize(cold);
           const warmSummary = summarize(warm);
-          // One annotation per route carries the census numbers into a CI log.
-          await annotate(
-            JSON.stringify({
-              routeId,
-              cold: { calls: coldSummary.calls, bytes: coldSummary.responseBytes },
-              warm: { calls: warmSummary.calls, bytes: warmSummary.responseBytes },
-              coldMethods: coldSummary.methods,
-              warmMethods: warmSummary.methods,
-            }),
-            "route-census",
-          );
+          censusRows.push({
+            routeId,
+            cold: { calls: coldSummary.calls, bytes: coldSummary.responseBytes },
+            warm: { calls: warmSummary.calls, bytes: warmSummary.responseBytes },
+          });
           await writeFile(
             path.join(suite.artifactDir, routeId + ".json"),
             JSON.stringify({ routeId, declared, cold: coldSummary, warm: warmSummary }, null, 2),
@@ -242,4 +272,9 @@ suite.define(() => {
       );
     },
   );
+
+  // One annotation carries every route's numbers into a CI log, which caps notices per step.
+  it("reports the census", async ({ annotate }) => {
+    await annotate(JSON.stringify(censusRows), "route-census");
+  });
 });
