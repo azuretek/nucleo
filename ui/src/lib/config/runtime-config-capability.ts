@@ -13,12 +13,12 @@ import { clearConfigDraftTracking } from "./config-draft-model.ts";
 import {
   loadConfig,
   loadConfigSchema,
-  loadConfigSections,
   lookupConfigSchemaPath,
   openConfigFile,
   type ConfigWriteCoordinator,
   type ConfigMethod,
 } from "./config-gateway-operations.ts";
+import { loadConfigSections } from "./config-sections-read.ts";
 import {
   agentConfigEntry,
   clearConfigRequestVersions,
@@ -38,10 +38,12 @@ export type RuntimeConfigCapabilityOptions = {
 
 export function createRuntimeConfigCapability(
   gateway: RuntimeConfigGateway,
-  options: RuntimeConfigCapabilityOptions = {},
+  capabilityOptions: RuntimeConfigCapabilityOptions = {},
 ) {
   const state = createInitialConfigState(gateway.snapshot);
-  const bootSections = options.bootSections?.length ? [...options.bootSections] : null;
+  const bootSections = capabilityOptions.bootSections?.length
+    ? [...capabilityOptions.bootSections]
+    : null;
   // Sticky: once any screen asks for the whole config, every later read is whole.
   let wholeConfigWanted = bootSections === null;
   // Raw edits never autosave; form edits and outstanding writes also remain

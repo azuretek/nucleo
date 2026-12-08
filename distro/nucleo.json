@@ -55,7 +55,7 @@
   "patches": [
     {
       "n": 51,
-      "pr": null,
+      "pr": 190,
       "branch": "nucleo/config-get-sections",
       "runner": "repo",
       "subject": "read only the config sections the chat screen needs at boot",
