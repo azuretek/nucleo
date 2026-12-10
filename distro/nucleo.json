@@ -68,7 +68,8 @@
         "src/sessions/session-run-error.timing.test.ts",
         "src/sessions/session-run-error.worker-busy.test.ts",
         "src/gateway/server-methods/chat-send-dispatch-errors.test.ts",
-        "src/gateway/server-methods/chat-failed-turn.retry-key.test.ts"
+        "src/gateway/server-methods/chat-failed-turn.retry-key.test.ts",
+        "ui/src/e2e/chat-busy-controlled.real-gateway.e2e.test.ts"
       ]
     },
     {
