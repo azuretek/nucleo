@@ -59,6 +59,11 @@ import type {
   WorkerTaskPoolOptions,
   WorkerTaskPoolOwnerOptions,
 } from "./worker-task-pool.types.js";
+import {
+  armWorkerTaskQueueBudget,
+  clearWorkerTaskQueueBudget,
+  resolveWorkerTaskDeadlineStart,
+} from "./worker-task-queue-budget.js";
 
 // Reusable workers must not retain the first submitting caller's async scope.
 const runInWorkerPoolContext = AsyncLocalStorage.snapshot();
@@ -231,7 +236,7 @@ export class WorkerTaskPoolCore<Input, Output> {
       executionNotified: false,
       exchangeSequence: 0,
       input,
-      options: { ...options },
+      options: resolveWorkerTaskDeadlineStart(options),
       abort: () => {
         const error = toErrorObject(task.options.signal?.reason, "worker task aborted");
         if (
@@ -279,6 +284,7 @@ export class WorkerTaskPoolCore<Input, Output> {
     }
     task.observation = this.observeTask?.(task.options.diagnosticOperation);
     armWorkerTaskTimeout(task, options.timeoutMs, this.timeout, "enqueue");
+    armWorkerTaskQueueBudget(this.poolName, task, (error) => this.cancel(task, error));
     options.signal?.addEventListener("abort", task.abort, { once: true });
     enqueueWorkerTask(this.queue, task);
     if (options.signal?.aborted) {
@@ -434,6 +440,7 @@ export class WorkerTaskPoolCore<Input, Output> {
       this.activeTasks++;
       task.slot = slot;
       task.startedAt = performance.now();
+      clearWorkerTaskQueueBudget(task);
       armWorkerTaskTimeout(task, task.options.timeoutMs, this.timeout, "dispatch");
       task.observation?.started();
       task.runInContext(() => {

@@ -63,8 +63,16 @@ export type WorkerTaskInput<Input> = Input | (() => Input | Promise<Input>);
 export type WorkerTaskOptions<Input> = {
   /** Known retained input bytes, including inputs captured by a factory. No serialization pass. */
   inputBytes?: number;
-  /** Queueing, preparation, execution, and host callbacks consume this deadline. */
+  /**
+   * Queueing, preparation, execution, and host callbacks consume this deadline, unless
+   * queueTimeoutMs is also supplied: then it starts when the task starts.
+   */
   timeoutMs?: number;
+  /**
+   * Start budget: a task that cannot start within it fails at once as a retryable
+   * `overloaded` error naming its pool and queue time, instead of waiting out timeoutMs.
+   */
+  queueTimeoutMs?: number;
   /** Only callbacks with their own deadline may replace the pool clock during host waits. */
   hostTimeout?: "owner";
   signal?: AbortSignal;
@@ -133,6 +141,8 @@ export type Task<Input, Output> = Omit<PromiseWithResolvers<Output>, "resolve"> 
   input?: WorkerTaskInput<Input>;
   options: OwnedWorkerTaskOptions<Input>;
   timer?: NodeJS.Timeout;
+  /** Armed only while a task with a start budget waits for a worker. */
+  queueTimer?: NodeJS.Timeout;
   deadline?: number;
   abort: () => void;
   done: boolean;

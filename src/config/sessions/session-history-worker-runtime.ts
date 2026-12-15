@@ -1,4 +1,5 @@
 import path from "node:path";
+import { getGatewayRequestLogContext } from "../../gateway/request-log-context.js";
 import type { PreparedSessionHistoryReadTarget } from "../../gateway/session-history-read.types.js";
 import { prepareGatewaySessionStoreReadSourcesAsync } from "../../gateway/session-utils-store-sources.js";
 import {
@@ -7,7 +8,7 @@ import {
 } from "../../infra/worker-task-capacity.js";
 import { WorkerTaskError } from "../../infra/worker-task-pool.js";
 import { normalizeAgentId } from "../../routing/session-key.js";
-import { createDeferredCore } from "../../shared/deferred.js";
+import { readSessionTranscriptUpdateVersion } from "../../sessions/transcript-events.js";
 import { resolveOpenClawAgentSqlitePath } from "../../state/openclaw-agent-db.paths.js";
 import { captureOpenClawStateWorkerContext } from "../../state/openclaw-state-worker-context.js";
 import { getRuntimeConfig } from "../config.js";
@@ -20,6 +21,7 @@ import {
 } from "./session-accessor.sqlite-scope.js";
 import { prepareSessionTranscriptReadTargetCore } from "./session-accessor.transcript-read-target.js";
 import { readRestoredSessionTranscript } from "./session-cold-storage-read.js";
+import { createSharedHistoryReads } from "./session-history-read-sharing.js";
 import type {
   SessionHistoryDelta,
   SessionHistorySubagentFacts,
@@ -47,66 +49,52 @@ import { captureSessionTranscriptStorageEnvironment } from "./transcript-target-
 
 type ForegroundHistoryResult = SessionHistoryWorkerResult | SessionColdMetadataWorkerResult;
 
-type QueuedHistoryRead = {
-  promise: Promise<ForegroundHistoryResult>;
-  remainingReaders: number;
-};
 type AdmittedSessionHistoryDelta = SessionHistoryDelta & { assertCurrent: () => void };
-const queuedHistoryReads = new Map<string, QueuedHistoryRead>();
 let pendingHistoryReaders = 0;
 let pendingHistoryBytes = 0;
 
-function receivePage(
-  queued: QueuedHistoryRead,
-  signal?: AbortSignal,
-): Promise<ForegroundHistoryResult> {
-  queued.remainingReaders++;
-  return queued.promise.then(
-    (page) => {
-      queued.remainingReaders--;
-      signal?.throwIfAborted();
-      // Dispatch closes the group; the final receiver owns the original after earlier clones finish.
-      if (queued.remainingReaders === 0) {
-        return page;
-      }
-      if (page.kind === "rpc" && page.page.encodedResponse) {
-        // Wire bytes are immutable; each reader still owns its mutable page metadata.
-        const response = page.page.encodedResponse;
-        const { encodedMessagesDeflate, ...metadata } = page.page;
-        const copy = structuredClone({
-          ...page,
-          page: {
-            ...metadata,
-            encodedResponse: { ...response, messages: undefined, activity: undefined },
-          },
-        });
-        return {
-          ...copy,
-          page: {
-            ...copy.page,
-            encodedMessagesDeflate,
-            encodedResponse: {
-              ...copy.page.encodedResponse,
-              messages: response.messages,
-              activity: response.activity,
-            },
-          },
-        };
-      }
-      return structuredClone(page);
-    },
-    (error: unknown) => {
-      queued.remainingReaders--;
-      if (error instanceof SessionHistoryDeltaPreparationError) {
-        signal?.throwIfAborted();
-        if (queued.remainingReaders > 0) {
-          throw new SessionHistoryDeltaPreparationError(structuredClone(error.partial));
-        }
-      }
-      throw error;
-    },
-  );
+/** Every receiver of a shared page but the last owns a copy; the last keeps the original. */
+function copyHistoryResult(page: ForegroundHistoryResult): ForegroundHistoryResult {
+  if (page.kind === "rpc" && page.page.encodedResponse) {
+    // Wire bytes are immutable; each reader still owns its mutable page metadata.
+    const response = page.page.encodedResponse;
+    const { encodedMessagesDeflate, ...metadata } = page.page;
+    const copy = structuredClone({
+      ...page,
+      page: {
+        ...metadata,
+        encodedResponse: { ...response, messages: undefined, activity: undefined },
+      },
+    });
+    return {
+      ...copy,
+      page: {
+        ...copy.page,
+        encodedMessagesDeflate,
+        encodedResponse: {
+          ...copy.page.encodedResponse,
+          messages: response.messages,
+          activity: response.activity,
+        },
+      },
+    };
+  }
+  return structuredClone(page);
 }
+
+/** Page loads a client repeats as the user scrolls or reopens a chat; only these supersede. */
+const SUPERSEDABLE_HISTORY_METHODS: ReadonlySet<string> = new Set(["chat.history", "chat.startup"]);
+
+// Identical reads share one worker read: a queued one, or a running one when no transcript write
+// has happened since its snapshot began, so a caller never misses a write it already saw.
+const sharedHistoryReads = createSharedHistoryReads<ForegroundHistoryResult>({
+  currentVersion: readSessionTranscriptUpdateVersion,
+  copy: copyHistoryResult,
+  copyError: (error, othersRemaining) =>
+    othersRemaining && error instanceof SessionHistoryDeltaPreparationError
+      ? new SessionHistoryDeltaPreparationError(structuredClone(error.partial))
+      : error,
+});
 
 function readQueuedHistory(
   input: SessionTranscriptHistoryWorkerInput | SessionColdMetadataWorkerInput,
@@ -114,39 +102,33 @@ function readQueuedHistory(
   owner: SessionHistoryWorkerDatabase,
   signal?: AbortSignal,
 ): Promise<ForegroundHistoryResult> {
-  signal?.throwIfAborted();
-  const existing = queuedHistoryReads.get(key);
-  if (existing) {
-    return receivePage(existing, signal);
-  }
-  const pending = createDeferredCore<ForegroundHistoryResult>();
-  const queued = { promise: pending.promise, remainingReaders: 0 };
-  queuedHistoryReads.set(key, queued);
-  const forget = () => {
-    if (queuedHistoryReads.get(key) === queued) {
-      queuedHistoryReads.delete(key);
-    }
-  };
-  const operation =
-    input.kind === "cold-metadata"
-      ? owner.readColdMetadata({ sessionId: input.sessionId, env: input.env })
-      : owner.run(() => {
-          // Page callers cannot join a SQLite snapshot that has already started.
-          forget();
-          return input;
-        }, key.length * 2);
-  // Initial metadata probes share only in-flight work; queued restores bypass this map.
-  void operation.then(
-    (result) => {
-      forget();
-      pending.resolve(result);
-    },
-    (error: unknown) => {
-      forget();
-      pending.reject(error);
+  // One connection keeps at most one history page read per session waiting; a newer page request
+  // replaces it. Other methods that read history (a turn, a message lookup) are never replaced.
+  const request = getGatewayRequestLogContext();
+  const readOwner =
+    request?.sessionKey && SUPERSEDABLE_HISTORY_METHODS.has(request.method)
+      ? `${request.connId}\u0000${request.sessionKey}`
+      : undefined;
+  return sharedHistoryReads.read(
+    key,
+    ({ signal: readSignal, started }) =>
+      input.kind === "cold-metadata"
+        ? // Initial metadata probes share only in-flight work; queued restores bypass sharing.
+          owner.readColdMetadata({ sessionId: input.sessionId, env: input.env })
+        : owner.run(
+            () => {
+              started();
+              return input;
+            },
+            key.length * 2,
+            readSignal,
+          ),
+    {
+      ...(readOwner ? { owner: readOwner } : {}),
+      ...(request?.requestId ? { group: `${request.connId}\u0000${request.requestId}` } : {}),
+      ...(signal ? { signal } : {}),
     },
   );
-  return receivePage(queued, signal);
 }
 
 function captureHistoryRequest(request: SessionHistoryWorkerRequest): SessionHistoryWorkerRequest {

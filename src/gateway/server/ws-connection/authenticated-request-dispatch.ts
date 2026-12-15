@@ -37,6 +37,7 @@ import {
 import { captureGatewayDeviceRevocation } from "../../device-revocation.js";
 import { errorShapeFromError } from "../../error-shape.js";
 import { createExpectedProfileBinding } from "../../expected-profile.js";
+import { gatewayStartBusyError, resolveGatewayBusyError } from "../../gateway-busy-error.js";
 import { hasCurrentRemoteControlUiIngress } from "../../ingress-attribution.js";
 import {
   isOpenClawIdTunnelPrincipalCurrent,
@@ -561,17 +562,7 @@ export function createGatewayAuthenticatedRequestDispatcher(params: {
             );
             if (!start) {
               timing.queueMs = 0;
-              respond(
-                false,
-                undefined,
-                errorShape(
-                  ErrorCodes.UNAVAILABLE,
-                  "The server is busy. Please try again in a moment.",
-                  {
-                    retryable: true,
-                  },
-                ),
-              );
+              respond(false, undefined, gatewayStartBusyError());
               return;
             }
             try {
@@ -588,7 +579,12 @@ export function createGatewayAuthenticatedRequestDispatcher(params: {
             return;
           }
           timing.handlerStartedAt = performance.now();
-          const logContext = { method: req.method, connId, ...(sessionKey ? { sessionKey } : {}) };
+          const logContext = {
+            method: req.method,
+            connId,
+            requestId: req.id,
+            ...(sessionKey ? { sessionKey } : {}),
+          };
           await runOutsideGatewayRootWorkAdmission(() =>
             runWithGatewayRequestLogContext(logContext, () =>
               handleGatewayRequest(
@@ -635,6 +631,7 @@ export function createGatewayAuthenticatedRequestDispatcher(params: {
             undefined,
             staleInstall?.error ??
               workerCapacityErrorShape(err, req.method) ??
+              resolveGatewayBusyError(err, req.method) ??
               errorShapeFromError(ErrorCodes.UNAVAILABLE, err, {
                 message: formatForLog(err),
                 ...(err instanceof GatewayClientRequestError
