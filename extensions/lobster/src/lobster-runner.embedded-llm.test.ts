@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { toErrorObject as toLintErrorObject } from "openclaw/plugin-sdk/error-runtime";
+import { listDirectoryTreeStrict } from "openclaw/plugin-sdk/file-access-runtime";
 import { useAutoCleanupTempDirTracker } from "openclaw/plugin-sdk/test-env";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LobsterCheckpointProvenance } from "./lobster-checkpoint-provenance.js";
@@ -341,7 +342,9 @@ describe("createEmbeddedLobsterRunner embedded LLM route", () => {
 
     async function jsonFiles(dir: string): Promise<string[]> {
       try {
-        return (await fs.readdir(dir, { recursive: true })).filter((f) => f.endsWith(".json"));
+        return (await listDirectoryTreeStrict(dir))
+          .map((entry) => entry.relativePath)
+          .filter((f) => f.endsWith(".json"));
       } catch {
         return [];
       }

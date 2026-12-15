@@ -54,7 +54,8 @@ test("preparation passes the plugin timeout to the declaration worker", () => {
       write("extensions/" + id + "/tsconfig.json", JSON.stringify({ files: [entry + ".ts"] }));
       write("extensions/" + id + "/" + entry + ".ts", "export const value = 1;");
     }
-    // Controlled compiler boundary: emit a complete SDK receipt, then keep the
+    // Controlled compiler boundary: emit a complete SDK receipt (inputs plus the
+    // lookups that read them), then keep the
     // plugin worker alive. The real preparer must apply its configured deadline.
     write(
       "scripts/compile-extension-boundary.mts",
@@ -63,7 +64,7 @@ test("preparation passes the plugin timeout to the declaration worker", () => {
         "const r = JSON.parse(process.argv[2]);",
         'if (r.configFile.startsWith("extensions/")) { setInterval(() => {}, 1000); } else {',
         'for (const f of [r.inputReceipt, r.compilerOptions.outDir + "/src/plugin-sdk/core.d.ts"]) {',
-        'fs.mkdirSync(path.dirname(f), {recursive:true}); fs.writeFileSync(f, JSON.stringify({inputs:["src/plugin-sdk/core.ts"]})); console.log("TSFILE: " + path.resolve(f)); } }',
+        'fs.mkdirSync(path.dirname(f), {recursive:true}); fs.writeFileSync(f, JSON.stringify({inputs:["src/plugin-sdk/core.ts"],lookups:[{kind:"readFile",path:"src/plugin-sdk/core.ts",result:true}]})); console.log("TSFILE: " + path.resolve(f)); } }',
       ].join("\n"),
     );
     const result = spawnSync(
