@@ -48,6 +48,10 @@ export function ChatRunFailureNotice(props: {
   repeatCount?: number;
   onRetry?: () => void;
   onStartNewSession?: () => void;
+  /** Resend a turn the Gateway was too busy to start, under its saved retry key. */
+  onRetryTurn?: () => void;
+  /** Discard a turn the Gateway was too busy to start. */
+  onCancelTurn?: () => void;
 }) {
   const panelId = `chat-run-failure-${++nextPanelId}`;
   const [line, setLine] = createSignal<HTMLElement>();
@@ -184,6 +188,25 @@ export function ChatRunFailureNotice(props: {
             >
               {t("chat.recovery.startNewSession")}
             </button>
+          </Match>
+          <Match when={props.onRetryTurn}>
+            <span class="chat-run-failure__turn-actions" data-failed-turn-actions="">
+              <button
+                type="button"
+                class="btn primary btn--sm chat-run-failure__retry"
+                onClick={() => props.onRetryTurn?.()}
+              >
+                <Icon name="refresh" />
+                {t("common.retry")}
+              </button>
+              <button
+                type="button"
+                class="btn btn--sm chat-run-failure__cancel"
+                onClick={() => props.onCancelTurn?.()}
+              >
+                {t("common.cancel")}
+              </button>
+            </span>
           </Match>
           <Match when={props.onRetry}>
             <button

@@ -23,17 +23,34 @@ import { HARNESS_UPDATE_REQUIRED_CODE, readRunFailureCause } from "../shared/run
 import { isSkillReadRecoveryMessage } from "../skills/skill-read-error.js";
 import { sanitizeSessionRunError, truncateSessionRunError } from "./session-run-error-format.js";
 import {
+  isWorkerBusyFailureText,
   renderManagedWorktreeFailureCopy,
   STATE_CONTENTION_SUMMARY,
+  WORKER_BUSY_SUMMARY,
 } from "./session-run-error-presentation.js";
 
 const RUN_FAILED_BEFORE_REPLY_TRANSCRIPT_TYPE = "run-failed-before-reply";
+
+/**
+ * A worker queue, a worker deadline or the Gateway start queue stopped the turn before the model
+ * ran. Lifecycle events carry the error as text, so the text is matched as well as the type.
+ */
+export function isWorkerBusyFailure(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 8 && current instanceof Error; depth++) {
+    if (current instanceof WorkerTaskError) {
+      return current.code !== "failed";
+    }
+    current = current.cause;
+  }
+  return typeof error === "string" && isWorkerBusyFailureText(error);
+}
 
 type GatewaySessionRunFailure = {
   target: SessionTranscriptWriteScope & { sessionId: string };
   runId: string;
   error: unknown;
-  errorKind?: "state_contention";
+  errorKind?: "state_contention" | "worker_busy";
   suppressErrorNotice?: boolean;
   /** Host-authored copy already shown to the requester; wins over error-derived copy. */
   notice?: string;
@@ -78,31 +95,37 @@ export async function recordGatewaySessionRunFailure(
     (sanitized === PROVIDER_CYBER_POLICY_NOTICE ? sanitized : undefined);
   const error = truncateSessionRunError(sanitized, 512);
   const cause = readRunFailureCause(params.errorObservation);
+  // A busy Gateway stopped the turn before the model ran: say so, and let the user retry it.
+  const errorKind =
+    params.errorKind ??
+    (!params.notice && isWorkerBusyFailure(params.error) ? "worker_busy" : undefined);
   const content =
-    params.errorKind === "state_contention"
+    errorKind === "state_contention"
       ? STATE_CONTENTION_SUMMARY
-      : (params.notice ??
-        renderAssistantRequestFailureCopy({ storageFailure }) ??
-        renderManagedWorktreeFailureCopy(sanitized) ??
-        cyberPolicyNotice ??
-        // A host-created update error's message is the instruction the user needs.
-        (cause?.code === HARNESS_UPDATE_REQUIRED_CODE ? sanitized : undefined) ??
-        renderCodexAppServerFailureCopy(sanitized) ??
-        (isProviderRefusalNoticeText(sanitized)
-          ? `Your request couldn't be completed: ${sanitized}`
-          : undefined) ??
-        (isHostMissingReplyNoticeText(sanitized) ? sanitized : undefined) ??
-        (isSkillReadRecoveryMessage(sanitized.replace(/^⚠️ /u, "")) ? sanitized : undefined) ??
-        renderRecordedAssistantFailureCopy(
-          {
-            errorMessage: sanitized,
-            observedFailure: observation
-              ? { code: observation.providerErrorCode, reason: observation.failoverReason }
-              : undefined,
-          },
-          { includeRawFormatDetails: false },
-        ) ??
-        "Your request couldn't be completed.");
+      : errorKind === "worker_busy"
+        ? WORKER_BUSY_SUMMARY
+        : (params.notice ??
+          renderAssistantRequestFailureCopy({ storageFailure }) ??
+          renderManagedWorktreeFailureCopy(sanitized) ??
+          cyberPolicyNotice ??
+          // A host-created update error's message is the instruction the user needs.
+          (cause?.code === HARNESS_UPDATE_REQUIRED_CODE ? sanitized : undefined) ??
+          renderCodexAppServerFailureCopy(sanitized) ??
+          (isProviderRefusalNoticeText(sanitized)
+            ? `Your request couldn't be completed: ${sanitized}`
+            : undefined) ??
+          (isHostMissingReplyNoticeText(sanitized) ? sanitized : undefined) ??
+          (isSkillReadRecoveryMessage(sanitized.replace(/^⚠️ /u, "")) ? sanitized : undefined) ??
+          renderRecordedAssistantFailureCopy(
+            {
+              errorMessage: sanitized,
+              observedFailure: observation
+                ? { code: observation.providerErrorCode, reason: observation.failoverReason }
+                : undefined,
+            },
+            { includeRawFormatDetails: false },
+          ) ??
+          "Your request couldn't be completed.");
   const report: CustomMessageReportAppend = {
     customType: RUN_FAILED_BEFORE_REPLY_TRANSCRIPT_TYPE,
     content,
@@ -114,11 +137,14 @@ export async function recordGatewaySessionRunFailure(
       // A missing answer is not a failure: its own sentence is the card's title, as on channels.
       ...(params.summaryAsTitle ||
       isHostMissingReplyNoticeText(content) ||
-      (cyberPolicyNotice && !params.notice && !params.errorKind)
+      (cyberPolicyNotice && !params.notice && !errorKind)
         ? { summaryAsTitle: true }
         : {}),
-      ...(params.desktopNotice ? { desktopNotice: params.desktopNotice } : {}),
-      ...(params.errorKind ? { errorKind: params.errorKind } : {}),
+      ...(params.desktopNotice && errorKind !== "worker_busy"
+        ? { desktopNotice: params.desktopNotice }
+        : {}),
+      ...(errorKind ? { errorKind } : {}),
+      ...(errorKind === "worker_busy" ? { retryable: true } : {}),
       ...(cause ? { cause } : {}),
       ...(workerTiming ? { worker: workerTiming } : {}),
     },

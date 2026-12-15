@@ -144,6 +144,8 @@ export type ChatPageHost = ChatHost &
     handleAbortChat: (options?: Parameters<typeof handleAbortChat>[1]) => Promise<void>;
     removeQueuedMessage: (id: string, source?: "remove" | "discard") => void;
     retryQueuedChatMessage: (id: string) => Promise<void>;
+    /** Retry or cancel a turn the Gateway was too busy to start. */
+    resolveFailedChatTurn?: (runId: string, action: "retry" | "cancel") => Promise<void>;
     steerQueuedChatMessage: (id: string) => Promise<void>;
     moveQueuedChatMessage: (id: string, targetId: string) => void;
     editQueuedChatMessage: (id: string) => void;

@@ -119,8 +119,10 @@ export function selectTranscriptReport(
   selection: TranscriptReportSelection,
 ): PreparedTranscriptReport {
   const suppressed =
-    selection.kind === "assistant" &&
-    branch.path.some((entry) => entry.assistantResponseId === selection.responseId);
+    selection.kind === "assistant"
+      ? branch.path.some((entry) => entry.assistantResponseId === selection.responseId)
+      : selection.suppressWhenAssistantRun !== undefined &&
+        branch.path.some((entry) => entry.assistantRunId === selection.suppressWhenAssistantRun);
   return {
     appendParentId: branch.appendParentId,
     suppressed,

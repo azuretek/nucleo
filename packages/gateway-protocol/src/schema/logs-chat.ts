@@ -331,6 +331,29 @@ export const ChatSteerResultSchema = Type.Union([
   ChatQueuedSteerResultSchema,
 ]);
 
+/**
+ * Retry or cancel a turn the Gateway was too busy to start. Retry answers the idempotency key and
+ * text to resend; every retry of one turn gets the same key, so the turn can run at most once.
+ */
+export const ChatFailedTurnParamsSchema = closedObject({
+  sessionKey: NonEmptyString,
+  agentId: Type.Optional(NonEmptyString),
+  runId: Type.String({ minLength: 1, maxLength: CHAT_INPUT_RUN_ID_MAX_CHARS }),
+  action: Type.Union([Type.Literal("retry"), Type.Literal("cancel")]),
+});
+
+export const ChatFailedTurnResultSchema = Type.Union([
+  closedObject({
+    status: Type.Literal("retry"),
+    idempotencyKey: NonEmptyString,
+    message: Type.String(),
+  }),
+  closedObject({ status: Type.Literal("cancelled") }),
+]);
+
+export type ChatFailedTurnParams = Static<typeof ChatFailedTurnParamsSchema>;
+export type ChatFailedTurnResult = Static<typeof ChatFailedTurnResultSchema>;
+
 export type ChatSteerResult = Static<typeof ChatSteerResultSchema>;
 export type ChatSteerNowParams = Static<typeof ChatSteerNowParamsSchema>;
 export type ChatSteerNowResult = Static<typeof ChatSteerNowResultSchema>;

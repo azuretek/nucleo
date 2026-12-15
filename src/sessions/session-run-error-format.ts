@@ -6,7 +6,11 @@ import { renderUserFacingText } from "../agents/embedded-agent-helpers/user-faci
 import { renderStorageFailureSummary } from "../agents/failover/assistant-request-failure-copy.js";
 import { classifyGatewayStorageFailure } from "../infra/sqlite-error-diagnostics.js";
 import { redactSensitiveText } from "../logging/redact.js";
-import { STATE_CONTENTION_SUMMARY } from "./session-run-error-presentation.js";
+import {
+  isWorkerBusyFailureText,
+  STATE_CONTENTION_SUMMARY,
+  WORKER_BUSY_SUMMARY,
+} from "./session-run-error-presentation.js";
 
 const SESSION_RUN_ERROR_MAX_CHARS = 160;
 
@@ -48,6 +52,9 @@ export function resolveSessionRunError(
   }
   if (outcome.errorKind === "state_contention") {
     return STATE_CONTENTION_SUMMARY;
+  }
+  if (outcome.errorKind === "worker_busy" || isWorkerBusyFailureText(outcome.error)) {
+    return WORKER_BUSY_SUMMARY;
   }
   const error =
     renderStorageFailureSummary(classifyGatewayStorageFailure(outcome.error)) ??
