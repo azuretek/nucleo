@@ -158,6 +158,7 @@ async function reconcileStartupOrphans(
             // A recovery-only receipt identity must not suppress the notice after partial output.
             runId: `startup-orphan:${entry.sessionId}:${entry.lifecycleRunId ?? entry.startedAt}`,
             error: outcome.error,
+            source: "startup-session-migration",
             assertCommitAllowed: assertOwnerless,
             settleStartupSession: () => {
               const current = readSessionEntryRow(connection, sessionKey)?.entry;

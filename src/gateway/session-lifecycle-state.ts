@@ -570,6 +570,7 @@ export async function persistGatewaySessionLifecycleEvent(params: {
       runId,
       error,
       errorKind,
+      source: "session-lifecycle",
       assertCommitAllowed: params.assertCommitAllowed,
     });
   }

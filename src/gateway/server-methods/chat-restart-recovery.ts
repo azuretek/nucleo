@@ -548,6 +548,7 @@ export async function terminalizeRestartSafeChatAdmission(
       runId: params.clientRunId,
       error: params.error,
       errorKind: params.errorKind,
+      source: "chat-restart-recovery",
     }).catch((error: unknown) => {
       // The claim is already settled; report failure must not trigger a competing terminal write.
       log.warn(`Failed to record restart-safe chat failure notice: ${boundedWorkerError(error)}`);

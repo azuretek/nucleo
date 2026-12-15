@@ -31,6 +31,7 @@ describe("a turn stopped by a busy server", () => {
         storePath: "/tmp/x",
       },
       runId: "run-1",
+      source: "session-lifecycle",
       error:
         "WorkerTaskError: worker task did not start in time (pool=Session model context, queued 15003 ms, running 0 ms)",
     });
@@ -59,6 +60,7 @@ describe("a turn stopped by a busy server", () => {
         storePath: "/tmp/x",
       },
       runId: "run-2",
+      source: "session-lifecycle",
       error: "provider rejected the request",
     });
     expect(appended).toEqual([
@@ -86,6 +88,7 @@ describe("a busy worker failure inside a wrapper", () => {
         storePath: "/tmp/x",
       },
       runId: "run-nested",
+      source: "session-lifecycle",
       error: new AggregateError(
         [new Error("cleanup failed"), new Error("turn stopped", { cause: busy })],
         "turn failed",

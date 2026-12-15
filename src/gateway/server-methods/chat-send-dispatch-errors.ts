@@ -11,10 +11,7 @@ import {
   WORKER_BUSY_SUMMARY,
   resolveStateContentionPresentation,
 } from "../../sessions/session-run-error-presentation.js";
-import {
-  readWorkerTaskFailureTiming,
-  recordGatewaySessionRunFailure,
-} from "../../sessions/session-run-error.js";
+import { recordGatewaySessionRunFailure } from "../../sessions/session-run-error.js";
 import type { UserTurnTranscriptRecorder } from "../../sessions/user-turn-transcript.js";
 import { captureAgentJobSession, setGatewayDedupeEntry } from "../agent-turn/agent-job.js";
 import { ExpectedProfileMismatchError } from "../expected-profile.js";
@@ -331,14 +328,6 @@ export function createChatSendDispatchErrorLifecycle(params: {
       abortMarkerAtDispatchReject === undefined &&
       !agentTerminalPersistenceOwnedAtDispatchReject
     ) {
-      const workerTiming = readWorkerTaskFailureTiming(err);
-      if (workerTiming) {
-        // Name the pool and the queue/run split when a busy refusal is recorded, so a later
-        // report can tell a run deadline from a start-queue wait instead of only "busy".
-        context.logGateway.warn(
-          `chat.send worker busy pool=${workerTiming.pool} queuedMs=${workerTiming.queuedMs} runMs=${workerTiming.runMs} runId=${clientRunId}`,
-        );
-      }
       pendingDispatchLifecycleError = {
         endedAt: Date.now(),
         error: findWorkerTaskError(err) ? String(findWorkerTaskError(err)) : errorMessage,
@@ -460,6 +449,7 @@ export function createChatSendDispatchErrorLifecycle(params: {
           },
           runId: clientRunId,
           error: dispatchError.cause ?? dispatchError.error,
+          source: "chat.send",
         });
         emitSessionsChanged(context, {
           sessionKey,

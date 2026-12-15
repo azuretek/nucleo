@@ -51,6 +51,28 @@ describe("worker task queue budget", () => {
     expect(elapsedMs).toBeLessThan(5_000);
   });
 
+  it("names its pool when it refuses a task at capacity", async () => {
+    const pool = new WorkerTaskPool<PoolFixtureInput, PoolFixtureResult>({
+      workerUrl,
+      name: "Queue budget pool",
+      maxWorkers: 1,
+      maxPendingTasks: 1,
+    });
+    pools.push(pool);
+    const counters = new Int32Array(new SharedArrayBuffer(8));
+    const active = pool.run({ label: "active", counters: counters.buffer, wait: true }, {});
+    await expect.poll(() => Atomics.load(counters, 0)).toBe(1);
+    const error = await pool.run({ label: "refused" }, {}).catch((e: unknown) => e);
+    release(counters);
+    await active;
+    expect(error).toBeInstanceOf(WorkerTaskError);
+    const failure = error as WorkerTaskError;
+    expect(failure.code).toBe("overloaded");
+    // The refusal kind and the pool both survive into the logged message.
+    expect(failure.message).toContain("worker task capacity reached");
+    expect(failure.message).toContain("pool=Queue budget pool");
+  });
+
   it("starts the execution deadline when the task starts, not when it was queued", async () => {
     const pool = createPool();
     const first = new Int32Array(new SharedArrayBuffer(8));

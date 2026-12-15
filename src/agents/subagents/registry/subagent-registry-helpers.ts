@@ -241,6 +241,7 @@ export async function persistSubagentSessionTiming(
         },
         runId: entry.runId,
         error: entry.execution.outcome?.error,
+        source: "subagent-registry",
         assertCommitAllowed,
       });
     }
