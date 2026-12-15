@@ -824,6 +824,50 @@ describe("modelsStatusCommand auth overview", () => {
     expect(localRuntime.exit).not.toHaveBeenCalledWith(1);
   });
 
+  // OpenAI serves nano only on the Platform API, so an OAuth-only setup is
+  // reported as missing the API key it needs rather than as ready, including when
+  // the catalog observes the manifest's Platform row.
+  it.each([
+    ["no observed route", []],
+    [
+      "an observed Platform row",
+      [
+        {
+          ...row("openai", "gpt-5.4-nano"),
+          api: "openai-responses",
+          baseUrl: "https://api.openai.com/v1",
+        },
+      ],
+    ],
+  ] as const)(
+    "reports an OAuth-only contract-less first-party id with %s as missing API-key auth",
+    async (_name, catalog) => {
+      configureStatus({
+        primary: "openai/gpt-5.4-nano",
+        profiles: {
+          "openai:subscription": createOAuthRefreshCredential({
+            expires: Date.now() + 10 * 60_000,
+          }),
+        },
+        authOrder: ["openai:subscription"],
+        catalog: [...catalog],
+      });
+
+      const { runtime, payload } = await jsonStatus({ check: true });
+
+      expect(payload.auth.modelRouteIssues).toEqual([
+        {
+          kind: "missing-auth",
+          provider: "openai",
+          model: "gpt-5.4-nano",
+          authRequirement: "api-key",
+          message: "No usable api-key authentication is available for openai/gpt-5.4-nano.",
+        },
+      ]);
+      expect(runtime.exit).toHaveBeenCalledWith(1);
+    },
+  );
+
   it("keeps model status independent of differently cased routes", async () => {
     const responsesId = "rEaDeR";
     const baseUrl = "https://models.example.test/v1";
