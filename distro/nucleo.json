@@ -774,7 +774,8 @@
     "SECURITY.md",
     "VISION.md",
     "CHANGELOG.md",
-    ".github/ISSUE_TEMPLATE"
+    ".github/ISSUE_TEMPLATE",
+    ".github/CODEOWNERS"
   ],
   "notifyScript": "/home/USER/.claude/skills/notify/scripts/notify.mjs",
   "lintScopeNeutralPaths": [
