@@ -622,6 +622,8 @@ const E2E_TYPED_RUNTIME_ENTRIES = {
   "state/openclaw-agent-db-disposal": "src/state/openclaw-agent-db-disposal.ts",
   "state/openclaw-agent-db": "src/state/openclaw-agent-db.ts",
   "state/openclaw-agent-db.paths": "src/state/openclaw-agent-db.paths.ts",
+  // The suite publishes its config the way Gateway startup does before a run reads it.
+  "config/runtime-snapshot": "src/config/runtime-snapshot.ts",
 } as const;
 
 const E2E_TYPED_RUNTIME_ENTRY_NAMES = new Set<string>(Object.keys(E2E_TYPED_RUNTIME_ENTRIES));
