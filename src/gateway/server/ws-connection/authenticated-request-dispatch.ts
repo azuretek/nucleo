@@ -51,7 +51,10 @@ import {
 import type { GatewayWsClient } from "../ws-types.js";
 import type { GatewayWsMessageHandlerParams } from "./message-handler-types.js";
 import { createGatewayRpcDiagnostics } from "./request-diagnostics.js";
-import { scheduleGatewayRequestStart } from "./request-start.js";
+import {
+  describeGatewayRequestStartPressure,
+  scheduleGatewayRequestStart,
+} from "./request-start.js";
 import { isUnauthorizedRoleError, UnauthorizedFloodGuard } from "./unauthorized-flood-guard.js";
 
 const loadGatewayServerMethods = createLazyPromise(
@@ -420,6 +423,10 @@ export function createGatewayAuthenticatedRequestDispatcher(params: {
             const start = scheduleGatewayRequestStart(frameBytes, req, connId);
             if (!start) {
               timing.queueMs = 0;
+              // The client only sees "busy"; this line says it was the start queue and how full.
+              logGateway.warn(
+                `request start busy method=${req.method}${sessionKey ? ` session=${sessionKey}` : ""} ${describeGatewayRequestStartPressure()}`,
+              );
               respondWithAuthority(false, undefined, gatewayStartBusyError());
               return;
             }

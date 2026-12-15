@@ -67,6 +67,14 @@ async function grantStarts(first: RequestStart): Promise<void> {
   active = false;
 }
 
+/** How full the waiting budgets are, for the line that records a refused start. */
+export function describeGatewayRequestStartPressure(): string {
+  return (
+    `work=${workBudget.count}/${workBudget.maxCount} workBytes=${workBudget.bytes}/${workBudget.maxBytes}` +
+    ` control=${controlBudget.count}/${controlBudget.maxCount} pending=${pending.length}`
+  );
+}
+
 /** Grants operator router-start permission, or null when its waiting budget is exhausted. */
 export function scheduleGatewayRequestStart(
   frameBytes: number,

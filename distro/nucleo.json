@@ -56,6 +56,21 @@
   "gatePartsNote": "CI runs the lint and tests gate steps as one parallel job per entry of lintParts and testParts; scripts/gate-parts.mjs says what each selector runs and refuses a list that leaves work out or runs it twice. The lint split is the one upstream's CI uses on hosted runners.",
   "patches": [
     {
+      "n": 58,
+      "pr": 0,
+      "branch": "fix/busy-refusal-logs",
+      "runner": "repo",
+      "subject": "log every busy refusal with the path, pool and limit that refused it",
+      "featureOrFix": "every busy failed-run notice logs one line naming the owner that recorded it, the pool, its queue and run time, the session and the run, read back from the error text when the failure arrived as a string; the session history admission names the limit that was full; a refused gateway request start logs the method and how full the start budgets were",
+      "tests": [
+        "src/sessions/session-run-error.busy-log.test.ts",
+        "src/sessions/session-run-error.timing.test.ts",
+        "src/sessions/session-run-error.worker-busy.test.ts",
+        "src/infra/worker-task-pool.queue-budget.test.ts",
+        "src/gateway/server/ws-connection/request-start.pressure.test.ts"
+      ]
+    },
+    {
       "n": 57,
       "pr": 200,
       "branch": "fix/queued-turn-start",
