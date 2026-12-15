@@ -32,6 +32,7 @@ it("persists storage worker memory guidance for a native worker OOM", async () =
       target: scope,
       runId: "oom-run",
       error: workerFailure,
+      source: "session-lifecycle",
     });
     await waitForSessionTranscriptProjection(scope);
 
@@ -66,6 +67,7 @@ it.each([{ generation: "new" }, { generation: "existing" }])(
           target: scope,
           runId: "failed-run",
           error: "Synthetic run failure",
+          source: "session-lifecycle",
         });
       } else {
         await source.appendCustomMessageEntryAsync(

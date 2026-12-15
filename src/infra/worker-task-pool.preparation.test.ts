@@ -173,6 +173,25 @@ it.each([
     await Promise.allSettled(held);
   }
 });
+it("names its pool when it refuses a task at capacity", async () => {
+  const pool = createPool({ name: "Queue budget pool", maxPendingTasks: 1 });
+  const gate = createDeferredCore<string>();
+  const held = pool.run(() => gate.promise, {});
+  try {
+    const error = await pool.run("refused", {}).catch((failure: unknown) => failure);
+    assert(error instanceof WorkerTaskError);
+    expect(error.code).toBe("overloaded");
+    // The refusal kind, the limit and the pool all survive into the logged message.
+    expect(error.message).toContain("worker task capacity reached [");
+    expect(error.message).toContain("pendingTasks=1 maxPendingTasks=1");
+    expect(error.message).toContain("(pool=Queue budget pool, queued 0 ms, running 0 ms)");
+    expect(error).toMatchObject({ pool: "Queue budget pool", queuedMs: 0, runMs: 0 });
+  } finally {
+    gate.resolve("released");
+    await held;
+  }
+});
+
 beforeEach(() => {
   workers.splice(0);
   cleanup.mockReset().mockResolvedValue();

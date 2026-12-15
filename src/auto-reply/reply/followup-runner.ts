@@ -530,6 +530,7 @@ export function createFollowupRunner(
                 },
                 runId,
                 error,
+                source: "followup-runner",
                 notice,
               }),
           });

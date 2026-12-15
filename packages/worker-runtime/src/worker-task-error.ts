@@ -32,6 +32,20 @@ export class WorkerTaskError extends Error {
   }
 }
 
+const WORKER_TASK_TIMING_TEXT = /\(pool=([^,()]+), queued (\d+) ms, running (\d+) ms\)/;
+
+/**
+ * Lifecycle events carry a failure as text, so read the timing back from the suffix the
+ * constructor above writes. One owner for the format and its parser.
+ */
+export function readWorkerTaskTimingText(text: string): WorkerTaskTiming | undefined {
+  const match = WORKER_TASK_TIMING_TEXT.exec(text);
+  const [pool, queuedMs, runMs] = [match?.[1], match?.[2], match?.[3]];
+  return pool !== undefined && queuedMs !== undefined && runMs !== undefined
+    ? { pool: pool.trim(), queuedMs: Number(queuedMs), runMs: Number(runMs) }
+    : undefined;
+}
+
 /** A pool-raised failure names the pool and splits queue wait from run time. */
 export function workerTaskTiming(
   pool: string,

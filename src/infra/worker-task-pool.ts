@@ -8,7 +8,11 @@ import type {
   OwnedWorkerTaskOptions,
 } from "./worker-task-pool.types.js";
 
-export { WorkerTaskError } from "@openclaw/worker-runtime";
+export {
+  readWorkerTaskTimingText,
+  WorkerTaskError,
+  type WorkerTaskTiming,
+} from "@openclaw/worker-runtime";
 export type { WorkerTaskResponse } from "./worker-task-pool.types.js";
 
 /** Existing SDK surface; task custody remains an internal capability. */

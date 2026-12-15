@@ -137,6 +137,7 @@ async function withTranscript(
           target: scope,
           runId,
           error: "All model attempts failed",
+          source: "session-lifecycle",
         });
       },
     });

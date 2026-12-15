@@ -270,8 +270,11 @@ export class WorkerTaskPoolCore<Input, Output> {
       );
       return task;
     }
-    const refusal = this.admission.admitTask(task, () =>
-      this.host.describeTask?.(this.options.workerUrl, undefined, options.diagnosticOperation),
+    const refusal = this.admission.admitTask(
+      task,
+      () =>
+        this.host.describeTask?.(this.options.workerUrl, undefined, options.diagnosticOperation),
+      this.poolName,
     );
     if (refusal) {
       this.finish(task, refusal);
