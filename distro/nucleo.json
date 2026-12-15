@@ -56,6 +56,17 @@
   "gatePartsNote": "CI runs the lint and tests gate steps as one parallel job per entry of lintParts and testParts; scripts/gate-parts.mjs says what each selector runs and refuses a list that leaves work out or runs it twice. The lint split is the one upstream's CI uses on hosted runners.",
   "patches": [
     {
+      "n": 59,
+      "pr": null,
+      "branch": "nucleo/restart-auth-before-intent-read",
+      "runner": "repo",
+      "subject": "take the restart authorization before the stored intent read",
+      "featureOrFix": "a SIGUSR2 restart the Gateway authorized for itself, such as hot reload recovery, takes its authorization the moment the signal arrives, so a slow restart-intent SQLite read can no longer outlast the 5 s grant and leave the restart ignored under commands.restart=false",
+      "tests": [
+        "src/cli/gateway-cli/run-loop.test.ts"
+      ]
+    },
+    {
       "n": 58,
       "pr": null,
       "branch": "nucleo/release-notes-changed-patches",
