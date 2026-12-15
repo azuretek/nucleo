@@ -33,6 +33,8 @@ import { runWithModelFallback } from "../../dist/agents/model-fallback-runner.js
 // derived from the extension of OpenClaw's own executing module, so a
 // source-loaded graph transpiles every bundled plugin through Jiti at runtime.
 import { disposeOpenClawAgentDatabaseByPath } from "../../dist/state/openclaw-agent-db-disposal.js";
+import { isOpenClawAgentDatabaseOpen } from "../../dist/state/openclaw-agent-db.js";
+import { resolveOpenClawAgentSqlitePath } from "../../dist/state/openclaw-agent-db.paths.js";
 import type { OpenClawConfig } from "../config/config.js";
 
 type RunResult = Awaited<ReturnType<typeof runEmbeddedAgent>>;
@@ -239,6 +241,12 @@ async function runFailoverScenario(params: {
         disableTools: true,
       }),
   });
+
+  // The run targets its own store, so the default agent database under the state dir must
+  // stay closed: opening it leaves agent database custody the fixture does not own.
+  expect(isOpenClawAgentDatabaseOpen(resolveOpenClawAgentSqlitePath({ agentId: "main" }))).toBe(
+    false,
+  );
 
   return {
     outcome: outcome.outcome,

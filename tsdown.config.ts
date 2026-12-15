@@ -620,6 +620,8 @@ const E2E_TYPED_RUNTIME_ENTRIES = {
   "agents/model-fallback-runner": "src/agents/model-fallback-runner.ts",
   "agents/admitted-run-context": "src/agents/admitted-run-context.ts",
   "state/openclaw-agent-db-disposal": "src/state/openclaw-agent-db-disposal.ts",
+  "state/openclaw-agent-db": "src/state/openclaw-agent-db.ts",
+  "state/openclaw-agent-db.paths": "src/state/openclaw-agent-db.paths.ts",
 } as const;
 
 const E2E_TYPED_RUNTIME_ENTRY_NAMES = new Set<string>(Object.keys(E2E_TYPED_RUNTIME_ENTRIES));
