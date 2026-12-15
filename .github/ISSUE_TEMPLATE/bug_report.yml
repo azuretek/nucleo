@@ -1,5 +1,5 @@
 name: Bug report
-description: Report defects, including regressions, crashes, and behavior bugs.
+description: Report a defect in Núcleo, including regressions, crashes, and behavior bugs.
 title: "[Bug]: "
 labels:
   - bug
@@ -10,9 +10,9 @@ body:
         Thanks for filing this report. Keep every answer concise, reproducible, and grounded in observed evidence.
         Do not speculate or infer beyond the evidence. If a narrative section cannot be answered from the available evidence, respond with exactly `NOT_ENOUGH_INFO`.
 
-        If this is a plugin beta-release blocker, rename the issue title to `Beta blocker: <plugin-name> - <summary>` and apply the `beta-blocker` label after filing.
+        Núcleo is OpenClaw pinned to an official release plus carried patches. Knowing whether stock OpenClaw at the same release shows the bug tells us whether it is ours, upstream's, or both.
 
-        Please only report one issue per submission. Break multiple issues up into separate submissions.
+        Please only report one issue per submission.
   - type: dropdown
     id: bug_type
     attributes:
@@ -24,44 +24,30 @@ body:
         - Behavior bug (incorrect output/state without crash)
     validations:
       required: true
-  - type: dropdown
-    id: beta_blocker
-    attributes:
-      label: Beta release blocker
-      description: >
-        Choose `Yes` only if this blocks plugin compatibility during the current beta release window.
-        Selecting `Yes` does not apply the label automatically. You must also rename the issue title
-        to `Beta blocker: <plugin-name> - <summary>` for the automation to apply the `beta-blocker` label.
-      options:
-        - "No"
-        - "Yes"
-    validations:
-      required: true
   - type: textarea
     id: summary
     attributes:
       label: Summary
       description: One-sentence statement of what is broken, based only on observed evidence. If the evidence is insufficient, respond with exactly `NOT_ENOUGH_INFO`.
-      placeholder: After upgrading from 2026.2.10 to 2026.2.17, Telegram thread replies stopped posting; reproduced twice and confirmed by gateway logs.
+      placeholder: After moving from 0.0.1-dev.133 to 0.0.1-dev.135, a reopened chat no longer draws its saved transcript before the gateway answers.
     validations:
       required: true
   - type: textarea
     id: repro
     attributes:
       label: Steps to reproduce
-      description: Provide the shortest repeatable reproduction steps supported by direct observation. If the steps cannot be grounded from the evidence, respond with exactly `NOT_ENOUGH_INFO`.
+      description: Provide the shortest deterministic repro path supported by direct observation. If the repro path cannot be grounded from the evidence, respond with exactly `NOT_ENOUGH_INFO`.
       placeholder: |
-        1. Start OpenClaw 2026.2.17 with the attached config.
-        2. Send a Telegram thread reply in the affected chat.
-        3. Observe no reply and confirm the attached `reply target not found` log line.
+        1. Run ghcr.io/azuretek/nucleo-gateway:0.0.1-dev.135 with the attached config.
+        2. Open a chat with saved history in the Control UI and reload the page.
+        3. Observe the empty pane until the gateway answers, and the attached log lines.
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
       label: Expected behavior
-      description: State the expected result using a concrete reference such as prior observed behavior, attached docs, or a known-good version. If no grounded reference exists, respond with exactly `NOT_ENOUGH_INFO`.
-      placeholder: In 2026.2.10, the agent posted replies in the same Telegram thread under the same workflow.
+      description: State the expected result using a concrete reference such as prior observed behavior, attached docs, or a known-good release. If no grounded reference exists, respond with exactly `NOT_ENOUGH_INFO`.
     validations:
       required: true
   - type: textarea
@@ -69,67 +55,63 @@ body:
     attributes:
       label: Actual behavior
       description: Describe only the observed result, including user-visible errors and cited evidence. If the observed result cannot be grounded from the evidence, respond with exactly `NOT_ENOUGH_INFO`.
-      placeholder: No reply is posted in the thread; the attached gateway log shows `reply target not found` at 14:23:08 UTC.
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: OpenClaw version
-      description: Exact version/build tested.
-      placeholder: <version such as 2026.2.17>
+      label: Núcleo release or image
+      description: The exact release tag or gateway image tested. `build-info.json` in the image names its commit.
+      placeholder: v0.0.1-dev.135.3a97e0e503 / ghcr.io/azuretek/nucleo-gateway:0.0.1-dev.135
     validations:
       required: true
+  - type: dropdown
+    id: upstream_repro
+    attributes:
+      label: Does stock OpenClaw at the same pinned release show it?
+      description: The pinned release is `pinnedTag` in `distro/nucleo.json`. If it does, please also report it upstream and link that report below.
+      options:
+        - Not checked
+        - "No, only Núcleo shows it"
+        - "Yes, stock OpenClaw shows it too"
+    validations:
+      required: true
+  - type: input
+    id: carried_patch
+    attributes:
+      label: Carried patch involved
+      description: Optional. The patch number or branch from `distro/nucleo.json`, if the evidence points at one.
+      placeholder: "57 fix/queued-turn-start"
+  - type: input
+    id: upstream_link
+    attributes:
+      label: Upstream report
+      description: Optional. Link to the matching openclaw/openclaw issue or PR, if one exists.
   - type: input
     id: os
     attributes:
-      label: Operating system
-      description: OS and version where this occurs.
-      placeholder: macOS 15.4 / Ubuntu 24.04 / Windows 11
+      label: Operating system and client
+      description: Where this occurs, and which client was used.
+      placeholder: Ubuntu 24.04 gateway, Chela on iOS 26 / Control UI in Chrome
     validations:
       required: true
-  - type: input
-    id: install_method
-    attributes:
-      label: Install method
-      description: How OpenClaw was installed or launched.
-      placeholder: npm global / pnpm dev / docker / mac app
   - type: input
     id: model
     attributes:
-      label: Model
-      description: Effective model under test.
-      placeholder: minimax/text-01 / openrouter/anthropic/claude-opus-4.1 / anthropic/claude-sonnet-4.5
-    validations:
-      required: true
-  - type: input
-    id: provider_chain
-    attributes:
-      label: Provider / routing chain
-      description: Effective request path through gateways, proxies, providers, or model routers.
-      placeholder: openclaw -> cloudflare-ai-gateway -> minimax
-    validations:
-      required: true
-  - type: textarea
-    id: provider_setup_details
-    attributes:
-      label: Additional provider/model setup details
-      description: Optional. Include redacted routing details, per-agent overrides, auth-profile interactions, env/config context, or anything else needed to explain the effective provider/model setup. Do not include API keys, tokens, or passwords.
-      placeholder: |
-        Default route is openclaw -> cloudflare-ai-gateway -> minimax.
-        Previous setup was openclaw -> cloudflare-ai-gateway -> openrouter -> minimax.
-        Relevant config lives in ~/.openclaw/openclaw.json under models.providers.minimax and models.providers.cloudflare-ai-gateway.
+      label: Model and provider
+      description: Effective model and routing under test, if the bug involves a model call.
+      placeholder: anthropic/claude-sonnet-5-5
   - type: textarea
     id: logs
     attributes:
       label: Logs
-      description: Include the redacted logs or version comparisons that support the grounded answers above.
+      description: Include the redacted logs that support the answers above. Do not include API keys, tokens, or passwords.
       render: shell
   - type: textarea
     id: screenshots_evidence
     attributes:
       label: Screenshots, recordings, and evidence
-      description: Include screenshots, recordings, docs, or other evidence that support the grounded answers above.
+      description: Include screenshots, recordings, or other evidence that support the answers above.
   - type: textarea
     id: impact
     attributes:
@@ -137,19 +119,13 @@ body:
       description: |
         Explain who is affected, how severe it is, how often it happens, and the practical consequence using only observed evidence.
         If any part cannot be grounded from the evidence, respond with exactly `NOT_ENOUGH_INFO`.
-        Include:
-        - Affected users/systems/channels
-        - Severity (annoying, blocks workflow, data risk, etc.)
-        - Frequency (always/intermittent/edge case)
-        - Consequence (missed messages, failed onboarding, extra cost, etc.)
       placeholder: |
-        Affected: Telegram group users on 2026.2.17
-        Severity: High (blocks thread replies)
-        Frequency: 4/4 observed attempts
-        Consequence: Agents do not respond in the affected threads
+        Affected: every reopened chat
+        Severity: Medium (the chat looks empty for several seconds)
+        Frequency: 5/5 reloads
+        Consequence: users resend messages that were already saved
   - type: textarea
     id: additional_information
     attributes:
       label: Additional information
-      description: Add any remaining grounded context that helps triage but does not fit above. If this is a regression, include the last known good and first known bad versions when observed. If there is not enough evidence, respond with exactly `NOT_ENOUGH_INFO`.
-      placeholder: Last known good version 2026.2.10, first known bad version 2026.2.17, temporary workaround is sending a top-level message instead of a thread reply.
+      description: Any remaining grounded context. For a regression, include the last known good and first known bad releases when observed.
