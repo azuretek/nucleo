@@ -86,6 +86,8 @@ export function DevicesPage(props: { routeData?: DevicesRouteData }) {
   let execApprovalsTarget: "gateway" | "node" = "gateway";
   let execApprovalsTargetNodeId: string | null = null;
   let routeDataInitialized = false;
+  // Page states whose node inventory has been read: an empty list is then an answer.
+  const nodeInventoryRead = new WeakSet<object>();
   let stopGatewayEvents: (() => void) | undefined;
   let publishData = () => {};
   // Request admission and policy drafts retain their synchronous mutation contract.
@@ -439,6 +441,9 @@ export function DevicesPage(props: { routeData?: DevicesRouteData }) {
       connected: snapshot.phase === "connected",
       requestGeneration: gatewayBinding.epoch,
     };
+    if (data.inventoryRead) {
+      nodeInventoryRead.add(dataState);
+    }
     syncAccess(snapshot);
     const initialPresence = readPresenceEntries(snapshot.hello?.snapshot);
     if (initialPresence && canRead) {
@@ -496,7 +501,12 @@ export function DevicesPage(props: { routeData?: DevicesRouteData }) {
     if (!pageState.connected || !pageState.client || !routeDataInitialized) {
       return;
     }
-    if (canRead && !pageState.nodes.length && !pageState.nodesLoading) {
+    if (
+      canRead &&
+      !pageState.nodes.length &&
+      !pageState.nodesLoading &&
+      !nodeInventoryRead.has(pageState)
+    ) {
       refreshNodeInventory();
     }
     if (canManagePairing && !pageState.devicesList && !pageState.devicesLoading) {
@@ -562,6 +572,7 @@ export function DevicesPage(props: { routeData?: DevicesRouteData }) {
     if (!canRead) {
       return;
     }
+    nodeInventoryRead.add(dataState);
     refreshSystemInfo();
     if (canLoadDesktopEnvironments() && !environmentsTask.pending) {
       void environmentsTask.run();

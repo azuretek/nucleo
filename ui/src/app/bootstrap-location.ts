@@ -33,6 +33,7 @@ import type {
   ApplicationGateway,
   ApplicationNavigationOptions,
 } from "./context.ts";
+import { holdBackgroundUntilFirstScreen } from "./first-screen-bootstrap.ts";
 import { waitForGatewayClient } from "./gateway-readiness.ts";
 import { releasedSessionQuery, resolvePersistedAgentId } from "./released-session-query.ts";
 import { loadGatewaySessionSelection } from "./settings.ts";
@@ -297,14 +298,19 @@ export async function resolveInitialApplicationLocation(params: {
   );
 }
 
-/** Bind route and selection facts to the connection scheduler before roster hydration subscribes. */
-export function subscribeForegroundChatBootstrap({
+/**
+ * Bind route and selection facts to the connection scheduler before roster hydration subscribes.
+ * The foreground destination holds background work until it is drawn: a chat route until its
+ * transcript pane is ready, and the first screen of any other route until it is drawn.
+ */
+export function subscribeForegroundRouteBootstrap({
   router,
   gateway,
   agents,
   agentSelection,
   connectionBootstrap,
   initialChatRoute,
+  holdFirstScreen = true,
   chatSubmissions,
 }: Pick<
   ApplicationContext,
@@ -312,6 +318,8 @@ export function subscribeForegroundChatBootstrap({
 > & {
   router: ApplicationRouter;
   initialChatRoute: boolean;
+  /** False when the application router does not start, so no first screen will draw. */
+  holdFirstScreen?: boolean;
 }): () => void {
   connectionBootstrap.setForegroundRoute(initialChatRoute ? undefined : null);
   const bootPath = window.location.pathname;
@@ -362,6 +370,16 @@ export function subscribeForegroundChatBootstrap({
     synchronize();
   });
   const stops = [
+    ...(holdFirstScreen && !initialChatRoute
+      ? [
+          holdBackgroundUntilFirstScreen({
+            coordinator: connectionBootstrap,
+            gateway,
+            router,
+            beforeChatHandoff: synchronize,
+          }),
+        ]
+      : []),
     stopConnection,
     router.subscribe(synchronizeRoute),
     agentSelection.subscribe(synchronize),

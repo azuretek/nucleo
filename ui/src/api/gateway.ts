@@ -98,6 +98,8 @@ export class GatewayBrowserClient {
   private reachabilityProbe: AbortController | null = null;
   private pendingPairing: { requestId: string; deviceId: string } | null = null;
   private pairingFailure: GatewayRequestError | null = null;
+  private pendingRequestCount = 0;
+  private readonly requestSettleWaiters: Array<() => void> = [];
   private catalogRetryAbort = new AbortController();
   private openingStartedAtMs = 0;
   private startupRetryPending = false;
@@ -769,7 +771,27 @@ export class GatewayBrowserClient {
             requestOptions,
           )
         : this.chatEvents.request<T>(this.client, method, params, requestOptions);
+    this.pendingRequestCount += 1;
+    const settle = () => {
+      this.pendingRequestCount -= 1;
+      if (this.pendingRequestCount === 0) {
+        for (const resolve of this.requestSettleWaiters.splice(0)) {
+          resolve();
+        }
+      }
+    };
+    void request.then(settle, settle);
     return trackForegroundActivity(request);
+  }
+
+  /** Resolves once every request sent so far on this client has its answer or its failure. */
+  whenRequestsSettled(): Promise<void> {
+    if (this.pendingRequestCount === 0) {
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      this.requestSettleWaiters.push(resolve);
+    });
   }
 
   async requestScopeUpgrade(options: { onPending?: (requestId: string) => void } = {}) {

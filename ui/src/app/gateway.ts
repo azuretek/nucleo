@@ -121,7 +121,8 @@ export type ApplicationGateway = {
     listener: GatewayEventListener,
     options?: { includeMessageBodies?: boolean },
   ) => () => void;
-  loadSelfProfile: () => Promise<UserProfile | null>;
+  /** Reuses this connection's answer unless refresh asks the Gateway again. */
+  loadSelfProfile: (options?: { refresh?: boolean }) => Promise<UserProfile | null>;
   updateSelfUser?: (patch: Partial<Omit<AuthenticatedUser, "id">>) => void;
   /** True when this browser holds a stored operator device token for the current gateway. */
   hasStoredDeviceToken?: () => boolean;

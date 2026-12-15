@@ -143,6 +143,31 @@ describe("connection bootstrap coordinator", () => {
     expect(hydrate).toHaveBeenCalledOnce();
   });
 
+  it("holds only background work while a non-chat route's first screen is drawn", async () => {
+    const { coordinator, started, enqueue } = setup();
+    coordinator.synchronize({ client: {}, connected: true });
+    coordinator.setForegroundScreen("usage");
+    const roster = enqueue("roster", "roster", true);
+    const route = enqueue("route data");
+    await Promise.resolve();
+    expect(started).toEqual(["route data"]);
+    expect(coordinator.foregroundReady).toBe(false);
+
+    // A new connection keeps the hold: it belongs to the screen, not the socket.
+    coordinator.synchronize({ client: {}, connected: true });
+    const replacement = enqueue("roster", "roster again", true);
+    await Promise.resolve();
+    expect(started).toEqual(["route data"]);
+
+    coordinator.setForegroundScreen(null);
+    expect(started).toEqual(["route data", "roster"]);
+    expect(coordinator.foregroundReady).toBe(true);
+    route.resolve();
+    roster.resolve();
+    replacement.resolve();
+    await replacement.task;
+  });
+
   it("runs connected bootstrap work queued by an earlier subscription", async () => {
     const coordinator = createConnectionBootstrapCoordinator();
     const hydrate = vi.fn(async () => {});

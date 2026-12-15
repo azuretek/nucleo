@@ -333,6 +333,27 @@ describe("Gateway self-profile ownership", () => {
     expect(current().request).toHaveBeenCalledTimes(2);
   });
 
+  it("answers a later reader on the same connection from the loaded profile", async () => {
+    gateway.start();
+    current().request.mockResolvedValue({ profile });
+    current().testOptions.onHello?.(hello(["operator.read"]));
+    await vi.waitFor(() => expect(gateway.snapshot.selfUser?.id).toBe(profile.id));
+    const reads = () =>
+      current().request.mock.calls.filter(([method]) => method === "users.self").length;
+    expect(reads()).toBe(1);
+
+    await expect(gateway.loadSelfProfile()).resolves.toMatchObject({ id: profile.id });
+    expect(reads()).toBe(1);
+    await gateway.loadSelfProfile({ refresh: true });
+    expect(reads()).toBe(2);
+
+    current().testOptions.onEvent?.(
+      createGatewayEvent("sessions.changed", { reason: "profile-identity" }),
+    );
+    await gateway.loadSelfProfile();
+    expect(reads()).toBe(3);
+  });
+
   it("preserves current-profile display events and upload revisions through a pending self read", async () => {
     gateway.start();
     current().request.mockResolvedValue({ profile });
@@ -340,7 +361,8 @@ describe("Gateway self-profile ownership", () => {
     await gateway.loadSelfProfile();
     const pending = createDeferred<{ profile: UserProfile }>();
     current().request.mockReturnValueOnce(pending.promise);
-    const read = gateway.loadSelfProfile();
+    const read = gateway.loadSelfProfile({ refresh: true });
+    expect(current().request).toHaveBeenCalledTimes(2);
     const user = {
       id: profile.id,
       name: "New Name",
