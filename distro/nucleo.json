@@ -56,6 +56,16 @@
   "gatePartsNote": "CI runs the lint and tests gate steps as one parallel job per entry of lintParts and testParts; scripts/gate-parts.mjs says what each selector runs and refuses a list that leaves work out or runs it twice. The lint split is the one upstream's CI uses on hosted runners.",
   "patches": [
     {
+      "n": 58,
+      "pr": null,
+      "branch": "nucleo/release-notes-changed-patches",
+      "subject": "name only the patches a dev release added, updated or removed",
+      "featureOrFix": "a dev release lists the patches added, updated or removed since the previous release, keyed by branch, with a link to the full manifest at its commit, and links a fork pull request to the fork rather than upstream",
+      "tests": [
+        "distro/scripts/release-notes.test.mjs"
+      ]
+    },
+    {
       "n": 2,
       "pr": 163964,
       "branch": "fix/image-draft-snapshot",
