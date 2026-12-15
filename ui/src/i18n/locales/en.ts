@@ -1513,6 +1513,10 @@ const startupEnglish = {
         noAnswer: "no answer in time",
       },
     },
+    historySync: {
+      catchingUp: "Catching up on new messages…",
+      waitingForConnection: "Waiting for the connection to catch up…",
+    },
     recovery: {
       retrying: "Retrying",
       retryingIn: "Retrying in {seconds}s",

@@ -167,6 +167,20 @@ describe("the slow-read status in the chat view", () => {
 
   it("shows a busy retry with its cause above the cached transcript", () => {
     const state = makeChatHost({ chatMessages: cached });
+    // The retry belongs to the read in flight; the sync status shows it only then.
+    const read = Promise.resolve(undefined);
+    setChatHistoryLoad(state, {
+      phase: "in-flight",
+      sessionKey: state.sessionKey,
+      requestAgentId: undefined,
+      startup: true,
+      client: state.client!,
+      connectionEpoch: state.connectionEpoch,
+      key: "history",
+      sessions: (state as typeof state & { sessions: never }).sessions,
+      request: read,
+      promise: read,
+    });
     setChatHistoryRetrying(state, "history", true, {
       cause: "gateway",
       reason: "overloaded",

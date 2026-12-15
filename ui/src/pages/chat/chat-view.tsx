@@ -20,10 +20,11 @@ import { orderSessionPullRequests } from "../../lib/session-pull-request-present
 import { scopedSessionArtifactKey } from "../../lib/sessions/session-key.ts";
 import { PluginSurface } from "../../plugins/control-ui-view.solid.tsx";
 import type { ChatHistoryRetryStatus, ChatRequestSlowness } from "./chat-history-retry.ts";
-import { getChatHistoryLoadState, readChatHistoryRetryStatus } from "./chat-history-state.ts";
+import { getChatHistoryLoadState } from "./chat-history-state.ts";
 import { hasTerminalRunStatus, isChatRunWorking } from "./chat-run-working.ts";
 import { forwardChatWheelToTranscript } from "./chat-scroll-input.ts";
 import { listSubagents } from "./chat-subagent-wait.ts";
+import { resolveChatSyncStatus } from "./chat-sync-status.ts";
 import { createChatViewFrame, type ChatProps } from "./chat-view-frame.ts";
 import {
   renderChatComposerNotices as ChatComposerNoticesView,
@@ -484,9 +485,24 @@ function ChatContent(input: {
   const historyFailureShown = () =>
     frame().historyFailed && frame().historyLoadState !== dismissedFailure();
   const cancelHistoryFailure = () => setDismissedFailure(frame().historyLoadState);
-  const historyRetry = () => {
+  // One status for the open chat: catching up, busy with its cause, failed, or nothing.
+  const syncStatus = () => {
     const state = input.props.historyState;
-    return state && !frame().historyFailed ? readChatHistoryRetryStatus(state) : undefined;
+    return state
+      ? resolveChatSyncStatus({
+          state,
+          sessionKey: input.props.sessionKey,
+          transcriptEmpty: frame().transcriptEmpty,
+        })
+      : undefined;
+  };
+  const historyRetry = () => {
+    const status = syncStatus();
+    return status?.kind === "busy" ? status : undefined;
+  };
+  const catchingUp = () => {
+    const status = syncStatus();
+    return status?.kind === "catching-up" ? status : undefined;
   };
   const retryControl = connectedElementRef<HTMLButtonElement>();
   const conversationFrame = connectedElementRef<HTMLDivElement>();
@@ -535,6 +551,7 @@ function ChatContent(input: {
     <div
       class={["chat-history-error", { "chat-history-error--inline": inline }]}
       role={inline ? "status" : "alert"}
+      data-chat-sync="failed"
       onWheel={inline ? forwardWheel : undefined}
     >
       {inline ? (
@@ -692,9 +709,29 @@ function ChatContent(input: {
                           class="chat-history-error chat-history-error--inline"
                           role="status"
                           data-chat-slow={status().cause}
+                          data-chat-sync="busy"
                           onWheel={forwardWheel}
                         >
                           <span>{historyRetryText(status())}</span>
+                        </div>
+                      )}
+                    </Show>
+                    <Show when={catchingUp()}>
+                      {(status) => (
+                        <div
+                          class="chat-sync-status"
+                          role="status"
+                          data-chat-sync="catching-up"
+                          onWheel={forwardWheel}
+                        >
+                          <span class="btn__spinner" aria-hidden="true" />
+                          <span>
+                            {t(
+                              status().connected
+                                ? "chat.historySync.catchingUp"
+                                : "chat.historySync.waitingForConnection",
+                            )}
+                          </span>
                         </div>
                       )}
                     </Show>
