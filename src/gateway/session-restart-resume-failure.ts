@@ -107,6 +107,7 @@ export async function recordRestartResumeFailure(params: {
     },
     runId: `restart-resume:${runId ?? `${entry.sessionId}:${entry.updatedAt}`}`,
     error: diagnostic,
+    source: "restart-resume",
     notice: `Before retrying, check whether earlier actions took effect or any workers are still running. ${reason}`,
     assertCommitAllowed: () => signal.throwIfAborted(),
   });

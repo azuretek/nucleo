@@ -472,6 +472,7 @@ export function createChatSendWorkAdmission(params: {
           () =>
             recordGatewaySessionRunFailure({
               ...failure,
+              source: "chat.send",
               target,
               assertCommitAllowed,
               sessionEntryCurrent: admittedSource

@@ -130,6 +130,21 @@ async function grantStarts(): Promise<void> {
   active = false;
 }
 
+/** How full the waiting budgets are, for the line that records a refused start. */
+export function describeGatewayRequestStartPressure(connId?: string): string {
+  const connection = (budget: StartBudget) =>
+    connId === undefined
+      ? ""
+      : ` ${budget === workBudget ? "workConn" : "controlConn"}=${budget.connections.get(connId)?.count ?? 0}/${budget.maxConnectionCount}`;
+  return (
+    `work=${workBudget.count}/${workBudget.maxCount} workBytes=${workBudget.bytes}/${workBudget.maxBytes}` +
+    connection(workBudget) +
+    ` control=${controlBudget.count}/${controlBudget.maxCount} controlBytes=${controlBudget.bytes}/${controlBudget.maxBytes}` +
+    connection(controlBudget) +
+    ` pending=${pending.length}`
+  );
+}
+
 /** Park saturated preparations; preserve connection order except for independent reads. */
 export function scheduleGatewayRequestStart(
   frameBytes: number,
