@@ -72,6 +72,17 @@
       ]
     },
     {
+      "n": 59,
+      "pr": null,
+      "branch": "nucleo/restart-auth-before-intent-read",
+      "runner": "repo",
+      "subject": "take the restart authorization before the stored intent read",
+      "featureOrFix": "a SIGUSR2 restart the Gateway authorized for itself, such as hot reload recovery, takes its authorization the moment the signal arrives, so a slow restart-intent SQLite read can no longer outlast the 5 s grant and leave the restart ignored under commands.restart=false",
+      "tests": [
+        "src/cli/gateway-cli/run-loop.test.ts"
+      ]
+    },
+    {
       "n": 58,
       "pr": null,
       "branch": "nucleo/release-notes-changed-patches",
@@ -789,7 +800,9 @@
     "CONTRIBUTING.md",
     "SECURITY.md",
     "VISION.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    ".github/ISSUE_TEMPLATE",
+    ".github/CODEOWNERS"
   ],
   "notifyScript": "/home/USER/.claude/skills/notify/scripts/notify.mjs",
   "lintScopeNeutralPaths": [

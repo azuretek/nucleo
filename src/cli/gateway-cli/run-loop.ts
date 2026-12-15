@@ -1120,12 +1120,17 @@ export async function runGatewayLoop(params: {
     if (foregroundUpdateClosed) {
       return;
     }
+    // ★ Take the restart authorization now, while this listener runs synchronously inside the emit
+    // that granted it. The grant lasts RESTART_AUTH_GRACE_MS (5 s); taking it after the awaited load
+    // and the stored-intent read below let a slow SQLite read (6.1 s measured) expire it, and with
+    // commands.restart=false the Gateway then ignored its own recovery restart and stayed unable to
+    // reply until a manual restart. Upstream takes it at the same point in run-loop-signals.ts.
+    const authorizedAtSignal = eagerLifecycleRuntime.consumeGatewayRestartAuthorization();
     void (async () => {
       const {
         abortPendingChannelReloads,
         consumeGatewayRestartIntentPayloadSync,
         consumeGatewayRestartIntent,
-        consumeGatewayRestartAuthorization,
         isGatewayRestartExternallyAllowed,
         markGatewayRestartHandled,
         peekGatewayRestartReason,
@@ -1137,7 +1142,7 @@ export async function runGatewayLoop(params: {
       const restartIntent = consumeGatewayRestartIntentPayloadSync();
       if (restartIntent) {
         abortPendingChannelReloads();
-        const authorized = consumeGatewayRestartAuthorization();
+        const authorized = authorizedAtSignal;
         const processLocalIntent = authorized ? consumeGatewayRestartIntent() : null;
         if (processLocalIntent?.successorOwner) {
           Object.assign(restartIntent, processLocalIntent);
@@ -1155,7 +1160,7 @@ export async function runGatewayLoop(params: {
         request("restart", "SIGUSR2", restartIntent.reason ?? "gateway.restart", restartIntent);
         return;
       }
-      const authorized = consumeGatewayRestartAuthorization();
+      const authorized = authorizedAtSignal;
       if (!authorized) {
         markGatewayRestartHandled();
         if (!isGatewayRestartExternallyAllowed()) {
