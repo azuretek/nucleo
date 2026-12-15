@@ -359,5 +359,187 @@
         "nucleo/docker-build-step-cache"
       ]
     }
+  ],
+  "retired": [
+    {
+      "branch": "fix/chat-send-reserved-marker",
+      "subject": "chat.send after a reconnect is no longer rejected",
+      "retiredOn": "v2026.12.12",
+      "reason": "upstream fixed it in openclaw#171528, which strips the reconnect marker for browser and native clients alike"
+    },
+    {
+      "branch": "fix/surface-model-ref-resolution-reason",
+      "subject": "config says why a model ref could not resolve",
+      "retiredOn": "v2026.12.12",
+      "reason": "upstream merged it as openclaw#168009"
+    },
+    {
+      "branch": "fix/exec-completion-steering",
+      "subject": "background-exec completions steer into busy sessions",
+      "retiredOn": "v2026.12.12",
+      "reason": "upstream redesigned exec completion delivery: a finished background command is stored durably and delivered as its own followup turn after the active run, which covers the busy session this patch solved. The difference: the result now arrives as a separate turn rather than added to the next one, and automatic turns pause after 20 since the last human message"
+    },
+    {
+      "branch": "fix/gateway-startup-health-cold-worker-cache",
+      "subject": "bound a cold Vitest worker build",
+      "retiredOn": "v2026.12.12",
+      "reason": "upstream openclaw#210849 keeps Vitest runs alive while a cold worker compiles"
+    },
+    {
+      "branch": "fix/cron-forced-run-ack-budget",
+      "subject": "cron forced-run ack budget under load",
+      "retiredOn": "v2026.12.12",
+      "reason": "upstream openclaw#183131 fixed the same flake by settling cron startup before the timed requests"
+    },
+    {
+      "branch": "fix/subagent-orphan-retry-timer",
+      "subject": "orphan-recovery restart when the retry timer is not yet scheduled",
+      "retiredOn": "v2026.12.12",
+      "reason": "upstream openclaw#185730 removed the test this patch fixed"
+    },
+    {
+      "branch": "fix/typecheck-core-pin",
+      "subject": "type the WAL timer stub and the Vitest project cache hook",
+      "retiredOn": "v2026.12.12",
+      "reason": "12.12 already types the WAL timer stub and the Vitest project cache hook"
+    },
+    {
+      "branch": "nucleo/session-projection-config-republish",
+      "subject": "stop a republished snapshot from invalidating session rows",
+      "retiredOn": "v2026.12.12",
+      "reason": "upstream merged it as openclaw#155300"
+    },
+    {
+      "branch": "nucleo/quiet-page-resume",
+      "subject": "preserve terminal connection state on page resume",
+      "retiredOn": "v2026.12.12",
+      "reason": "upstream merged it as openclaw#167031"
+    },
+    {
+      "branch": "nucleo/stop-cancellation",
+      "subject": "cancel eligible stop work before bounded cleanup",
+      "retiredOn": "v2026.12.12",
+      "reason": "upstream's graceful restart rework (openclaw#185730) replaced the stop and crash recovery path this patch bounded"
+    },
+    {
+      "branch": "nucleo/history-fail-fast",
+      "subject": "fail a busy history read fast and say why",
+      "retiredOn": "v2026.12.12",
+      "reason": "being rebuilt on 12.12's chat page and worker runtime; it returns in a following release under the same branch"
+    },
+    {
+      "branch": "nucleo/background-noise",
+      "subject": "keep background work off the foreground history worker",
+      "retiredOn": "v2026.12.12",
+      "reason": "12.12 runs history, search and store reads on separate worker lanes, so background work no longer occupies the foreground history worker"
+    },
+    {
+      "branch": "nucleo/failed-turn-retry-cancel",
+      "subject": "let the user retry or cancel a turn the server was too busy to start",
+      "retiredOn": "v2026.12.12",
+      "reason": "being rebuilt on 12.12's chat page and worker runtime; it returns in a following release under the same branch"
+    },
+    {
+      "branch": "nucleo/control-ui-slow-status",
+      "subject": "tell the user whether the gateway or the network is slow",
+      "retiredOn": "v2026.12.12",
+      "reason": "being rebuilt on 12.12's chat page and worker runtime; it returns in a following release under the same branch"
+    },
+    {
+      "branch": "nucleo/cold-start-listen-early",
+      "subject": "answer starting while activation repairs run, and keep full scans out of activation",
+      "retiredOn": "v2026.12.12",
+      "reason": "12.12 no longer runs Doctor when the container starts (openclaw#207200) and binds early on every boot, answering methods that are not ready yet as retryable"
+    },
+    {
+      "branch": "nucleo/saved-branch-and-cached-draw",
+      "subject": "save branch navigation, draw cached chat first and prove busy turn actions",
+      "retiredOn": "v2026.12.12",
+      "reason": "12.12 derives branch navigation from columns on transcript_events, and draws the saved conversation while reconnecting (openclaw#217668)"
+    },
+    {
+      "branch": "nucleo/startup-fast-listen",
+      "subject": "answer starting through every boot and stop rescanning finished transcript passes",
+      "retiredOn": "v2026.12.12",
+      "reason": "12.12 no longer runs Doctor when the container starts (openclaw#207200) and binds early on every boot, answering methods that are not ready yet as retryable"
+    },
+    {
+      "branch": "nucleo/resume-maintenance-bounds",
+      "subject": "keep transcript maintenance and background warming off the resume path",
+      "retiredOn": "v2026.12.12",
+      "reason": "12.12 derives navigation in SQL, lets tools.effective reads borrow the live plugin instances, and warms only the session being opened"
+    },
+    {
+      "branch": "nucleo/restart-steady-state",
+      "subject": "reuse the answers of plugin setup passes whose inputs have not changed",
+      "retiredOn": "v2026.12.12",
+      "reason": "with no Doctor on container start (openclaw#207200), a steady-state start no longer loads plugin setup entries"
+    },
+    {
+      "branch": "nucleo/worker-memory",
+      "subject": "retire idle worker isolates and keep provider transports out of session workers",
+      "retiredOn": "v2026.12.12",
+      "reason": "12.12 retires idle worker lanes, expires the idle catalog worker, and keeps provider transports out of session workers"
+    },
+    {
+      "branch": "nucleo/chat-sync-status",
+      "subject": "say when a chat is catching up or busy, and catch up on resume",
+      "retiredOn": "v2026.12.12",
+      "reason": "being rebuilt on 12.12's chat page and worker runtime; it returns in a following release under the same branch"
+    },
+    {
+      "branch": "nucleo/navigation-follows-moved-rows",
+      "subject": "let saved branch navigation follow a transcript row that moves",
+      "retiredOn": "v2026.12.12",
+      "reason": "it was built on the fork's saved navigation table, and 12.12 keeps navigation as columns on transcript_events instead"
+    },
+    {
+      "branch": "nucleo/config-get-sections",
+      "subject": "read only the config sections the chat screen needs at boot",
+      "retiredOn": "v2026.12.12",
+      "reason": "12.12's Control UI receives the config with the Gateway handshake and reads the full config only when a screen needs it"
+    },
+    {
+      "branch": "nucleo/chat-startup-first",
+      "subject": "send the chat transcript request first after the handshake",
+      "retiredOn": "v2026.12.12",
+      "reason": "12.12 already holds background bootstrap work until the chat pane is ready"
+    },
+    {
+      "branch": "perf/chat-history-window",
+      "subject": "keep a fixed three-page history window while scrolling a long chat",
+      "retiredOn": "v2026.12.12",
+      "reason": "being rebuilt on 12.12's chat page and worker runtime; it returns in a following release under the same branch"
+    },
+    {
+      "branch": "nucleo/bundled-source-host-identity",
+      "subject": "load bundled TypeScript plugins through the host loader instead of copying them",
+      "retiredOn": "v2026.12.12",
+      "reason": "upstream merged it as openclaw#163639"
+    },
+    {
+      "branch": "nucleo/navigation-restart-mark",
+      "subject": "check only the transcript rows written since the last navigation pass when the gateway starts",
+      "retiredOn": "v2026.12.12",
+      "reason": "it was built on the fork's saved navigation table, and 12.12 keeps navigation as columns on transcript_events instead"
+    },
+    {
+      "branch": "nucleo/route-call-budgets",
+      "subject": "declare each route's first-screen Gateway calls and hold the rest until it is drawn",
+      "retiredOn": "v2026.12.12",
+      "reason": "being rebuilt on 12.12's chat page and worker runtime; it returns in a following release under the same branch"
+    },
+    {
+      "branch": "fix/queued-turn-start",
+      "subject": "start a foreground turn read ahead of background work and record the busy pool",
+      "retiredOn": "v2026.12.12",
+      "reason": "12.12 sizes the model-context pool for parallel reads and runs background transcript exports on their own pool, so a turn's read no longer queues behind background work"
+    },
+    {
+      "branch": "nucleo/restart-auth-before-intent-read",
+      "subject": "take the restart authorization before the stored intent read",
+      "retiredOn": "v2026.12.12",
+      "reason": "12.12 already takes the restart authorization when the signal arrives (run-loop-signals.ts)"
+    }
   ]
 }

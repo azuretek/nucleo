@@ -53,13 +53,24 @@ function patchLine(p, repo) {
   return "- " + p.subject + " ([" + label + "](" + base + p.pr + "))";
 }
 
+// A patch leaves the series when upstream fixed it, replaced it, or removed what it changed. The
+// manifest's `retired` list keeps that decision beside the branch, so the release that drops the patch
+// says why, and a removal with no recorded decision says so rather than passing silently.
+function removedLine(p, repo, retired) {
+  const entry = (retired || []).find((r) => r.branch === p.branch);
+  return (
+    patchLine(p, repo) +
+    (entry ? ". Why: " + entry.reason + "." : ". No reason was recorded for removing it.")
+  );
+}
+
 /**
  * The patch section of a dev release's notes. `previous` is `{ tag, pinnedTag, patches }` read from the
  * previous release's manifest, or null when there is no earlier release to compare against.
  * `unreadableTag` names an earlier release whose manifest could not be read, so every patch is listed
  * with that reason rather than presented as a first release.
  */
-export function patchSection({ repo, head, pinnedTag, patches, previous, unreadableTag }) {
+export function patchSection({ repo, head, pinnedTag, patches, previous, unreadableTag, retired }) {
   const manifestLink =
     "[distro/nucleo.json](https://github.com/" + repo + "/blob/" + head + "/distro/nucleo.json)";
   const lines = [];
@@ -88,7 +99,9 @@ export function patchSection({ repo, head, pinnedTag, patches, previous, unreada
   for (const [title, list] of groups) {
     if (!list.length) continue;
     any = true;
-    lines.push("### " + title, "", ...list.map((p) => patchLine(p, repo)), "");
+    const line =
+      title === "Removed" ? (p) => removedLine(p, repo, retired) : (p) => patchLine(p, repo);
+    lines.push("### " + title, "", ...list.map(line), "");
   }
   if (!any) lines.push("No patch changes since " + previous.tag + ".", "");
   lines.push(

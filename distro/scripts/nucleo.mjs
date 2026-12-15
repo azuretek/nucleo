@@ -1012,6 +1012,7 @@ function releaseDev() {
       head,
       pinnedTag: MANIFEST.pinnedTag,
       patches: MANIFEST.patches,
+      retired: MANIFEST.retired,
       ...previousManifest(tag),
     }),
   ];
