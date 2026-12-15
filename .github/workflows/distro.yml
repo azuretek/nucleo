@@ -92,6 +92,9 @@ jobs:
           key: node-modules-v2-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', '**/package.json', '.npmrc', 'patches/**') }}
       - if: steps.node-modules.outputs.cache-hit != 'true'
         run: pnpm install --frozen-lockfile
+      # 12.12 generates its protocol types in the install lifecycle; a cached node_modules skips it.
+      - name: generate what install would have
+        run: node scripts/prepare-git-hooks.mjs
       - name: lint
         run: node distro/scripts/nucleo.mjs gate lint
       - name: only the checks we chose
@@ -199,6 +202,9 @@ jobs:
           key: node-modules-v2-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', '**/package.json', '.npmrc', 'patches/**') }}
       - if: steps.node-modules.outputs.cache-hit != 'true'
         run: pnpm install --frozen-lockfile
+      # 12.12 generates its protocol types in the install lifecycle; a cached node_modules skips it.
+      - name: generate what install would have
+        run: node scripts/prepare-git-hooks.mjs
       - name: tests
         run: node distro/scripts/nucleo.mjs gate tests
       - name: keep the logs
