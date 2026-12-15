@@ -773,7 +773,8 @@
     "CONTRIBUTING.md",
     "SECURITY.md",
     "VISION.md",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    ".github/ISSUE_TEMPLATE"
   ],
   "notifyScript": "/home/USER/.claude/skills/notify/scripts/notify.mjs",
   "lintScopeNeutralPaths": [
