@@ -1088,10 +1088,7 @@ it("reuses one private staging directory when a changed source forces a retry", 
   replaceSourceAfterFirstCopy(fixture.sourcePath);
   let prepared: ReturnType<typeof prepareSqliteReadOnlyLocationSyncInProcess> | undefined;
   try {
-    prepared = prepareSqliteReadOnlyLocationSyncInProcess(
-      fixture.sourcePath,
-      fixture.stagingRoot,
-    );
+    prepared = prepareSqliteReadOnlyLocationSyncInProcess(fixture.sourcePath, fixture.stagingRoot);
     expect(allocated).toHaveLength(1);
     const sqlite = requireNodeSqlite();
     const snapshot = new sqlite.DatabaseSync(prepared.location, { readOnly: true });

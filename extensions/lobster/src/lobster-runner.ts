@@ -446,7 +446,6 @@ function wrapLlmCommands(
   };
 }
 
-
 export function createEmbeddedLobsterRunner(options?: {
   loadRuntime?: () => Promise<EmbeddedToolRuntime>;
   llmAdapters?: Record<string, EmbeddedLlmAdapter>;
