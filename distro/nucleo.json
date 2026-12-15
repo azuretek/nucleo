@@ -56,8 +56,19 @@
   "gatePartsNote": "CI runs the lint and tests gate steps as one parallel job per entry of lintParts and testParts; scripts/gate-parts.mjs says what each selector runs and refuses a list that leaves work out or runs it twice. The lint split is the one upstream's CI uses on hosted runners.",
   "patches": [
     {
+      "n": 58,
+      "pr": null,
+      "branch": "nucleo/release-notes-changed-patches",
+      "subject": "name only the patches a dev release added, updated or removed",
+      "featureOrFix": "a dev release lists the patches added, updated or removed since the previous release, keyed by branch, with a link to the full manifest at its commit, and links a fork pull request to the fork rather than upstream",
+      "tests": [
+        "distro/scripts/release-notes.test.mjs"
+      ]
+    },
+    {
       "n": 57,
       "pr": 200,
+      "prRepo": "fork",
       "branch": "fix/queued-turn-start",
       "runner": "repo",
       "subject": "start a foreground turn read ahead of background work and record the busy pool",
@@ -75,6 +86,7 @@
     {
       "n": 56,
       "pr": 189,
+      "prRepo": "fork",
       "branch": "nucleo/route-call-budgets",
       "runner": "repo",
       "subject": "declare each route's first-screen Gateway calls and hold the rest until it is drawn",
@@ -95,6 +107,7 @@
     {
       "n": 55,
       "pr": 188,
+      "prRepo": "fork",
       "branch": "nucleo/navigation-restart-mark",
       "runner": "repo",
       "subject": "check only the transcript rows written since the last navigation pass when the gateway starts",
@@ -122,6 +135,7 @@
     {
       "n": 53,
       "pr": 191,
+      "prRepo": "fork",
       "branch": "perf/chat-history-window",
       "runner": "repo",
       "subject": "keep a fixed three-page history window while scrolling a long chat",
@@ -139,6 +153,7 @@
     {
       "n": 52,
       "pr": 192,
+      "prRepo": "fork",
       "branch": "nucleo/chat-startup-first",
       "runner": "repo",
       "subject": "send the chat transcript request first after the handshake",
@@ -154,6 +169,7 @@
     {
       "n": 51,
       "pr": 190,
+      "prRepo": "fork",
       "branch": "nucleo/config-get-sections",
       "runner": "repo",
       "subject": "read only the config sections the chat screen needs at boot",
@@ -169,6 +185,7 @@
     {
       "n": 50,
       "pr": 184,
+      "prRepo": "fork",
       "branch": "nucleo/navigation-follows-moved-rows",
       "runner": "repo",
       "subject": "let saved branch navigation follow a transcript row that moves",
@@ -705,6 +722,7 @@
     {
       "n": 32,
       "pr": 138,
+      "prRepo": "fork",
       "branch": "nucleo/control-ui-product-version",
       "subject": "show the product version in Control UI navigation",
       "featureOrFix": "Control UI bootstrap retains a separate product display through client normalization and shell navigation without changing the server compatibility version",
