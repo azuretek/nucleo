@@ -76,7 +76,7 @@ type SharedChatHistoryConsumer = {
   isCurrent: () => boolean;
   signal?: AbortSignal;
   captureRun?: () => ChatHistoryRunObservation | undefined;
-  onRetry?: () => void;
+  onRetry?: (error: unknown, attempt: number, busyRetry?: number) => void;
 };
 
 // The capability owns roster observations; a shared socket alone cannot transfer them.
@@ -224,10 +224,10 @@ export function requestSharedHistory(
       controller,
       isCurrent: () => [...consumers].some((entry) => entry.isCurrent()),
       request: attempt,
-      onRetry: () => {
+      onRetry: (error, attempt, busyRetry) => {
         for (const entry of consumers) {
           if (entry.isCurrent()) {
-            entry.onRetry?.();
+            entry.onRetry?.(error, attempt, busyRetry);
           }
         }
       },

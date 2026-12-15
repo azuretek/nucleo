@@ -1,6 +1,6 @@
 import { dynamic } from "@solidjs/web";
 import type { Component } from "solid-js";
-import { createMemo, createUniqueId, lazy, merge, Show } from "solid-js";
+import { createMemo, createSignal, createUniqueId, lazy, merge, Show } from "solid-js";
 import type { ControlUiSurfaceProps } from "../../../../src/plugin-sdk/control-ui.js";
 import type { ApplicationContext } from "../../app/context-types.ts";
 import { createSkillFileHovercard } from "../../components/skill-file-hovercard.tsx";
@@ -19,7 +19,8 @@ import { projectPresentation } from "../../lib/reactive/presentation.ts";
 import { orderSessionPullRequests } from "../../lib/session-pull-request-presentation.ts";
 import { scopedSessionArtifactKey } from "../../lib/sessions/session-key.ts";
 import { PluginSurface } from "../../plugins/control-ui-view.solid.tsx";
-import { getChatHistoryLoadState } from "./chat-history-state.ts";
+import type { ChatHistoryRetryStatus, ChatRequestSlowness } from "./chat-history-retry.ts";
+import { getChatHistoryLoadState, readChatHistoryRetryStatus } from "./chat-history-state.ts";
 import { hasTerminalRunStatus, isChatRunWorking } from "./chat-run-working.ts";
 import { forwardChatWheelToTranscript } from "./chat-scroll-input.ts";
 import { listSubagents } from "./chat-subagent-wait.ts";
@@ -58,6 +59,30 @@ import { TemplateSetupComposer } from "./template-setup-composer.tsx";
 registerEnglishCatalog(registerChatSessionEnglish);
 
 export type { ChatProps } from "./chat-view-frame.ts";
+
+/** Says whether the Gateway (and why) or the connection is the slow part of a history read. */
+function historySlowTitle(slowness: ChatRequestSlowness): string {
+  return slowness.cause === "network"
+    ? t("chat.historySlow.networkTitle")
+    : slowness.reason
+      ? t("chat.historySlow.gatewayTitle", {
+          reason: t(`chat.historySlow.reasons.${slowness.reason}`),
+        })
+      : t("chat.historySlow.gatewayAnsweredTitle");
+}
+
+function historyRetryText(status: ChatHistoryRetryStatus): string {
+  const attempt = String(status.attempt);
+  const progress = status.max
+    ? t("chat.historySlow.retryingOf", { attempt, max: String(status.max) })
+    : t("chat.historySlow.retrying", { attempt });
+  return status.cause === "network"
+    ? t("chat.historySlow.networkRetrying", { progress })
+    : t("chat.historySlow.gatewayRetrying", {
+        reason: t(`chat.historySlow.reasons.${status.reason ?? "overloaded"}`),
+        progress,
+      });
+}
 
 const ExecApprovalCard = lazy(() => import("../../components/exec-approval-card-solid.tsx"), {
   export: "ExecApprovalCard",
@@ -450,6 +475,19 @@ function ChatContent(input: {
     const state = frame().historyLoadState;
     return state?.phase === "failed" ? state.message : "";
   };
+  const historySlowness = () => {
+    const state = frame().historyLoadState;
+    return state?.phase === "failed" ? state.slowness : undefined;
+  };
+  // Cancel keeps what is on screen and hides this failure; a later failure shows again.
+  const [dismissedFailure, setDismissedFailure] = createSignal<object>();
+  const historyFailureShown = () =>
+    frame().historyFailed && frame().historyLoadState !== dismissedFailure();
+  const cancelHistoryFailure = () => setDismissedFailure(frame().historyLoadState);
+  const historyRetry = () => {
+    const state = input.props.historyState;
+    return state && !frame().historyFailed ? readChatHistoryRetryStatus(state) : undefined;
+  };
   const retryControl = connectedElementRef<HTMLButtonElement>();
   const conversationFrame = connectedElementRef<HTMLDivElement>();
   const retryHistory = (event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
@@ -501,6 +539,11 @@ function ChatContent(input: {
     >
       {inline ? (
         <>
+          <Show when={historySlowness()}>
+            {(slowness) => (
+              <strong data-chat-slow={slowness().cause}>{historySlowTitle(slowness())}</strong>
+            )}
+          </Show>
           <span>{historyMessage()}</span>
           <button
             class="btn btn--sm"
@@ -510,11 +553,17 @@ function ChatContent(input: {
           >
             {t("common.retry")}
           </button>
+          <button class="btn btn--sm" type="button" onClick={cancelHistoryFailure}>
+            {t("common.cancel")}
+          </button>
         </>
       ) : (
         <ChatConversationHistoryError
+          title={historySlowness() ? historySlowTitle(historySlowness()!) : undefined}
+          slowCause={historySlowness()?.cause}
           message={historyMessage()}
           onRetry={retryHistory}
+          onCancel={cancelHistoryFailure}
           bindRetry={retryControl.bind}
         />
       )}
@@ -634,11 +683,23 @@ function ChatContent(input: {
                         {t("chat.actions.skipToComposer")}
                       </a>
                     </Show>
-                    <Show when={frame().historyFailed && !frame().transcriptEmpty}>
+                    <Show when={historyFailureShown() && !frame().transcriptEmpty}>
                       {historyFailure(true)}
                     </Show>
+                    <Show when={historyRetry()}>
+                      {(status) => (
+                        <div
+                          class="chat-history-error chat-history-error--inline"
+                          role="status"
+                          data-chat-slow={status().cause}
+                          onWheel={forwardWheel}
+                        >
+                          <span>{historyRetryText(status())}</span>
+                        </div>
+                      )}
+                    </Show>
                     <Show
-                      when={!(frame().historyFailed && frame().transcriptEmpty)}
+                      when={!(historyFailureShown() && frame().transcriptEmpty)}
                       fallback={historyFailure(false)}
                     >
                       <ChatSurface

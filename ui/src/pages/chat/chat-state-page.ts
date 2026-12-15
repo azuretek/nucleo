@@ -153,6 +153,7 @@ export function createPageState(
     sessionKey: initialSessionKey,
     currentSessionId: undefined,
     chatLoading: false,
+    chatHistoryRetry: null as ChatPageHost["chatHistoryRetry"],
     chatHistoryPagination: { hasMore: false },
     chatSending: false,
     chatDisplayedLeafEntryId: undefined as string | null | undefined,

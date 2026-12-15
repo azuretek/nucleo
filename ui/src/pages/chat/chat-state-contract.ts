@@ -8,6 +8,7 @@ import type { AuthenticatedUser } from "../../app/user-profile.ts";
 import type { ChatAttachment, ChatQueueItem, ChatReplyTarget } from "../../lib/chat/chat-types.ts";
 import type { SessionCapability, SessionMessageSubscription } from "../../lib/sessions/index.ts";
 import type { ChatHistoryCursor, ChatHistoryPagination } from "./chat-history-pagination.ts";
+import type { ChatHistoryRetryStatus } from "./chat-history-retry.ts";
 import type { ChatPendingInputView } from "./chat-pending-inputs.types.ts";
 import type { ChatRunStartupState } from "./chat-run-startup.ts";
 import type { ChatDraftWithRecall } from "./input-history.ts";
@@ -57,6 +58,8 @@ export type ChatState = StreamCausalBoundaryState & {
   currentSessionId?: string | null;
   reconnectResumeSessionId?: string | null;
   chatLoading: boolean;
+  /** A slow history read being retried, with whether the Gateway or the network is slow. */
+  chatHistoryRetry?: ChatHistoryRetryStatus | null;
   chatHistoryPagination: ChatHistoryPagination;
   chatMessages: unknown[];
   chatPendingInputs?: ChatPendingInputView;
