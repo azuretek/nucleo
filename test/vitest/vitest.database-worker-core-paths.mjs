@@ -615,6 +615,8 @@ export const databaseWorkerCoreTestFiles = [
   "src/commands/doctor-security.test.ts",
   "src/flows/doctor-gateway-token-repair.test.ts",
   "src/plugins/provider-auth-persistence.test.ts",
+  // Publication to every configured agent admits each agent database through its host owner.
+  "src/plugins/services.token-import.integration.test.ts",
   "src/system-agent/config-write-validation.test.ts",
   "src/system-agent/inference-route-runtime.test.ts",
   "src/wizard/setup.gateway-config.test.ts",
