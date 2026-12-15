@@ -24,6 +24,7 @@ One row per patch in `nucleo.json`, which is the machine-readable copy. Upstream
 | 42  | ours      | `nucleo/bounded-transcript-loading`    | resume a long chat with one reconnect                                       |
 | 48  | ours      | `nucleo/transcript-change-notices`     | never let a newer session notice erase one that says the transcript changed |
 | 58  | ours      | `nucleo/release-notes-changed-patches` | name only the patches a dev release added, updated or removed               |
+| 60  | fork #208 | `fix/busy-refusal-logs`                | log every busy refusal with the path, pool and limit that refused it        |
 | 61  | fork #198 | `fix/197-cached-chat-first-bubble`     | find a known chat route in the saved roster before the handshake            |
 
 ## Retired when the pin moved to v2026.12.12
