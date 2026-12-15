@@ -33,9 +33,9 @@ const WORKER_TASK_TIMING_TEXT = /\(pool=([^,()]+), queued (\d+) ms, running (\d+
  * constructor above writes. One owner for the format and its parser.
  */
 export function readWorkerTaskTimingText(text: string): WorkerTaskTiming | undefined {
-  const match = WORKER_TASK_TIMING_TEXT.exec(text);
-  return match
-    ? { pool: match[1].trim(), queuedMs: Number(match[2]), runMs: Number(match[3]) }
+  const [, pool, queuedMs, runMs] = WORKER_TASK_TIMING_TEXT.exec(text) ?? [];
+  return pool !== undefined && queuedMs !== undefined && runMs !== undefined
+    ? { pool: pool.trim(), queuedMs: Number(queuedMs), runMs: Number(runMs) }
     : undefined;
 }
 
