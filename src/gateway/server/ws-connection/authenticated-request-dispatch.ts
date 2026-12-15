@@ -1,3 +1,4 @@
+import { performance } from "node:perf_hooks";
 import { asOptionalRecord } from "@openclaw/normalization-core/record-coerce";
 import { GatewayClientRequestError } from "../../../../packages/gateway-client/src/request-error.js";
 import {
@@ -44,6 +45,10 @@ import {
 import { hasCurrentGatewayOperatorAccess } from "../../operator-access-policy.js";
 import { onOperatorRolePolicyChanged } from "../../operator-role-policy.js";
 import { isPublicationTransportCurrent } from "../../publication-reader.js";
+import {
+  readGatewayRequestSessionKey,
+  runWithGatewayRequestLogContext,
+} from "../../request-log-context.js";
 import type { GatewayRequestEntry } from "../../server-request-entry.js";
 import { SharedGatewaySessionGenerationState } from "../../server-shared-auth-generation.js";
 import { classifyGatewayStaleInstall } from "../../stale-install.js";
@@ -171,6 +176,9 @@ export function createGatewayAuthenticatedRequestDispatcher(params: {
       params: req.params,
     });
     logWs("in", "req", { connId, id: req.id, method: req.method });
+    // Every response line names the session and splits start-queue wait from handler time.
+    const sessionKey = readGatewayRequestSessionKey(req.params);
+    const timing: { queueMs?: number; handlerStartedAt?: number } = {};
     const generationState = SharedGatewaySessionGenerationState.fromReader(
       getRequiredSharedGatewaySessionGeneration,
     );
@@ -458,6 +466,11 @@ export function createGatewayAuthenticatedRequestDispatcher(params: {
             method: req.method,
             errorCode: responseError?.code,
             errorMessage: responseError?.message,
+            ...(sessionKey ? { session: sessionKey } : {}),
+            ...(timing.queueMs !== undefined ? { queueMs: Math.round(timing.queueMs) } : {}),
+            ...(timing.handlerStartedAt !== undefined
+              ? { runMs: Math.round(performance.now() - timing.handlerStartedAt) }
+              : {}),
             ...logMeta,
             ...(req.method === "sessions.list" ? summarizeSessionListForWsLog(req.params) : {}),
             bytes: sendResult.kind === "sent" ? sendResult.bytes : undefined,
@@ -538,6 +551,7 @@ export function createGatewayAuthenticatedRequestDispatcher(params: {
           // deadline. Operator requests share bounded starts without serializing completion.
           if (client.connect.role === "operator") {
             diagnostics?.startQueue();
+            const queueStartedAt = performance.now();
             const start = scheduleGatewayRequestStart(
               frameBytes,
               req,
@@ -546,6 +560,7 @@ export function createGatewayAuthenticatedRequestDispatcher(params: {
               context.requestEntryLifetime?.signal,
             );
             if (!start) {
+              timing.queueMs = 0;
               respond(
                 false,
                 undefined,
@@ -562,6 +577,7 @@ export function createGatewayAuthenticatedRequestDispatcher(params: {
             try {
               await start;
             } finally {
+              timing.queueMs = performance.now() - queueStartedAt;
               diagnostics?.finishQueue();
             }
           }
@@ -571,28 +587,32 @@ export function createGatewayAuthenticatedRequestDispatcher(params: {
           if (signal?.aborted || !hasCurrentClientAuthority()) {
             return;
           }
+          timing.handlerStartedAt = performance.now();
+          const logContext = { method: req.method, connId, ...(sessionKey ? { sessionKey } : {}) };
           await runOutsideGatewayRootWorkAdmission(() =>
-            handleGatewayRequest(
-              {
-                req,
-                respond,
-                acceptsSerializedJson: true,
-                acceptsDeflatedSegments: params.handler.socket.acceptsDeflatedSegments,
-                client,
-                isWebchatConnect: params.isWebchatConnect,
-                hasCurrentClientAuthority,
-                expectedProfileBinding,
-                extraHandlers,
-                methodRegistry: getMethodRegistry?.(),
-                context,
-                ...(admission ? { admission } : {}),
-                requestEntry: entry,
-                onHandlerStart: () => {
-                  handlerStarted = true;
+            runWithGatewayRequestLogContext(logContext, () =>
+              handleGatewayRequest(
+                {
+                  req,
+                  respond,
+                  acceptsSerializedJson: true,
+                  acceptsDeflatedSegments: params.handler.socket.acceptsDeflatedSegments,
+                  client,
+                  isWebchatConnect: params.isWebchatConnect,
+                  hasCurrentClientAuthority,
+                  expectedProfileBinding,
+                  extraHandlers,
+                  methodRegistry: getMethodRegistry?.(),
+                  context,
+                  ...(admission ? { admission } : {}),
+                  requestEntry: entry,
+                  onHandlerStart: () => {
+                    handlerStarted = true;
+                  },
+                  ...(signal ? { signal } : {}),
                 },
-                ...(signal ? { signal } : {}),
-              },
-              diagnostics,
+                diagnostics,
+              ),
             ),
           );
         } catch (err) {
@@ -605,7 +625,9 @@ export function createGatewayAuthenticatedRequestDispatcher(params: {
               `request handler failed after disconnect: ${formatRequestHandlerErrorForLog(err)}`,
             );
           } else if (!startTimedOut) {
-            logGateway.error(`request handler failed: ${formatRequestHandlerErrorForLog(err)}`);
+            logGateway.error(
+              `request handler failed method=${req.method}${sessionKey ? ` session=${sessionKey}` : ""}: ${formatRequestHandlerErrorForLog(err)}`,
+            );
           }
           const staleInstall = classifyGatewayStaleInstall(err);
           respond(

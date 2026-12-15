@@ -20,6 +20,7 @@ import {
 import type { SessionRowReadView } from "../session-row-prepared-read.js";
 import { getSessionRowProjection } from "../session-row-projection-access.js";
 import { resolveSessionStoreKey } from "../session-store-key.js";
+import { SESSION_TRANSCRIPT_CHANGE_REASONS } from "../session-transcript-change-reasons.js";
 import {
   resolveSessionSubscriptionKey,
   resolveSessionSubscriptionKeys,
@@ -64,6 +65,8 @@ type PendingSessionChange = {
   owner: SessionChangeOwner;
   key: string;
   latest?: SessionChange;
+  /** A transcript change that a newer notice of another kind displaced before publication. */
+  transcript?: SessionChange;
   catalogChanged: boolean;
   due: boolean;
   firstDeferredAt?: number;
@@ -361,9 +364,13 @@ function startPendingSessionChange(pending: PendingSessionChange, leading?: Sess
       await publishSessionChange(pending.context, leading);
     }
     while (pending.due) {
-      const next = pending.latest;
+      const next = pending.transcript ?? pending.latest;
       if (next) {
-        pending.latest = undefined;
+        if (pending.transcript === next) {
+          pending.transcript = undefined;
+        } else {
+          pending.latest = undefined;
+        }
         await publishSessionChange(pending.context, next);
       } else {
         break;
@@ -375,7 +382,7 @@ function startPendingSessionChange(pending: PendingSessionChange, leading?: Sess
     })
     .then(() => {
       pending.work = undefined;
-      if (pending.due && pending.latest) {
+      if (pending.due && (pending.transcript || pending.latest)) {
         startPendingSessionChange(pending);
       } else if (!pending.timer) {
         releasePendingSessionChange(pending);
@@ -389,7 +396,7 @@ function finishPendingSessionChange(pending: PendingSessionChange): void {
     pending.timer = null;
   }
   pending.due = true;
-  if (pending.latest) {
+  if (pending.transcript || pending.latest) {
     startPendingSessionChange(pending);
   } else if (!pending.work) {
     releasePendingSessionChange(pending);
@@ -483,6 +490,16 @@ export function emitSessionsChanged(
       ...payload,
       ...(pending.catalogChanged ? { catalogChanged: true as const } : {}),
     };
+    const displaced = pending.latest;
+    if (
+      displaced &&
+      displaced.payload.reason !== payload.reason &&
+      SESSION_TRANSCRIPT_CHANGE_REASONS.has(displaced.payload.reason)
+    ) {
+      // Clients reread the transcript only for a transcript reason. Publish this notice
+      // with its own reason before the newer one instead of letting the newer one replace it.
+      pending.transcript = displaced;
+    }
     // Notifications are best effort: rapid delete/recreate cycles coalesce to the latest row.
     pending.latest = { payload: latestPayload, scope };
     if (pending.due) {

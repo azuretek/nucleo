@@ -31,6 +31,7 @@ export const SESSION_TRANSCRIPT_WORKER_LIMITS = {
 export function createSessionTranscriptHistoryPool(
   maxWorkers: number | (() => number) = resolveWorkerPoolSize("singleton"),
   onRotationComplete?: () => void,
+  name?: string,
 ) {
   let canCloseNativeResources: boolean | undefined;
   const createPool = () =>
@@ -40,6 +41,7 @@ export function createSessionTranscriptHistoryPool(
     >(
       {
         workerUrl,
+        ...(name ? { name } : {}),
         workerOptions: { resourceLimits: SESSION_TRANSCRIPT_WORKER_LIMITS },
         maxWorkers: typeof maxWorkers === "number" ? maxWorkers : maxWorkers(),
         idleTimeoutMs: 0,
@@ -83,10 +85,11 @@ export function createSessionTranscriptHistoryPool(
 }
 
 /** The foreground history lane sizes by the database engine that boot installs. */
-export function createSessionHistoryLanePool(onRotationComplete: () => void) {
+export function createSessionHistoryLanePool(onRotationComplete: () => void, name?: string) {
   return createSessionTranscriptHistoryPool(
     () => resolveSessionHistoryWorkerCount(getDatabaseEngineSelection()),
     onRotationComplete,
+    name,
   );
 }
 
@@ -94,10 +97,12 @@ export function createUsageCostPool(
   kind: "read" | "refresh",
   onRotationComplete: () => void,
   onDatabasesClosed: (databases: readonly UsageCostWorkerDatabase[]) => void,
+  name?: string,
 ) {
   return createOwnedWorkerTaskPool<UsageCostWorkerInput, UsageCostWorkerReply>(
     {
       workerUrl,
+      ...(name ? { name } : {}),
       workerOptions: { resourceLimits: SESSION_TRANSCRIPT_WORKER_LIMITS },
       // Host writes go through one native refresh worker; read-only reports run side by side.
       ...(kind === "refresh"

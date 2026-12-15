@@ -49,9 +49,10 @@ export function createSessionTranscriptReadPool<Input extends SessionTranscriptW
 ) {
   const lane = registerSessionTranscriptReaderLane(
     "Session transcript read",
-    (onRotationComplete) =>
+    (onRotationComplete, name) =>
       new WorkerTaskPool<Input, SessionTranscriptWorkerReply<Input["kind"]>>({
         workerUrl: resolveRuntimeWorkerUrl(runtimeProcessEntrypoints.sessionTranscript),
+        name,
         prepareWorker: () => {
           // Bun loads one SQLite library per process; workers inherit the parent's selection.
           ensureSqliteLibrarySelected();

@@ -1,17 +1,49 @@
 import { toErrorObject } from "@openclaw/normalization-core/error-coercion";
 import type { Slot } from "./worker-task-pool.types.js";
 
+/** Where a pool-raised failure happened: which pool, and how long the task waited and ran. */
+export type WorkerTaskTiming = { pool: string; queuedMs: number; runMs: number };
+
 export class WorkerTaskError extends Error {
   readonly capacityAvailable?: Promise<void>;
+  readonly pool?: string;
+  readonly queuedMs?: number;
+  readonly runMs?: number;
   constructor(
     message: string,
     readonly code: "unavailable" | "timeout" | "failed" | "overloaded",
-    options?: ErrorOptions & { capacityAvailable?: Promise<void> },
+    options?: ErrorOptions & { capacityAvailable?: Promise<void>; timing?: WorkerTaskTiming },
   ) {
-    super(message, options);
+    const timing = options?.timing;
+    // The timing is part of the message so every log of this error names its pool.
+    super(
+      timing
+        ? `${message} (pool=${timing.pool}, queued ${timing.queuedMs} ms, running ${timing.runMs} ms)`
+        : message,
+      options,
+    );
     this.name = "WorkerTaskError";
     this.capacityAvailable = options?.capacityAvailable;
+    if (timing) {
+      this.pool = timing.pool;
+      this.queuedMs = timing.queuedMs;
+      this.runMs = timing.runMs;
+    }
   }
+}
+
+/** A pool-raised failure names the pool and splits queue wait from run time. */
+export function workerTaskTiming(
+  pool: string,
+  task: { enqueuedAt: number; startedAt?: number },
+): WorkerTaskTiming {
+  const now = performance.now();
+  const startedAt = task.startedAt ?? now;
+  return {
+    pool,
+    queuedMs: Math.round(startedAt - task.enqueuedAt),
+    runMs: Math.round(now - startedAt),
+  };
 }
 
 export function workerTaskUnavailableError<Input, Output>(
@@ -41,6 +73,7 @@ export function workerTaskRetirementError(taskError: Error | undefined, failure:
 export function workerTaskTimeoutError(
   exchange: { name: string; sent: boolean } | undefined,
   workerUrl: URL,
+  timing?: WorkerTaskTiming,
 ): WorkerTaskError {
   let callback = exchange?.sent === false ? exchange.name : undefined;
   if (callback === "unknown") {
@@ -54,6 +87,7 @@ export function workerTaskTimeoutError(
       ? `worker task timed out waiting for host callback ${callback}`
       : "worker task timed out",
     "timeout",
+    timing ? { timing } : undefined,
   );
   if (callback) {
     process.emitWarning(error.message, { code: "WORKER_HOST_CALLBACK_TIMEOUT" });

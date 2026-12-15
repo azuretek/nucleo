@@ -13,6 +13,7 @@ import type { CustomMessageReportAppend } from "../config/sessions/session-acces
 import type { SessionEntryCurrentCheck } from "../config/sessions/session-entry-current.types.js";
 import { withSessionTranscriptWriteAssertion } from "../config/sessions/transcript-write-context.js";
 import { classifyGatewayStorageFailure } from "../infra/sqlite-error-diagnostics.js";
+import { WorkerTaskError } from "../infra/worker-task-pool.js";
 import {
   formatProviderCyberPolicyText,
   isProviderRefusalNoticeText,
@@ -45,10 +46,30 @@ type GatewaySessionRunFailure = {
   sessionEntryCurrent?: SessionEntryCurrentCheck;
 };
 
+/** The pool and queue/run split of a worker failure anywhere in the error's cause chain. */
+export function readWorkerTaskFailureTiming(
+  error: unknown,
+): { pool: string; queuedMs: number; runMs: number } | undefined {
+  let current: unknown = error;
+  for (let depth = 0; depth < 8 && current instanceof Error; depth++) {
+    if (
+      current instanceof WorkerTaskError &&
+      current.pool !== undefined &&
+      current.queuedMs !== undefined &&
+      current.runMs !== undefined
+    ) {
+      return { pool: current.pool, queuedMs: current.queuedMs, runMs: current.runMs };
+    }
+    current = current.cause;
+  }
+  return undefined;
+}
+
 export async function recordGatewaySessionRunFailure(
   params: GatewaySessionRunFailure,
 ): Promise<void> {
   const { runId } = params;
+  const workerTiming = readWorkerTaskFailureTiming(params.error);
   const storageFailure = classifyGatewayStorageFailure(params.error);
   const observation = isRecord(params.errorObservation) ? params.errorObservation : undefined;
   const sanitized = sanitizeSessionRunError(params.error) || "unknown error";
@@ -99,6 +120,7 @@ export async function recordGatewaySessionRunFailure(
       ...(params.desktopNotice ? { desktopNotice: params.desktopNotice } : {}),
       ...(params.errorKind ? { errorKind: params.errorKind } : {}),
       ...(cause ? { cause } : {}),
+      ...(workerTiming ? { worker: workerTiming } : {}),
     },
   };
   const result = await withSessionTranscriptWriteAssertion(

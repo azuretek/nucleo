@@ -25,6 +25,7 @@ import {
   resolveAgentIdFromSessionKey,
   resolveUiConfiguredMainKey,
 } from "../../lib/sessions/session-key.ts";
+import { subscribeToSharedRequest } from "../../lib/shared-request-subscription.ts";
 import { PendingSessionCreate } from "./pending-session-create-lazy.ts";
 import { sessionRouteHints } from "./route-draft.ts";
 import { loadCatalogShareRouteFromLocation } from "./route-loader-catalog-share.ts";
@@ -361,6 +362,19 @@ export async function loadChatRoute(
       }
     }
     if (needsGatewayResolution) {
+      if (defaultsKnown && !revalidation && context.gateway.snapshot.phase !== "connected") {
+        // The roster reader owns credential/profile admission and retires at hello.
+        // Let that bounded pre-hello read finish before treating an exact key as an unknown slug.
+        await subscribeToSharedRequest(
+          {
+            promise: context.sessions.whenCachedRosterSettled(),
+            subscribers: new Set<AbortSignal>(),
+          },
+          signal,
+          signal,
+        );
+        signal.throwIfAborted();
+      }
       // Exact keys win over names; warm names use the same scoped lookup as short links.
       const cachedRow =
         defaultsKnown && !revalidation
