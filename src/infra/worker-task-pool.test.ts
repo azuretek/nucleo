@@ -10,6 +10,7 @@ import type { Worker } from "node:worker_threads";
 import { afterEach, expect, it, vi } from "vitest";
 import { createTempDirTracker } from "../../test/helpers/temp-dir.js";
 import { createDeferredCore } from "../shared/deferred.js";
+import { escapeRegExp } from "../shared/regexp.js";
 import { resolveRuntimeWorkerArgv, resolveRuntimeWorkerUrl } from "./runtime-worker-url.js";
 import { getTrackedWorkerCpuSources, getTrackedWorkerPoolSnapshot } from "./worker-cpu.js";
 import { workerTaskPoolEntrypoints } from "./worker-task-pool-runtime.test-support.js";
@@ -308,8 +309,15 @@ it.each([
       await vi.advanceTimersByTimeAsync(1);
       expect(signals.at(-1)?.aborted).toBe(true);
       expect(signals.at(-1)?.reason).toMatchObject({ code: "timeout" });
+      const callback = opaqueRequest ? path.basename(workerUrl.pathname) : "fixture-exchange";
+      // A pool-raised WorkerTaskError ends with its pool and queue/run split, so the warning
+      // carries that suffix after the unchanged upstream text.
       expect(warning).toHaveBeenCalledExactlyOnceWith(
-        `worker task timed out waiting for host callback ${opaqueRequest ? path.basename(workerUrl.pathname) : "fixture-exchange"}`,
+        expect.stringMatching(
+          new RegExp(
+            `^worker task timed out waiting for host callback ${escapeRegExp(callback)} \\(pool=[^,()]+, queued \\d+ ms, running \\d+ ms\\)$`,
+          ),
+        ),
         { code: "WORKER_HOST_CALLBACK_TIMEOUT" },
       );
       expect(await outcome).toEqual([
