@@ -2466,6 +2466,34 @@ describe("runGatewayLoop", () => {
     });
   });
 
+  it("takes the restart authorization before the stored intent read can let it expire", async () => {
+    vi.clearAllMocks();
+    // The grant is valid only until the stored-intent read has run, as when a slow SQLite read
+    // outlasts the authorization grace.
+    consumeGatewayRestartAuthorization.mockImplementationOnce(
+      () => consumeGatewayRestartIntentPayloadSync.mock.calls.length === 0,
+    );
+
+    await withIsolatedSignals(async ({ captureSignal }) => {
+      const { close } = await createSignaledLoopHarness();
+      const restartSignal = captureSignal("SIGUSR2");
+
+      restartSignal();
+      await waitForLoopCondition(
+        () => close.mock.calls.length > 0,
+        "authorized SIGUSR2 restart did not close the server",
+      );
+
+      expect(consumeGatewayRestartAuthorization).toHaveBeenCalledOnce();
+      expect(consumeGatewayRestartAuthorization.mock.invocationCallOrder[0]).toBeLessThan(
+        consumeGatewayRestartIntentPayloadSync.mock.invocationCallOrder[0] ?? 0,
+      );
+      expect(gatewayLog.warn).not.toHaveBeenCalledWith(
+        "SIGUSR2 restart ignored (not authorized; commands.restart=false).",
+      );
+    });
+  });
+
   it("clears the in-flight restart token when an unauthorized SIGUSR2 is ignored", async () => {
     vi.clearAllMocks();
     consumeGatewayRestartAuthorization.mockReturnValueOnce(false);
