@@ -98,6 +98,7 @@ it("keeps real pool overload local through fallback and the normal failure reply
   const pool = new WorkerTaskPool<unknown, { label: string }>({
     workerUrl,
     maxWorkers: 1,
+    name: "Fallback overload pool",
     maxPendingTasks: 1,
     sharedCompute: false,
   });
@@ -126,7 +127,7 @@ it("keeps real pool overload local through fallback and the normal failure reply
     expect(overload).toMatchObject({
       code: "overloaded",
       message:
-        "worker task capacity reached [task=extension.task pool pending tasks: pendingTasks=1 maxPendingTasks=1 inputBytes=0]",
+        "worker task capacity reached [task=extension.task pool pending tasks: pendingTasks=1 maxPendingTasks=1 inputBytes=0] (pool=Fallback overload pool, queued 0 ms, running 0 ms)",
     });
     expect(outcome).toBe(overload);
     expect(run).toHaveBeenCalledOnce();

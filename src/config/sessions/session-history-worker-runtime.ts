@@ -53,6 +53,15 @@ type QueuedHistoryRead = {
 };
 type AdmittedSessionHistoryDelta = SessionHistoryDelta & { assertCurrent: () => void };
 const queuedHistoryReads = new Map<string, QueuedHistoryRead>();
+/** This admission refuses before any worker pool sees the read, so it names itself as the pool. */
+const SESSION_HISTORY_ADMISSION_POOL = "Session history admission";
+
+function sessionHistoryAdmissionRefused(limit: string): WorkerTaskError {
+  return new WorkerTaskError(`worker task capacity reached [${limit}]`, "overloaded", {
+    timing: { pool: SESSION_HISTORY_ADMISSION_POOL, queuedMs: 0, runMs: 0 },
+  });
+}
+
 let pendingHistoryReaders = 0;
 let pendingHistoryBytes = 0;
 
@@ -273,7 +282,11 @@ export async function readSessionHistoryPageInWorker(
     pendingHistoryReaders >= DEFAULT_WORKER_PENDING_TASKS ||
     pendingHistoryBytes + inputBytes > DEFAULT_WORKER_PENDING_BYTES
   ) {
-    throw new WorkerTaskError("worker task capacity reached", "overloaded");
+    throw sessionHistoryAdmissionRefused(
+      pendingHistoryReaders >= DEFAULT_WORKER_PENDING_TASKS
+        ? `readers ${pendingHistoryReaders}/${DEFAULT_WORKER_PENDING_TASKS}`
+        : `bytes ${pendingHistoryBytes}+${inputBytes}/${DEFAULT_WORKER_PENDING_BYTES}`,
+    );
   }
   pendingHistoryReaders++;
   pendingHistoryBytes += inputBytes;
@@ -357,7 +370,9 @@ export async function readSessionHistoryPageInWorker(
       const metadataKey = JSON.stringify(metadataInput);
       const additionalBytes = (key.length + metadataKey.length) * 2 - inputBytes;
       if (pendingHistoryBytes + additionalBytes > DEFAULT_WORKER_PENDING_BYTES) {
-        throw new WorkerTaskError("worker task capacity reached", "overloaded");
+        throw sessionHistoryAdmissionRefused(
+          `cold metadata bytes ${pendingHistoryBytes}+${additionalBytes}/${DEFAULT_WORKER_PENDING_BYTES}`,
+        );
       }
       pendingHistoryBytes += additionalBytes;
       inputBytes += additionalBytes;

@@ -68,7 +68,11 @@ import {
 import type { GatewayWsClient } from "../ws-types.js";
 import type { GatewayWsMessageHandlerParams } from "./message-handler-types.js";
 import { createGatewayRpcDiagnostics } from "./request-diagnostics.js";
-import { GatewayRequestStartTimeoutError, scheduleGatewayRequestStart } from "./request-start.js";
+import {
+  describeGatewayRequestStartPressure,
+  GatewayRequestStartTimeoutError,
+  scheduleGatewayRequestStart,
+} from "./request-start.js";
 
 const MAX_UNAUTHORIZED_ROLE_FAILURES = 10;
 
@@ -561,6 +565,10 @@ export function createGatewayAuthenticatedRequestDispatcher(params: {
             );
             if (!start) {
               timing.queueMs = 0;
+              // The client only sees "busy"; this line says it was the start queue and how full.
+              logGateway.warn(
+                `request start busy method=${req.method}${sessionKey ? ` session=${sessionKey}` : ""} conn=${connId} ${describeGatewayRequestStartPressure(connId)}`,
+              );
               respond(
                 false,
                 undefined,

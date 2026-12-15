@@ -48,20 +48,28 @@ export class WorkerTaskAdmission {
   }
 
   /** Class 0 skips the pending caps; it carries every fact it needs, so it cannot call the host. */
-  admitTask(task: ClassedTask, describeTask: () => string | undefined): Error | undefined {
+  admitTask(
+    task: ClassedTask,
+    describeTask: () => string | undefined,
+    pool?: string,
+  ): Error | undefined {
     const { pointRead, onRequest, onRequestSync } = task.options;
     if (pointRead) {
       return onRequest || onRequestSync
         ? new TypeError("Point reads carry their facts and cannot call back into the host")
         : undefined;
     }
-    const refusal = this.admit(task.inputBytes, describeTask);
+    const refusal = this.admit(task.inputBytes, describeTask, pool);
     task.admitted = refusal === undefined;
     return refusal;
   }
 
   /** Formats diagnostics only on refusal; successful admission returns undefined. */
-  admit(inputBytes: number, describeTask: () => string | undefined): WorkerTaskError | undefined {
+  admit(
+    inputBytes: number,
+    describeTask: () => string | undefined,
+    pool?: string,
+  ): WorkerTaskError | undefined {
     let detail: string;
     if (this.taskCount >= this.maxPendingTasks) {
       detail = `pool pending tasks: pendingTasks=${this.taskCount} maxPendingTasks=${this.maxPendingTasks} inputBytes=${inputBytes}`;
@@ -82,7 +90,11 @@ export class WorkerTaskAdmission {
     return new WorkerTaskError(
       `worker task capacity reached [${label ? `task=${label} ` : ""}${detail}]`,
       "overloaded",
-      { capacityAvailable: this.waitForCapacity(inputBytes) },
+      {
+        capacityAvailable: this.waitForCapacity(inputBytes),
+        // A refusal never queued or ran; naming the pool lets a busy log say which one was full.
+        ...(pool === undefined ? {} : { timing: { pool, queuedMs: 0, runMs: 0 } }),
+      },
     );
   }
 

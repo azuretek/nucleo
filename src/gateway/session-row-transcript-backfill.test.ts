@@ -226,6 +226,7 @@ describe("session row transcript backfill", () => {
         target: params,
         runId: "failed-run",
         error: "fixture",
+        source: "session-lifecycle",
         notice,
       });
       expect.soft(readFacts()).toMatchObject({
@@ -306,6 +307,7 @@ describe("session row transcript backfill", () => {
         target: params,
         runId: "failed-run",
         error: "fixture",
+        source: "session-lifecycle",
         notice,
       });
       expect(

@@ -89,6 +89,7 @@ it.each([
       },
       runId: "failed-run",
       error,
+      source: "session-lifecycle",
     });
   },
 );
@@ -135,6 +136,7 @@ it.each([
     },
     runId: "failed-run",
     error: "Opaque upstream diagnostic /fixture/private",
+    source: "session-lifecycle",
     errorObservation: { provider: "fixture", providerErrorCode: code },
     notice,
   });
@@ -167,6 +169,7 @@ it.each([
       },
       runId: "failed-run",
       error: "Opaque upstream diagnostic /fixture/private",
+      source: "session-lifecycle",
       errorObservation: { provider: "fixture", failoverReason },
     });
   },
@@ -198,6 +201,7 @@ it("keeps the update-required code and its instructions in the failure notice", 
     },
     runId: "failed-run",
     error: message,
+    source: "session-lifecycle",
     errorObservation: { provider: "openai", providerErrorCode: "harness_update_required" },
   });
 });

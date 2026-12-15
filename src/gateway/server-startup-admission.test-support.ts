@@ -162,7 +162,7 @@ export function registerGatewayStartupAdmissionTests(params: {
         expect.stringMatching(
           new RegExp(
             "^Restart resume discovery failed: WorkerTaskError: worker task capacity reached " +
-              `\\[task=extension\\.${label} pool pending bytes: pendingBytes=0 maxPendingBytes=8 inputBytes=\\d+\\]$`,
+              `\\[task=extension\\.${label} pool pending bytes: pendingBytes=0 maxPendingBytes=8 inputBytes=\\d+\\] \\(pool=[^,()]+, queued 0 ms, running 0 ms\\)$`,
           ),
         ),
       );

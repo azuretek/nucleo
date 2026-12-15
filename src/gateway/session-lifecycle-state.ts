@@ -308,6 +308,7 @@ async function persistPreparedGatewaySessionLifecycleEvent(
       },
       runId,
       error,
+      source: "session-lifecycle" as const,
       errorKind,
       suppressErrorNotice,
       notice,
