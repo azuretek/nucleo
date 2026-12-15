@@ -57,9 +57,9 @@ it.each(["ελεγχοΣ", "ελεγχοσ", "ελεγχος"])(
 );
 
 it.each([
-  [{ context: "About", brandName: "Northstar", attentionCount: 2 }, "(2) About — Northstar"],
+  [{ context: "About", brandName: "Northstar", attentionCount: 2 }, "(2) About · Northstar"],
   [{ context: "Ask Northstar", brandName: "Northstar" }, "Ask Northstar"],
-  [{ context: "Usage", attentionCount: 3 }, "(3) Usage — OpenClaw"],
+  [{ context: "Usage", attentionCount: 3 }, "(3) Usage · Núcleo"],
 ] as const)("formats document title %j", (options, title) => {
   expect(formatDocumentTitle(options)).toBe(title);
 });

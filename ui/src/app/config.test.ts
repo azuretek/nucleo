@@ -122,6 +122,33 @@ it("returns an unavailable result for invalid bootstrap data", async () => {
   expect(config.current.serverVersion).toBeNull();
 });
 
+it("retains the product display separately from the compatibility version", async () => {
+  fetchMock.mockResolvedValueOnce(
+    Response.json({
+      serverVersion: "2026.9.8",
+      productVersion: "Núcleo 0.0.1-dev.104 (OpenClaw 2026.9.8)",
+    }),
+  );
+  const config = setup();
+  await config.refresh();
+  expect(config.current).toMatchObject({
+    serverVersion: "2026.9.8",
+    productVersion: "Núcleo 0.0.1-dev.104 (OpenClaw 2026.9.8)",
+  });
+});
+
+it("clears the product display when reconnecting to an older gateway", async () => {
+  fetchMock
+    .mockResolvedValueOnce(
+      Response.json({ serverVersion: "2026.9.8", productVersion: "Núcleo 0.0.1" }),
+    )
+    .mockResolvedValueOnce(Response.json({ serverVersion: "2026.9.9" }));
+  const config = setup();
+  await config.refresh();
+  await config.refresh();
+  expect(config.current).toMatchObject({ serverVersion: "2026.9.9", productVersion: null });
+});
+
 it("publishes document config before requests and reuses it until invalidated", async () => {
   documentConfig(documentPayload);
   fetchMock.mockImplementation(async () => bootstrapResponse("updated"));

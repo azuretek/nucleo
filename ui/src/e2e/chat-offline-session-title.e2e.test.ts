@@ -68,7 +68,7 @@ suite.define(() => {
         const names = split ? [name, sibling.label] : [name];
         await expect.poll(() => heading.textContent()).toBe(name);
         await expect.poll(() => headings.allTextContents()).toEqual(names);
-        await expect.poll(() => page.title()).toBe(`${name} — OpenClaw`);
+        await expect.poll(() => page.title()).toBe(`${name} · Núcleo`);
         await page.getByText(transcript, { exact: true }).first().waitFor({ state: "visible" });
         const route = new URL(page.url()).pathname;
         if (captureUiProof) {
@@ -88,7 +88,7 @@ suite.define(() => {
 
         await gateway.setOnline(true);
         await waitForControlUiGatewayReady(page);
-        await expect.poll(() => page.title()).toBe(`${name} — OpenClaw`);
+        await expect.poll(() => page.title()).toBe(`${name} · Núcleo`);
         await expect.poll(() => heading.textContent()).toBe(name);
         expect(new URL(page.url()).pathname).toBe(route);
         expect(await page.getByText(transcript, { exact: true }).first().isVisible()).toBe(true);
@@ -96,7 +96,7 @@ suite.define(() => {
         if (captureUiProof) {
           await page.screenshot({ path: `${suite.artifactDir}/reconnected.png` });
         }
-        expect.soft(offlineTitle).toBe(`${name} — OpenClaw`);
+        expect.soft(offlineTitle).toBe(`${name} · Núcleo`);
         expect.soft(offlineHeadings).toEqual(names);
       });
     },

@@ -6,7 +6,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
     />
-    <title>OpenClaw Control</title>
+    <title>Núcleo Control</title>
     <meta name="color-scheme" content="dark light" />
     <meta
       id="openclaw-theme-color-light"
@@ -1673,7 +1673,7 @@
           <svg
             class="mount-fallback__wordmark"
             role="img"
-            aria-label="OpenClaw"
+            aria-label="Núcleo"
             focusable="false"
             xmlns="http://www.w3.org/2000/svg"
             viewBox="203 12 567 142"
@@ -1730,7 +1730,7 @@
                   </g>
                 </g></svg
             ></span>
-            <h1 id="openclaw-mount-fallback-title">OpenClaw didn’t start</h1>
+            <h1 id="openclaw-mount-fallback-title">Núcleo didn’t start</h1>
             <p id="openclaw-mount-fallback-summary">
               The page loaded, but the app didn’t start. Trying again automatically.
             </p>
@@ -1850,7 +1850,7 @@
         function finishRecoveryAttempt() {
           recoveryController = undefined;
           if (bootSettled) return;
-          setSummary("Couldn’t reach OpenClaw to reload this page. Trying again automatically.");
+          setSummary("Couldn’t reach Núcleo to reload this page. Trying again automatically.");
           scheduleRecovery();
         }
 
@@ -1899,8 +1899,8 @@
         function showFallback() {
           if (bootSettled) return;
           title.textContent = documentLoaded
-            ? "OpenClaw didn’t start"
-            : "OpenClaw is still loading";
+            ? "Núcleo didn’t start"
+            : "Núcleo is still loading";
           fallback.setAttribute("role", documentLoaded ? "alert" : "status");
           setSummary(documentLoaded ? failureSummary : "The app is still downloading.");
           if (documentLoaded) retryCurrentDocument();
@@ -1987,7 +1987,7 @@
     </script>
     <script data-cfasync="false" nomodule>
       document.body.innerHTML =
-        '<main style="padding:24px;color:#f4f4f5"><h1>This browser is not supported</h1><p>Open OpenClaw in an up-to-date browser, or update your system WebView.</p></main>';
+        '<main style="padding:24px;color:#f4f4f5"><h1>This browser is not supported</h1><p>Open Núcleo in an up-to-date browser, or update your system WebView.</p></main>';
     </script>
     <script data-cfasync="false" type="module" src="/src/main.ts"></script>
   </body>

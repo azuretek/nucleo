@@ -23,6 +23,11 @@ import {
   type GitUpdateSourceHint,
 } from "./update-git-metadata.js";
 import { readBuiltRuntimeCommit, readGitRuntimeArtifactStatus } from "./update-git-runtime.js";
+import {
+  fetchGithubReleaseTarget,
+  githubReleaseNoticeTag,
+  resolveUpdateGithubRepo,
+} from "./update-github-releases.js";
 import type { CommandRunner } from "./update-global-command-runner.js";
 import { detectGlobalInstallManagerForRoot } from "./update-global.js";
 import type { UpdateInstallKind } from "./update-install-kind.js";
@@ -612,6 +617,22 @@ export async function checkUpdateStatus(params: {
   params.signal?.throwIfAborted();
   const timeoutMs = params.timeoutMs ?? UPDATE_NETWORK_TIMEOUT_MS;
   const fetchRegistry = async (channel: UpdateChannel | undefined): Promise<RegistryStatus> => {
+    const githubRepo = resolveUpdateGithubRepo();
+    if (githubRepo) {
+      const { VERSION } = await import("../version.js");
+      const release = await fetchGithubReleaseTarget({
+        repo: githubRepo,
+        channel: channel ?? "stable",
+        currentVersion: process.env.NUCLEO_VERSION?.trim() || VERSION,
+        timeoutMs,
+        signal: params.signal,
+      });
+      return {
+        latestVersion: release.target?.version ?? null,
+        ...(channel ? { tag: githubReleaseNoticeTag(channel) } : {}),
+        error: release.error,
+      };
+    }
     const result = await resolveNpmChannelTag({
       channel: channel ?? "stable",
       timeoutMs,

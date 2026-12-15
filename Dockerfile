@@ -146,6 +146,8 @@ RUN sh scripts/docker/verify-native-addons.sh
 ARG GIT_COMMIT=""
 ARG OPENCLAW_BUILD_TIMESTAMP=""
 ARG OPENCLAW_DOCKER_BUILD_VERSION=""
+ARG NUCLEO_VERSION=""
+ENV NUCLEO_VERSION=${NUCLEO_VERSION}
 ENV GIT_COMMIT=${GIT_COMMIT} \
     OPENCLAW_BUILD_TIMESTAMP=${OPENCLAW_BUILD_TIMESTAMP}
 
@@ -352,11 +354,45 @@ RUN node /app/scripts/docker/verify-fs-safe-native.mjs --package-root /app --mod
 
 # Validate the three version surfaces in every release-built runtime variant.
 ARG OPENCLAW_DOCKER_BUILD_VERSION
+ARG NUCLEO_VERSION=""
+ENV NUCLEO_VERSION=${NUCLEO_VERSION}
 RUN if [ -n "$OPENCLAW_DOCKER_BUILD_VERSION" ]; then \
-      test "$(node -p "require(\"/app/package.json\").version")" = "$OPENCLAW_DOCKER_BUILD_VERSION"; \
-      test "$(node -p "require(\"/app/dist/build-info.json\").version")" = "$OPENCLAW_DOCKER_BUILD_VERSION"; \
-      test "$(node /app/openclaw.mjs --version | cut -d ' ' -f 2)" = "$OPENCLAW_DOCKER_BUILD_VERSION"; \
+      set -eu; \
+      pkg_version="$(node -p "require(\"/app/package.json\").version")"; \
+      build_info_version="$(node -p "require(\"/app/dist/build-info.json\").version")"; \
+      if [ "$pkg_version" != "$OPENCLAW_DOCKER_BUILD_VERSION" ]; then \
+        echo "version assertion failed: package.json=$pkg_version expected=$OPENCLAW_DOCKER_BUILD_VERSION" >&2; exit 1; \
+      fi; \
+      if [ "$build_info_version" != "$OPENCLAW_DOCKER_BUILD_VERSION" ]; then \
+        echo "version assertion failed: dist/build-info.json=$build_info_version expected=$OPENCLAW_DOCKER_BUILD_VERSION" >&2; exit 1; \
+      fi; \
+      set +e; \
+      cli_output="$(node /app/openclaw.mjs --version 2>&1)"; cli_rc=$?; \
+      set -e; \
+      if [ "$cli_rc" -ne 0 ]; then \
+        echo "version assertion failed: openclaw.mjs --version exited $cli_rc" >&2; \
+        echo "$cli_output" >&2; \
+        exit 1; \
+      fi; \
+      case "$cli_output" in \
+        *"$OPENCLAW_DOCKER_BUILD_VERSION"*) ;; \
+        *) echo "version assertion failed: the CLI printed \"$cli_output\", which does not name $OPENCLAW_DOCKER_BUILD_VERSION" >&2; exit 1 ;; \
+      esac; \
+      if [ -n "$NUCLEO_VERSION" ]; then \
+        test "$(node -p "require(\"/app/dist/build-info.json\").nucleoVersion")" = "$NUCLEO_VERSION"; \
+        env_free_output="$(env -u NUCLEO_VERSION node /app/openclaw.mjs --version)"; \
+        test "$env_free_output" = "$cli_output"; \
+        case "$cli_output" in \
+          *"$NUCLEO_VERSION"*) ;; \
+          *) echo "version assertion failed: the CLI printed \"$cli_output\", which does not name $NUCLEO_VERSION" >&2; exit 1 ;; \
+        esac; \
+      fi; \
+      echo "cli version surface: $cli_output"; \
     fi
+
+# Set to owner/repo to read update notices from that repository's GitHub releases instead of npm.
+ARG OPENCLAW_UPDATE_GITHUB_REPO=""
+ENV OPENCLAW_UPDATE_GITHUB_REPO=${OPENCLAW_UPDATE_GITHUB_REPO}
 
 # Keep pnpm available in the runtime image for container-local workflows.
 # Use a shared Corepack home so the non-root `node` user does not need a
@@ -470,6 +506,7 @@ RUN --mount=type=cache,id=openclaw-trixie-apt-cache,target=/var/cache/apt,sharin
 
 # Expose the CLI binary without requiring npm global writes as non-root.
 RUN ln -sf /app/openclaw.mjs /usr/local/bin/openclaw \
+ && ln -sf /app/openclaw.mjs /usr/local/bin/nucleo \
  && chmod 755 /app/openclaw.mjs
 
 # Pre-create default named-volume mount points so first-run Docker volumes copy

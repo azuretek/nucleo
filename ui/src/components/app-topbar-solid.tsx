@@ -117,7 +117,7 @@ defineSolidBridge<Props>(
                   <GatewayStatus {...props.gatewayStatus!} />
                 </div>
               </Show>
-              <div class="topbar-brand" aria-label="OpenClaw">
+              <div class="topbar-brand" aria-label="Núcleo">
                 <img
                   class="topbar-brand__logo"
                   src={controlUiPublicAssetPath("apple-touch-icon.png", props.resourceBasePath)}
@@ -125,7 +125,7 @@ defineSolidBridge<Props>(
                   alt=""
                   aria-hidden="true"
                 />
-                <span class="topbar-brand__title">OpenClaw</span>
+                <span class="topbar-brand__title">Núcleo</span>
                 <Show when={props.environment}>
                   {(environment) => (
                     <span class="control-ui-environment-pill">{environment().label}</span>

@@ -131,7 +131,7 @@ async function checkPhoneTitle({ page }: { page: Page }) {
   await page.getByRole("heading", { name: "Fixture revision one", exact: true }).waitFor();
   // The shared plugin route names the page by its own label, not the generic "Plugin".
   await expect.poll(() => page.locator(".topbar-page-title").textContent()).toBe("UI fixture");
-  await expect.poll(() => page.title()).toBe("UI fixture — OpenClaw");
+  await expect.poll(() => page.title()).toBe("UI fixture · Núcleo");
 }
 
 suite.define(() => {

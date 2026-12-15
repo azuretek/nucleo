@@ -17,6 +17,7 @@ import type { MenuItemBindings } from "./solid/menu.tsx";
 export function SidebarBuildChip(props: {
   basePath: string;
   gatewayVersion: string | null;
+  productVersion?: string | null;
   onNavigate?: (routeId: "about") => void;
   variant: "identity" | "settings";
   menuAttributes?: MenuItemBindings;
@@ -24,8 +25,12 @@ export function SidebarBuildChip(props: {
 }) {
   const text = createMemo(() =>
     props.variant === "settings"
-      ? formatSettingsBuildLabel(CONTROL_UI_BUILD_INFO, props.gatewayVersion)
-      : formatSidebarBuildSubtitle(CONTROL_UI_BUILD_INFO),
+      ? formatSettingsBuildLabel(
+          CONTROL_UI_BUILD_INFO,
+          props.gatewayVersion,
+          props.productVersion ?? null,
+        )
+      : (props.productVersion ?? formatSidebarBuildSubtitle(CONTROL_UI_BUILD_INFO)),
   );
   function renderSidebarServerDetails() {
     const info = CONTROL_UI_BUILD_INFO;

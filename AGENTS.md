@@ -1,6 +1,8 @@
 # AGENTS.md
 
-Keep this file under 20,000 characters, the size OpenClaw loads whole. Put long rules in their guide; link it here. Cite a new rule’s motivating PR, issue or commit in the PR body, not the rule; see [instruction rules](.agents/skills/openclaw-writing/references/agent-instructions.md#instruction-rules).
+**Núcleo**, a distribution of OpenClaw: [CONTRIBUTING.md](CONTRIBUTING.md) rules come first; user-facing names say Núcleo.
+
+Keep this file under 20,000 characters; link long rules from their guide. Rule hygiene: [instruction rules](.agents/skills/openclaw-writing/references/agent-instructions.md#instruction-rules).
 
 ## Decide authority once
 
