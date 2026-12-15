@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import { nextDevBuildNumber, tagNamesFromLsRemote } from "./build-number.mjs";
 import { lintCommands } from "./gate-parts.mjs";
 import { failureReport, failureSummary, workflowCommands } from "./gate-report.mjs";
+import { patchSection, previousReleaseTag } from "./release-notes.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MANIFEST = JSON.parse(readFileSync(join(HERE, "..", "nucleo.json"), "utf8"));
@@ -941,6 +942,45 @@ export function devReleasesToPrune(releases, keep) {
     .slice(keep)
     .map((r) => r.tagName);
 }
+// The patch list of the release before this one, so a dev release names only what changed since it.
+// A release that cannot be found or read is reported as such rather than guessed, and the notes then
+// list every patch.
+function previousManifest(tag) {
+  const listed = spawnSync(
+    "gh",
+    [
+      "release",
+      "list",
+      "--repo",
+      MANIFEST.fork.repo,
+      "--limit",
+      "50",
+      "--json",
+      "tagName,isDraft,isPrerelease,createdAt",
+    ],
+    { encoding: "utf8" },
+  );
+  if (listed.status !== 0) return { previous: null, unreadableTag: "the previous release" };
+  const prevTag = previousReleaseTag(JSON.parse(listed.stdout || "[]"), tag);
+  if (!prevTag) return { previous: null };
+  let commit = gitTry(["rev-parse", prevTag + "^{commit}"]);
+  if (!commit.ok) {
+    const viaApi = spawnSync(
+      "gh",
+      ["api", "repos/" + MANIFEST.fork.repo + "/commits/" + prevTag, "--jq", ".sha"],
+      { encoding: "utf8" },
+    );
+    commit = { ok: viaApi.status === 0, out: (viaApi.stdout || "").trim() };
+  }
+  const file = commit.ok ? gitTry(["show", commit.out + ":distro/nucleo.json"]) : { ok: false };
+  if (!file.ok) return { previous: null, unreadableTag: prevTag };
+  try {
+    const m = JSON.parse(file.out);
+    return { previous: { tag: prevTag, pinnedTag: m.pinnedTag, patches: m.patches || [] } };
+  } catch {
+    return { previous: null, unreadableTag: prevTag };
+  }
+}
 function releaseDev() {
   const head = git(["rev-parse", MANIFEST.distroBranch]);
   const n = devBuildNumber();
@@ -967,16 +1007,13 @@ function releaseDev() {
     "",
     "Passed the gate (lint, then our patch tests) and the image build.",
     "",
-    "## Patches",
-    "",
-    ...MANIFEST.patches.map(
-      (p) =>
-        "- " +
-        p.subject +
-        (p.pr
-          ? " ([openclaw#" + p.pr + "](https://github.com/openclaw/openclaw/pull/" + p.pr + "))"
-          : ""),
-    ),
+    ...patchSection({
+      repo: MANIFEST.fork.repo,
+      head,
+      pinnedTag: MANIFEST.pinnedTag,
+      patches: MANIFEST.patches,
+      ...previousManifest(tag),
+    }),
   ];
   const notes = join(MANIFEST.logs, "dev-release-notes.md");
   mkdirSync(MANIFEST.logs, { recursive: true });
