@@ -77,7 +77,7 @@ function expectOlderRequest(
     "chat.history",
     {
       sessionKey,
-      limit: 1000,
+      limit: 200,
       maxBytes: 3 * 1024 * 1024,
       toolResultMaxChars: 2_000,
       cursor: `older-${offset}`,

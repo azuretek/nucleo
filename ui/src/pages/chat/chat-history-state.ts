@@ -13,6 +13,7 @@ import type {
   ChatHistoryResult,
   ObservedChatHistoryResult,
 } from "./chat-history-snapshot.ts";
+import type { ChatHistoryWindow } from "./chat-history-window.ts";
 import { clearChatPendingInputs } from "./chat-pending-inputs.ts";
 import { retirePullRequestRefreshes } from "./chat-pull-request-refresh.ts";
 import type { ChatHistorySessions, ChatState } from "./chat-state-contract.ts";
@@ -106,6 +107,8 @@ type ChatHistoryPaneRequests = {
   historyLoad: ChatHistoryLoadState;
   acceptedHistory: Extract<ChatHistoryLoadState, { phase: "committed" }> | undefined;
   initialSnapshotHydration?: InitialChatSnapshotHydration;
+  /** History pages the reader scrolled into above the live end (chat-history-window.ts). */
+  historyWindow?: ChatHistoryWindow;
 };
 
 export type InitialChatSnapshotHydration = {
@@ -440,6 +443,7 @@ export function resetChatHistoryProjection(
   delete requests.initialHistory;
   delete requests.compactOpeningSessionKey;
   delete requests.windowReset;
+  delete requests.historyWindow;
   // Keep the presentation accessor installed when clearing accepted history.
   requests.acceptedHistory = undefined;
   setChatHistoryLoad(state, { phase: "idle" });

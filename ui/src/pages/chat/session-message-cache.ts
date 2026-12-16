@@ -31,6 +31,7 @@ import {
   sameChatHistoryPagination,
   trimmedChatHistoryPagination,
 } from "./chat-history-pagination.ts";
+import { clearChatHistoryWindow } from "./chat-history-window.ts";
 import type { ChatSessionStateSnapshot } from "./chat-session-state-snapshot.ts";
 import type { ChatHistoryState, ChatTranscriptMetadata } from "./chat-transcript-metadata.ts";
 import { createTranscriptMemo } from "./components/chat-transcript-memo.ts";
@@ -420,6 +421,8 @@ export function applyChatCacheSnapshot(
   },
   snapshot: ChatSessionSnapshot,
 ): void {
+  // A snapshot is one contiguous transcript ending at the live end.
+  clearChatHistoryWindow(state);
   reduceChatSessionProjection(
     state,
     { type: "snapshotLoaded", messages: snapshot.messages },

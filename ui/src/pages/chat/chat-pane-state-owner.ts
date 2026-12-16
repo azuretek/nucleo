@@ -48,6 +48,7 @@ import {
   isChatHistoryLoading,
   isChatHistoryRetrying,
 } from "./chat-history-state.ts";
+import { isChatHistoryDetached } from "./chat-history-window.ts";
 import { createMobileSheetScrollFades } from "./chat-mobile-scroll-fades.ts";
 import { createChatPaneDiscussionState } from "./chat-pane-discussion-state.ts";
 import { createChatPanePresence } from "./chat-pane-presence.ts";
@@ -448,7 +449,11 @@ export abstract class ChatPaneStateOwner {
     getComposerFloat: () => (this.usesMobileHost ? this.composerFloat : null),
     getComposerActivityLayout: () => (this.usesMobileHost ? this.composerActivityLayout : null),
     onViewportResize: () => this.chatState.handleTranscriptResize(),
-    canFollowEnd: () => this.state !== undefined && canAutoFollowChat(this.state),
+    // The end of history held above out-of-memory rows is not the live end.
+    canFollowEnd: () =>
+      this.state !== undefined &&
+      canAutoFollowChat(this.state) &&
+      !isChatHistoryDetached(this.state),
     hasPendingScrollCommand: () =>
       this.state !== undefined && hasPendingManualChatScroll(this.state),
     onReaderScroll: (towardEnd) => this.state && handleChatScrollTakeover(this.state, towardEnd),

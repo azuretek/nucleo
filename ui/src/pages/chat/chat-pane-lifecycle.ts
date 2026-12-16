@@ -398,6 +398,7 @@ export abstract class ChatPaneLifecycle extends ChatPaneSessionObservation {
     pageState.chatScrollElement = () => this.transcript.scrollElement;
     pageState.chatScrollToEnd = (options) => this.transcript.scrollToEnd(options);
     pageState.chatCancelScroll = () => this.transcript.cancelScroll();
+    pageState.chatReleaseHistoryWindow = () => this.releaseHistoryWindow();
     pageState.reviewQueuedMessageEdit = () => this.reviewQueuedMessageEdit(pageState);
     pageState.createChatSession = () => this.createSession();
     pageState.forkChatSession = (title) => this.forkConversation(title);

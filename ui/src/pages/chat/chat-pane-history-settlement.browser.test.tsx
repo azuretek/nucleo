@@ -137,7 +137,7 @@ it("loads older history when upward input interrupts a pending restoration", asy
   expect(historyRequest).toHaveBeenCalledExactlyOnceWith(
     {
       sessionKey: state.sessionKey,
-      limit: 1000,
+      limit: 200,
       maxBytes: 3 * 1024 * 1024,
       toolResultMaxChars: 2_000,
       cursor: "older-restoration",

@@ -640,11 +640,11 @@ suite.define(() => {
       .toBe(failedRequestCount + 2);
     const requestsAfterPrefetch = await gateway.getRequests("chat.history");
     expect(requestsAfterPrefetch.at(-2)?.params).toMatchObject({
-      limit: 1000,
+      limit: 200,
       cursor: "older-native-100",
     });
     expect(requestsAfterPrefetch.at(-1)?.params).toMatchObject({
-      limit: 1000,
+      limit: 200,
       cursor: "older-native-1100",
     });
     await page.evaluate(

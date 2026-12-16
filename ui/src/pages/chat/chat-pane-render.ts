@@ -30,6 +30,7 @@ import { isChatBubbleMode } from "./chat-bubble-mode.ts";
 import { bindChatGoalActions, chatGoalRecovery, submitChatGoalDraft } from "./chat-goals.ts";
 import { chatHistoryOlderSelector } from "./chat-history-request.ts";
 import { isInitialChatHistoryUnavailable } from "./chat-history-state.ts";
+import { isChatHistoryDetached, renderedChatHistoryMessages } from "./chat-history-window.ts";
 import { resolveChatModelSetup } from "./chat-model-setup.ts";
 import { ChatPaneLayoutRender } from "./chat-pane-layout-render.ts";
 import { synchronizeChatPanePublication } from "./chat-pane-publication.ts";
@@ -237,7 +238,14 @@ export class ChatPaneRuntime extends ChatPaneLayoutRender {
           onProviderSettings,
           navigate: this.context.navigate,
         });
-    const messages = catalog ? this.history.catalogMessages : state.chatMessages;
+    // Above out-of-memory rows the transcript draws only the reader's history;
+    // the live end, its stream and its typing return when the rows are read back.
+    const away = !catalog && isChatHistoryDetached(state);
+    const messages = catalog
+      ? this.history.catalogMessages
+      : away
+        ? renderedChatHistoryMessages(state)
+        : state.chatMessages;
     const publicationScope = this.captureConnectionScope();
     const readPublicationRow = () => {
       const row = selectedChatSessionRow(state);
@@ -472,14 +480,14 @@ export class ChatPaneRuntime extends ChatPaneLayoutRender {
           : undefined,
       catalogPreviewImage: catalog ? this.history.catalogPreviewImage : undefined,
       messages,
-      toolMessages: catalog ? emptyTranscriptItems : state.chatToolMessages,
+      toolMessages: catalog || away ? emptyTranscriptItems : state.chatToolMessages,
       guardianNotices: catalog ? emptyTranscriptItems : state.guardianNotices,
-      streamSegments: catalog ? emptyTranscriptItems : state.chatStreamSegments,
+      streamSegments: catalog || away ? emptyTranscriptItems : state.chatStreamSegments,
       get stream() {
-        return catalog ? null : state.chatStream;
+        return catalog || away ? null : state.chatStream;
       },
-      reasoning: catalog ? null : state.chatReasoning,
-      streamStartedAt: catalog ? null : state.chatStreamStartedAt,
+      reasoning: catalog || away ? null : state.chatReasoning,
+      streamStartedAt: catalog || away ? null : state.chatStreamStartedAt,
       runId: catalog ? null : projectionRunId,
       runUsageById: catalog ? undefined : state.chatRunUsageById,
       sendShortcut: state.settings.chatSendShortcut,
@@ -530,7 +538,7 @@ export class ChatPaneRuntime extends ChatPaneLayoutRender {
       onOpenTalkSettings: () => this.context.navigate("talk"),
       onOpenDictationSettings: () => this.context.navigate("talk"),
       suggestionComposer: suggestionViewer,
-      typingActors: multiIdentity ? this.collaboration.typingViews : [],
+      typingActors: multiIdentity && !away ? this.collaboration.typingViews : [],
       typingOverflow: multiIdentity ? this.collaboration.typingOverflow : undefined,
       onTypingChange: typingEnabled
         ? (typing, preview, cursor) => this.sendTypingState(typing, preview, cursor)
@@ -612,7 +620,7 @@ export class ChatPaneRuntime extends ChatPaneLayoutRender {
         ? (command) => void state.handleSendChat(command)
         : undefined,
       get showNewMessages() {
-        return state.chatNewMessagesBelow;
+        return state.chatNewMessagesBelow || away;
       },
       onScrollToBottom: state.scrollToBottom,
       ...this.chatState.attachmentInputProps(state),

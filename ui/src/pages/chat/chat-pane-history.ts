@@ -27,6 +27,7 @@ import {
 } from "./chat-history-actions.ts";
 import { loadOlderHistoryPage } from "./chat-history-page-visibility.ts";
 import {
+  fetchNewerChatHistoryPage,
   fetchStagedOlderHistoryPage,
   chatHistoryOlderSelector,
   isStagedOlderHistoryPageCurrent,
@@ -34,14 +35,28 @@ import {
   type StagedOlderHistoryPage,
 } from "./chat-history-request.ts";
 import { formatChatHistoryLoadError, isRetryableChatReadError } from "./chat-history-retry.ts";
-import type { ChatHistoryResult } from "./chat-history-snapshot.ts";
+import {
+  commitCurrentChatHistorySnapshot,
+  type ChatHistoryResult,
+} from "./chat-history-snapshot.ts";
 import {
   chatHistoryRequests,
   getChatHistoryLoadState,
   retireChatHistoryRead,
 } from "./chat-history-state.ts";
 import { syncSelectedSessionMessageSubscription } from "./chat-history-subscription.ts";
-import { loadChatHistory, resumePendingChatHistoryLoad } from "./chat-history.ts";
+import {
+  chatHistoryNewerCursor,
+  planWindowAfterNewerPage,
+  publishChatHistoryWindowPlan,
+  releaseChatHistoryWindow,
+} from "./chat-history-window.ts";
+import {
+  loadChatHistory,
+  reloadChatHistoryWindow,
+  requiresChatHistoryReload,
+  resumePendingChatHistoryLoad,
+} from "./chat-history.ts";
 import {
   CHAT_HISTORY_PREFETCH_EDGE_PX,
   CHAT_HISTORY_INTENT_IDLE_MS,
@@ -59,13 +74,19 @@ import {
   readTranscriptViewport,
 } from "./components/chat-transcript-scroll-events.ts";
 import { persistChatComposerState } from "./composer-draft-storage.ts";
-import { saveChatSessionScrollPosition } from "./scroll.ts";
+import { lockChatScroll, saveChatSessionScrollPosition, scheduleChatScroll } from "./scroll.ts";
 import { resetToolStream } from "./tool-stream-state.ts";
 
 export abstract class ChatPaneHistory extends ChatPaneSnapshotHydration {
   private quietRun?: QuietRunProbe;
   private activeOlderLoad: Promise<boolean> | null = null;
   private activeOlderRead: AbortController | null = null;
+  // Reads back the out-of-memory rows below the reader (chat-history-window.ts).
+  private activeNewerLoad: Promise<boolean> | null = null;
+  private activeNewerRead: AbortController | null = null;
+  private newerLoadGeneration = 0;
+  // A failed newer read stays disarmed until the reader moves toward the end again.
+  private historyNewerBlocked = false;
   private historyViewportFillAttempted = false;
   private readonly historyInput = new TranscriptHistoryInput();
   // Staged prefetch: after a consumed older page, the next page is fetched in
@@ -101,12 +122,35 @@ export abstract class ChatPaneHistory extends ChatPaneSnapshotHydration {
     }
   }
 
+  private retireNewerMessagesReads(): void {
+    this.newerLoadGeneration += 1;
+    this.activeNewerLoad = null;
+    this.activeNewerRead?.abort();
+    this.activeNewerRead = null;
+  }
+
   protected retireTranscriptReads(resume = false): void {
     if (this.state) {
       retireChatHistoryRead(this.state, resume);
     }
     this.retireCatalogRead(resume);
     this.retireOlderMessagesReads();
+    this.retireNewerMessagesReads();
+  }
+
+  /** Return to the live end before a send or a jump to latest scrolls there. */
+  protected releaseHistoryWindow(): void {
+    const state = this.state;
+    if (!state) {
+      return;
+    }
+    // Reads issued against the dropped history must not land on the live end.
+    this.retireOlderMessagesReads();
+    this.retireNewerMessagesReads();
+    this.historyNewerBlocked = false;
+    if (releaseChatHistoryWindow(state)) {
+      commitCurrentChatHistorySnapshot(state);
+    }
   }
 
   protected resumeTranscriptReads(): void {
@@ -207,6 +251,8 @@ export abstract class ChatPaneHistory extends ChatPaneSnapshotHydration {
 
   protected resetOlderMessagesViewport(): void {
     this.retireOlderMessagesReads();
+    this.retireNewerMessagesReads();
+    this.historyNewerBlocked = false;
     this.historyViewportFillAttempted = false;
     this.resetReplyNavigation();
     this.historyReaderIntent = false;
@@ -235,6 +281,7 @@ export abstract class ChatPaneHistory extends ChatPaneSnapshotHydration {
    * a reader who reached the edge loads history regardless of which write landed last.
    */
   protected evaluateHistoryEdge(): void {
+    this.evaluateNewerHistoryEdge();
     const catalogSession = Boolean(this.state && parseCatalogSessionKey(this.state.sessionKey));
     const historyLoading = catalogSession ? this.history.catalogLoading : this.state?.chatLoading;
     if (historyLoading) {
@@ -288,6 +335,103 @@ export abstract class ChatPaneHistory extends ChatPaneSnapshotHydration {
   }
 
   /**
+   * The bottom edge of history held above out-of-memory rows reads the next
+   * rows back, the way the top edge reads older history.
+   */
+  private evaluateNewerHistoryEdge(): void {
+    const state = this.state;
+    const root = this.transcript.scrollElement;
+    if (
+      !state ||
+      !root ||
+      !this.presented ||
+      !this.visuallyPresented ||
+      document.visibilityState === "hidden" ||
+      !state.connected ||
+      state.chatLoading ||
+      this.history.loadingOlder ||
+      this.activeOlderLoad !== null ||
+      this.activeNewerLoad !== null ||
+      this.historyNewerBlocked ||
+      !this.transcript.isPositionSettled ||
+      !chatHistoryNewerCursor(state)
+    ) {
+      return;
+    }
+    if (root.scrollHeight - root.scrollTop - root.clientHeight > CHAT_HISTORY_PREFETCH_EDGE_PX) {
+      return;
+    }
+    void this.loadNewerMessages();
+  }
+
+  protected async loadNewerMessages(): Promise<boolean> {
+    if (this.activeNewerLoad) {
+      return this.activeNewerLoad;
+    }
+    const load = this.performNewerMessagesLoad();
+    this.activeNewerLoad = load;
+    try {
+      return await load;
+    } finally {
+      if (this.activeNewerLoad === load) {
+        this.activeNewerLoad = null;
+      }
+    }
+  }
+
+  private async performNewerMessagesLoad(): Promise<boolean> {
+    const state = this.state;
+    const cursor = state ? chatHistoryNewerCursor(state) : null;
+    if (!state || !cursor || this.history.loadingOlder || this.activeOlderLoad !== null) {
+      return false;
+    }
+    const generation = ++this.newerLoadGeneration;
+    const ownsConnection = captureChatConnectionOwner(state);
+    const sessionKey = state.sessionKey;
+    const isCurrent = () =>
+      generation === this.newerLoadGeneration &&
+      this.state === state &&
+      ownsConnection() &&
+      state.sessionKey === sessionKey;
+    const read = new AbortController();
+    this.activeNewerRead = read;
+    try {
+      const result = await fetchNewerChatHistoryPage(state, cursor, read.signal);
+      if (!result || !isCurrent()) {
+        return false;
+      }
+      if (requiresChatHistoryReload(result, state.currentSessionId?.trim() ?? "")) {
+        // The transcript was replaced under this key; read its live end again.
+        this.retireOlderMessagesReads();
+        await reloadChatHistoryWindow(state);
+        return true;
+      }
+      const plan = planWindowAfterNewerPage(state, cursor, result);
+      if (!plan) {
+        return false;
+      }
+      // The reader is in history: the rows land below them, never under a follow.
+      if (!state.chatFollowLocked) {
+        lockChatScroll(state);
+      }
+      publishChatHistoryWindowPlan(state, plan);
+      commitCurrentChatHistorySnapshot(state);
+      scheduleChatScroll(state, false);
+      return true;
+    } catch (error) {
+      if (isCurrent()) {
+        this.historyNewerBlocked = true;
+        state.lastError = formatChatHistoryLoadError(error);
+      }
+      return false;
+    } finally {
+      if (this.activeNewerRead === read) {
+        this.activeNewerRead = null;
+      }
+    }
+  }
+
+  /**
    * Reader direction is the only history intent: one upward gesture arms one load, and a
    * downward reader movement withdraws it. Continuous input (a wheel stream, smooth-scroll
    * frames) is one gesture until it idles, so it cannot chain loads; a failed request also
@@ -296,6 +440,7 @@ export abstract class ChatPaneHistory extends ChatPaneSnapshotHydration {
   private recordReaderDirection(upward: boolean): void {
     if (!upward) {
       this.historyReaderIntent = false;
+      this.historyNewerBlocked = false;
     } else if (this.consumeHistoryIntent()) {
       this.historyAutoLoadBlocked = false;
       this.historyReaderIntent = true;
@@ -359,7 +504,12 @@ export abstract class ChatPaneHistory extends ChatPaneSnapshotHydration {
 
   protected handleTranscriptHistoryIntent(event: Event): void {
     const root = this.transcript.scrollElement;
-    if (!root || !this.historyInput.isUpward(event, root)) {
+    if (!root) {
+      return;
+    }
+    if (!this.historyInput.isUpward(event, root)) {
+      // A wheel held against the bottom of held history emits no scroll.
+      this.evaluateNewerHistoryEdge();
       return;
     }
     // Initial placement may not emit a scroll; native input establishes the jump's origin.
@@ -422,7 +572,12 @@ export abstract class ChatPaneHistory extends ChatPaneSnapshotHydration {
   private async performOlderMessagesLoad(readerIntent: boolean): Promise<boolean | "empty"> {
     const state = this.state;
     const catalogKey = state ? parseCatalogSessionKey(state.sessionKey) : null;
-    if (!state || this.history.loadingOlder || !this.hasOlderMessages()) {
+    if (
+      !state ||
+      this.history.loadingOlder ||
+      this.activeNewerLoad !== null ||
+      !this.hasOlderMessages()
+    ) {
       return false;
     }
     const generation = ++this.olderLoadGeneration;

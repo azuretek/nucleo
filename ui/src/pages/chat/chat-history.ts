@@ -21,6 +21,7 @@ import {
   matchesChatHistoryTarget,
   setChatHistoryLoad,
 } from "./chat-history-state.ts";
+import { clearChatHistoryWindow, releaseChatHistoryWindow } from "./chat-history-window.ts";
 import { readChatInputRunIds } from "./chat-pending-inputs.ts";
 import type { ChatRunStartupPhase } from "./chat-run-startup.ts";
 import type { ChatHistoryHost, ChatState } from "./chat-state-contract.ts";
@@ -51,6 +52,10 @@ export async function reloadChatHistoryWindow(state: ChatHistoryHost): Promise<v
   const ownsConnection = captureChatConnectionOwner(state);
   const sessionKey = state.sessionKey;
   const agentId = resolveChatAgentId(state);
+  // A replaced transcript invalidates every page cursor the history window
+  // holds: return to the live end so the reload never keeps a seam.
+  releaseChatHistoryWindow(state);
+  clearChatHistoryWindow(state);
   // Cursor reset is not an empty snapshot. Keep the observed reset until
   // authoritative hydration adopts history with pending and live custody.
   chatHistoryRequests(state).windowReset = {

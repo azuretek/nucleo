@@ -20,6 +20,7 @@ import {
   resolveUiSelectedSessionAgentId,
 } from "../../lib/sessions/session-key.ts";
 import type { ChatHistoryPagination } from "./chat-history-pagination.ts";
+import { chatHistorySnapshotView } from "./chat-history-window.ts";
 import { projectChatSessionStateSnapshot } from "./chat-session-state-snapshot.ts";
 import type { ChatHistorySessions, ChatState } from "./chat-state-contract.ts";
 import type { ChatHistoryState } from "./chat-transcript-metadata.ts";
@@ -44,6 +45,8 @@ export type ChatHistoryResult = {
   offset?: number;
   nextOffset?: number;
   olderCursor?: string;
+  /** Reads the rows below this page; present on pages read above the tail. */
+  newerCursor?: string;
   hasMore?: boolean;
   totalMessages?: number;
   completeSnapshot?: boolean;
@@ -192,6 +195,10 @@ export function commitCurrentChatHistorySnapshot(
     agentId,
   });
   const retained = previous?.sessionId === (state.currentSessionId ?? null) ? previous : undefined;
+  // The saved chat always ends at the live end as one contiguous transcript.
+  // History above out-of-memory rows is not saved, so a later start never
+  // draws those rows as a seam.
+  const saved = chatHistorySnapshotView(state);
   cacheChatSessionSnapshot(
     state.chatMessagesBySession,
     state,
@@ -210,8 +217,8 @@ export function commitCurrentChatHistorySnapshot(
       progressCard: retained?.progressCard,
       historyState:
         historyState === undefined ? retained?.historyState : (historyState ?? undefined),
-      messages: state.chatMessages,
-      pagination: state.chatHistoryPagination,
+      messages: saved.messages,
+      pagination: saved.pagination,
       sessionId: state.currentSessionId ?? null,
     },
   );
