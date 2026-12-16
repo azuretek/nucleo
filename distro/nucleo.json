@@ -81,8 +81,7 @@
       "subject": "find a known chat route in the saved roster before the handshake",
       "featureOrFix": "a literal chat route whose defaults are known waits, cancellably, for the cached roster to settle before the Gateway handshake, so a saved chat draws from its exact key instead of waiting for Gateway resolution",
       "tests": [
-        "ui/src/pages/chat/route-resolution.test.ts",
-        "ui/src/e2e/cache-first-loading.e2e.test.ts"
+        "ui/src/pages/chat/route-resolution.test.ts"
       ]
     },
     {
