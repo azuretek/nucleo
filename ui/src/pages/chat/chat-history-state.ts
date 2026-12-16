@@ -7,6 +7,7 @@ import {
   isUiSelectedGlobalSessionKey,
   resolveUiSelectedSessionAgentId,
 } from "../../lib/sessions/session-key.ts";
+import type { ChatHistoryRetryStatus, ChatRequestSlowness } from "./chat-history-retry.ts";
 import type {
   ChatHistoryObservation,
   ChatHistoryResult,
@@ -74,7 +75,13 @@ type ChatHistoryLoadState =
       sessionInfo: ChatHistoryResult["sessionInfo"];
       sessionId?: string | null;
     }
-  | ({ phase: "failed"; message: string; retryable: boolean } & ChatHistoryLoadRequest);
+  | ({
+      phase: "failed";
+      message: string;
+      retryable: boolean;
+      /** Whether the Gateway (and why) or the network was the slow part of a failed read. */
+      slowness?: ChatRequestSlowness;
+    } & ChatHistoryLoadRequest);
 
 type ChatHistoryPaneRequests = {
   // A failed authoritative read must not restore a prefix invalidated by a
@@ -140,8 +147,13 @@ export function setChatHistoryRetrying(
   state: ChatState,
   source: "subscription" | "history",
   retrying: boolean,
+  status?: ChatHistoryRetryStatus,
 ): void {
   const requests = chatHistoryRequests(state);
+  if (source === "history") {
+    // The pane shows this retry with its cause; the shell indicator only says restoring.
+    state.chatHistoryRetry = retrying ? (status ?? null) : null;
+  }
   if (retrying) {
     requests.syncRetries.set(source, {
       client: state.client,
@@ -178,6 +190,21 @@ export function isChatHistoryRetrying(state: ChatState): boolean {
         retry.agentId === resolveUiSelectedSessionAgentId(state),
     )
   );
+}
+
+/** The current history retry of the open chat, with its cause, while it is being retried. */
+export function readChatHistoryRetryStatus(state: ChatState): ChatHistoryRetryStatus | undefined {
+  // Read the published field first so a rendering owner tracks the retry's changes.
+  const status = state.chatHistoryRetry;
+  const retry = chatHistoryRequests(state).syncRetries.get("history");
+  return status &&
+    retry &&
+    state.connected &&
+    matchesHistoryConnection(state, retry) &&
+    retry.sessionKey === state.sessionKey &&
+    retry.agentId === resolveUiSelectedSessionAgentId(state)
+    ? status
+    : undefined;
 }
 
 export function retireInitialChatSnapshot(state: ChatState): void {
