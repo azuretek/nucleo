@@ -25,7 +25,14 @@
       "lobster"
     ],
     "extensionsNote": "Plugins upstream publishes on their own and the Dockerfile leaves out unless named in OPENCLAW_EXTENSIONS. lobster is built in because a carried patch changes it (fix/lobster-llm-adapter-current), so the image runs the code the gate tested instead of a separately installed copy.",
-    "keepDevReleases": 10
+    "keepDevReleases": 10,
+    "labels": {
+      "title": "Núcleo",
+      "description": "Núcleo gateway and CLI runtime container image",
+      "url": "https://github.com/azuretek/nucleo",
+      "documentation": "https://github.com/azuretek/nucleo#readme"
+    },
+    "labelsNote": "OCI image labels (org.opencontainers.image.<key>) the build sets over the upstream Dockerfile labels, so the image names Núcleo to the registry and to anything that reads them. source is not listed here: the build derives it from fork.repo, so the repository is written once. licenses and the base-image labels stay upstream, because they are still true."
   },
   "logs": "/var/log/nucleo",
   "gates": [
