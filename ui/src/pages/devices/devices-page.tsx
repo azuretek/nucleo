@@ -425,7 +425,9 @@ export function DevicesPage(props: { routeData?: DevicesRouteData }) {
     routeDataInitialized = true;
     const snapshot = context.gateway.snapshot;
     if (!gatewayBinding.isRouteDataCurrent(data)) {
-      resetServerState(snapshot);
+      // Route data from an earlier connection (a warm boot loads it while connecting) carries no
+      // inventory for this one. Host details belong to the binding, which already read them.
+      resetServerState(snapshot, { keepHostReads: true });
       syncAccess(snapshot);
       clearInventorySamples();
       if (canRead) {
@@ -452,7 +454,10 @@ export function DevicesPage(props: { routeData?: DevicesRouteData }) {
     void presenceTask.run();
   }
 
-  function resetServerState(snapshot: ApplicationGatewaySnapshot) {
+  function resetServerState(
+    snapshot: ApplicationGatewaySnapshot,
+    options: { keepHostReads?: boolean } = {},
+  ) {
     policyActions.retire();
     inventoryActions.retire();
     dialogs.cancel();
@@ -464,10 +469,12 @@ export function DevicesPage(props: { routeData?: DevicesRouteData }) {
     next.requestGeneration = gatewayBinding.epoch;
     dataState = next;
     presenceTask.cancel();
-    systemInfoTask.cancel();
-    environmentsTask.cancel();
-    systemInfoPolling.stop();
-    systemInfoUnavailable = false;
+    if (!options.keepHostReads) {
+      systemInfoTask.cancel();
+      environmentsTask.cancel();
+      systemInfoPolling.stop();
+      systemInfoUnavailable = false;
+    }
     canRead = false;
     canAdmin = false;
     canManagePairing = false;
