@@ -216,7 +216,11 @@ export class ProfileState {
   ) {
     let profileLoaded = false;
     try {
-      const profile = await this.context.gateway.loadSelfProfile(options);
+      // The shell's read publishes a denial as no self user and keeps it retryable. The first
+      // read on this connection takes that answer rather than asking again; refresh still asks.
+      const denied = !options?.refresh && this.context.gateway.snapshot.selfUser === null;
+      // Settle after this turn either way, as a read does, so the page publishes loading first.
+      const profile = await (denied ? null : this.context.gateway.loadSelfProfile(options));
       if (requestId !== this.identityRequestId) {
         return;
       }
