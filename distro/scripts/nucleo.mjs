@@ -844,6 +844,7 @@ function build() {
       "org.opencontainers.image.revision=" + head,
       "--label",
       "nucleo.pin=" + MANIFEST.pinnedTag,
+      ...imageLabelArgs(MANIFEST),
       MANIFEST.checkout,
     ],
     { stdio: "inherit" },
@@ -930,6 +931,16 @@ function devBuildNumber() {
 }
 function buildNumber() {
   console.log(devBuildNumber());
+}
+
+// The OCI labels that name this fork, set over the upstream Dockerfile labels: the manifest owns
+// title, description, url and documentation, and source is derived from fork.repo.
+export function imageLabelArgs(manifest) {
+  const labels = { ...manifest.image?.labels, source: "https://github.com/" + manifest.fork.repo };
+  return Object.entries(labels).flatMap(([key, value]) => [
+    "--label",
+    "org.opencontainers.image." + key + "=" + value,
+  ]);
 }
 
 // A green build on main is published as a dev pre-release naming its image, pin and patches. Only

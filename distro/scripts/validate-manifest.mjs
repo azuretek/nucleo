@@ -78,6 +78,12 @@ need(
   "image.keepDevImages must be a positive integer: the rule bounds how many dev images we keep",
 );
 need(
+  ["title", "description", "url", "documentation"].every(
+    (k) => typeof m.image?.labels?.[k] === "string" && m.image.labels[k],
+  ) && m.image.labels.source === undefined,
+  "image.labels must name title, description, url and documentation, and never source, which the build derives from fork.repo",
+);
+need(
   typeof m.devTagScheme === "string" && m.devTagScheme.includes("<sha>"),
   "the dev git tag must carry <sha>, matching chela and cuate",
 );

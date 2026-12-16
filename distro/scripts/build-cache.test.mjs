@@ -94,6 +94,34 @@ test("the image build keeps its layer cache in the registry, not the Actions cac
   assert.ok(argv.includes("registry.example/owner/gateway:0.0.1-dev.7"), argv.join(" "));
 });
 
+test("the image names this fork in its OCI labels, over the upstream ones", () => {
+  const argv = buildArgv({
+    name: "gateway",
+    buildCache: "gateway-cache:main",
+    labels: {
+      title: "Product",
+      description: "Product gateway image",
+      url: "https://product.example",
+      documentation: "https://product.example/docs",
+    },
+  });
+  const labels = Object.fromEntries(
+    valuesOf(argv, "--label").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]),
+  );
+  const oci = "org.opencontainers.image.";
+  assert.equal(labels[oci + "title"], "Product");
+  assert.equal(labels[oci + "description"], "Product gateway image");
+  assert.equal(labels[oci + "url"], "https://product.example");
+  assert.equal(labels[oci + "documentation"], "https://product.example/docs");
+  // Derived from fork.repo, so the repository is written once.
+  assert.equal(labels[oci + "source"], "https://github.com/example/fork");
+  // The build labels it already set are still there.
+  assert.equal(labels[oci + "version"], "0.0.1-dev.7");
+  assert.equal(labels["nucleo.pin"], "v1.2.3");
+  // The build context stays the last argument, after every label.
+  assert.equal(argv.at(-1).endsWith("checkout"), true, argv.at(-1));
+});
+
 test("the build job skips the work a discarded runner does not need", () => {
   const workflow = readFileSync(
     new URL("../../.github/workflows/distro.yml", import.meta.url),
