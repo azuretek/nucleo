@@ -504,6 +504,25 @@ describe("DevicesPage gateway lifecycle", () => {
     },
   );
 
+  it.each([true, false])(
+    "reads an empty node inventory the route loader answered only once (loader read: %s)",
+    async (inventoryRead) => {
+      const { client, request } = clientFor();
+      const fixture = gatewayFixture(gatewaySnapshot(client));
+      const page = mountPage(
+        fixture,
+        { nodes: [], devicesList: { paired: [], pending: [] } },
+        { inventoryRead },
+      );
+      const empty = t("devices.inventory.empty");
+      await waitForSolid(() => expect(page.container.textContent).toContain(empty));
+      await Promise.resolve();
+      flush();
+      const nodeReads = request.mock.calls.filter(([method]) => method === "node.list");
+      expect(nodeReads).toHaveLength(inventoryRead ? 0 : 1);
+    },
+  );
+
   it("keeps the accepted empty inventory visible until a pairing event refresh settles", async () => {
     const completion = createDeferred<unknown>();
     const { client, request } = clientFor(

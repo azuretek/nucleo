@@ -12,6 +12,8 @@ export type DevicesRouteData = {
   gateway: ApplicationContext["gateway"];
   gatewaySnapshot: ApplicationGatewaySnapshot;
   devices: DevicesPageDataState;
+  /** True when the loader read the node inventory, so an empty list is an answer. */
+  inventoryRead?: boolean;
 };
 
 export type DevicesProps = Omit<

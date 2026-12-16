@@ -9,7 +9,7 @@ import { createAgentSelectionCapability } from "./agent-selection.ts";
 import {
   isResolvedDefaultLanding,
   resolveInitialApplicationLocation,
-  subscribeForegroundChatBootstrap,
+  subscribeForegroundRouteBootstrap,
 } from "./bootstrap-location.ts";
 import { makeBootRoster, makeLocation, makeRoutingGateway } from "./bootstrap.test-support.ts";
 import { createChatSubmissions } from "./chat-submissions.ts";
@@ -57,7 +57,7 @@ it("hydrates the roster when a literal route commits before its Gateway connects
       },
     ],
   });
-  const stop = subscribeForegroundChatBootstrap({
+  const stop = subscribeForegroundRouteBootstrap({
     router,
     gateway: connection,
     agents,

@@ -96,6 +96,7 @@ it("loads Devices from the connection current after the route module yield", asy
     gateway: harness.gateway,
     gatewaySnapshot: harness.gateway.snapshot,
     devices: { client: currentClient, nodes: [{ id: "current-node" }] },
+    inventoryRead: true,
   });
 });
 
@@ -121,5 +122,8 @@ it("does not request nodes for a connection without operator.read", async () => 
   );
 
   expect(request.mock.calls.map(([method]) => method)).toEqual(["device.pair.list"]);
-  expect(data).toMatchObject({ devices: { nodes: [], devicesList: { paired: [] } } });
+  expect(data).toMatchObject({
+    devices: { nodes: [], devicesList: { paired: [] } },
+    inventoryRead: false,
+  });
 });

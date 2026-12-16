@@ -148,6 +148,29 @@ describe("Control UI refresh nudge", () => {
     coordinator.reset();
   });
 
+  it("holds approval and update reads while the foreground screen is drawn", async () => {
+    const request = vi.fn<RequestFn>((method) =>
+      Promise.resolve(method === "exec.approval.list" ? [] : {}),
+    );
+    const coordinator = createConnectionBootstrapCoordinator();
+    coordinator.setForegroundScreen("usage");
+    const harness = createGatewayHarness(null, false);
+    const overlays = ownOverlays(harness.gateway, { connectionBootstrap: coordinator });
+    const gatewayClient = client(request);
+    harness.update({ client: gatewayClient, phase: "connected" });
+    coordinator.synchronize({ client: gatewayClient, connected: true });
+    await flushMicrotasks();
+    expect(request).not.toHaveBeenCalled();
+
+    coordinator.setForegroundScreen(null);
+    await flushMicrotasks();
+    expect(request.mock.calls.map(([method]) => method)).toEqual(
+      expect.arrayContaining(["exec.approval.list", "update.status"]),
+    );
+    overlays.dispose();
+    coordinator.reset();
+  });
+
   it("projects build rejection until admission or a fresh client lifetime", () => {
     const gatewayClient = client(async () => []);
     const { harness, overlays } = fixture(async () => [], undefined, {
