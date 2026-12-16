@@ -44,7 +44,7 @@ function readResolution(details: unknown, runId: string): FailedTurnAction | und
  * run) can no longer be resolved.
  */
 export async function resolveFailedChatTurn(
-  scope: SessionTranscriptWriteScope & { agentId: string; sessionId: string },
+  scope: SessionTranscriptWriteScope & { agentId: string; sessionKey: string; sessionId: string },
   runId: string,
   action: FailedTurnAction,
 ): Promise<{ ok: true; result: ChatFailedTurnResult } | { ok: false; error: ErrorShape }> {
