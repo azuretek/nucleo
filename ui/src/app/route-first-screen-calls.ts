@@ -45,7 +45,10 @@ const SHELL_BACKGROUND = [
  * A session route is drawn once its transcript shows. Its priority is the
  * transcript pane's own gate (the coordinator holds background work until the
  * pane is ready), so the shell's background reads may reach the wire before the
- * transcript text paints.
+ * transcript text paints. The pane's own start reads (its header platform and
+ * its model catalog among them) go out when the pane mounts, which can land in
+ * the same frame as a transcript painted from the subscription's initial
+ * history, before it or after it.
  */
 const SESSION = [
   ...SHELL,
@@ -59,13 +62,14 @@ const SESSION = [
   "talk.catalog",
   "talk.config",
   "system.info",
+  "models.list",
   "sessions.branches.list",
   "sessions.companion.state",
 ] as const;
 
 export const ROUTE_FIRST_SCREEN_CALLS: Readonly<Record<RouteId, RouteFirstScreenCalls>> = {
   // Settings on a browser opens the chat pane beside the settings shell.
-  settings: [...SESSION, "models.list"],
+  settings: SESSION,
   chat: SESSION,
   terminal: SHELL,
   dashboard: SESSION,
