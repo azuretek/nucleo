@@ -1,0 +1,16 @@
+{
+  "branch": "nucleo/failed-turn-retry-cancel",
+  "carriedSince": "2026-12-03",
+  "pr": null,
+  "runner": "repo",
+  "subject": "let the user retry or cancel a turn the Gateway was too busy to start",
+  "featureOrFix": "a turn stopped before the model ran by a busy worker queue, worker deadline or Gateway start queue is reported as busy and retryable with the message kept and never retried on its own; chat.failedTurn records the user's Retry or Cancel once, every retry gets the same idempotency key so the turn runs at most once, a run with an assistant reply is never retried, and the Solid Control UI shows Retry and Cancel on that failure notice until it is answered",
+  "tests": [
+    "src/gateway/server-methods/chat-failed-turn.test.ts",
+    "src/gateway/server-methods/chat-failed-turn.retry-key.test.ts",
+    "src/sessions/session-run-error.worker-busy.test.ts",
+    "src/gateway/chat-display-projection.failed-turn.test.ts",
+    "ui/src/pages/chat/components/chat-failed-turn.test.ts",
+    "ui/src/pages/chat/chat-failed-turn-actions.test.ts"
+  ]
+}

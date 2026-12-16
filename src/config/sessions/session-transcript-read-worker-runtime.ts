@@ -119,6 +119,9 @@ export function createSessionTranscriptReadPool<Input extends SessionTranscriptW
   };
 }
 
+/** A turn's context read that cannot start soon fails fast as busy, instead of after minutes. */
+const MODEL_CONTEXT_QUEUE_BUDGET_MS = 15_000;
+
 // Callers retain writer admission and validate snapshots before consuming parallel reads.
 const modelContextReads = createSessionTranscriptReadPool<
   | SessionModelContextWorkerInput
@@ -145,7 +148,7 @@ export async function readSessionTranscriptModelContextInWorker(
       .run(
         { kind: "model-context", target, admission, through, limits, expectedIdentity },
         // Successful reads on slow hosts take 42–44s; allow startup headroom.
-        { timeoutMs: 180_000, signal },
+        { timeoutMs: 180_000, queueTimeoutMs: MODEL_CONTEXT_QUEUE_BUDGET_MS, signal },
         {
           storePaths: [target.storePath],
           admissionPaths: [
@@ -175,7 +178,12 @@ export async function resolveSessionSqliteTargetInWorker(
   const value = unwrapSessionTranscriptWorkerReply(
     await modelContextReads.run(
       { kind: "sqlite-target", ...input },
-      { inputBytes: JSON.stringify(input).length * 2, timeoutMs: 60_000, signal },
+      {
+        inputBytes: JSON.stringify(input).length * 2,
+        timeoutMs: 60_000,
+        queueTimeoutMs: MODEL_CONTEXT_QUEUE_BUDGET_MS,
+        signal,
+      },
       {
         storePaths: [input.storePath],
         admissionPaths: listSqliteTargetCandidatePathsForSessionStorePath(input.storePath),

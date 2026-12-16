@@ -1,0 +1,15 @@
+{
+  "branch": "nucleo/bounded-transcript-loading",
+  "carriedSince": "2026-12-05",
+  "pr": null,
+  "runner": "repo",
+  "subject": "resume a long chat with one reconnect",
+  "featureOrFix": "returning to the Control UI while the client it created on the last return is still connecting or reconnecting reuses that client, so two reconnect signals a few milliseconds apart start one reconnect instead of two",
+  "tests": [
+    "src/agents/model-fallback.test.ts",
+    "src/config/sessions/session-accessor.sqlite-branch-summaries.test.ts",
+    "ui/src/app/gateway-page-activation.recovery.test.ts",
+    "ui/src/app/gateway-page-activation.test.ts",
+    "ui/src/pages/chat/composer-microphone-picker.test.ts"
+  ]
+}

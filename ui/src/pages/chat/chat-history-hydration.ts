@@ -13,7 +13,12 @@ import {
   chatHistoryRequestParams,
   requestSharedHistory,
 } from "./chat-history-request.ts";
-import { formatChatHistoryLoadError, isRetryableChatReadError } from "./chat-history-retry.ts";
+import {
+  CHAT_HISTORY_MAX_BUSY_RETRIES,
+  classifyChatRequestSlowness,
+  formatChatHistoryLoadError,
+  isRetryableChatReadError,
+} from "./chat-history-retry.ts";
 import {
   type ObservedChatHistoryResult,
   isHistoryCursor,
@@ -39,6 +44,7 @@ import {
   readRunProjections,
   applyHistoryRun,
 } from "./chat-history-stream.ts";
+import { clearChatHistoryWindow } from "./chat-history-window.ts";
 import {
   applyChatPendingInputs,
   loadOwnCancelledInputs,
@@ -154,9 +160,14 @@ export async function hydrateChatHistory(
         isCurrent,
         signal: read.signal,
         captureRun,
-        onRetry: () => {
+        onRetry: (error, attempt, busyRetry) => {
           if (isCurrent()) {
-            setChatHistoryRetrying(state, "history", true);
+            setChatHistoryRetrying(state, "history", true, {
+              ...classifyChatRequestSlowness(error, client),
+              ...(busyRetry
+                ? { attempt: busyRetry, max: CHAT_HISTORY_MAX_BUSY_RETRIES }
+                : { attempt }),
+            });
           }
         },
       },
@@ -471,6 +482,10 @@ export async function hydrateChatHistory(
       state.chatDisplayedLeafEntryId = nextDisplayedLeafEntryId;
     }
     state.chatHistoryPagination = reconciledHistory?.pagination ?? nextPagination;
+    if (!reconciledHistory) {
+      // Only a reconciled tail keeps the history pages the reader scrolled into.
+      clearChatHistoryWindow(state);
+    }
     delete requests.windowReset;
     state.currentSessionId = nextSessionId;
     applyInputs();
@@ -577,6 +592,9 @@ export async function hydrateChatHistory(
     if (!ownsFailure()) {
       return undefined;
     }
+    const retryable =
+      isRetryableChatReadError(err, method) ||
+      (err instanceof GatewayRequestError && err.retryable);
     setChatHistoryLoad(state, {
       phase: "failed",
       sessionKey,
@@ -585,9 +603,9 @@ export async function hydrateChatHistory(
       message: missingReadScope
         ? formatMissingOperatorReadScopeMessage("session history")
         : formatChatHistoryLoadError(err),
-      retryable:
-        isRetryableChatReadError(err, method) ||
-        (err instanceof GatewayRequestError && err.retryable),
+      retryable,
+      // Say whether the Gateway or the network was slow; a denial or a bad request is neither.
+      ...(retryable ? { slowness: classifyChatRequestSlowness(err, client) } : {}),
     });
   } finally {
     if (requests.historyRead === read) {

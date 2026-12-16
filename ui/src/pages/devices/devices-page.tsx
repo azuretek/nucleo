@@ -86,6 +86,8 @@ export function DevicesPage(props: { routeData?: DevicesRouteData }) {
   let execApprovalsTarget: "gateway" | "node" = "gateway";
   let execApprovalsTargetNodeId: string | null = null;
   let routeDataInitialized = false;
+  // Page states whose node inventory has been read: an empty list is then an answer.
+  const nodeInventoryRead = new WeakSet<object>();
   let stopGatewayEvents: (() => void) | undefined;
   let publishData = () => {};
   // Request admission and policy drafts retain their synchronous mutation contract.
@@ -423,7 +425,9 @@ export function DevicesPage(props: { routeData?: DevicesRouteData }) {
     routeDataInitialized = true;
     const snapshot = context.gateway.snapshot;
     if (!gatewayBinding.isRouteDataCurrent(data)) {
-      resetServerState(snapshot);
+      // Route data from an earlier connection (a warm boot loads it while connecting) carries no
+      // inventory for this one. Host details belong to the binding, which already read them.
+      resetServerState(snapshot, { keepHostReads: true });
       syncAccess(snapshot);
       clearInventorySamples();
       if (canRead) {
@@ -439,6 +443,9 @@ export function DevicesPage(props: { routeData?: DevicesRouteData }) {
       connected: snapshot.phase === "connected",
       requestGeneration: gatewayBinding.epoch,
     };
+    if (data.inventoryRead) {
+      nodeInventoryRead.add(dataState);
+    }
     syncAccess(snapshot);
     const initialPresence = readPresenceEntries(snapshot.hello?.snapshot);
     if (initialPresence && canRead) {
@@ -447,7 +454,10 @@ export function DevicesPage(props: { routeData?: DevicesRouteData }) {
     void presenceTask.run();
   }
 
-  function resetServerState(snapshot: ApplicationGatewaySnapshot) {
+  function resetServerState(
+    snapshot: ApplicationGatewaySnapshot,
+    options: { keepHostReads?: boolean } = {},
+  ) {
     policyActions.retire();
     inventoryActions.retire();
     dialogs.cancel();
@@ -459,10 +469,12 @@ export function DevicesPage(props: { routeData?: DevicesRouteData }) {
     next.requestGeneration = gatewayBinding.epoch;
     dataState = next;
     presenceTask.cancel();
-    systemInfoTask.cancel();
-    environmentsTask.cancel();
-    systemInfoPolling.stop();
-    systemInfoUnavailable = false;
+    if (!options.keepHostReads) {
+      systemInfoTask.cancel();
+      environmentsTask.cancel();
+      systemInfoPolling.stop();
+      systemInfoUnavailable = false;
+    }
     canRead = false;
     canAdmin = false;
     canManagePairing = false;
@@ -496,7 +508,12 @@ export function DevicesPage(props: { routeData?: DevicesRouteData }) {
     if (!pageState.connected || !pageState.client || !routeDataInitialized) {
       return;
     }
-    if (canRead && !pageState.nodes.length && !pageState.nodesLoading) {
+    if (
+      canRead &&
+      !pageState.nodes.length &&
+      !pageState.nodesLoading &&
+      !nodeInventoryRead.has(pageState)
+    ) {
       refreshNodeInventory();
     }
     if (canManagePairing && !pageState.devicesList && !pageState.devicesLoading) {
@@ -562,6 +579,7 @@ export function DevicesPage(props: { routeData?: DevicesRouteData }) {
     if (!canRead) {
       return;
     }
+    nodeInventoryRead.add(dataState);
     refreshSystemInfo();
     if (canLoadDesktopEnvironments() && !environmentsTask.pending) {
       void environmentsTask.run();

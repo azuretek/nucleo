@@ -36,11 +36,15 @@ test("sync accepts a patch authored on the pin without an off-pin diagnostic", (
       distroBranch: "candidate",
       fork: { remote: "origin" },
       upstream: { remote: "upstream" },
-      patches: [{ n: 1, branch: "feature" }],
       forkOwnedPaths: [],
       pinOwnedFiles: [],
     };
     writeFileSync(path.join(tooling, "nucleo.json"), JSON.stringify(manifest));
+    mkdirSync(path.join(tooling, "patches"), { recursive: true });
+    writeFileSync(
+      path.join(tooling, "patches", "feature.json"),
+      JSON.stringify({ branch: "feature", carriedSince: "2026-01-01" }),
+    );
     // Fixture host paths must win over the outer GitHub runner workspace.
     writeFileSync(
       path.join(tooling, "nucleo.local.json"),

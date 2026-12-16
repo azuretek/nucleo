@@ -15,7 +15,13 @@ type QueuedBootstrapTask = {
   run: () => Promise<unknown>;
 };
 
-/** Owns the queue and clears pending work when its connection ends. */
+/**
+ * Owns the queue and clears pending work when its connection ends.
+ *
+ * Background work waits while the foreground destination is still being drawn:
+ * a chat route until its transcript pane is ready, and any other route until its
+ * first screen is drawn. Prerequisite (non-background) work always runs.
+ */
 export function createConnectionBootstrapCoordinator() {
   let client: object | null = null;
   let active = 0;
@@ -23,12 +29,14 @@ export function createConnectionBootstrapCoordinator() {
   let foregroundPane:
     | { owner: object; sessionKey: string; client: object | null; ready: boolean }
     | undefined;
+  let foregroundScreen: string | null = null;
   const tasks = new Map<string | object, QueuedBootstrapTask>();
   const foregroundPending = () =>
-    foregroundRoute !== null &&
-    (!foregroundPane?.ready ||
-      foregroundPane.client !== client ||
-      foregroundPane.sessionKey !== foregroundRoute);
+    foregroundScreen !== null ||
+    (foregroundRoute !== null &&
+      (!foregroundPane?.ready ||
+        foregroundPane.client !== client ||
+        foregroundPane.sessionKey !== foregroundRoute));
 
   const drain = () => {
     // The map owns both ordering and deduplication; route prerequisites can pass held bulk jobs.
@@ -94,6 +102,17 @@ export function createConnectionBootstrapCoordinator() {
     setForegroundRoute(this: void, sessionKey: string | null | undefined) {
       foregroundRoute = sessionKey;
       drain();
+    },
+    /**
+     * Names the non-chat route whose first screen is still being drawn, holding
+     * background work until it is; null releases the hold.
+     */
+    setForegroundScreen(this: void, routeId: string | null) {
+      foregroundScreen = routeId;
+      drain();
+    },
+    get foregroundScreen() {
+      return foregroundScreen;
     },
     setForegroundPane(
       this: void,

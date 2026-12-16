@@ -1,0 +1,11 @@
+{
+  "branch": "fix/boundary-dts-timeout-knob",
+  "carriedSince": "2026-10-18",
+  "pr": null,
+  "subject": "let a slow host raise the boundary dts timeout",
+  "featureOrFix": "let a slow host raise the boundary dts timeout",
+  "tests": [
+    "distro/scripts/boundary-timeout.test.mjs",
+    "distro/scripts/boundary-preparation.test.mjs"
+  ]
+}

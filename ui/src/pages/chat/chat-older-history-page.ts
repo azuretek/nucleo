@@ -14,6 +14,7 @@ import {
   resolveChatHistoryPagination,
   type ChatHistoryResult,
 } from "./chat-history-snapshot.ts";
+import { planWindowAfterOlderPage, publishChatHistoryWindowPlan } from "./chat-history-window.ts";
 import { requiresChatHistoryReload, reloadChatHistoryWindow } from "./chat-history.ts";
 import { projectChatReasoning } from "./chat-reasoning.ts";
 import { isHandoffBoundaryItem } from "./chat-sessions-yield.ts";
@@ -119,6 +120,17 @@ export async function applyOlderHistoryPage({
   publishChatSessionProjectionMessages(state, next);
   const grew = state.chatMessages.length > previousCount;
   state.chatHistoryPagination = nextPagination;
+  // Keep three pages in memory: the newest history beyond two pages above the
+  // reader leaves memory, and its newer cursor reads it back on the way down.
+  const windowed = planWindowAfterOlderPage(state, {
+    added: next.slice(0, next.length - previousCount),
+    readCursor: requestedCursor,
+    olderCursor: nextPagination.hasMore ? nextPagination.olderCursor : undefined,
+    newerCursor: result.newerCursor,
+  });
+  if (windowed) {
+    publishChatHistoryWindowPlan(state, windowed);
+  }
   commitCurrentChatHistorySnapshot(state);
   scheduleChatScroll(state, false);
   return {

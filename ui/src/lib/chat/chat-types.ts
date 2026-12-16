@@ -11,7 +11,10 @@ import type {
 import type { extractCanvasFromText } from "../../../../src/chat/canvas-render.js";
 import type { MessageClientSource } from "../../../../src/chat/message-client-source.js";
 import type { ClawHubRecommendation } from "../../../../src/shared/clawhub-recommendations.js";
-import type { RunFailureNotice } from "../../../../src/shared/run-failure-notice.js";
+import type {
+  FailedTurnResolution,
+  RunFailureNotice,
+} from "../../../../src/shared/run-failure-notice.js";
 import type { SkillWorkshopChangeNotice } from "../../../../src/shared/skill-workshop-change-notice.js";
 import type { WidgetInputPreview } from "../../../../src/shared/widget-input-preview.js";
 import type { CyberAccessProgram } from "../../api/types.ts";
@@ -285,6 +288,8 @@ export type ChatItem =
         data: Record<string, unknown>;
       };
       runError?: RunFailureNotice;
+      /** The Retry or Cancel someone chose for a turn the Gateway was too busy to start. */
+      failedTurnResolution?: FailedTurnResolution;
       /** Total identical failures represented by the latest display notice. */
       repeatCount?: number;
       permissionMissing?: NodePermissionRequest;

@@ -1,0 +1,18 @@
+{
+  "branch": "fix/openai-nano-platform-route",
+  "carriedSince": "2026-10-18",
+  "pr": 148581,
+  "prRepo": "upstream",
+  "subject": "gpt-5.4-nano no longer rejects keys as incompatible",
+  "featureOrFix": "gpt-5.4-nano no longer rejects keys as incompatible",
+  "tests": [
+    "extensions/openai/catalog-expectations.test-support.ts",
+    "extensions/openai/model-route-contract.test.ts",
+    "extensions/openai/openai-provider-nano-route.test.ts",
+    "extensions/openai/openai-provider.test.ts",
+    "src/agents/runtime-plan/prepare-auth.nano-platform-route.test.ts",
+    "src/agents/runtime-plan/prepare-auth.test.ts",
+    "src/commands/auth-choice.model-check.test.ts",
+    "src/commands/models/list.status.test.ts"
+  ]
+}

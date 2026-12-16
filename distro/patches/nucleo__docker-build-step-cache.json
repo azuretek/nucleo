@@ -1,0 +1,8 @@
+{
+  "branch": "nucleo/docker-build-step-cache",
+  "carriedSince": "2026-10-18",
+  "pr": null,
+  "subject": "keep build-all's step cache across image builds",
+  "featureOrFix": "the image build reuses build-all's step cache",
+  "tests": []
+}

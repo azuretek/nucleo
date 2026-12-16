@@ -1,0 +1,12 @@
+{
+  "branch": "nucleo/agent-db-growth",
+  "carriedSince": "2026-12-15",
+  "pr": null,
+  "issue": 211,
+  "runner": "repo",
+  "subject": "release startup-migration backups beyond the newest verified ones",
+  "featureOrFix": "Doctor keeps the newest session.maintenance.keepMigrationBackups (default 2) verified pre-startup-migration database images of each live database and releases older verified ones under its own custody right after it records the migrated databases as verified, and openclaw update cleanup offers the same images, so installs that never run openclaw update stop accumulating full database copies; an unverified image, one whose verification failed and one whose content no longer matches its record are always kept and never count toward the limit, and update-owned backups keep the update run's rules",
+  "tests": [
+    "src/commands/doctor-migration-backup-retention.test.ts"
+  ]
+}

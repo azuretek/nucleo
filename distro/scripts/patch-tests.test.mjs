@@ -5,8 +5,25 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { patchFileName } from "./manifest.mjs";
 
 const runner = fileURLToPath(new URL("./patch-tests.mjs", import.meta.url));
+
+// Writes a fixture manifest the way the repository keeps one: shared values in the manifest file and
+// each patch in a file of its own beside it, dated a day apart so they keep the order listed here.
+function writeManifest(manifestPath, { patches = [], ...rest }) {
+  fs.writeFileSync(manifestPath, JSON.stringify(rest));
+  const dir = path.join(path.dirname(manifestPath), "patches");
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  for (const [i, patch] of patches.entries()) {
+    const carriedSince = "2026-01-" + String(i + 1).padStart(2, "0");
+    fs.writeFileSync(
+      path.join(dir, patchFileName(patch.branch)),
+      JSON.stringify({ carriedSince, ...patch }),
+    );
+  }
+}
 
 // A stand-in for pnpm that records how the gate invoked bare Vitest.
 function fakePnpm(root, { fail = false } = {}) {
@@ -27,16 +44,13 @@ test("manifest Node tests execute and propagate failures instead of claiming bui
     fs.mkdirSync(path.join(root, "distro/scripts"), { recursive: true });
     const file = "distro/scripts/proof.test.mjs";
     const manifest = path.join(root, "manifest.json");
-    fs.writeFileSync(
-      manifest,
-      JSON.stringify({
-        patches: [{ n: 14, branch: "fixture", featureOrFix: "fixture", tests: [file] }],
-      }),
-    );
+    writeManifest(manifest, {
+      patches: [{ branch: "fixture", featureOrFix: "fixture", tests: [file] }],
+    });
     const env = { ...process.env, NUCLEO_MANIFEST: manifest };
     delete env.NODE_TEST_CONTEXT;
     const run = () =>
-      spawnSync(process.execPath, [runner, root, "14"], {
+      spawnSync(process.execPath, [runner, root, "fixture"], {
         encoding: "utf8",
         timeout: 15_000,
         env,
@@ -54,19 +68,15 @@ test("manifest Node tests execute and propagate failures instead of claiming bui
     assert.equal(red.status, 1, red.stdout + red.stderr);
     assert.match(red.stdout, /behavior regressed/);
     fs.writeFileSync(path.join(root, file), "");
-    fs.writeFileSync(
-      manifest,
-      JSON.stringify({
-        patches: [
-          {
-            n: 14,
-            branch: "fixture",
-            featureOrFix: "fixture",
-            tests: [file, "distro/scripts/missing.test.mjs"],
-          },
-        ],
-      }),
-    );
+    writeManifest(manifest, {
+      patches: [
+        {
+          branch: "fixture",
+          featureOrFix: "fixture",
+          tests: [file, "distro/scripts/missing.test.mjs"],
+        },
+      ],
+    });
     const missing = run();
     assert.equal(missing.status, 1, missing.stdout + missing.stderr);
     assert.match(missing.stdout, /declared tests are absent/);
@@ -85,20 +95,16 @@ test("an opted-in patch runs through the checkout's own test runner and propagat
     fs.writeFileSync(path.join(root, file), "");
     fs.writeFileSync(path.join(root, config), "{}");
     const manifest = path.join(root, "manifest.json");
-    fs.writeFileSync(
-      manifest,
-      JSON.stringify({
-        patches: [
-          {
-            n: 30,
-            branch: "fixture",
-            featureOrFix: "fixture",
-            runner: "repo",
-            tests: [file, config],
-          },
-        ],
-      }),
-    );
+    writeManifest(manifest, {
+      patches: [
+        {
+          branch: "fixture",
+          featureOrFix: "fixture",
+          runner: "repo",
+          tests: [file, config],
+        },
+      ],
+    });
     fs.writeFileSync(path.join(root, "scripts/tsx.mjs"), 'globalThis.__repoLoader = "tsx";');
     fs.writeFileSync(
       path.join(root, "scripts/test-projects.mts"),
@@ -111,7 +117,11 @@ test("an opted-in patch runs through the checkout's own test runner and propagat
     const env = { ...process.env, NUCLEO_MANIFEST: manifest };
     delete env.NODE_TEST_CONTEXT;
     const run = () =>
-      spawnSync(process.execPath, [runner, root, "30"], { encoding: "utf8", timeout: 15_000, env });
+      spawnSync(process.execPath, [runner, root, "fixture"], {
+        encoding: "utf8",
+        timeout: 15_000,
+        env,
+      });
     const green = run();
     assert.equal(green.status, 0, green.stdout + green.stderr);
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, "runner-args.json"), "utf8")), {
@@ -143,23 +153,19 @@ test("the E2E runtime is prepared once and the opted-in patches share one runner
       fs.writeFileSync(path.join(root, file), "");
     }
     const manifest = path.join(root, "manifest.json");
-    fs.writeFileSync(
-      manifest,
-      JSON.stringify({
-        patches: [
-          { n: 1, branch: "one", featureOrFix: "one", runner: "repo", tests: [e2e[0]] },
-          { n: 2, branch: "two", featureOrFix: "two", runner: "repo", tests: [e2e[1]] },
-          {
-            n: 3,
-            branch: "plain",
-            featureOrFix: "plain",
-            runner: "repo",
-            tests: ["src/plain.test.ts"],
-          },
-          { n: 4, branch: "bare", featureOrFix: "bare", tests: ["src/bare.e2e.test.ts"] },
-        ],
-      }),
-    );
+    writeManifest(manifest, {
+      patches: [
+        { branch: "one", featureOrFix: "one", runner: "repo", tests: [e2e[0]] },
+        { branch: "two", featureOrFix: "two", runner: "repo", tests: [e2e[1]] },
+        {
+          branch: "plain",
+          featureOrFix: "plain",
+          runner: "repo",
+          tests: ["src/plain.test.ts"],
+        },
+        { branch: "bare", featureOrFix: "bare", tests: ["src/bare.e2e.test.ts"] },
+      ],
+    });
     fs.writeFileSync(path.join(root, "scripts/tsx.mjs"), "");
     fs.writeFileSync(
       path.join(root, "test/vitest/vitest.e2e.global-setup.ts"),
@@ -226,12 +232,9 @@ test("real Gateway UI readers receive built assets before prebuilt admission", (
     const file = "ui/src/e2e/chat-busy-controlled.real-gateway.e2e.test.ts";
     fs.writeFileSync(path.join(root, file), "");
     const manifest = path.join(root, "manifest.json");
-    fs.writeFileSync(
-      manifest,
-      JSON.stringify({
-        patches: [{ n: 1, branch: "ui", featureOrFix: "ui", runner: "repo", tests: [file] }],
-      }),
-    );
+    writeManifest(manifest, {
+      patches: [{ branch: "ui", featureOrFix: "ui", runner: "repo", tests: [file] }],
+    });
     fs.writeFileSync(path.join(root, "scripts/tsx.mjs"), "");
     fs.writeFileSync(
       path.join(root, "test/vitest/vitest.e2e.global-setup.ts"),
@@ -284,10 +287,7 @@ test("a patch without a runner keeps bare Vitest and never touches the repositor
       fs.writeFileSync(path.join(root, file), "");
     }
     const manifest = path.join(root, "manifest.json");
-    fs.writeFileSync(
-      manifest,
-      JSON.stringify({ patches: [{ n: 6, branch: "bare", featureOrFix: "bare", tests: files }] }),
-    );
+    writeManifest(manifest, { patches: [{ branch: "bare", featureOrFix: "bare", tests: files }] });
     const bin = fakePnpm(root);
     const env = {
       ...process.env,
@@ -320,25 +320,20 @@ function sharedFixture(root) {
     fs.writeFileSync(path.join(root, file), "");
   }
   const manifest = path.join(root, "manifest.json");
-  fs.writeFileSync(
-    manifest,
-    JSON.stringify({
-      patches: [
-        {
-          n: 1,
-          branch: "one",
-          featureOrFix: "one",
-          tests: ["src/one.test.ts", "src/shared.test.ts"],
-        },
-        {
-          n: 2,
-          branch: "two",
-          featureOrFix: "two",
-          tests: ["src/shared.test.ts", "src/two.test.ts"],
-        },
-      ],
-    }),
-  );
+  writeManifest(manifest, {
+    patches: [
+      {
+        branch: "one",
+        featureOrFix: "one",
+        tests: ["src/one.test.ts", "src/shared.test.ts"],
+      },
+      {
+        branch: "two",
+        featureOrFix: "two",
+        tests: ["src/shared.test.ts", "src/two.test.ts"],
+      },
+    ],
+  });
   return manifest;
 }
 
@@ -422,23 +417,19 @@ function partsFixture(root) {
     'import fs from "node:fs"; fs.appendFileSync("node-runs", "x");',
   );
   const manifest = path.join(root, "manifest.json");
-  fs.writeFileSync(
-    manifest,
-    JSON.stringify({
-      patches: [
-        {
-          n: 1,
-          branch: "split",
-          featureOrFix: "split",
-          runner: "repo",
-          tests: [files.e2e, files.repo[0]],
-        },
-        { n: 2, branch: "plain", featureOrFix: "plain", runner: "repo", tests: [files.repo[1]] },
-        { n: 3, branch: "bare", featureOrFix: "bare", tests: files.bare },
-        { n: 4, branch: "node", featureOrFix: "node", tests: [files.node] },
-      ],
-    }),
-  );
+  writeManifest(manifest, {
+    patches: [
+      {
+        branch: "split",
+        featureOrFix: "split",
+        runner: "repo",
+        tests: [files.e2e, files.repo[0]],
+      },
+      { branch: "plain", featureOrFix: "plain", runner: "repo", tests: [files.repo[1]] },
+      { branch: "bare", featureOrFix: "bare", tests: files.bare },
+      { branch: "node", featureOrFix: "node", tests: [files.node] },
+    ],
+  });
   fs.writeFileSync(path.join(root, "scripts/tsx.mjs"), "");
   fs.writeFileSync(
     path.join(root, "test/vitest/vitest.e2e.global-setup.ts"),
@@ -553,12 +544,9 @@ test("E2E preparation builds the runtime graph without declarations and keeps th
     const file = "src/one.e2e.test.ts";
     fs.writeFileSync(path.join(root, file), "");
     const manifest = path.join(root, "manifest.json");
-    fs.writeFileSync(
-      manifest,
-      JSON.stringify({
-        patches: [{ n: 1, branch: "one", featureOrFix: "one", runner: "repo", tests: [file] }],
-      }),
-    );
+    writeManifest(manifest, {
+      patches: [{ branch: "one", featureOrFix: "one", runner: "repo", tests: [file] }],
+    });
     fs.writeFileSync(path.join(root, "scripts/tsx.mjs"), "");
     fs.writeFileSync(
       path.join(root, "test/vitest/vitest.e2e.global-setup.ts"),
@@ -612,6 +600,39 @@ test("E2E preparation builds the runtime graph without declarations and keeps th
       { name: "ai-build.mjs", dts: null, qa: null },
     ]);
     assert.equal(fs.readFileSync(path.join(root, "runner-prebuilt"), "utf8"), "1");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("--list resolves every patch's tests and starts no runner", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "patch-list-"));
+  try {
+    fs.mkdirSync(path.join(root, "src"), { recursive: true });
+    fs.writeFileSync(path.join(root, "src/present.test.ts"), "");
+    const manifest = path.join(root, "manifest.json");
+    writeManifest(manifest, {
+      patches: [
+        { branch: "fix/present", featureOrFix: "present", tests: ["src/present.test.ts"] },
+        { branch: "fix/absent", featureOrFix: "absent", tests: ["src/absent.test.ts"] },
+      ],
+    });
+    const env = {
+      ...process.env,
+      NUCLEO_MANIFEST: manifest,
+      PATH: fakePnpm(root) + ":" + process.env.PATH,
+    };
+    delete env.NODE_TEST_CONTEXT;
+    const r = spawnSync(process.execPath, [runner, root, "--list"], {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 15_000,
+      env,
+    });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /fix\/present\s+LIST\s+bare Vitest/);
+    assert.match(r.stdout, /listed=1 of 2; not resolvable: fix\/absent \(tests absent\)/);
+    assert.equal(fs.existsSync(path.join(root, "pnpm-runs")), false);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

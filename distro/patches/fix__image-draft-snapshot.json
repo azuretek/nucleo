@@ -1,0 +1,12 @@
+{
+  "branch": "fix/image-draft-snapshot",
+  "carriedSince": "2026-10-18",
+  "pr": 163964,
+  "prRepo": "upstream",
+  "subject": "image drafts survive a temporary file disappearing",
+  "featureOrFix": "image drafts survive a temporary file disappearing",
+  "tests": [
+    "ui/src/pages/chat/attachment-payload-snapshot.test.ts",
+    "ui/src/pages/chat/durable-composer-storage-warning.test.ts"
+  ]
+}

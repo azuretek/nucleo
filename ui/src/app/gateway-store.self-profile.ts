@@ -18,8 +18,10 @@ export function createGatewaySelfProfile(options: {
   resourceBasePath?: string;
 }) {
   let selfProfileRequest: Promise<UserProfile | null> | null = null;
+  const settledSelfProfile = new WeakSet<Promise<UserProfile | null>>();
   let fallbackAvatarUrl: string | undefined;
-  const loadSelfProfile = (): Promise<UserProfile | null> => {
+  /** Reuses this connection's answer unless refresh asks the Gateway again. */
+  const loadSelfProfile = (load?: { refresh?: boolean }): Promise<UserProfile | null> => {
     const requestClient = options.getSnapshot().client;
     const hello = options.getSnapshot().hello;
     if (!requestClient || !hello || options.getSnapshot().phase !== "connected") {
@@ -30,6 +32,10 @@ export function createGatewaySelfProfile(options: {
         options.publish(null);
       }
       return Promise.resolve(null);
+    }
+    if (load?.refresh && selfProfileRequest && settledSelfProfile.has(selfProfileRequest)) {
+      // An explicit refresh replaces a settled answer; a read still in flight is fresh enough.
+      selfProfileRequest = null;
     }
     if (selfProfileRequest) {
       return selfProfileRequest;
@@ -96,11 +102,24 @@ export function createGatewaySelfProfile(options: {
         }
         throw error;
       })
-      .finally(() => {
+      .catch((error: unknown) => {
         if (selfProfileRequest === request) {
           selfProfileRequest = null;
         }
+        throw error;
       });
+    // A loaded profile answers later readers on this connection; reconnects, identity
+    // changes and local edits invalidate it. A denial or a failure stays retryable.
+    void request.then(
+      (loaded) => {
+        if (loaded) {
+          settledSelfProfile.add(request);
+        } else if (selfProfileRequest === request) {
+          selfProfileRequest = null;
+        }
+      },
+      () => undefined,
+    );
     selfProfileRequest = request;
     return request;
   };

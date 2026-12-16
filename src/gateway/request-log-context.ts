@@ -5,6 +5,8 @@ import { asOptionalRecord } from "@openclaw/normalization-core/record-coerce";
 export type GatewayRequestLogContext = {
   method: string;
   connId: string;
+  /** The request frame id, so work issued by one request can be told from a newer request's. */
+  requestId?: string;
   sessionKey?: string;
 };
 

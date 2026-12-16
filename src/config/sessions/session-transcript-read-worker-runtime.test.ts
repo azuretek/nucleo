@@ -25,7 +25,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-it("gives cold context reads three minutes while preserving caller cancellation", async () => {
+it("gives cold context reads three minutes to run, 15 s to start, and preserves caller cancellation", async () => {
   const context = { events: [] };
   run.mockResolvedValue({ ok: true, value: context });
   const controller = new AbortController();
@@ -34,6 +34,7 @@ it("gives cold context reads three minutes while preserving caller cancellation"
   ).resolves.toBe(context);
   expect(run).toHaveBeenCalledWith(expect.objectContaining({ kind: "model-context", target }), {
     timeoutMs: 180_000,
+    queueTimeoutMs: 15_000,
     signal: controller.signal,
   });
   controller.abort();
@@ -57,4 +58,12 @@ it("preserves unrelated worker failures", async () => {
   const failure = new WorkerTaskError("worker task closed", "unavailable");
   run.mockRejectedValue(failure);
   await expect(readSessionTranscriptModelContextInWorker(target, undefined)).rejects.toBe(failure);
+});
+
+it("answers busy at once when a context read cannot start, instead of a preparation timeout", async () => {
+  const busy = new WorkerTaskError("worker task did not start in time", "overloaded", {
+    timing: { pool: "Session transcript read", queuedMs: 15_002, runMs: 0 },
+  });
+  run.mockRejectedValue(busy);
+  await expect(readSessionTranscriptModelContextInWorker(target, undefined)).rejects.toBe(busy);
 });

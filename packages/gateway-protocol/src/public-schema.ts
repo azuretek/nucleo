@@ -500,6 +500,8 @@ export {
   ChatSteerNowParamsSchema,
   ChatSteerNowResultSchema,
   ChatSteerResultSchema,
+  ChatFailedTurnParamsSchema,
+  ChatFailedTurnResultSchema,
   UpdateRunParamsSchema,
   UpdateRunRecordSchema,
   UpdateRunResultSchema,

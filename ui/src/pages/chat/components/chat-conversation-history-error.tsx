@@ -1,11 +1,17 @@
+import { Show } from "solid-js";
 import { Icon } from "../../../components/solid/icon.tsx";
 import { elementRef } from "../../../lib/reactive/element-ref.ts";
 import { t } from "../../../lib/reactive/i18n.ts";
 import "../../../styles/chat/conversation-notices.css";
 
 export function ChatConversationHistoryError(props: {
+  /** Says whether the Gateway or the connection was slow, in place of the generic title. */
+  title?: string;
+  slowCause?: "gateway" | "network";
   message: string;
   onRetry: (event: MouseEvent & { currentTarget: HTMLButtonElement }) => void;
+  /** Keeps what is on screen and stops showing this failure. */
+  onCancel?: () => void;
   bindRetry: (button: HTMLButtonElement) => () => void;
 }) {
   return (
@@ -39,7 +45,7 @@ export function ChatConversationHistoryError(props: {
         />
         <path d="M82 55v6M82 66v.1" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" />
       </svg>
-      <h2>{t("chat.historyUnavailableTitle")}</h2>
+      <h2 data-chat-slow={props.slowCause}>{props.title ?? t("chat.historyUnavailableTitle")}</h2>
       <p>{props.message || t("chat.historyUnavailableBody")}</p>
       <button
         class="btn chat-history-error__retry"
@@ -50,6 +56,13 @@ export function ChatConversationHistoryError(props: {
         <Icon name="refresh" />
         {t("common.retry")}
       </button>
+      <Show when={props.onCancel}>
+        {(cancel) => (
+          <button class="btn chat-history-error__cancel" type="button" onClick={() => cancel()()}>
+            {t("common.cancel")}
+          </button>
+        )}
+      </Show>
     </div>
   );
 }

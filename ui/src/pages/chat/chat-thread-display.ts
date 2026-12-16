@@ -1,6 +1,7 @@
 import { messageSubagentCompletions } from "../../../../src/shared/subagent-completion.js";
 import type { ChatItem, MessageGroup } from "../../lib/chat/chat-types.ts";
 import type { SlashCommandDef } from "../../lib/chat/commands.ts";
+import { projectFailedTurnResolutions } from "./chat-failed-turn.ts";
 import { projectRunFailureStreaks } from "./chat-run-failure-streaks.ts";
 import { projectSessionsYieldItems } from "./chat-sessions-yield.ts";
 import { projectSubagentCompletions } from "./chat-subagent-completions.ts";
@@ -42,12 +43,14 @@ export function groupChatDisplayItems(
   // Keep real user boundaries even when search hides their rows.
   const completionHidden = hidden ? new Set(hidden) : undefined;
   const items = projectRunFailureStreaks(
-    projectSubagentCompletions(
-      sourceItems,
-      props.showToolCalls,
-      completionHidden,
-      hidden ? props.searchQuery?.matches : undefined,
-      props.soleActiveRunId,
+    projectFailedTurnResolutions(
+      projectSubagentCompletions(
+        sourceItems,
+        props.showToolCalls,
+        completionHidden,
+        hidden ? props.searchQuery?.matches : undefined,
+        props.soleActiveRunId,
+      ),
     ),
   );
   if (facts) {

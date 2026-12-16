@@ -1,0 +1,10 @@
+{
+  "branch": "perf/oxlint-extension-chunk-size",
+  "carriedSince": "2026-10-18",
+  "pr": null,
+  "subject": "let any host size serial plugin lint chunks",
+  "featureOrFix": "let any host size serial plugin lint chunks",
+  "tests": [
+    "test/scripts/run-oxlint.test.ts"
+  ]
+}

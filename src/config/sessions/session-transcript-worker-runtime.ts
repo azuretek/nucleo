@@ -144,6 +144,9 @@ export async function prewarmSessionHistoryWorker(
   }
 }
 
+/** How long a foreground history read may wait for a worker before it fails as busy. */
+export const SESSION_HISTORY_QUEUE_BUDGET_MS = 5_000;
+
 /** Single and batch reads synchronously retain the same lane-aware database owner. */
 export function retainSessionHistoryWorkerDatabase(
   options: SessionHistoryDatabaseTarget,
@@ -362,6 +365,11 @@ export function retainSessionHistoryWorkerDatabase(
                           (validation?.inputBytes ?? 0) +
                           (options.readCustody ? estimateWorkerInputBytes(options.readCustody) : 0),
                         timeoutMs: attemptRemaining,
+                        // A foreground read that cannot start soon fails fast as busy instead
+                        // of waiting; its execution deadline then runs from its start.
+                        ...(requestLane === historyLane
+                          ? { queueTimeoutMs: SESSION_HISTORY_QUEUE_BUDGET_MS }
+                          : {}),
                         signal: requestSignal,
                         pointRead,
                         diagnosticOperation,
@@ -525,6 +533,7 @@ export async function runProcessHeldHistoryTask(
         },
         {
           timeoutMs: 60_000,
+          queueTimeoutMs: SESSION_HISTORY_QUEUE_BUDGET_MS,
           onRequest,
           signal,
           onExecutionSettled: ({ retired }) => {

@@ -12,7 +12,10 @@ import { resolveAgentTurnRunObserver } from "../agent-turn/principal.js";
 import { projectInFlightRunSnapshot } from "../chat-inflight-snapshot.js";
 import { selectInFlightRun } from "../chat-inflight-snapshot.runtime.js";
 import type { ChatRunState } from "../server-chat-state.js";
-import { resolveSessionHistoryUnavailableMessage } from "../session-history-error.js";
+import {
+  resolveSessionHistoryUnavailable,
+  type SessionHistoryUnavailable,
+} from "../session-history-error.js";
 import {
   captureGatewayScopeMatcher,
   captureRuntimeSessionTarget,
@@ -169,19 +172,22 @@ export type ChatHistoryMethod =
   | "chat.startup"
   | "chat.message.get"
   | "chat.predict"
-  | "chat.pendingInputs.dismiss";
+  | "chat.pendingInputs.dismiss"
+  | "chat.failedTurn";
 
 export function respondChatHistoryUnavailable(
   method: ChatHistoryMethod,
   respond: RespondFn,
   message: string,
+  unavailable?: Pick<SessionHistoryUnavailable, "retryable" | "details">,
 ): void {
   respond(
     false,
     undefined,
     errorShape(ErrorCodes.UNAVAILABLE, message, {
-      details: { method },
-      retryable: true,
+      // Where the time went (worker queue, run deadline, database) lets the client say so.
+      details: { method, ...unavailable?.details },
+      retryable: unavailable?.retryable ?? true,
       retryAfterMs: 250,
     }),
   );
@@ -192,9 +198,9 @@ export function respondChatHistoryReadError(
   respond: RespondFn,
   error: unknown,
 ): void {
-  const message = resolveSessionHistoryUnavailableMessage(error);
-  if (message === undefined) {
+  const unavailable = resolveSessionHistoryUnavailable(error);
+  if (unavailable === undefined) {
     throw error;
   }
-  respondChatHistoryUnavailable(method, respond, message);
+  respondChatHistoryUnavailable(method, respond, unavailable.message, unavailable);
 }

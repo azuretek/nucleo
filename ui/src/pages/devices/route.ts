@@ -26,14 +26,15 @@ export const page = defineSolidPage<"devices", ApplicationContext, DevicesRouteD
       const auth = gatewaySnapshot.hello?.auth ?? null;
       const canPair = !auth || hasOperatorPairingAccess(auth);
       const canAdmin = hasOperatorAdminAccess(auth);
+      const inventoryRead = hasOperatorReadAccess(auth);
       await Promise.all([
-        hasOperatorReadAccess(auth) && loadNodes(devices),
+        inventoryRead && loadNodes(devices),
         Promise.allSettled([
           canPair && loadDevices(devices),
           canAdmin && loadExecApprovals(devices),
         ]),
       ]);
-      return { gateway, gatewaySnapshot, devices };
+      return { gateway, gatewaySnapshot, devices, inventoryRead };
     },
   },
 );

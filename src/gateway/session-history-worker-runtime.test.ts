@@ -22,6 +22,7 @@ import * as reconcile from "../config/sessions/session-transcript-reconcile.js";
 import type { SessionTranscriptHistoryWorkerInput } from "../config/sessions/session-transcript-worker.types.js";
 import { normalizeStoreSessionKey } from "../config/sessions/store-entry.js";
 import { DEFAULT_WORKER_PENDING_TASKS } from "../infra/worker-task-capacity.js";
+import { advanceSessionTranscriptUpdateVersion } from "../sessions/transcript-events.js";
 import * as stateContext from "../state/openclaw-state-worker-context.js";
 import * as storeSources from "./session-utils-store-sources.js";
 
@@ -588,13 +589,28 @@ it("does not recover partial delta facts when worker retirement fails", async ()
   await rejected;
 });
 
-it("shares queued equivalent pages but starts a fresh read after dispatch", async () => {
+it("joins a dispatched read when no transcript write happened since it began", async () => {
+  const first = readSessionHistoryPageInWorker(request());
+  await waitForReaderAdmission(1);
+  queued[0]!.prepare();
+  const joiner = readSessionHistoryPageInWorker(request());
+  await waitForReaderAdmission(2);
+  expect(queued).toHaveLength(1);
+  queued[0]!.result.resolve(page("one snapshot"));
+  const [a, b] = await Promise.all([first, joiner]);
+  expect(b).toEqual(a);
+  expect(a.messages[0]).not.toBe(b.messages[0]);
+});
+
+it("shares queued equivalent pages but starts a fresh read after a transcript write", async () => {
   const first = readSessionHistoryPageInWorker(request());
   const second = readSessionHistoryPageInWorker(request());
   await waitForReaderAdmission(2);
   expect(queued).toHaveLength(1);
 
   queued[0]!.prepare();
+  // A caller that saw this write must not receive a snapshot taken before it.
+  advanceSessionTranscriptUpdateVersion();
   const afterAppend = readSessionHistoryPageInWorker(request());
   await waitForReaderAdmission(3);
   expect(queued).toHaveLength(2);
@@ -692,10 +708,8 @@ it.each([
     queued[0]!.prepare();
     const cancelled = new Error("caller closed");
     controller.abort(cancelled);
-    // The cancelled callback remains retained by the shared promise until its job settles.
-    await expect(readSessionHistoryPageInWorker(request())).rejects.toMatchObject({
-      code: "overloaded",
-    });
+    // The cancelled caller leaves at once, before the shared read it was waiting for settles.
+    await expect(readers[cancelledIndex]).rejects.toBe(cancelled);
     expect(queued).toHaveLength(1);
 
     const clone = vi.spyOn(globalThis, "structuredClone");
@@ -740,9 +754,8 @@ it.each([
         pages[0]!.encodedResponse!.omission!.omittedCount = 9;
         expect(pages[1]!.encodedResponse!.omission!.omittedCount).toBe(1);
       }
-      expect(clone).toHaveBeenCalledTimes(
-        DEFAULT_WORKER_PENDING_TASKS - (cancelledIndex === 0 ? 2 : 1),
-      );
+      // The cancelled caller receives nothing; the last remaining caller keeps the original.
+      expect(clone).toHaveBeenCalledTimes(DEFAULT_WORKER_PENDING_TASKS - 2);
     } finally {
       clone.mockRestore();
     }

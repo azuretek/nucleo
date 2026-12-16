@@ -1,0 +1,12 @@
+{
+  "branch": "nucleo/local-turn-claim-release",
+  "carriedSince": "2026-12-15",
+  "pr": null,
+  "issue": 212,
+  "runner": "repo",
+  "subject": "release a local turn claim whose run is gone",
+  "featureOrFix": "a session whose in-memory local turn claim outlived its holder no longer refuses every later delivery with ActiveTurnClaimError: a claim whose run ended without releasing it, or one left by an earlier Gateway lifecycle after an in-process restart, is released when the next delivery finds it, and the startup clear drops it too, while a claim a live run still holds keeps refusing a competing delivery and a current-lifecycle claim with no registered run is kept",
+  "tests": [
+    "src/gateway/worker-environments/placement-local-turn-claim-release.test.ts"
+  ]
+}

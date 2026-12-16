@@ -1,0 +1,20 @@
+{
+  "branch": "perf/chat-history-window",
+  "carriedSince": "2026-12-08",
+  "pr": null,
+  "runner": "repo",
+  "subject": "keep a fixed three-page history window while scrolling a long chat",
+  "featureOrFix": "the Control UI reads history in pages of 200 and keeps three of them in memory: once a third older page lands, the newest history page leaves memory while the live end stays, and scrolling back down reads the dropped rows again with the gateway's newer page cursor and drops the oldest page, until a page reaches the live end; while rows are out of memory the transcript draws only the reader's history and does not follow the end, live messages, the delta cursor and the subscription keep working on the live end, the saved snapshot never contains the held history, and a jump to latest or a send returns to the live end",
+  "tests": [
+    "ui/src/pages/chat/chat-history-window.test.ts",
+    "ui/src/pages/chat/chat-pane-history-window.test.ts",
+    "ui/src/pages/chat/chat-pane-history.test.ts",
+    "ui/src/pages/chat/chat-pane-history-autofill.test.ts",
+    "ui/src/pages/chat/chat-pane-history-maintenance.test.tsx",
+    "ui/src/pages/chat/chat-pane-history-reply.test.ts",
+    "ui/src/pages/chat/input-history.test.ts",
+    "ui/src/e2e/chat-history-window.e2e.test.ts",
+    "ui/src/e2e/chat-history-prepend-anchor.e2e.test.ts",
+    "ui/src/e2e/claude-sessions.e2e.test.ts"
+  ]
+}

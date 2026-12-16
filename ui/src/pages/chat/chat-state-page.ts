@@ -24,6 +24,7 @@ import { resolveSpeechTextLimit } from "../../lib/speech-playback.ts";
 import { loadPageAssistantIdentity } from "./chat-assistant-identity.ts";
 import { cachedChatAssistantIdentity } from "./chat-avatar.ts";
 import { createChatErrorState } from "./chat-error-state.ts";
+import { resolveFailedChatTurn } from "./chat-failed-turn-actions.ts";
 import { projectChatFields } from "./chat-field-projection.ts";
 import { cancelPendingQueuedChatInput } from "./chat-history-actions.ts";
 import {
@@ -153,6 +154,7 @@ export function createPageState(
     sessionKey: initialSessionKey,
     currentSessionId: undefined,
     chatLoading: false,
+    chatHistoryRetry: null as ChatPageHost["chatHistoryRetry"],
     chatHistoryPagination: { hasMore: false },
     chatSending: false,
     chatDisplayedLeafEntryId: undefined as string | null | undefined,
@@ -389,6 +391,7 @@ export function createPageState(
     }
   };
   state.retryQueuedChatMessage = (id) => retryQueuedChatMessage(state, id);
+  state.resolveFailedChatTurn = (runId, action) => resolveFailedChatTurn(state, runId, action);
   state.steerQueuedChatMessage = (id) => steerQueuedChatMessage(state, id);
   state.moveQueuedChatMessage = (id, targetId) => {
     moveQueuedChatMessage(state, id, targetId);

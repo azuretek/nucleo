@@ -1,0 +1,11 @@
+{
+  "branch": "nucleo/chat-sync-status",
+  "carriedSince": "2026-12-07",
+  "pr": null,
+  "runner": "repo",
+  "subject": "say when a chat is catching up or the gateway is busy",
+  "featureOrFix": "the open chat shows one status line read from its history load: catching up while a startup read, or a read waiting for the connection or the page to return, runs with cached messages on screen (waiting for the connection when disconnected), busy with the Gateway's or the network's reason while a slow read is retried, failed with its cause, Retry and Cancel, and nothing otherwise, each marked data-chat-sync; catch-up on resume is upstream's on 12.12 (pane visibility read resume, page activation and the delta cursor), so it is not carried",
+  "tests": [
+    "ui/src/pages/chat/chat-sync-status.test.ts"
+  ]
+}

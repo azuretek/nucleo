@@ -192,6 +192,8 @@ export type ChatThreadProps = Omit<
     retryAt?: number;
     onRetryRun?: (runId: string) => void;
     onStartNewSession?: (runId: string, summary: string) => void;
+    /** Retry or cancel a turn the Gateway was too busy to start. */
+    onFailedTurn?: (runId: string, action: "retry" | "cancel") => void;
     failureActionsRunId?: string;
     onDismissPendingInput?: (inputId: string) => void;
     waitingApproval?: boolean;

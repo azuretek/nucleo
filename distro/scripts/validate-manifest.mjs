@@ -11,6 +11,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkParts } from "./gate-parts.mjs";
+import { PATCH_DIR, patchFileName, readPatchFiles } from "./manifest.mjs";
+import { checkPatchesDoc } from "./patches-doc.mjs";
 
 const m = JSON.parse(readFileSync("nucleo.json", "utf8"));
 const problems = [];
@@ -91,7 +93,17 @@ need(
   typeof m.devBuildNumber === "string" && m.devBuildNumber,
   "devBuildNumber must state where <build> comes from",
 );
-need(Array.isArray(m.patches) && m.patches.length, "patches must be a non-empty array");
+need(
+  m.patches === undefined,
+  "nucleo.json must not list patches: each carried patch is one file under " + PATCH_DIR + "/",
+);
+let patchFiles = [];
+try {
+  patchFiles = readPatchFiles(PATCH_DIR);
+} catch (error) {
+  problems.push(PATCH_DIR + "/ holds a file that is not JSON: " + error.message);
+}
+need(patchFiles.length > 0, PATCH_DIR + "/ must hold at least one patch file");
 need(
   typeof m.pinnedCommit === "string" && /^[0-9a-f]{40}$/.test(m.pinnedCommit),
   "pinnedCommit must be the pin commit, which is the base every measurement uses",
@@ -112,20 +124,87 @@ for (const f of readdirSync(join(dirname(fileURLToPath(import.meta.url))))) {
   );
 }
 
+// ★ A patch's identity is its branch, so the file is named after it and nothing else numbers it.
+// `pr` is required, null when the patch has no pull request yet, and `prRepo` says whose it is.
+const PATCH_KEYS = new Set([
+  "branch",
+  "carriedSince",
+  "pr",
+  "prRepo",
+  "issue",
+  "runner",
+  "subject",
+  "featureOrFix",
+  "tests",
+]);
+// A real calendar day written YYYY-MM-DD, so the replay order is the order of the dates.
+const isDay = (value) => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const time = Date.parse(value + "T00:00:00Z");
+  return !Number.isNaN(time) && new Date(time).toISOString().startsWith(value);
+};
 const seenBranches = new Set();
-const seenNumbers = new Set();
-for (const [i, p] of (m.patches || []).entries()) {
-  need(Number.isInteger(p.n), `patches[${i}].n must be an integer`);
-  need(typeof p.branch === "string" && p.branch, `patches[${i}].branch is required`);
-  need(typeof p.subject === "string" && p.subject, `patches[${i}].subject is required`);
+for (const p of patchFiles) {
+  const at = PATCH_DIR + "/" + p.file;
+  for (const key of Object.keys(p)) {
+    need(PATCH_KEYS.has(key), `${at}: unknown key ${JSON.stringify(key)}`);
+  }
+  need(typeof p.branch === "string" && p.branch, `${at}: branch is required`);
+  if (typeof p.branch === "string" && p.branch) {
+    need(
+      !p.branch.includes("__") && /^[A-Za-z0-9._/-]+$/.test(p.branch),
+      `${at}: branch must use letters, digits, . _ - and / without "__", so its file name maps back to it`,
+    );
+    need(p.file === patchFileName(p.branch), `${at}: must be named ${patchFileName(p.branch)}`);
+    if (seenBranches.has(p.branch)) problems.push(`duplicate patch branch: ${p.branch}`);
+    seenBranches.add(p.branch);
+  }
   need(
-    p.runner === undefined || p.runner === "repo",
-    `patches[${i}].runner must be "repo" when set`,
+    isDay(p.carriedSince),
+    `${at}: carriedSince must be the date the patch was first carried, YYYY-MM-DD`,
   );
-  if (seenBranches.has(p.branch)) problems.push(`duplicate patch branch: ${p.branch}`);
-  if (seenNumbers.has(p.n)) problems.push(`duplicate patch number: ${p.n}`);
-  seenBranches.add(p.branch);
-  seenNumbers.add(p.n);
+  need(typeof p.subject === "string" && p.subject, `${at}: subject is required`);
+  need(typeof p.featureOrFix === "string" && p.featureOrFix, `${at}: featureOrFix is required`);
+  need(
+    Array.isArray(p.tests) && p.tests.every((t) => typeof t === "string" && t),
+    `${at}: tests must be an array of paths`,
+  );
+  need(
+    p.pr === null || (Number.isInteger(p.pr) && p.pr > 0),
+    `${at}: pr must be the pull request number, or null when there is none yet`,
+  );
+  if (Number.isInteger(p.pr)) {
+    need(
+      p.prRepo === "upstream" || p.prRepo === "fork",
+      `${at}: prRepo must be "upstream" or "fork" whenever pr is set`,
+    );
+  } else {
+    need(p.prRepo === undefined, `${at}: prRepo belongs only with a pr`);
+  }
+  need(
+    p.issue === undefined || (Number.isInteger(p.issue) && p.issue > 0),
+    `${at}: issue must be the fork issue number when set`,
+  );
+  need(p.runner === undefined || p.runner === "repo", `${at}: runner must be "repo" when set`);
+}
+
+// A retired patch keeps its decision beside its branch; a branch carried again leaves the list.
+need(Array.isArray(m.retired), "retired must be an array");
+const seenRetired = new Set();
+for (const [i, r] of (m.retired || []).entries()) {
+  need(typeof r.branch === "string" && r.branch, `retired[${i}].branch is required`);
+  need(typeof r.subject === "string" && r.subject, `retired[${i}].subject is required`);
+  need(typeof r.retiredOn === "string" && r.retiredOn, `retired[${i}].retiredOn is required`);
+  need(typeof r.reason === "string" && r.reason, `retired[${i}].reason is required`);
+  if (seenRetired.has(r.branch)) problems.push(`duplicate retired branch: ${r.branch}`);
+  seenRetired.add(r.branch);
+  if (seenBranches.has(r.branch)) {
+    problems.push(`${r.branch} is both carried and retired; remove it from retired`);
+  }
+}
+
+if (!problems.length) {
+  for (const p of checkPatchesDoc(".", { ...m, patches: patchFiles })) problems.push(p);
 }
 
 // The CI lint and tests jobs are built from these lists, so one that drops or repeats work fails here.
@@ -137,5 +216,5 @@ if (problems.length) {
   process.exit(1);
 }
 console.log(
-  `manifest ok: pin=${m.pinnedTag} branch=${m.distroBranch} patches=${m.patches.length} gates=${m.gates.join(",")}`,
+  `manifest ok: pin=${m.pinnedTag} branch=${m.distroBranch} patches=${patchFiles.length} gates=${m.gates.join(",")}`,
 );

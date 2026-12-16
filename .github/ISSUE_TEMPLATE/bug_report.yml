@@ -80,8 +80,8 @@ body:
     id: carried_patch
     attributes:
       label: Carried patch involved
-      description: Optional. The patch number or branch from `distro/nucleo.json`, if the evidence points at one.
-      placeholder: "57 fix/queued-turn-start"
+      description: Optional. The patch branch from `distro/patches/`, if the evidence points at one.
+      placeholder: "fix/busy-refusal-logs"
   - type: input
     id: upstream_link
     attributes:

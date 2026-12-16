@@ -17,10 +17,11 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadManifest } from "./manifest.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
-const MANIFEST = JSON.parse(readFileSync(join(ROOT, "nucleo.json"), "utf8"));
+const MANIFEST = loadManifest(join(ROOT, "nucleo.json"));
 const NUCLEO = join(HERE, "nucleo.mjs");
 // ★ The host-local override carries this host checkout and log paths, and both scripts must read the
 // same one. Without it the pipeline wrote its records to the committed placeholder path, which is a

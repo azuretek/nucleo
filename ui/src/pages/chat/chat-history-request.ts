@@ -11,6 +11,7 @@ import {
   resolveUiSelectedSessionAgentId,
 } from "../../lib/sessions/session-key.ts";
 import { subscribeToSharedRequest } from "../../lib/shared-request-subscription.ts";
+import { CHAT_HISTORY_PAGE_LIMIT } from "./chat-history-pagination.ts";
 import {
   chatHistoryRequestParams,
   CHAT_HISTORY_TOOL_RESULT_MAX_CHARS,
@@ -55,9 +56,9 @@ export function captureChatHistoryRun(
     : undefined;
 }
 
-// Keep startup small, then amortize older-history reads and prepend work across
-// larger pages. The Gateway owns the response byte and single-message limits.
-export const CHAT_HISTORY_OLDER_PAGE_LIMIT = 1000;
+// Keep startup small, then read history in window pages (chat-history-window.ts).
+// The Gateway owns the response byte and single-message limits.
+export const CHAT_HISTORY_OLDER_PAGE_LIMIT = CHAT_HISTORY_PAGE_LIMIT;
 const CHAT_HISTORY_OLDER_PAGE_MAX_BYTES = 3 * 1024 * 1024;
 
 type SharedChatHistoryResponse = ChatHistoryResponse & {
@@ -76,7 +77,7 @@ type SharedChatHistoryConsumer = {
   isCurrent: () => boolean;
   signal?: AbortSignal;
   captureRun?: () => ChatHistoryRunObservation | undefined;
-  onRetry?: () => void;
+  onRetry?: (error: unknown, attempt: number, busyRetry?: number) => void;
 };
 
 // The capability owns roster observations; a shared socket alone cannot transfer them.
@@ -224,10 +225,10 @@ export function requestSharedHistory(
       controller,
       isCurrent: () => [...consumers].some((entry) => entry.isCurrent()),
       request: attempt,
-      onRetry: () => {
+      onRetry: (error, attemptNumber, busyRetry) => {
         for (const entry of consumers) {
           if (entry.isCurrent()) {
-            entry.onRetry?.();
+            entry.onRetry?.(error, attemptNumber, busyRetry);
           }
         }
       },
@@ -395,6 +396,43 @@ export async function fetchStagedOlderHistoryPage(
     signal,
   );
   return { claim, requestedCursor: cursor, result };
+}
+
+/**
+ * Read the out-of-memory rows below the reader's history with a newer cursor.
+ * Like the staged prefetch it skips request ownership, so it never voids a tail
+ * load; the caller applies the page only while its claim still holds.
+ */
+export async function fetchNewerChatHistoryPage(
+  state: ChatState,
+  cursor: string,
+  signal?: AbortSignal,
+) {
+  if (!state.client || !state.connected) {
+    return undefined;
+  }
+  const client = state.client;
+  const sessionKey = state.sessionKey;
+  const requestAgentId = isUiSelectedGlobalSessionKey(state, sessionKey)
+    ? resolveUiSelectedSessionAgentId(state)
+    : undefined;
+  const claim = {
+    client,
+    connectionEpoch: state.connectionEpoch,
+    sessionKey,
+    sessions: state.sessions,
+    version: chatHistoryRequests(state).historyVersion,
+    agentId: requestAgentId,
+  };
+  const result = await requestOlderChatHistoryPage(
+    client,
+    sessionKey,
+    requestAgentId,
+    { cursor },
+    () => acceptsHistoryResult(state, claim),
+    signal,
+  );
+  return acceptsHistoryResult(state, claim) && !signal?.aborted ? result : undefined;
 }
 
 /** A staged page is valid only for the exact connection, session, and the

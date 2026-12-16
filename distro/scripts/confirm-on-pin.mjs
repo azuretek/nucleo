@@ -10,11 +10,12 @@
 // FAIL  their code does not satisfy our test -> the patch still has work to do
 // SKIP  our test cannot run there (it needs code only our patch adds) -> inconclusive
 //
-// Usage: node scripts/confirm-on-pin.mjs <checkout> [patchNumber]
+// Usage: node scripts/confirm-on-pin.mjs <checkout> [branch]
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadManifest } from "./manifest.mjs";
 
 function findManifest(checkoutArg) {
   const here = fileURLToPath(new URL(".", import.meta.url));
@@ -30,15 +31,15 @@ function findManifest(checkoutArg) {
   process.exit(2);
 }
 const checkout = process.argv[2];
-const only = process.argv[3] ? Number(process.argv[3]) : null;
-const manifest = JSON.parse(readFileSync(findManifest(checkout), "utf8"));
+const only = process.argv[3] || null;
+const manifest = loadManifest(findManifest(checkout));
 const BR = manifest.fork.remote;
 function git(args) {
   const r = spawnSync("git", args, { cwd: checkout, encoding: "utf8", maxBuffer: 1 << 30 });
   return r;
 }
 
-const patches = manifest.patches.filter((p) => (only ? p.n === only : true));
+const patches = manifest.patches.filter((p) => (only ? p.branch === only : true));
 let pass = 0,
   fail = 0,
   skip = 0;
@@ -51,12 +52,7 @@ for (const p of patches) {
     if (co.status === 0) placed.push(f);
   }
   if (!placed.length) {
-    console.log(
-      String(p.n).padStart(2) +
-        " " +
-        p.branch.padEnd(46) +
-        " SKIP  our tests do not exist on the pin",
-    );
+    console.log(p.branch.padEnd(46) + " SKIP  our tests do not exist on the pin");
     skip += 1;
     verdicts.push(p.branch + " SKIP");
     continue;
@@ -86,9 +82,7 @@ for (const p of patches) {
   else fail += 1;
   verdicts.push(p.branch + (ok ? " PASS" : " FAIL/" + kind));
   console.log(
-    String(p.n).padStart(2) +
-      " " +
-      p.branch.padEnd(46) +
+    p.branch.padEnd(46) +
       (ok ? " PASS " : " FAIL ") +
       kind.padEnd(10) +
       " (" +

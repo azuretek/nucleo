@@ -1,0 +1,21 @@
+{
+  "branch": "nucleo/route-call-budgets",
+  "carriedSince": "2026-12-08",
+  "pr": null,
+  "runner": "repo",
+  "subject": "declare each route's first-screen Gateway calls and hold the rest until it is drawn",
+  "featureOrFix": "every Control UI route declares the Gateway calls its first screen needs in one module, and a census loads each route cold and warm and fails on a call outside that list or a repeated call; the connection bootstrap coordinator that holds background work behind the chat transcript pane also holds it while a non-chat route's first screen is drawn (committed, its own reads answered, the outlet committed, painted, no loading placeholder, with a deadline), the shell's approval and update reads count as background work, and a route drawn from the shell's own reads is not held; the self profile answered on a connection serves later readers on it unless a reader asks to refresh, the profile page's first read on a connection takes a denial the shell already heard there, and the devices route reads its node inventory once and keeps the host read it started when route data loaded before the connection arrives",
+  "tests": [
+    "ui/src/e2e/route-call-budgets.e2e.test.ts",
+    "ui/src/app/route-first-screen-calls.test.ts",
+    "ui/src/app/first-screen-bootstrap.test.ts",
+    "ui/src/app/connection-bootstrap.test.ts",
+    "ui/src/app/bootstrap-location.test.ts",
+    "ui/src/app/overlays.test.ts",
+    "ui/src/app/gateway-store.self-profile.test.ts",
+    "ui/src/pages/devices/route.test.ts",
+    "ui/src/pages/devices/devices-page.test.tsx",
+    "ui/src/pages/devices/devices-page.warm-route-data.test.tsx",
+    "ui/src/pages/profile/profile-page.denied-identity.test.tsx"
+  ]
+}

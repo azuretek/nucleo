@@ -178,10 +178,11 @@ export class ProfileState {
     }
     this.identityRequestId += 1;
     this.identityLoading = false;
-    this.loadIdentity();
+    this.loadIdentity({ refresh: true });
   }
 
-  loadIdentity() {
+  /** A connection's first read reuses the shell's profile; edits and manual refreshes ask again. */
+  loadIdentity(options?: { refresh?: boolean }) {
     const client = this.client;
     if (!client || !this.identityReady || !this.canRead || this.identityLoading) {
       return;
@@ -195,7 +196,13 @@ export class ProfileState {
     this.identityLoading = true;
     this.identityError = null;
     this.attributionError = null;
-    const result = this.readIdentity(client, requestId, hasUnsavedDisplayName, displayNameDraft);
+    const result = this.readIdentity(
+      client,
+      requestId,
+      hasUnsavedDisplayName,
+      displayNameDraft,
+      options,
+    );
     this.identityReceipt = { result };
     this.publish();
   }
@@ -205,10 +212,15 @@ export class ProfileState {
     requestId: number,
     hasUnsavedDisplayName: boolean,
     displayNameDraft: string,
+    options?: { refresh?: boolean },
   ) {
     let profileLoaded = false;
     try {
-      const profile = await this.context.gateway.loadSelfProfile();
+      // The shell's read publishes a denial as no self user and keeps it retryable. The first
+      // read on this connection takes that answer rather than asking again; refresh still asks.
+      const denied = !options?.refresh && this.context.gateway.snapshot.selfUser === null;
+      // Settle after this turn either way, as a read does, so the page publishes loading first.
+      const profile = await (denied ? null : this.context.gateway.loadSelfProfile(options));
       if (requestId !== this.identityRequestId) {
         return;
       }
@@ -392,7 +404,7 @@ export class ProfileState {
           }
           if (result.status === "conflict" && change.kind === "git-coauthor") {
             this.identityBusy = null;
-            this.loadIdentity();
+            this.loadIdentity({ refresh: true });
             this.attributionError = t("profilePage.identity.gitCoauthorChanged");
             this.publish();
             return;
@@ -430,12 +442,12 @@ export class ProfileState {
         this.avatarPreview = null;
         this.publish();
         if (this.identityRefreshPending) {
-          this.loadIdentity();
+          this.loadIdentity({ refresh: true });
         }
       }
     }
     if (isCurrent()) {
-      this.loadIdentity();
+      this.loadIdentity({ refresh: true });
       return this.identityReceipt.result;
     }
   }
@@ -445,7 +457,7 @@ export class ProfileState {
       if (this.client) {
         invalidateUserPreferences(this.client);
       }
-      this.loadIdentity();
+      this.loadIdentity({ refresh: true });
       this.refreshAccounts?.();
     }
   }

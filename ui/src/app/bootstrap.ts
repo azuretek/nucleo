@@ -42,7 +42,7 @@ import {
   normalizeInitialApplicationLocation,
   resolveBootstrapModelCatalogTarget,
   resolveInitialApplicationLocation,
-  subscribeForegroundChatBootstrap,
+  subscribeForegroundRouteBootstrap,
 } from "./bootstrap-location.ts";
 import { createApplicationNavigationPreferences } from "./bootstrap-navigation-preferences.ts";
 import { createApplicationTheme } from "./bootstrap-theme.ts";
@@ -272,7 +272,7 @@ export function bootstrapApplication(
     }
     return channels;
   };
-  const stopForegroundBootstrap = subscribeForegroundChatBootstrap({
+  const stopForegroundBootstrap = subscribeForegroundRouteBootstrap({
     router,
     chatSubmissions,
     gateway,
@@ -282,6 +282,9 @@ export function bootstrapApplication(
     initialChatRoute:
       startsApplicationRouter &&
       sessionRefFromPath(applicationLocation.pathname, basePath) !== null,
+    holdFirstScreen: startsApplicationRouter,
+    // Read only after the shell mounts, once the first screen can be drawn.
+    routeOutlet: () => shell?.routeOutlet,
   });
   const scopeUpgrade = createScopeUpgradeCapability(gateway);
   const sessions = createSessionCapability(gateway, agentSelection, {

@@ -2,18 +2,18 @@
 
 The gate runs two steps in order, and the image build follows a green gate. Upstream tests every release before publishing it, so the gate does not run upstream's full suite again; it tests what our patches change.
 
-| step    | what it covers                                                                                                                                                                                                                                                                        |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lint`  | The pinned lint script, including type-aware lint and package-boundary preparation, scoped to changed source paths as in upstream CI.                                                                                                                                                 |
-| `tests` | each carried patch's own tests, the ones its upstream PR adds or changes, listed as `tests` in `nucleo.json`. Distro `*.test.mjs` files use Node's test runner; upstream tests use Vitest. A patch with no tests of its own names the step that exercises it in `buildSteps[].covers` |
+| step    | what it covers                                                                                                                                                                                                                                                                                           |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lint`  | The pinned lint script, including type-aware lint and package-boundary preparation, scoped to changed source paths as in upstream CI.                                                                                                                                                                    |
+| `tests` | each carried patch's own tests, the ones its upstream PR adds or changes, listed as `tests` in its file under `distro/patches/`. Distro `*.test.mjs` files use Node's test runner; upstream tests use Vitest. A patch with no tests of its own names the step that exercises it in `buildSteps[].covers` |
 
 The image build is the one compile of the tree. A compile error stops the chain there, before anything is published.
 
 ## Run it
 
 - The whole gate: `node scripts/nucleo.mjs gate`, which runs the manifest steps in order, stops at the first failure, and writes a dated log under the manifest logs directory stamped GREEN or RED with the commit.
-- One step alone: `node distro/scripts/nucleo.mjs gate lint`, or `node distro/scripts/patch-tests.mjs <checkout> [patchNumber]`.
-- Patches 14, 15 and 24 execute duplicate-source fixture scanning, boundary preparation timeout fixtures, and strict typechecking of the actual WAL test support and Vitest config helper. Image compilation does not cover these contracts.
+- One step alone: `node distro/scripts/nucleo.mjs gate lint`, or `node distro/scripts/patch-tests.mjs <checkout> [branch]`; add `--list` to check that every declared test resolves in the checkout without running any.
+- `fix/distro-not-upstream-source` and `fix/boundary-dts-timeout-knob` execute duplicate-source fixture scanning and boundary preparation timeout fixtures. Image compilation does not cover these contracts.
 
 ## What the log is for
 

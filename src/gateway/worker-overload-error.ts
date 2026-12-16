@@ -5,6 +5,7 @@ import {
   type ErrorShape,
 } from "../../packages/gateway-protocol/src/index.js";
 import { WorkerTaskError } from "../infra/worker-task-pool.js";
+import { resolveWorkerBusyError } from "./gateway-busy-error.js";
 
 export function transcriptWorkerMemoryErrorMessage(
   error: unknown,
@@ -34,11 +35,6 @@ export function workerCapacityErrorShape(error: unknown, method: string): ErrorS
   if (memoryMessage) {
     return errorShape(ErrorCodes.UNAVAILABLE, memoryMessage);
   }
-  return error instanceof WorkerTaskError && error.code === "overloaded"
-    ? errorShape(ErrorCodes.UNAVAILABLE, "The Gateway is busy; retry shortly", {
-        details: { method },
-        retryable: true,
-        retryAfterMs: 250,
-      })
-    : undefined;
+  // A busy queue or a stopped run says which pool and where the time went.
+  return resolveWorkerBusyError(error, method);
 }

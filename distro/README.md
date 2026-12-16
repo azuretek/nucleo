@@ -35,7 +35,8 @@ The line starts at **0.0.0**, which is not a release: it is the dev line. **The 
 
 | Path              | It is                                                                                       |
 | ----------------- | ------------------------------------------------------------------------------------------- |
-| `nucleo.json`     | the manifest: the pin, the branch, the patch list, the image and tag scheme, the gate steps |
+| `nucleo.json`     | the manifest: the pin, the branch, the retired patches, the image and tag scheme, the gates |
+| `patches/`        | one file per carried patch, named after its branch                                          |
 | `docs/PATCHES.md` | every patch we carry, its upstream issue or PR, and its status                              |
 | `docs/UPGRADE.md` | how a new upstream release is adopted                                                       |
 

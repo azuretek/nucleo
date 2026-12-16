@@ -71,6 +71,14 @@ export function resolveRecoveryArtifact(
   );
 }
 
+/** Verified Doctor startup-migration images kept per database when nothing else asks for them. */
+export const DEFAULT_KEEP_MIGRATION_BACKUPS = 2;
+
+/** How many verified startup-migration images of each database stay as rollback points. */
+export function resolveKeepMigrationBackups(cfg: OpenClawConfig): number {
+  return cfg.session?.maintenance?.keepMigrationBackups ?? DEFAULT_KEEP_MIGRATION_BACKUPS;
+}
+
 export function collectRecoveryInventory(params: {
   cfg: OpenClawConfig;
   env: NodeJS.ProcessEnv;
@@ -245,6 +253,117 @@ export function collectRecoveryInventory(params: {
       params.env,
     );
   }
+  // A Doctor startup migration outside any update never gains a later completed update, so
+  // its originals would wait forever. The newest `keepMigrationBackups` verified full images
+  // of the same, unchanged live database stay as rollback points and older ones are released.
+  // An image that is unverified, failed verification or no longer matches its recorded content
+  // is always kept and never counts toward the limit.
+  const keepStartupBackups = resolveKeepMigrationBackups(params.cfg);
+  const startupBackups = new Map<
+    string,
+    Array<{ archivePath: string; completedAt: number; verify: () => boolean }>
+  >();
+  const startupBackupKey = (target: SessionSqliteMigrationTargetManifest) =>
+    target.databaseIdentity
+      ? `${target.sqlitePath}\0${target.databaseIdentity.dev}:${target.databaseIdentity.ino}`
+      : undefined;
+  const startupBackupCompletedAt = (ref: RecoveryArtifactReference) => {
+    const completedAt = Date.parse(ref.run.manifest.completedAt ?? "");
+    const live = statMigrationPath(ref.target.sqlitePath, { bigint: true });
+    return ref.trusted &&
+      ref.run.manifest.updateRunId === undefined &&
+      Number.isFinite(completedAt) &&
+      ref.target.validationBeforeArchive === "passed" &&
+      ref.target.issues.every((issue) => isSessionSqliteMigrationWarning(issue)) &&
+      ref.move.artifact?.classification === "repair-original" &&
+      ref.move.artifact.disposal.state === "retained" &&
+      live?.isFile() === true &&
+      String(live.dev) === ref.target.databaseIdentity?.dev &&
+      String(live.ino) === ref.target.databaseIdentity?.ino
+      ? completedAt
+      : undefined;
+  };
+  for (const [archivePath, refs] of references) {
+    const identity = refs[0]?.move.artifact?.identity;
+    const current = statMigrationPath(archivePath, { bigint: true });
+    if (
+      !identity ||
+      current?.isFile() !== true ||
+      current.nlink !== 1n ||
+      (["ino", "mtimeNs", "size"] as const).some(
+        (key) => String(current[key]) !== String(identity[key]),
+      )
+    ) {
+      continue;
+    }
+    for (const ref of refs) {
+      const key = startupBackupKey(ref.target);
+      const completedAt = startupBackupCompletedAt(ref);
+      // Only a full image is a rollback point; a scoped image holds some tables.
+      if (
+        key === undefined ||
+        completedAt === undefined ||
+        classifyDoctorMigrationBackupPath(ref.target.sqlitePath, archivePath) !== "full" ||
+        !sameMigrationArtifact(ref.move.artifact!.identity, identity)
+      ) {
+        continue;
+      }
+      const backups = startupBackups.get(key) ?? [];
+      if (!backups.some((backup) => backup.archivePath === archivePath)) {
+        backups.push({
+          archivePath,
+          completedAt,
+          // A kept image counts toward the limit only once its content is re-proven. Bounded
+          // status scans never hash a backup, so nothing is released there.
+          verify: () => {
+            if (params.scan) {
+              return false;
+            }
+            try {
+              return sameMigrationArtifact(readMigrationArtifactIdentity(archivePath), identity);
+            } catch {
+              return false;
+            }
+          },
+        });
+      }
+      startupBackups.set(key, backups);
+    }
+  }
+  const releasableStartupBackups = new Map<string, Set<string>>();
+  const releasableStartupBackupsOf = (key: string) => {
+    let releasable = releasableStartupBackups.get(key);
+    if (!releasable) {
+      releasable = new Set<string>();
+      const newestFirst = (startupBackups.get(key) ?? []).toSorted(
+        (a, b) => b.completedAt - a.completedAt || a.archivePath.localeCompare(b.archivePath),
+      );
+      if (newestFirst.length > keepStartupBackups) {
+        let kept = 0;
+        for (const backup of newestFirst) {
+          if (kept < keepStartupBackups) {
+            kept += backup.verify() ? 1 : 0;
+          } else {
+            releasable.add(backup.archivePath);
+          }
+        }
+      }
+      releasableStartupBackups.set(key, releasable);
+    }
+    return releasable;
+  };
+  const supersededByNewerStartupBackups = (
+    archivePath: string,
+    refs: RecoveryArtifactReference[],
+  ) =>
+    refs.every((ref) => {
+      const key = startupBackupKey(ref.target);
+      return (
+        key !== undefined &&
+        startupBackupCompletedAt(ref) !== undefined &&
+        releasableStartupBackupsOf(key).has(archivePath)
+      );
+    });
   for (const [archivePath, refs] of references) {
     const evidence = resolveRecoveryArtifact(refs);
     const stat = refs.every((ref) => ref.trusted)
@@ -292,6 +411,13 @@ export function collectRecoveryInventory(params: {
     if (runOutcome?.outcome === "candidate") {
       item.reason = runOutcome.reason;
     }
+    const awaitsLaterUpdate =
+      !runOutcome &&
+      refs.some(
+        ({ target, run }) =>
+          target.databaseIdentity && !(supersededBefore > Date.parse(run.manifest.completedAt!)),
+      );
+    const superseded = awaitsLaterUpdate && supersededByNewerStartupBackups(archivePath, refs);
     if (refs.some((ref) => !ref.trusted)) {
       classify("protected", "unsupported-target-ownership");
     } else if (refs.every((ref) => ref.move.artifact?.disposal.state === "disposed")) {
@@ -325,13 +451,7 @@ export function collectRecoveryInventory(params: {
         refs.find((ref) => ref.move.artifact?.classification === "protected")!.move.artifact!
           .reason,
       );
-    } else if (
-      !runOutcome &&
-      refs.some(
-        ({ target, run }) =>
-          target.databaseIdentity && !(supersededBefore > Date.parse(run.manifest.completedAt!)),
-      )
-    ) {
+    } else if (awaitsLaterUpdate && !superseded) {
       classify("protected", "awaiting-later-completed-update");
     } else if (refs.some(({ move }) => !move.artifact)) {
       classify("verification-required", "historical-manifest-without-import-proof");
@@ -370,6 +490,9 @@ export function collectRecoveryInventory(params: {
       classify("blocked", "unexpectedly-missing-artifact");
     } else if (refs.some(({ move }) => move.artifact?.disposal.state === "pending-disposal")) {
       item.reason = "resume-pending-disposal";
+    }
+    if (superseded && item.outcome === "candidate") {
+      item.reason = "superseded-by-newer-verified-backup";
     }
     artifacts.push(item);
   }
