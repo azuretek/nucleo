@@ -164,28 +164,10 @@
       "reason": "upstream's graceful restart rework (openclaw#185730) replaced the stop and crash recovery path this patch bounded"
     },
     {
-      "branch": "nucleo/history-fail-fast",
-      "subject": "fail a busy history read fast and say why",
-      "retiredOn": "v2026.12.12",
-      "reason": "being rebuilt on 12.12's chat page and worker runtime; it returns in a following release under the same branch"
-    },
-    {
       "branch": "nucleo/background-noise",
       "subject": "keep background work off the foreground history worker",
       "retiredOn": "v2026.12.12",
       "reason": "12.12 runs history, search and store reads on separate worker lanes, so background work no longer occupies the foreground history worker"
-    },
-    {
-      "branch": "nucleo/failed-turn-retry-cancel",
-      "subject": "let the user retry or cancel a turn the server was too busy to start",
-      "retiredOn": "v2026.12.12",
-      "reason": "being rebuilt on 12.12's chat page and worker runtime; it returns in a following release under the same branch"
-    },
-    {
-      "branch": "nucleo/control-ui-slow-status",
-      "subject": "tell the user whether the gateway or the network is slow",
-      "retiredOn": "v2026.12.12",
-      "reason": "being rebuilt on 12.12's chat page and worker runtime; it returns in a following release under the same branch"
     },
     {
       "branch": "nucleo/cold-start-listen-early",
@@ -224,12 +206,6 @@
       "reason": "12.12 retires idle worker lanes, expires the idle catalog worker, and keeps provider transports out of session workers"
     },
     {
-      "branch": "nucleo/chat-sync-status",
-      "subject": "say when a chat is catching up or busy, and catch up on resume",
-      "retiredOn": "v2026.12.12",
-      "reason": "being rebuilt on 12.12's chat page and worker runtime; it returns in a following release under the same branch"
-    },
-    {
       "branch": "nucleo/navigation-follows-moved-rows",
       "subject": "let saved branch navigation follow a transcript row that moves",
       "retiredOn": "v2026.12.12",
@@ -248,12 +224,6 @@
       "reason": "12.12 already holds background bootstrap work until the chat pane is ready"
     },
     {
-      "branch": "perf/chat-history-window",
-      "subject": "keep a fixed three-page history window while scrolling a long chat",
-      "retiredOn": "v2026.12.12",
-      "reason": "being rebuilt on 12.12's chat page and worker runtime; it returns in a following release under the same branch"
-    },
-    {
       "branch": "nucleo/bundled-source-host-identity",
       "subject": "load bundled TypeScript plugins through the host loader instead of copying them",
       "retiredOn": "v2026.12.12",
@@ -264,12 +234,6 @@
       "subject": "check only the transcript rows written since the last navigation pass when the gateway starts",
       "retiredOn": "v2026.12.12",
       "reason": "it was built on the fork's saved navigation table, and 12.12 keeps navigation as columns on transcript_events instead"
-    },
-    {
-      "branch": "nucleo/route-call-budgets",
-      "subject": "declare each route's first-screen Gateway calls and hold the rest until it is drawn",
-      "retiredOn": "v2026.12.12",
-      "reason": "being rebuilt on 12.12's chat page and worker runtime; it returns in a following release under the same branch"
     },
     {
       "branch": "fix/queued-turn-start",

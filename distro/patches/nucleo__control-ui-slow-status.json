@@ -1,0 +1,11 @@
+{
+  "branch": "nucleo/control-ui-slow-status",
+  "carriedSince": "2026-12-03",
+  "pr": null,
+  "runner": "repo",
+  "subject": "tell the user whether the gateway or the network is slow",
+  "featureOrFix": "a slow chat history read says whether the Gateway (busy, with its reason: starting up, restarting, suspending, agent still starting, overloaded, or no answer while the socket is alive) or the network is the slow part, in a retrying status line above the cached transcript and in the title of a failed load, which offers Retry and Cancel; a read the Gateway answers busy is retried at most twice, visibly, instead of for the whole 60 s window, while starting, restarting and suspending answers keep the window; background outbox retries wait at least 2 s after a busy answer that names its reason",
+  "tests": [
+    "ui/src/pages/chat/chat-history-slow.test.ts"
+  ]
+}
