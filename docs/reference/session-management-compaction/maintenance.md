@@ -20,6 +20,7 @@ title: "Store maintenance and retention"
 | `resetArchiveRetention` | keep (no age cutoff)  | age cutoff for `*.reset.*`/`*.deleted.*` transcript archives; a duration opts into deletion       |
 | `maxDiskBytes`          | `10gb`                | per-agent sessions disk budget; `false`, `0`, or `"0"` disables                                   |
 | `highWaterBytes`        | 80% of `maxDiskBytes` | target after cleanup; zero-resolving values use the default, and negatives are invalid            |
+| `keepMigrationBackups`  | `2`                   | verified Doctor startup-migration images kept per database; unverified ones are always kept       |
 | `coldStorage.enabled`   | `true`                | move eligible inactive transcript payloads to compressed JSONL files in a background worker       |
 | `coldStorage.afterDays` | `30`                  | positive integer inactivity cutoff in days for cold storage                                       |
 

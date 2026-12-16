@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
+import type { OpenClawConfig } from "../config/types.openclaw.js";
+import { validateConfigObjectRaw } from "../config/validation.js";
 import {
   listSessionSqliteMigrationManifestPaths,
   readSessionSqliteMigrationManifest,
@@ -24,7 +26,8 @@ import { withDoctorSqliteMaintenanceLock } from "./doctor-sqlite-maintenance-loc
 
 // Installs that move between releases without `openclaw update` (a container image swap,
 // for one) still run Doctor's startup migration, which keeps a full image of each database
-// it migrates. Those images must not pile up beside the live database forever.
+// it migrates. Those images must not pile up beside the live database forever: the newest
+// `session.maintenance.keepMigrationBackups` verified ones (default 2) stay as rollback points.
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -55,7 +58,11 @@ function agentPath(state: OpenClawTestState) {
  * One startup migration outside any update: Doctor keeps a verified image, migrates, and
  * records the migrated database as verified. Nothing tags it with an update run.
  */
-async function startupMigration(state: OpenClawTestState, at: number) {
+async function startupMigration(
+  state: OpenClawTestState,
+  at: number,
+  verification: "passed" | "failed" | "unverified" = "passed",
+) {
   const database = agentPath(state);
   openOpenClawAgentDatabase({ agentId: "main", path: database, env: state.env });
   await closeOpenClawAgentDatabasesAsync(state.stateDir);
@@ -81,50 +88,112 @@ async function startupMigration(state: OpenClawTestState, at: number) {
   // What completeDoctorMigrationBackups records once the migrated database verifies.
   const manifest = readSessionSqliteMigrationManifest(manifestPath!)!;
   expect(manifest.updateRunId).toBeUndefined();
+  if (verification === "unverified") {
+    // Doctor never recorded the migrated database as verified.
+    return archivePath;
+  }
   for (const target of manifest.targets) {
-    target.validationBeforeArchive = "passed";
+    target.validationBeforeArchive = verification;
   }
   manifest.completedAt = new Date(at + 1_000).toISOString();
   writeSessionSqliteMigrationManifest({ manifest, manifestPath: manifestPath! });
   return archivePath;
 }
 
-async function cleanUp(state: OpenClawTestState) {
+async function cleanUp(state: OpenClawTestState, cfg: OpenClawConfig = {}) {
   await closeOpenClawAgentDatabasesAsync(state.stateDir);
   await closeOpenClawStateDatabaseAsync();
   return retireSessionSqliteRecovery({
     env: state.env,
-    preview: await inspectSessionSqliteRecovery({ cfg: {}, env: state.env }),
-    readConfig: async () => ({}),
+    preview: await inspectSessionSqliteRecovery({ cfg, env: state.env }),
+    readConfig: async () => cfg,
     confirm: async () => true,
   });
 }
 
-it("releases a superseded startup-migration backup once a newer verified one exists", async () => {
+/** Startup migrations a minute apart, oldest first. */
+async function startupMigrations(
+  state: OpenClawTestState,
+  verifications: Array<"passed" | "failed" | "unverified">,
+) {
+  const now = Date.now();
+  const archives: string[] = [];
+  for (const [index, verification] of verifications.entries()) {
+    archives.push(
+      await startupMigration(state, now - (verifications.length - index) * 60_000, verification),
+    );
+  }
+  return archives;
+}
+
+const existing = (archives: string[]) => archives.map((archive) => fs.existsSync(archive));
+
+it("keeps the newest two verified backups by default and releases older ones", async () => {
   await withState(async (state) => {
-    const now = Date.now();
-    const older = await startupMigration(state, now - 60_000);
-    const newer = await startupMigration(state, now);
+    const [oldest, middle, newest] = await startupMigrations(state, ["passed", "passed", "passed"]);
     const preview = await inspectSessionSqliteRecovery({ cfg: {}, env: state.env });
-    expect(preview.artifacts.find((item) => item.path === older)).toMatchObject({
+    expect(preview.artifacts.find((item) => item.path === oldest)).toMatchObject({
       outcome: "candidate",
       reason: "superseded-by-newer-verified-backup",
     });
     const report = await cleanUp(state);
-    const outcome = (file: string) => report.artifacts.find((item) => item.path === file);
-    expect(outcome(older)).toMatchObject({ outcome: "removed" });
-    expect(fs.existsSync(older)).toBe(false);
-    // The newest verified image stays as the rollback point.
-    expect(fs.existsSync(newer)).toBe(true);
-    expect(outcome(newer)?.outcome).toBe("protected");
+    expect(report.artifacts.find((item) => item.path === oldest)).toMatchObject({
+      outcome: "removed",
+    });
+    expect(existing([oldest!, middle!, newest!])).toEqual([false, true, true]);
   });
 });
 
-it("releases the superseded backup automatically under Doctor's own custody", async () => {
+it("keeps two verified backups when two are all there is", async () => {
   await withState(async (state) => {
-    const now = Date.now();
-    const older = await startupMigration(state, now - 60_000);
-    const newer = await startupMigration(state, now);
+    const archives = await startupMigrations(state, ["passed", "passed"]);
+    await cleanUp(state);
+    expect(existing(archives)).toEqual([true, true]);
+  });
+});
+
+it("keeps as many verified backups as session.maintenance.keepMigrationBackups asks", async () => {
+  await withState(async (state) => {
+    const archives = await startupMigrations(state, ["passed", "passed", "passed", "passed"]);
+    await cleanUp(state, { session: { maintenance: { keepMigrationBackups: 3 } } });
+    expect(existing(archives)).toEqual([false, true, true, true]);
+  });
+});
+
+it("does not count a backup whose verification failed", async () => {
+  await withState(async (state) => {
+    const archives = await startupMigrations(state, ["passed", "passed", "failed"]);
+    await cleanUp(state);
+    expect(existing(archives)).toEqual([true, true, true]);
+  });
+});
+
+it("does not count a backup that was never verified", async () => {
+  await withState(async (state) => {
+    const archives = await startupMigrations(state, ["passed", "passed", "unverified"]);
+    await cleanUp(state);
+    expect(existing(archives)).toEqual([true, true, true]);
+  });
+});
+
+it("does not count a backup that no longer matches its recorded content", async () => {
+  await withState(async (state) => {
+    const archives = await startupMigrations(state, ["passed", "passed", "passed"]);
+    // Same length and times, different bytes: the newest image cannot be a rollback point.
+    const newest = archives[2]!;
+    const stat = fs.statSync(newest);
+    const bytes = fs.readFileSync(newest);
+    bytes[bytes.length - 1] ^= 0xff;
+    fs.writeFileSync(newest, bytes);
+    fs.utimesSync(newest, stat.atime, stat.mtime);
+    await cleanUp(state);
+    expect(existing(archives)).toEqual([true, true, true]);
+  });
+});
+
+it("releases older backups automatically under Doctor's own custody", async () => {
+  await withState(async (state) => {
+    const [oldest, middle, newest] = await startupMigrations(state, ["passed", "passed", "passed"]);
     const log: string[] = [];
     const released = await withDoctorSqliteMaintenanceLock({
       env: state.env,
@@ -138,32 +207,17 @@ it("releases the superseded backup automatically under Doctor's own custody", as
         }),
     });
     expect(released).toBe(1);
-    expect(fs.existsSync(older)).toBe(false);
-    expect(fs.existsSync(newer)).toBe(true);
-    expect(log).toEqual([expect.stringContaining(older)]);
+    expect(existing([oldest!, middle!, newest!])).toEqual([false, true, true]);
+    expect(log).toEqual([expect.stringContaining(oldest!)]);
   });
 });
 
-it("keeps the only verified backup of a database", async () => {
-  await withState(async (state) => {
-    const only = await startupMigration(state, Date.now());
-    await cleanUp(state);
-    expect(fs.existsSync(only)).toBe(true);
-  });
-});
-
-it("keeps an older backup when the newer one no longer matches its recorded content", async () => {
-  await withState(async (state) => {
-    const now = Date.now();
-    const older = await startupMigration(state, now - 60_000);
-    const newer = await startupMigration(state, now);
-    // Same length and times, different bytes: the newer image cannot stand in.
-    const stat = fs.statSync(newer);
-    const bytes = fs.readFileSync(newer);
-    bytes[bytes.length - 1] ^= 0xff;
-    fs.writeFileSync(newer, bytes);
-    fs.utimesSync(newer, stat.atime, stat.mtime);
-    await cleanUp(state);
-    expect(fs.existsSync(older)).toBe(true);
-  });
+it("accepts a non-negative whole keepMigrationBackups and rejects anything else", () => {
+  const validate = (keepMigrationBackups: unknown) =>
+    validateConfigObjectRaw({ session: { maintenance: { keepMigrationBackups } } }).ok;
+  expect(validate(0)).toBe(true);
+  expect(validate(5)).toBe(true);
+  expect(validate(-1)).toBe(false);
+  expect(validate(1.5)).toBe(false);
+  expect(validate("2")).toBe(false);
 });

@@ -1,15 +1,19 @@
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { formatDiskSpaceBytes } from "../infra/disk-space.js";
-import { inspectSessionSqliteRecovery } from "./doctor-session-sqlite-recovery-inventory.js";
+import {
+  inspectSessionSqliteRecovery,
+  resolveKeepMigrationBackups,
+} from "./doctor-session-sqlite-recovery-inventory.js";
 import { retireOwnedSessionSqliteRecovery } from "./doctor-session-sqlite-retirement.js";
 
 export const SUPERSEDED_STARTUP_BACKUP_REASON = "superseded-by-newer-verified-backup";
 
 /**
- * Remove Doctor startup-migration originals that a newer verified image of the same live
- * database superseded. Installs that never run `openclaw update` have no other trigger, so
- * without this every migration leaves a full database image behind for good. Only that one
- * kind is released here; anything else the inventory would offer waits for explicit cleanup.
+ * Remove Doctor startup-migration originals older than the verified images of the same live
+ * database that `session.maintenance.keepMigrationBackups` keeps. Installs that never run
+ * `openclaw update` have no other trigger, so without this every migration leaves a full
+ * database image behind for good. Only that one kind is released here; anything else the
+ * inventory would offer waits for explicit cleanup.
  */
 export async function releaseSupersededDoctorMigrationBackups(params: {
   cfg: OpenClawConfig;
@@ -18,6 +22,7 @@ export async function releaseSupersededDoctorMigrationBackups(params: {
   log: (message: string) => void;
 }): Promise<number> {
   params.authority.assertCurrent();
+  const keep = resolveKeepMigrationBackups(params.cfg);
   const preview = await inspectSessionSqliteRecovery({ cfg: params.cfg, env: params.env });
   const superseded = new Set(
     preview.artifacts
@@ -50,7 +55,7 @@ export async function releaseSupersededDoctorMigrationBackups(params: {
     if (item.outcome === "removed" && superseded.has(item.path)) {
       released += 1;
       params.log(
-        `Removed superseded pre-migration SQLite backup: ${item.path} (${formatDiskSpaceBytes(item.removedBytes ?? item.bytes)}); a newer verified backup of the same database is kept.`,
+        `Removed superseded pre-migration SQLite backup: ${item.path} (${formatDiskSpaceBytes(item.removedBytes ?? item.bytes)}); the newest ${keep} verified backup(s) of the same database are kept.`,
       );
     }
   }
