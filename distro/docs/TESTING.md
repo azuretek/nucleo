@@ -26,3 +26,14 @@ The image build is the one compile of the tree. A compile error stops the chain 
 - **The type-aware lint pass is memory hungry.** One worker was seen holding 5.3 GB resident on a guest with 6 GB. Give the host headroom, and keep the gate and an image build off the same host at the same time.
 - **Read the executable owners.** The manifest names `lint` and `tests`; `package.json` owns the lint command. The upstream aggregate `check` is not a distro gate.
 - **A coverage label is not a test.** A named image build covers Dockerfile changes, not script behavior or source trees excluded from production compilation.
+
+## Measuring a start or restart
+
+`scripts/restart-measure.sh` times a cold start and steady-state restarts of a gateway image against a copy of a real state home, on a host that is not serving anything. Run it when a change could move startup time, and on every new pin before it rolls, because the first start of an older state home on a new release also runs that release's database migrations.
+
+1. **Export, never copy.** Make the copy's databases with `openclaw backup sqlite create --agent <id>` and `--global` into a private repository, then restore them into the copy with `scripts/sqlite-restore.sh <image> <copy-home> <repository>`. A copied live `.sqlite` file is not a consistent database.
+2. **Leave secrets out of the copy.** The script passes placeholders for the gateway's secret environment variables and runs the gateway on an internal Docker network with no route out, so channels and providers cannot connect. Leave session jars and credential stores out of the copied home.
+3. **Run it niced, with the deadline it needs.** `nice -n 10 scripts/restart-measure.sh <image> <copy-home> <container-home> <results-dir> [restarts]`, where `<container-home>` is the home path the production container sees, because config paths are absolute. `MEASURE_CONFIG_PATH` names a config file other than `openclaw.json`, and `MEASURE_DEADLINE_S` bounds the whole run (default 5400).
+4. **Read `summary.json`.** For each run it gives the seconds to the first `/healthz` answer, the first 200, the gateway's `http server listening` and `ready` lines, the five slowest startup phases, and every window of 1.5 s or more in which the port accepted a connection but did not answer. Phases nest, so an umbrella phase such as `process.bootstrap` includes the phases under it. On a restart the first 200 can come from the old process before it stops, so read `readyS` for the new one. The results directory ends with a `state` file reading `done` or `failed: <why>`.
+
+Each run waits for the gateway's own `ready` line, not only a 200: on the 2026.12.12 pin `/healthz` answers about 45 s before startup finishes, so a 200 alone reads as up too early.
