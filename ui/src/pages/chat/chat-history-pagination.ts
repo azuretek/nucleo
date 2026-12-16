@@ -1,6 +1,15 @@
 import { asNullableRecord } from "@openclaw/normalization-core/record-coerce";
 import { readTranscriptDisplayPosition } from "../../../../src/chat/transcript-display-position.ts";
 
+/**
+ * Messages per history page. A page is what one older or newer read returns
+ * and what the history window (chat-history-window.ts) drops when another page
+ * lands. At 200 a page is a few dozen screens of a typical chat: its response,
+ * prepend and measurement stay short, and a reader scrolling steadily crosses a
+ * page boundary only every few seconds.
+ */
+export const CHAT_HISTORY_PAGE_LIMIT = 200;
+
 export function nativeHistoryMessagePosition(message: unknown) {
   return readTranscriptDisplayPosition(
     asNullableRecord(asNullableRecord(message)?.["__openclaw"])?.transcriptPosition,

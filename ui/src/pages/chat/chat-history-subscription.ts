@@ -33,6 +33,7 @@ import {
   setChatHistoryRetrying,
   type InitialChatHistoryReceipt,
 } from "./chat-history-state.ts";
+import { releaseChatHistoryWindow } from "./chat-history-window.ts";
 import { loadChatHistory } from "./chat-history.ts";
 import { readChatInputRunIds } from "./chat-pending-inputs.ts";
 import type { ChatHistoryHost, ChatState } from "./chat-state-contract.ts";
@@ -105,6 +106,9 @@ export function disposeSelectedSessionMessageSubscription(state: ChatState): voi
   requests.subscriptionReady = Promise.resolve(false);
   delete requests.openingSubscription;
   delete requests.initialHistory;
+  // Without its observer the live end stops advancing, so history held above
+  // out-of-memory rows could no longer be read back into one transcript.
+  releaseChatHistoryWindow(state);
   const subscription = state.chatSessionMessageSubscription;
   state.chatSessionMessageSubscriptionRequestedKey = null;
   state.chatSessionMessageSubscription = null;

@@ -39,6 +39,7 @@ import {
   readRunProjections,
   applyHistoryRun,
 } from "./chat-history-stream.ts";
+import { clearChatHistoryWindow } from "./chat-history-window.ts";
 import {
   applyChatPendingInputs,
   loadOwnCancelledInputs,
@@ -471,6 +472,10 @@ export async function hydrateChatHistory(
       state.chatDisplayedLeafEntryId = nextDisplayedLeafEntryId;
     }
     state.chatHistoryPagination = reconciledHistory?.pagination ?? nextPagination;
+    if (!reconciledHistory) {
+      // Only a reconciled tail keeps the history pages the reader scrolled into.
+      clearChatHistoryWindow(state);
+    }
     delete requests.windowReset;
     state.currentSessionId = nextSessionId;
     applyInputs();
