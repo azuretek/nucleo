@@ -7,6 +7,7 @@ import {
 } from "openclaw/plugin-sdk/error-runtime";
 import { isPathInside } from "openclaw/plugin-sdk/file-access-runtime";
 import { isRecord } from "openclaw/plugin-sdk/string-coerce-runtime";
+import { raceWithTimeout } from "openclaw/plugin-sdk/time-runtime";
 import {
   deleteCheckpointProvenance,
   readCheckpointProvenance,
@@ -16,24 +17,30 @@ import {
   type LobsterCheckpointProvenance,
   type LobsterLlmStage,
 } from "./lobster-checkpoint-provenance.js";
+import type { LobsterSchemaCompiler } from "./lobster-schema-compiler.js";
 
-type LobsterEnvelope =
-  | {
-      ok: true;
-      status: "ok" | "needs_approval" | "cancelled";
-      output: unknown[];
-      requiresApproval: null | {
-        type: "approval_request";
-        prompt: string;
-        items: unknown[];
-        resumeToken?: string;
-        approvalId?: string;
-      };
-    }
-  | {
-      ok: false;
-      error: { type?: string; message: string };
-    };
+type LobsterInputRequest = {
+  type?: "input_request";
+  prompt: string;
+  responseSchema: unknown;
+  defaults?: unknown;
+  subject?: unknown;
+  resumeToken?: string;
+};
+
+type LobsterEnvelope = {
+  ok: true;
+  status: "ok" | "needs_approval" | "needs_input" | "cancelled";
+  output: unknown[];
+  requiresApproval: null | {
+    type: "approval_request";
+    prompt: string;
+    items: unknown[];
+    resumeToken?: string;
+    approvalId?: string;
+  };
+  requiresInput?: LobsterInputRequest;
+};
 
 export type LobsterRunnerParams = {
   action: "run" | "resume";
@@ -42,7 +49,7 @@ export type LobsterRunnerParams = {
   token?: string;
   approvalId?: string;
   approve?: boolean;
-  /** True to cancel the checkpoint instead of approving or rejecting it. */
+  responseJson?: string;
   cancel?: boolean;
   cwd: string;
   timeoutMs: number;
@@ -91,9 +98,7 @@ type EmbeddedToolEnvelope = {
     resumeToken?: string;
     approvalId?: string;
   } | null;
-  requiresInput?: {
-    resumeToken?: string;
-  } | null;
+  requiresInput?: LobsterInputRequest | null;
   error?: {
     message: string;
   };
@@ -111,8 +116,14 @@ type EmbeddedToolRuntime = {
     token?: string;
     approvalId?: string;
     approved?: boolean;
+    response?: unknown;
+    cancel?: boolean;
     ctx?: EmbeddedToolContext;
   }) => Promise<EmbeddedToolEnvelope>;
+};
+
+type EmbeddedToolPackage = EmbeddedToolRuntime & {
+  withSchemaCompiler: <T>(compiler: LobsterSchemaCompiler, callback: () => T) => T;
 };
 
 const workflowExts = new Set([".lobster", ".yaml", ".yml", ".json"]);
@@ -121,7 +132,9 @@ export function resolveLobsterCwd(cwdRaw: unknown): string {
   if (typeof cwdRaw !== "string" || !cwdRaw.trim()) {
     return process.cwd();
   }
-  const cwd = cwdRaw.trim();
+  // Keep the caller's literal directory name: its whitespace is part of the
+  // filesystem identity, not decoration to strip before resolution.
+  const cwd = cwdRaw;
   if (path.isAbsolute(cwd)) {
     throw new Error("cwd must be a relative path");
   }
@@ -151,14 +164,14 @@ function createLimitedSink(maxBytes: number, label: "stdout" | "stderr") {
 function normalizeEnvelope(
   envelope: EmbeddedToolEnvelope,
   maxStdoutBytes: number,
-): Extract<LobsterEnvelope, { ok: true }> {
+): LobsterEnvelope {
   if (!envelope.ok) {
     throw new Error(envelope.error?.message ?? "lobster runtime failed");
   }
-  if (envelope.status === "needs_input") {
-    throw new Error("Lobster input requests are not supported by the OpenClaw Lobster tool yet");
+  if (envelope.status === "needs_input" && !envelope.requiresInput?.resumeToken) {
+    throw new Error("Lobster input request is missing its resume token");
   }
-  const normalized: Extract<LobsterEnvelope, { ok: true }> = {
+  const normalized: LobsterEnvelope = {
     ok: true,
     status: envelope.status ?? "ok",
     output: Array.isArray(envelope.output) ? envelope.output : [],
@@ -175,8 +188,11 @@ function normalizeEnvelope(
             : {}),
         }
       : null,
+    ...(envelope.requiresInput
+      ? { requiresInput: { ...envelope.requiresInput, type: "input_request" as const } }
+      : {}),
   };
-  if (Buffer.byteLength(JSON.stringify(normalized, null, 2), "utf8") > maxStdoutBytes) {
+  if (Buffer.byteLength(JSON.stringify(normalized), "utf8") > maxStdoutBytes) {
     throw new Error("lobster runtime result exceeded maxStdoutBytes");
   }
   return normalized;
@@ -187,7 +203,8 @@ async function detectWorkflowFile(candidate: string, cwd: string) {
   if (!trimmed || trimmed.includes("|") || !workflowExts.has(path.extname(trimmed).toLowerCase())) {
     return null;
   }
-  const resolved = path.isAbsolute(trimmed) ? trimmed : path.resolve(cwd, trimmed);
+  // Keep the caller's literal name: its whitespace belongs to the file identity.
+  const resolved = path.isAbsolute(candidate) ? candidate : path.resolve(cwd, candidate);
   try {
     if (!(await stat(resolved)).isFile()) {
       throw new Error("Workflow path is not a file");
@@ -201,74 +218,29 @@ async function detectWorkflowFile(candidate: string, cwd: string) {
   }
 }
 
-function createEmbeddedToolContext(
-  params: LobsterRunnerParams,
-  signal?: AbortSignal,
-  llmAdapters?: Record<string, EmbeddedLlmAdapter>,
-  registry?: LobsterRegistry,
-): EmbeddedToolContext {
-  const env = { ...process.env } as Record<string, string | undefined>;
-  return {
-    cwd: params.cwd,
-    env,
-    mode: "tool",
-    stdin: Readable.from([]),
-    stdout: createLimitedSink(Math.max(1024, params.maxStdoutBytes), "stdout"),
-    stderr: createLimitedSink(Math.max(1024, params.maxStdoutBytes), "stderr"),
-    signal,
-    ...(llmAdapters ? { llmAdapters } : {}),
-    ...(registry ? { registry } : {}),
-  };
-}
-
-async function withTimeout<T>(
-  timeoutMs: number,
-  fn: (signal?: AbortSignal) => Promise<T>,
-  external?: AbortSignal,
-): Promise<T> {
-  const timeout = Math.max(200, timeoutMs);
-  const controller = new AbortController();
-  // The live request signal is linked into this controller, so Lobster state-lock
-  // waits and resume consumption observe the client going away instead of
-  // running to completion after it is gone.
-  const onExternalAbort = () => controller.abort(external?.reason);
-  const unlink = () => external?.removeEventListener("abort", onExternalAbort);
-  if (external) {
-    if (external.aborted) {
-      controller.abort(external.reason);
-    } else {
-      external.addEventListener("abort", onExternalAbort, { once: true });
-    }
-  }
-  return await new Promise<T>((resolve, reject) => {
-    const onTimeout = () => {
-      const error = new Error("lobster runtime timed out");
-      controller.abort(error);
-      reject(error);
-    };
-
-    const timer = setTimeout(onTimeout, timeout);
-    void fn(controller.signal).then(
-      (value) => {
-        clearTimeout(timer);
-        unlink();
-        resolve(value);
-      },
-      (error: unknown) => {
-        clearTimeout(timer);
-        unlink();
-        reject(toLintErrorObject(error, "Non-Error rejection"));
-      },
-    );
-  });
-}
-
 async function loadEmbeddedToolRuntimeFromPackage(): Promise<EmbeddedToolRuntime> {
+  const { getRuntimeExecutionProfile } = await import("openclaw/plugin-sdk/runtime-profile");
+  const profile = getRuntimeExecutionProfile();
   // Joined specifier keeps bundlers from statically resolving
   // @clawdbot/lobster/core; the plugin's declared @clawdbot/lobster dependency
   // provides it at runtime, so it is a used direct dependency.
   const coreSpecifier = ["@clawdbot", "lobster", "core"].join("/");
-  return (await import(coreSpecifier)) as EmbeddedToolRuntime;
+  const runtime = (await import(coreSpecifier)) as EmbeddedToolPackage;
+  if (profile !== "embedded-aot") {
+    return runtime;
+  }
+  const { compileLobsterSchema } = await import("./lobster-schema-compiler.js");
+  return {
+    // The embedded LLM route wraps Lobster's command registry; keep it reachable
+    // on AOT hosts too. Wrapped commands run inside the request's schema scope.
+    ...(runtime.createDefaultRegistry
+      ? { createDefaultRegistry: runtime.createDefaultRegistry }
+      : {}),
+    runToolRequest: (params) =>
+      runtime.withSchemaCompiler(compileLobsterSchema, () => runtime.runToolRequest(params)),
+    resumeToolRequest: (params) =>
+      runtime.withSchemaCompiler(compileLobsterSchema, () => runtime.resumeToolRequest(params)),
+  };
 }
 
 type LobsterCommand = {
@@ -491,7 +463,7 @@ export function createEmbeddedLobsterRunner(options?: {
   const loadRuntime = options?.loadRuntime ?? loadEmbeddedToolRuntimeFromPackage;
   let runtimePromise: Promise<EmbeddedToolRuntime> | undefined;
   return {
-    async run(params) {
+    async run(params: LobsterRunnerParams) {
       runtimePromise ??= loadRuntime();
       const runtime = await runtimePromise;
       let registry: LobsterRegistry | undefined;
@@ -530,18 +502,42 @@ export function createEmbeddedLobsterRunner(options?: {
           async () => await reauthorizeResume?.(),
         );
       }
-      return await withTimeout(
-        params.timeoutMs,
-        async (signal) => {
-          const ctx = createEmbeddedToolContext(params, signal, options?.llmAdapters, registry);
+      const controller = new AbortController();
+      // The live request signal is linked into this controller, so Lobster state-lock
+      // waits and resume consumption observe the client going away instead of
+      // running to completion after it is gone.
+      const external = params.signal;
+      const onExternalAbort = () => controller.abort(external?.reason);
+      if (external) {
+        if (external.aborted) {
+          controller.abort(external.reason);
+        } else {
+          external.addEventListener("abort", onExternalAbort, { once: true });
+        }
+      }
+      return await raceWithTimeout(
+        async () => {
+          const maxStdoutBytes = Math.max(1024, params.maxStdoutBytes);
+          const ctx: EmbeddedToolContext = {
+            cwd: params.cwd,
+            env: { ...process.env },
+            mode: "tool",
+            stdin: Readable.from([]),
+            stdout: createLimitedSink(maxStdoutBytes, "stdout"),
+            stderr: createLimitedSink(maxStdoutBytes, "stderr"),
+            signal: controller.signal,
+            ...(options?.llmAdapters ? { llmAdapters: options.llmAdapters } : {}),
+            ...(registry ? { registry } : {}),
+          };
           let envelope: EmbeddedToolEnvelope;
           let resumed:
             | { handle: LobsterCheckpointHandle; provenance?: LobsterCheckpointProvenance }
             | undefined;
 
           if (params.action === "run") {
-            const pipeline = params.pipeline?.trim() ?? "";
-            if (!pipeline) {
+            // Keep the caller's literal pipeline name; only blank counts as omitted.
+            const pipeline = params.pipeline ?? "";
+            if (!pipeline.trim()) {
               throw new Error("pipeline required");
             }
 
@@ -569,9 +565,24 @@ export function createEmbeddedLobsterRunner(options?: {
             if (token && approvalId) {
               throw new Error("provide either token or approvalId, not both");
             }
-            const hasCancel = params.cancel === true;
-            if (!hasCancel && typeof params.approve !== "boolean") {
-              throw new Error("approve required");
+            const hasApproval = typeof params.approve === "boolean";
+            const hasResponse = params.responseJson !== undefined;
+            const hasCancel = params.cancel !== undefined;
+            if (Number(hasApproval) + Number(hasResponse) + Number(hasCancel) !== 1) {
+              throw new Error(
+                "resume requires exactly one of approve, responseJson, or cancel: true",
+              );
+            }
+            if (hasCancel && params.cancel !== true) {
+              throw new Error("cancel must be true");
+            }
+            let response: unknown;
+            if (params.responseJson !== undefined) {
+              try {
+                response = JSON.parse(params.responseJson);
+              } catch {
+                throw new Error("responseJson must be valid JSON");
+              }
             }
             if (checkpoints && hasCancel) {
               // Cancelling discloses nothing and deletes the stored output.
@@ -584,7 +595,8 @@ export function createEmbeddedLobsterRunner(options?: {
               // the LLM command wrapper never sees it. Authorize the caller against
               // what the checkpoint carries before Lobster claims or consumes it; a
               // refusal leaves the checkpoint intact for a caller who may resume it.
-              // A rejected approval is gated too: a workflow continues past one.
+              // A rejected approval or an input answer is gated too: a workflow
+              // continues past either.
               const handle = { token, approvalId };
               const provenance = await readCheckpointProvenance(ctx.env ?? {}, handle);
               await checkpoints.authorize(provenance);
@@ -596,7 +608,9 @@ export function createEmbeddedLobsterRunner(options?: {
             envelope = await runtime.resumeToolRequest({
               ...(token ? { token } : {}),
               ...(approvalId ? { approvalId } : {}),
-              approved: params.approve,
+              ...(hasApproval ? { approved: params.approve } : {}),
+              ...(hasResponse ? { response } : {}),
+              ...(hasCancel ? { cancel: true } : {}),
               ctx,
             });
           }
@@ -612,10 +626,21 @@ export function createEmbeddedLobsterRunner(options?: {
               );
             }
           }
-          return normalizeEnvelope(envelope, Math.max(1024, params.maxStdoutBytes));
+          return normalizeEnvelope(envelope, maxStdoutBytes);
         },
-        params.signal,
-      );
+        Math.max(200, params.timeoutMs),
+        () => {
+          const error = new Error("lobster runtime timed out");
+          controller.abort(error);
+          throw error;
+        },
+      )
+        .catch((error: unknown) => {
+          throw toLintErrorObject(error, "Non-Error rejection");
+        })
+        .finally(() => {
+          external?.removeEventListener("abort", onExternalAbort);
+        });
     },
   };
 }

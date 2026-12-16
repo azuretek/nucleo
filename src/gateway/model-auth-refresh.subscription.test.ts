@@ -5,8 +5,11 @@ const mocks = vi.hoisted(() => ({
   reload: vi.fn(),
   clear: vi.fn(),
 }));
-vi.mock("../agents/agent-scope.js", () => ({ listAgentIds: () => ["first", "second"] }));
-vi.mock("../agents/auth-profiles/path-resolve.js", () => ({
+vi.mock("../agents/agent-scope.js", () => ({
+  listAgentIds: () => ["first", "second"],
+  resolveAgentDir: (_config: unknown, agentId: string) => "/synthetic/" + agentId,
+}));
+vi.mock("../agents/auth-profiles/path-resolve.async.js", () => ({
   reloadSharedAuthStoreOwnership: mocks.reload,
 }));
 vi.mock("../agents/prepared-model-runtime.js", () => ({
@@ -24,7 +27,6 @@ vi.mock("./server-methods/model-auth-agent-scope.js", () => ({
     agentId,
     agentDir: "/synthetic/" + agentId,
   }),
-  modelAuthAgentScopeError: () => ({ message: "unknown agent" }),
 }));
 import { refreshModelAuthStateAfterMutation } from "./model-auth-refresh.js";
 beforeEach(() => {

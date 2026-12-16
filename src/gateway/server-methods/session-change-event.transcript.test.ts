@@ -12,13 +12,14 @@ function createContext() {
     get state() {
       return { rowContext: { projectedAgentRuns: buildProjectedAgentRunIndex() } };
     },
-    capture: () => undefined,
     ensureMaterialized: async () => {},
-    withPreparedExactRows: async (_queries: unknown, consume: () => unknown) => ({
-      kind: "complete",
-      value: consume(),
+    withPreparedExactRows: async (_queries: unknown, consume: (read: unknown) => unknown) =>
+      consume(projection),
+    describe: ({ key }: { key: string }) => ({
+      key,
+      storeTarget: { storePath: "/nonexistent/sessions.sqlite" },
     }),
-    snapshot: ({ key }: { key: string }) => ({ row: { key, label, sessionId: key + "-id" } }),
+    present: ({ key }: { key: string }) => ({ key, label, sessionId: key + "-id" }),
   };
   return {
     broadcastToConnIds: vi.fn(),
@@ -26,7 +27,7 @@ function createContext() {
     getRuntimeConfig: () => ({}),
     ...bindSessionRowProjection({}, () => projection as unknown as SessionRowProjection),
     getSessionEventSubscriberConnIds: () => new Set(["conn-1"]),
-    mentionInbox: { invalidate: vi.fn() },
+    mentionInbox: { invalidateAsync: vi.fn() },
   } as unknown as GatewayRequestContext;
 }
 
@@ -57,13 +58,13 @@ describe("sessions.changed transcript notices", () => {
     const context = createContext();
 
     await emit(context, "send");
-    await emit(context, "chat.dispatch-error");
+    await emit(context, "agent.input.settled");
     label = "patched";
     await emit(context, "patch");
     await vi.advanceTimersByTimeAsync(100);
 
     const published = publishedReasons(context);
-    expect(published.map(({ reason }) => reason)).toEqual(["send", "chat.dispatch-error", "patch"]);
+    expect(published.map(({ reason }) => reason)).toEqual(["send", "agent.input.settled", "patch"]);
     expect(published.at(-1)).toMatchObject({ label: "patched" });
   });
 
@@ -71,13 +72,13 @@ describe("sessions.changed transcript notices", () => {
     const context = createContext();
 
     await emit(context, "patch");
-    await emit(context, "chat.dispatch-error");
-    await emit(context, "chat.dispatch-error");
+    await emit(context, "agent.input.settled");
+    await emit(context, "agent.input.settled");
     await vi.advanceTimersByTimeAsync(100);
 
     expect(publishedReasons(context).map(({ reason }) => reason)).toEqual([
       "patch",
-      "chat.dispatch-error",
+      "agent.input.settled",
     ]);
   });
 

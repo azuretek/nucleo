@@ -13,7 +13,7 @@ export default definePluginEntry({
         }
         return createLobsterTool(api, { callerAgentId: ctx.agentId });
       },
-      { optional: true },
+      { optional: true, workspaceAccess: "execute" },
     );
   },
 });

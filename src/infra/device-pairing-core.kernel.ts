@@ -1,4 +1,8 @@
 import { randomUUID } from "node:crypto";
+import {
+  GATEWAY_CLIENT_IDS,
+  normalizeGatewayClientName,
+} from "../../packages/gateway-protocol/src/client-info.js";
 import { normalizeDeviceAuthScopes } from "../shared/device-auth.js";
 import { roleScopesAllow } from "../shared/operator-scope-compat.js";
 import type { OpenClawStateDatabase } from "../state/openclaw-state-db.js";
@@ -8,20 +12,16 @@ import type {
   PairedDeviceMetadataPatch,
   PrunedSupersededPairedDevice,
 } from "./device-pairing-core.types.js";
-// Manages device pairing requests, records, metadata, and node pairing state.
 import {
   listApprovedPairedDeviceRoles,
   resolveNodePairingGeneration,
   type NodePairingGeneration,
 } from "./device-pairing-identity.js";
 import { requestDevicePairingMutationAdmission } from "./device-pairing-mutation.worker.js";
+import { mergeDevicePairingRoles, normalizeDevicePairingRole } from "./device-pairing-roles.js";
 import {
-  cloneDevicePairingTokens,
   loadDevicePairingStateForMutation,
-  mergeDevicePairingRoles,
   mergeDevicePairingScopes,
-  normalizeDevicePairingId,
-  normalizeDevicePairingRole,
   preserveDeviceRoleScopes,
   resolvePairingRequestExpiry,
   resolveRequestedDeviceRoles,
@@ -34,6 +34,7 @@ import {
 import type {
   DevicePairingPendingRecord,
   DevicePairingPendingRequest,
+  DevicePairingStoreState,
   PairedDevice,
 } from "./device-pairing.types.js";
 
@@ -113,41 +114,13 @@ function toPublicPendingDevicePairingRequest(
   return request;
 }
 
-function buildPendingDevicePairingRequest(params: {
-  nowMs: number;
-  deviceId: string;
-  isRepair: boolean;
-  req: Omit<DevicePairingPendingRequest, "requestId" | "ts" | "isRepair">;
-}): DevicePairingPendingRequest {
-  const role = normalizeDevicePairingRole(params.req.role) ?? undefined;
-  return {
-    requestId: randomUUID(),
-    deviceId: params.deviceId,
-    publicKey: params.req.publicKey,
-    displayName: params.req.displayName,
-    platform: params.req.platform,
-    deviceFamily: params.req.deviceFamily,
-    clientId: params.req.clientId,
-    clientMode: params.req.clientMode,
-    browserOrigin: params.req.browserOrigin,
-    role,
-    roles: mergeDevicePairingRoles(params.req.roles, role),
-    scopes: mergeDevicePairingScopes(params.req.scopes),
-    remoteIp: params.req.remoteIp,
-    silent: params.req.silent,
-    isRepair: params.isRepair,
-    ts: params.nowMs,
-  };
-}
-
 /** Create or refresh a pending device pairing request for owner approval. */
 export function requestDevicePairingInWorker(
   req: Omit<DevicePairingPendingRequest, "requestId" | "ts" | "isRepair">,
   nowMs: number,
-  baseDir?: string,
 ): RequestDevicePairingResult {
-  const state = loadDevicePairingStateForMutation(nowMs, baseDir);
-  const deviceId = normalizeDevicePairingId(req.deviceId);
+  const state = loadDevicePairingStateForMutation(nowMs);
+  const deviceId = req.deviceId.trim();
   if (!deviceId) {
     throw new Error("deviceId required");
   }
@@ -168,30 +141,41 @@ export function requestDevicePairingInWorker(
     for (const pending of pendingForDevice) {
       delete state.pendingById[pending.requestId];
     }
-    request = buildPendingDevicePairingRequest({
-      nowMs,
+    const role =
+      normalizeDevicePairingRole(req.role) ??
+      normalizeDevicePairingRole(latestPending?.role) ??
+      undefined;
+    request = {
+      requestId: randomUUID(),
       deviceId,
+      publicKey: req.publicKey,
+      displayName: req.displayName,
+      platform: req.platform,
+      deviceFamily: req.deviceFamily,
+      clientId: req.clientId,
+      clientMode: req.clientMode,
+      browserOrigin: req.browserOrigin,
+      role,
+      roles: mergeDevicePairingRoles(
+        ...pendingForDevice.flatMap((pending) => [pending.roles, pending.role]),
+        req.roles,
+        req.role,
+        role,
+      ),
+      scopes: mergeDevicePairingScopes(
+        ...pendingForDevice.map((pending) => pending.scopes),
+        req.scopes,
+      ),
+      remoteIp: req.remoteIp,
+      // Preserve interactive visibility when any superseded request needed attention.
+      silent: Boolean(req.silent && pendingForDevice.every((pending) => pending.silent === true)),
       isRepair,
-      req: {
-        ...req,
-        role: normalizeDevicePairingRole(req.role) ?? latestPending?.role,
-        roles: mergeDevicePairingRoles(
-          ...pendingForDevice.flatMap((pending) => [pending.roles, pending.role]),
-          req.roles,
-          req.role,
-        ),
-        scopes: mergeDevicePairingScopes(
-          ...pendingForDevice.map((pending) => pending.scopes),
-          req.scopes,
-        ),
-        // Preserve interactive visibility when any superseded request needed attention.
-        silent: Boolean(req.silent && pendingForDevice.every((pending) => pending.silent === true)),
-      },
-    });
+      ts: nowMs,
+    };
     created = true;
   }
   state.pendingById[request.requestId] = request;
-  persistState(state, baseDir, "pending");
+  persistState(state, undefined, "pending");
   // Surface superseded requestIds so callers can broadcast their resolution;
   // clients otherwise keep prompting for requests that can no longer be approved.
   const superseded = created
@@ -213,15 +197,14 @@ export function rejectDevicePairingInWorker(
   database: OpenClawStateDatabase,
   requestId: string,
   nowMs: number,
-  baseDir?: string,
 ): { requestId: string; deviceId: string } | null {
-  const state = loadDevicePairingStateForMutation(nowMs, baseDir);
+  const state = loadDevicePairingStateForMutation(nowMs);
   const pending = state.pendingById[requestId];
   if (!pending) {
     return null;
   }
   delete state.pendingById[requestId];
-  persistState(state, baseDir, "pending");
+  persistState(state, undefined, "pending");
   revokeDeviceBootstrapTokensForDeviceInDatabase(database, {
     deviceId: pending.deviceId,
     publicKey: pending.publicKey,
@@ -231,25 +214,47 @@ export function rejectDevicePairingInWorker(
 }
 
 /** Remove a paired device and any pending repair requests for the same device id. */
-export function removePairedDeviceInWorker(
-  deviceId: string,
-  nowMs: number,
-  baseDir?: string,
-): { deviceId: string } | null {
-  const state = loadDevicePairingStateForMutation(nowMs, baseDir);
-  const normalized = normalizeDevicePairingId(deviceId);
-  if (!normalized || !state.pairedByDeviceId[normalized]) {
-    return null;
-  }
-  delete state.pairedByDeviceId[normalized];
+function removePairedDeviceRecord(state: DevicePairingStoreState, deviceId: string): void {
+  delete state.pairedByDeviceId[deviceId];
   for (const [requestId, pending] of Object.entries(state.pendingById)) {
-    if (pending.deviceId === normalized) {
+    if (pending.deviceId === deviceId) {
       delete state.pendingById[requestId];
     }
   }
-  persistState(state, baseDir, "both", { clearApnsNodeIds: [normalized] });
+}
+
+export function removePairedDeviceInWorker(
+  database: OpenClawStateDatabase,
+  deviceId: string,
+  nowMs: number,
+): { deviceId: string } | null {
+  const state = loadDevicePairingStateForMutation(nowMs);
+  const normalized = deviceId.trim();
+  const paired = state.pairedByDeviceId[normalized];
+  if (!normalized || !paired) {
+    return null;
+  }
+  removePairedDeviceRecord(state, normalized);
+  persistState(state, undefined, "both", { clearApnsNodeIds: [normalized] });
+  if (paired.publicKey) {
+    revokeDeviceBootstrapTokensForDeviceInDatabase(database, {
+      deviceId: normalized,
+      publicKey: paired.publicKey,
+      nowMs,
+    });
+  }
   return { deviceId: normalized };
 }
+
+// Browser profiles and desktop installs each keep their own device keypair,
+// even when they report the same client metadata.
+const PERSISTENT_IDENTITY_CLIENT_IDS = new Set<string>([
+  GATEWAY_CLIENT_IDS.CONTROL_UI,
+  GATEWAY_CLIENT_IDS.WEBCHAT_UI,
+  GATEWAY_CLIENT_IDS.BROWSER_COPILOT,
+  GATEWAY_CLIENT_IDS.MACOS_APP,
+  GATEWAY_CLIENT_IDS.LINUX_APP,
+]);
 
 // Silent pairings from the same client software on the same host mint a fresh
 // deviceId whenever their state dir (and thus keypair) is ephemeral. The cluster
@@ -257,6 +262,9 @@ export function removePairedDeviceInWorker(
 function silentPairingClusterKey(
   device: Pick<PairedDevice, "clientId" | "clientMode" | "displayName">,
 ): string | null {
+  if (PERSISTENT_IDENTITY_CLIENT_IDS.has(normalizeGatewayClientName(device.clientId) ?? "")) {
+    return null;
+  }
   const clientId = device.clientId?.trim().toLowerCase() ?? "";
   const clientMode = device.clientMode?.trim().toLowerCase() ?? "";
   const displayName = device.displayName?.trim().toLowerCase() ?? "";
@@ -276,18 +284,17 @@ const PRUNE_RECENT_APPROVAL_GRACE_MS = 60_000;
  * pairing of the same client cluster. Only records whose latest approval was
  * same-host local ("silent") are eligible, as anchor and as victim: local
  * clients re-pair silently by construction and share the gateway host, so the
- * metadata cluster key cannot match a different machine. Currently connected
- * devices are skipped so concurrent sessions with distinct state dirs keep
- * their tokens while live.
+ * metadata cluster key cannot match a different machine.
+ * Currently connected devices are skipped so concurrent sessions with distinct
+ * state dirs keep their tokens while live.
  */
 export function pruneSupersededSilentPairedDevicesInWorker(params: {
   deviceId: string;
-  baseDir?: string;
   protectedDeviceIds: readonly string[];
   nowMs: number;
 }): PrunedSupersededPairedDevice[] {
-  const state = loadDevicePairingStateForMutation(params.nowMs, params.baseDir);
-  const anchor = state.pairedByDeviceId[normalizeDevicePairingId(params.deviceId)];
+  const state = loadDevicePairingStateForMutation(params.nowMs);
+  const anchor = state.pairedByDeviceId[params.deviceId.trim()];
   if (!anchor || anchor.approvedVia !== "silent") {
     return [];
   }
@@ -315,12 +322,7 @@ export function pruneSupersededSilentPairedDevicesInWorker(params: {
     if (protectedDeviceIds.has(device.deviceId)) {
       continue;
     }
-    delete state.pairedByDeviceId[device.deviceId];
-    for (const [requestId, pending] of Object.entries(state.pendingById)) {
-      if (pending.deviceId === device.deviceId) {
-        delete state.pendingById[requestId];
-      }
-    }
+    removePairedDeviceRecord(state, device.deviceId);
     removed.push({
       deviceId: device.deviceId,
       roles: listApprovedPairedDeviceRoles(device),
@@ -333,7 +335,7 @@ export function pruneSupersededSilentPairedDevicesInWorker(params: {
     kind: "pairing-prune",
     deviceIds: removed.map((entry) => entry.deviceId),
   });
-  persistState(state, params.baseDir, "both", {
+  persistState(state, undefined, "both", {
     clearApnsNodeIds: removed.map((entry) => entry.deviceId),
   });
   return removed;
@@ -344,27 +346,21 @@ export function removePairedDeviceRoleInWorker(params: {
   deviceId: string;
   role: string;
   nowMs: number;
-  baseDir?: string;
 }): { deviceId: string; role: string; removedDevice: boolean } | null {
-  const state = loadDevicePairingStateForMutation(params.nowMs, params.baseDir);
-  const normalizedDeviceId = normalizeDevicePairingId(params.deviceId);
+  const state = loadDevicePairingStateForMutation(params.nowMs);
+  const normalizedDeviceId = params.deviceId.trim();
   const role = normalizeDevicePairingRole(params.role);
   const device = state.pairedByDeviceId[normalizedDeviceId];
   if (!device || !role || !listApprovedPairedDeviceRoles(device).includes(role)) {
     return null;
   }
 
-  const tokens = cloneDevicePairingTokens(device);
+  const tokens = { ...device.tokens };
   delete tokens[role];
   const remainingRoles = listApprovedPairedDeviceRoles(device).filter((entry) => entry !== role);
   if (remainingRoles.length === 0) {
-    for (const [requestId, pending] of Object.entries(state.pendingById)) {
-      if (pending.deviceId === normalizedDeviceId) {
-        delete state.pendingById[requestId];
-      }
-    }
-    delete state.pairedByDeviceId[normalizedDeviceId];
-    persistState(state, params.baseDir, "both", {
+    removePairedDeviceRecord(state, normalizedDeviceId);
+    persistState(state, undefined, "both", {
       clearApnsNodeIds: [normalizedDeviceId],
     });
     return { deviceId: normalizedDeviceId, role, removedDevice: true };
@@ -418,7 +414,7 @@ export function removePairedDeviceRoleInWorker(params: {
     delete next.pendingNodeSurface;
   }
   state.pairedByDeviceId[normalizedDeviceId] = next;
-  persistState(state, params.baseDir, "both");
+  persistState(state, undefined, "both");
   return { deviceId: normalizedDeviceId, role, removedDevice: false };
 }
 
@@ -426,36 +422,31 @@ export function removePairedDeviceRoleInWorker(params: {
 export function updatePairedDeviceMetadataInWorker(
   deviceId: string,
   patch: Partial<PairedDeviceMetadataPatch>,
-  baseDir?: string,
+  accessIdentity?: import("./device-pairing-access.js").DevicePairingAccessIdentity,
 ): boolean {
-  return updatePairedDeviceInTransaction(deviceId, baseDir, (device) => {
-    if (!device) {
+  return updatePairedDeviceInTransaction(deviceId, (device) => {
+    if (
+      !device ||
+      (accessIdentity &&
+        (device.publicKey !== accessIdentity.publicKey ||
+          device.approvedAtMs !== accessIdentity.approvedAtMs))
+    ) {
       return { value: false };
     }
     const next: Partial<PairedDeviceMetadataPatch> = {};
-    if ("displayName" in patch) {
-      next.displayName = patch.displayName;
-    }
-    if ("operatorLabel" in patch) {
-      next.operatorLabel = patch.operatorLabel;
-    }
-    if ("platform" in patch) {
-      next.platform = patch.platform;
-    }
-    if ("clientId" in patch) {
-      next.clientId = patch.clientId;
-    }
-    if ("clientMode" in patch) {
-      next.clientMode = patch.clientMode;
-    }
-    if ("remoteIp" in patch) {
-      next.remoteIp = patch.remoteIp;
-    }
-    if ("lastSeenAtMs" in patch) {
-      next.lastSeenAtMs = patch.lastSeenAtMs;
-    }
-    if ("lastSeenReason" in patch) {
-      next.lastSeenReason = patch.lastSeenReason;
+    for (const key of [
+      "displayName",
+      "operatorLabel",
+      "platform",
+      "clientId",
+      "clientMode",
+      "remoteIp",
+      "lastSeenAtMs",
+      "lastSeenReason",
+    ] as const) {
+      if (key in patch) {
+        Object.assign(next, { [key]: patch[key] });
+      }
     }
     return { value: true, patch: next };
   });
@@ -466,9 +457,8 @@ export function updatePairedDevicePresenceInWorker(
   deviceId: string,
   patch: { lastSeenAtMs: number; lastSeenReason: string },
   expectedPairingGeneration: NodePairingGeneration,
-  baseDir?: string,
 ): boolean {
-  return updatePairedDeviceInTransaction(deviceId, baseDir, (device) => {
+  return updatePairedDeviceInTransaction(deviceId, (device) => {
     const currentPairingGeneration = resolveNodePairingGeneration(device);
     if (
       !device ||

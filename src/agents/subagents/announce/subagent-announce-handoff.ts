@@ -1,17 +1,21 @@
 import type { InputProvenance } from "../../../sessions/input-provenance.js";
 import { AGENT_INTERNAL_EVENT_TYPE_TASK_COMPLETION } from "../../internal-event-contract.js";
 import type { AgentInternalEvent } from "../../internal-events.js";
+import type { GatewayToolCallerReceiptAdmission } from "../../tools/gateway-caller-receipt.types.js";
 
 type SubagentSettleToolPolicyBatch = {
   sourceSessionKeys: readonly string[];
+  requesterCwd?: string;
   /** The settle owner retains batch, requester-incarnation, and revocation authority. */
   isCurrent: () => boolean;
+  receiptAdmission?: GatewayToolCallerReceiptAdmission;
 };
 
 export type TrustedSubagentCompletionHandoff = {
   kind: "subagent-completion";
   sourceSessionKey: string;
   sourceSessionId?: string;
+  oneShotSourceRevision?: string;
   targetSessionKey: string;
   targetSessionId: string;
   provider: string;
@@ -22,6 +26,7 @@ export type TrustedSubagentCompletionHandoff = {
 export type SubagentCompletionToolHandoffRegistration = {
   sourceSessionKey: string;
   sourceSessionId?: string;
+  oneShotSourceRevision?: string;
   targetSessionKey: string;
   targetSessionId: string;
   idempotencyKey: string;

@@ -9,7 +9,7 @@
     "remote": "origin"
   },
   "checkout": "/home/USER/src/openclaw",
-  "pinnedTag": "v2026.9.8",
+  "pinnedTag": "v2026.12.12",
   "distroBranch": "main",
   "patchPolicy": "upstream-first",
   "refuseShallowClone": true,
@@ -62,24 +62,26 @@
       "branch": "fix/busy-refusal-logs",
       "runner": "repo",
       "subject": "log every busy refusal with the path, pool and limit that refused it",
-      "featureOrFix": "every busy failed-run notice logs one line naming the owner that recorded it, the pool, its queue and run time, the session and the run, read back from the error text when the failure arrived as a string; the session history admission names the limit that was full; a refused gateway request start logs the method and how full the start budgets were",
+      "featureOrFix": "every busy failed-run notice logs one line naming the owner that recorded it, the pool, its queue and run time, the session and the run, read back from the error text when the failure arrived as a string; a worker pool that refuses a task at its own admission and the session history admission name themselves and the limit that was full; a refused gateway request start logs the method, session, connection and how full the start budgets were",
       "tests": [
         "src/sessions/session-run-error.busy-log.test.ts",
         "src/sessions/session-run-error.timing.test.ts",
-        "src/sessions/session-run-error.worker-busy.test.ts",
-        "src/infra/worker-task-pool.queue-budget.test.ts",
-        "src/gateway/server/ws-connection/request-start.pressure.test.ts"
+        "src/sessions/session-run-error.test.ts",
+        "src/infra/worker-task-pool.preparation.test.ts",
+        "src/gateway/server/ws-connection/request-start.pressure.test.ts",
+        "src/agents/model-fallback.worker-deadline.test.ts"
       ]
     },
     {
-      "n": 59,
-      "pr": null,
-      "branch": "nucleo/restart-auth-before-intent-read",
+      "n": 61,
+      "pr": 198,
+      "prRepo": "fork",
+      "branch": "fix/197-cached-chat-first-bubble",
       "runner": "repo",
-      "subject": "take the restart authorization before the stored intent read",
-      "featureOrFix": "a SIGUSR2 restart the Gateway authorized for itself, such as hot reload recovery, takes its authorization the moment the signal arrives, so a slow restart-intent SQLite read can no longer outlast the 5 s grant and leave the restart ignored under commands.restart=false",
+      "subject": "find a known chat route in the saved roster before the handshake",
+      "featureOrFix": "a literal chat route whose defaults are known waits, cancellably, for the cached roster to settle before the Gateway handshake, so a saved chat draws from its exact key instead of waiting for Gateway resolution",
       "tests": [
-        "src/cli/gateway-cli/run-loop.test.ts"
+        "ui/src/pages/chat/route-resolution.test.ts"
       ]
     },
     {
@@ -93,150 +95,6 @@
       ]
     },
     {
-      "n": 57,
-      "pr": 200,
-      "prRepo": "fork",
-      "branch": "fix/queued-turn-start",
-      "runner": "repo",
-      "subject": "start a foreground turn read ahead of background work and record the busy pool",
-      "featureOrFix": "a foreground worker task starts ahead of already queued background work in both the model-context pool and the foreground session history lane, while a bounded streak admits a waiting background task so sustained foreground arrivals cannot starve it; cancelling a queued task releases its admission and the task never starts; a busy worker failure keeps its typed pool and queue and run timing into the retry receipt instead of a generic busy notice",
-      "tests": [
-        "src/infra/worker-task-pool.priority.test.ts",
-        "src/infra/worker-task-pool.queue-budget.test.ts",
-        "src/sessions/session-run-error.timing.test.ts",
-        "src/sessions/session-run-error.worker-busy.test.ts",
-        "src/gateway/server-methods/chat-send-dispatch-errors.test.ts",
-        "src/gateway/server-methods/chat-failed-turn.retry-key.test.ts",
-        "ui/src/e2e/chat-busy-controlled.real-gateway.e2e.test.ts"
-      ]
-    },
-    {
-      "n": 56,
-      "pr": 189,
-      "prRepo": "fork",
-      "branch": "nucleo/route-call-budgets",
-      "runner": "repo",
-      "subject": "declare each route's first-screen Gateway calls and hold the rest until it is drawn",
-      "featureOrFix": "every Control UI route declares the Gateway calls its first screen needs in one module, and a census loads each route cold and warm and fails on a call outside that list or a repeated call; the shell's background reads (sidebar roster, approvals, update status, session groups) wait until a non-chat route's first screen has committed, answered its own reads, painted and shows no loading placeholder, with a deadline; the self profile answered on a connection serves later readers on it unless a reader asks to refresh, the broad session observer is requested once per connection however many owners need it, and the devices route shares the shell's config read and reads its node inventory once",
-      "tests": [
-        "ui/src/e2e/route-call-budgets.e2e.test.ts",
-        "ui/src/e2e/cache-first-loading.e2e.test.ts",
-        "ui/src/app/route-first-screen-calls.test.ts",
-        "ui/src/app/first-screen-bootstrap.test.ts",
-        "ui/src/app/connection-bootstrap.test.ts",
-        "ui/src/app/gateway-store.self-profile.test.ts",
-        "ui/src/lib/sessions/session-event-subscription.test.ts",
-        "ui/src/pages/devices/route.test.ts",
-        "ui/src/pages/devices/devices-page.test.ts",
-        "test/vitest-ui-e2e-config.test.ts"
-      ]
-    },
-    {
-      "n": 55,
-      "pr": 188,
-      "prRepo": "fork",
-      "branch": "nucleo/navigation-restart-mark",
-      "runner": "repo",
-      "subject": "check only the transcript rows written since the last navigation pass when the gateway starts",
-      "featureOrFix": "a completed branch navigation pass records in the agent store the newest transcript row and rewrite rotation it covered, and the first reconcile of a gateway lifecycle checks only the rows above that mark and the sessions rotated since, instead of walking every transcript row in navigation windows before the port binds; the status probe reads the mark, so an unchanged store skips navigation outright, and the startup reconcile leaves any remaining check to a deferred pass it does not wait for, since history reads keep their native fallback for rows without saved navigation; a missing or unreadable mark, a marked row that was removed, moved or renumbered or lost its saved navigation, or a new mark version walks the whole store once and records a fresh mark",
-      "tests": [
-        "src/config/sessions/session-transcript-navigation-restart.test.ts",
-        "src/gateway/session-startup-migration.test.ts",
-        "src/config/sessions/session-transcript-maintenance-bounds.test.ts",
-        "src/config/sessions/session-accessor.sqlite-branch-summaries.test.ts"
-      ]
-    },
-    {
-      "n": 54,
-      "pr": 163639,
-      "branch": "nucleo/bundled-source-host-identity",
-      "subject": "load bundled TypeScript plugins through the host loader instead of copying them",
-      "featureOrFix": "a bundled plugin whose entry is TypeScript, as every bundled plugin is in a source checkout and in Vitest, shares the host's code identity like a compiled bundled plugin instead of going through the installed-plugin source capture, which copied its package tree and dependency packages synchronously on every load before it ran; backport of upstream's merged change, dropped once the pin includes it",
-      "tests": [
-        "src/plugins/plugin-module-loader-recovery.test.ts",
-        "src/plugins/capability-provider-runtime.generation.test.ts",
-        "src/plugins/provider-policy-surface.generation.test.ts",
-        "src/plugins/public-surface-generation.test.ts"
-      ]
-    },
-    {
-      "n": 53,
-      "pr": 191,
-      "prRepo": "fork",
-      "branch": "perf/chat-history-window",
-      "runner": "repo",
-      "subject": "keep a fixed three-page history window while scrolling a long chat",
-      "featureOrFix": "the Control UI reads history in pages of 200 and keeps three of them in memory: an older page is read when the reader is within 50 messages of the oldest loaded one, the newest history beyond two pages is then dropped while one page stays at the live end, and scrolling back down reads the dropped range again by sequence and drops the oldest page, with the message being read held in place; live messages, the delta cursor catch-up and the saved snapshot keep working on the live end while the reader is in history, the saved snapshot never contains the dropped range, and a jump to latest or a send returns to the live end",
-      "tests": [
-        "ui/src/pages/chat/chat-history-window.test.ts",
-        "ui/src/pages/chat/chat-pane-history.test.ts",
-        "ui/src/pages/chat/chat-pane-history-reply.test.ts",
-        "ui/src/pages/chat/chat-pane-history-maintenance.test.ts",
-        "ui/src/e2e/chat-history-window.e2e.test.ts",
-        "ui/src/e2e/chat-history-prepend-anchor.e2e.test.ts",
-        "ui/src/e2e/claude-sessions.e2e.test.ts"
-      ]
-    },
-    {
-      "n": 52,
-      "pr": 192,
-      "prRepo": "fork",
-      "branch": "nucleo/chat-startup-first",
-      "runner": "repo",
-      "subject": "send the chat transcript request first after the handshake",
-      "featureOrFix": "an opened chat route sends its subscription and transcript request before any other Gateway call, and off-screen calls (roster, config, profile, presence, agents and the rest) wait until the transcript is drawn or four seconds pass; a warm literal route waits for its scoped cached roster before asking the Gateway, draws before hello, and cancels its own wait without cancelling shared hydration",
-      "tests": [
-        "ui/src/app/foreground-request-gate.test.ts",
-        "ui/src/app/connection-bootstrap.test.ts",
-        "ui/src/e2e/cache-first-loading.e2e.test.ts",
-        "ui/src/pages/chat/route-resolution.test.ts",
-        "ui/src/app/session-route-recovery.test.ts"
-      ]
-    },
-    {
-      "n": 51,
-      "pr": 190,
-      "prRepo": "fork",
-      "branch": "nucleo/config-get-sections",
-      "runner": "repo",
-      "subject": "read only the config sections the chat screen needs at boot",
-      "featureOrFix": "config.get accepts an optional list of top-level sections and returns only those sections of every config projection, cut from the same redacted response as a whole read, with the hash, validity, issues and existence metadata, no raw text, and a partial marker; the Gateway advertises this in hello, the Control UI's chat boot asks only for the sections its boot readers use when the Gateway advertises it, keeps that read apart from the editable snapshot, refuses a partial answer to a whole read, and reads the whole config as soon as any other screen opens or a section read fails; a read without sections is unchanged",
-      "tests": [
-        "src/gateway/config-get-sections.test.ts",
-        "src/gateway/server.config-get-sections.test.ts",
-        "ui/src/lib/config/runtime-config-capability.sections.test.ts",
-        "ui/src/app/app-shell-navigation.config-sections.test.ts",
-        "ui/src/e2e/cache-first-loading.e2e.test.ts"
-      ]
-    },
-    {
-      "n": 50,
-      "pr": 184,
-      "prRepo": "fork",
-      "branch": "nucleo/navigation-follows-moved-rows",
-      "runner": "repo",
-      "subject": "let saved branch navigation follow a transcript row that moves",
-      "featureOrFix": "the saved branch navigation table's key follows a transcript row moved to another sequence as well as a deleted one, so a transaction that renumbers a transcript row commits instead of failing its foreign key check; the first table, whose key followed deletion only, is copied into the new one at admission and dropped, so a binary that still expects it finds it missing and creates it again",
-      "tests": [
-        "src/config/sessions/session-accessor.sqlite-branch-summaries.test.ts",
-        "src/commands/doctor-session-transcript-labels.test.ts",
-        "src/commands/doctor-session-transcript-headers.test.ts"
-      ]
-    },
-    {
-      "n": 49,
-      "pr": null,
-      "branch": "nucleo/chat-sync-status",
-      "runner": "repo",
-      "subject": "say when a chat is catching up or busy, and catch up on resume",
-      "featureOrFix": "the open chat shows one status read from its history load: catching up while a startup read or a reconnect is pending with cached messages on screen, busy with the gateway's or the network's reason while a busy read is retried, failed with Retry and Cancel, and nothing when idle; returning to the page after a second catches the chat up through its delta cursor when the socket stayed open, and retries a read that failed busy, so a resumed chat does not keep old messages behind a spinner",
-      "tests": [
-        "ui/src/pages/chat/chat-sync-status.test.ts",
-        "ui/src/pages/chat/chat-resume-catch-up.test.ts",
-        "ui/src/e2e/chat-sync-status.real-gateway.e2e.test.ts"
-      ]
-    },
-    {
       "n": 48,
       "pr": null,
       "branch": "nucleo/transcript-change-notices",
@@ -244,95 +102,7 @@
       "subject": "never let a newer session notice erase one that says the transcript changed",
       "featureOrFix": "sessions.changed notices for one session are coalesced for 100 ms and the newest reason used to replace the waiting one, so a rename or other row change landing right after a busy turn's failure notice turned chat.dispatch-error into patch and the open chat never reread its transcript, leaving the turn without Retry and Cancel until a reload; a waiting notice whose reason says the transcript changed is now published first with its own reason, the set of such reasons lives in one module the publisher and the Control UI share, and repeated notices of one kind still fold into one",
       "tests": [
-        "src/gateway/server-methods/session-change-event.transcript.test.ts",
-        "ui/src/e2e/chat-busy-controlled.real-gateway.e2e.test.ts"
-      ]
-    },
-    {
-      "n": 47,
-      "pr": null,
-      "branch": "nucleo/worker-memory",
-      "runner": "repo",
-      "subject": "retire idle worker isolates and keep provider transports out of session workers",
-      "featureOrFix": "the model catalog worker retires after five minutes idle and the next request starts a new isolate whose generation is verified, the session list lane retires after five minutes idle and the maintenance and usage lanes after two minutes while foreground history keeps the SQLite handle lifetime, and the session accessor and the agent session harness check compaction checkpoints through llm-core instead of loading the provider transports and their SDKs into every session worker",
-      "tests": [
-        "src/config/sessions/session-transcript-worker-lanes.test.ts",
-        "src/config/sessions/session-worker-imports.test.ts",
-        "src/agents/prepared-model-catalog-worker.retirement.integration.test.ts"
-      ]
-    },
-    {
-      "n": 46,
-      "pr": null,
-      "branch": "nucleo/restart-steady-state",
-      "runner": "repo",
-      "subject": "reuse the answers of plugin setup passes whose inputs have not changed",
-      "featureOrFix": "a plugin setup pass (the config migrations the activation Doctor runs, and the auto-enable probes the Doctor and the gateway's startup secrets preflight run) records the inputs it read and its answer in the state directory: the config, the whole environment as a hash, the runtime build, and the stat identity of every file under each relevant plugin root outside its dependencies, its manifest and its setup entry; a later pass over the same inputs reuses the answer instead of loading every setup entry, so an unchanged restart stops capturing installed plugin packages just to learn there is nothing to migrate or enable; a changed config, environment or build, an edited, added or removed plugin file, a pass that migrated something, a setup entry that failed to load, or a plugin from a workspace or configured load path loads every setup entry as before, and OPENCLAW_PLUGIN_SETUP_RESULTS=0 turns reuse off",
-      "tests": [
-        "src/plugins/setup-registry.recorded-results.test.ts",
-        "src/plugins/setup-registry.migrations.test.ts"
-      ]
-    },
-    {
-      "n": 45,
-      "pr": null,
-      "branch": "nucleo/resume-maintenance-bounds",
-      "runner": "repo",
-      "subject": "keep transcript maintenance and background warming off the resume path",
-      "featureOrFix": "branch navigation maintenance inspects one bounded window per write grant and is verified once per store, status probes and the reconcile preflight stop scanning every transcript row, orphaned index rows are found by index seeks, the waiting session publishes before navigation repair, the whole-store status probe leaves the foreground history lane, background chat warming gives way to a busy gateway instead of retrying into it, and the effective tool inventory prepares a dynamic model's runtime once instead of on every read",
-      "tests": [
-        "src/config/sessions/session-transcript-maintenance-bounds.test.ts",
-        "src/config/sessions/session-accessor.sqlite-branch-summaries.test.ts",
-        "src/config/sessions/session-transcript-reconcile.publication.test.ts",
-        "ui/src/pages/chat/session-prefetch.test.ts",
-        "src/gateway/server-methods/tools-effective.runtime-model-cache.test.ts",
-        "src/gateway/server-methods/tools-effective.test.ts",
-        "src/gateway/server-methods/tools-effective.cache.test.ts"
-      ]
-    },
-    {
-      "n": 44,
-      "pr": null,
-      "branch": "nucleo/startup-fast-listen",
-      "runner": "repo",
-      "subject": "answer starting through every boot and stop rescanning finished transcript passes",
-      "featureOrFix": "every gateway boot, an in-process restart included, answers its port with 503 status starting (reason gateway-boot) and the retryable startup error from the moment it holds the gateway lock until its own server binds, unless a container activation listener still holds the port; the activation Doctor's session transcript label and header passes record, per agent database file, the newest transcript row a completed pass covered, so a restart scans only rows written since and skips an unchanged database outright, while a replaced file, a removed or renumbered marker row, a failed or report-only pass, or a new pass version scans in full again",
-      "tests": [
-        "src/gateway/gateway-boot-status.test.ts",
-        "src/gateway/activation-status-server.test.ts",
-        "src/gateway/activation-status-release.test.ts",
-        "src/commands/doctor-transcript-pass-watermarks.test.ts",
-        "src/commands/doctor-transcript-passes.incremental.test.ts",
-        "src/commands/doctor-session-sqlite-transcript-readers.test.ts"
-      ]
-    },
-    {
-      "n": 43,
-      "pr": null,
-      "branch": "nucleo/saved-branch-and-cached-draw",
-      "runner": "repo",
-      "subject": "save branch navigation, draw cached chat first and prove busy turn actions",
-      "featureOrFix": "branch lists read generation-fenced saved metadata instead of historical message bodies, older read-only stores retain native fallback and bounded background maintenance rebuilds derived rows; the selected chat can draw its bounded cache before authoritative refresh even after connection readiness, unrelated screens do not prewarm chat history, and a controlled gateway proves one retry, cancellation and reload without raw worker diagnostics or stale warnings",
-      "tests": [
-        "src/config/sessions/session-accessor.sqlite-branch-summaries.test.ts",
-        "src/config/sessions/session-accessor.sqlite-branches.test.ts",
-        "src/config/sessions/session-cold-storage.test.ts",
-        "src/config/sessions/session-transcript-reconcile.publication.test.ts",
-        "src/gateway/server-methods/chat-send-dispatch-errors.test.ts",
-        "src/gateway/activation-status-server.test.ts",
-        "ui/src/app/bootstrap.snapshot-prewarm.test.ts",
-        "ui/src/pages/chat/chat-history-warm-startup.test.ts",
-        "ui/src/pages/chat/chat-page-snapshot-custody.test.ts",
-        "ui/src/pages/chat/chat-history.run-error.test.ts",
-        "ui/src/e2e/cache-first-loading.e2e.test.ts",
-        "ui/src/e2e/chat-busy-controlled.real-gateway.e2e.test.ts",
-        "ui/src/app/control-ui-favicon.browser.test.ts",
-        "ui/src/app/overlays.test.ts",
-        "ui/src/components/app-sidebar.lineage-bootstrap.test.ts",
-        "ui/src/pages/chat/chat-history-snapshot-budget.test.ts",
-        "ui/src/pages/chat/chat-composer-actions.test.ts",
-        "ui/src/pages/chat/chat-composer-microphone.test.ts",
-        "ui/src/pages/chat/composer-microphone-picker.test.ts"
+        "src/gateway/server-methods/session-change-event.transcript.test.ts"
       ]
     },
     {
@@ -340,20 +110,13 @@
       "pr": null,
       "branch": "nucleo/bounded-transcript-loading",
       "runner": "repo",
-      "subject": "stop a busy turn at once and resume a long chat with one reconnect",
-      "featureOrFix": "a turn whose own preparation hits a busy local worker queue stops on the first candidate instead of trying every model, and is recorded as busy and retryable even when the worker error is wrapped; a reloaded or resumed chat keeps that turn's Retry and Cancel; a bounded model-context read after a compaction takes the active projection instead of rebuilding the whole transcript tree; branch navigation no longer parses message bodies; and staggered foreground signals reconnect the Control UI once, with one bounded delta catch-up and the cached chat kept on screen",
+      "subject": "resume a long chat with one reconnect",
+      "featureOrFix": "returning to the Control UI while the client it created on the last return is still connecting or reconnecting reuses that client, so two reconnect signals a few milliseconds apart start one reconnect instead of two",
       "tests": [
         "src/agents/model-fallback.test.ts",
-        "src/sessions/session-run-error.worker-busy.test.ts",
-        "src/gateway/chat-display-projection.state-contention.test.ts",
-        "src/config/sessions/session-accessor.sqlite-model-context-navigation.test.ts",
-        "src/config/sessions/session-accessor.sqlite-model-context-equivalence.test.ts",
         "src/config/sessions/session-accessor.sqlite-branch-summaries.test.ts",
         "ui/src/app/gateway-page-activation.test.ts",
         "ui/src/e2e/chat-loading-deadlines.e2e.test.ts",
-        "ui/src/e2e/cache-first-loading.e2e.test.ts",
-        "ui/src/pages/chat/chat-history-snapshot-budget.test.ts",
-        "ui/src/components/app-sidebar.lineage-bootstrap.test.ts",
         "ui/src/pages/chat/composer-microphone-picker.test.ts"
       ]
     },
@@ -369,72 +132,6 @@
       ]
     },
     {
-      "n": 40,
-      "pr": null,
-      "branch": "nucleo/cold-start-listen-early",
-      "runner": "repo",
-      "subject": "answer starting while activation repairs run, and keep full scans out of activation",
-      "featureOrFix": "while the image's activation Doctor runs, the gateway port answers every probe with 503 status starting (reason activation-repairs, the running step and its elapsed time for local callers) and refuses a WebSocket connect with the retryable startup error clients already retry on, keeps answering through the gateway boot and frees the port when the gateway asks just before binding; the activation Doctor logs each step's duration, leaves a current agent database's full media rescan and the integrity re-proof it forces to openclaw doctor --fix and the gateway's background verification, and defers inspections and standalone diagnostics, which an update activation may already defer, to openclaw doctor --fix once the gateway is up",
-      "tests": [
-        "src/gateway/activation-status-server.test.ts",
-        "src/gateway/activation-status-release.test.ts",
-        "test/docker-entrypoint.activation-status.test.ts",
-        "src/infra/state-migrations.media-persistence.activation.test.ts",
-        "src/flows/doctor-health.activation-scope.test.ts"
-      ]
-    },
-    {
-      "n": 39,
-      "pr": null,
-      "branch": "nucleo/control-ui-slow-status",
-      "runner": "repo",
-      "subject": "tell the user whether the gateway or the network is slow",
-      "featureOrFix": "a busy history read is retried at most twice, with backoff and a visible retrying status, instead of every 250 ms for a minute; a failed load says whether the gateway or the connection is the slow part and offers Retry and Cancel; background outbox retries wait at least 2 s after the gateway says it is busy",
-      "tests": [
-        "ui/src/pages/chat/chat-history-slow.test.ts"
-      ]
-    },
-    {
-      "n": 38,
-      "pr": null,
-      "branch": "nucleo/failed-turn-retry-cancel",
-      "runner": "repo",
-      "subject": "let the user retry or cancel a turn the server was too busy to start",
-      "featureOrFix": "a turn stopped before the model ran by a busy worker queue, worker deadline or gateway start queue is reported as busy and retryable with the message kept and never retried on its own; chat.failedTurn records the user's Retry or Cancel once, every retry gets the same idempotency key so the turn runs at most once, and the Control UI shows Retry and Cancel on that message",
-      "tests": [
-        "src/gateway/server-methods/chat-failed-turn.test.ts",
-        "src/sessions/session-run-error.worker-busy.test.ts",
-        "ui/src/pages/chat/components/chat-failed-turn.test.ts",
-        "ui/src/pages/chat/chat-failed-turn-actions.test.ts"
-      ]
-    },
-    {
-      "n": 37,
-      "pr": null,
-      "branch": "nucleo/background-noise",
-      "runner": "repo",
-      "subject": "keep background work off the foreground history worker",
-      "featureOrFix": "a saved subagent result whose child session cannot be read stops being re-verified after three failed reads, and the managed outgoing media cleanup reads session history on the maintenance worker instead of the one chat history waits on",
-      "tests": [
-        "src/agents/subagents/registry/subagent-registry-restart-recovery-coordinator.verification-limit.test.ts",
-        "src/gateway/server-maintenance.history-lane.test.ts",
-        "src/gateway/session-history-read-lane.integration.test.ts"
-      ]
-    },
-    {
-      "n": 36,
-      "pr": null,
-      "branch": "nucleo/history-fail-fast",
-      "runner": "repo",
-      "subject": "fail a busy history read fast and say why",
-      "featureOrFix": "a foreground history or turn-context read that cannot start within its queue budget fails at once as a retryable busy error naming the worker queue, its run deadline starts when it starts, identical concurrent history reads share one read unless a transcript write happened since it began, one connection keeps at most one waiting read per session, and busy answers name the gateway, the worker queue or the database",
-      "tests": [
-        "src/infra/worker-task-pool.queue-budget.test.ts",
-        "src/config/sessions/session-history-read-sharing.test.ts",
-        "src/gateway/gateway-busy-error.test.ts"
-      ]
-    },
-    {
       "n": 35,
       "pr": null,
       "branch": "nucleo/worker-task-observability",
@@ -443,30 +140,8 @@
       "featureOrFix": "every worker-pool task logs its pool, queue wait, run time, outcome and requesting session; every gateway response line names its session and splits start-queue wait from handler time; a pool-raised WorkerTaskError names its pool and splits queued from running milliseconds",
       "tests": [
         "src/infra/worker-task-pool.timing.test.ts",
-        "src/gateway/worker-task-log.test.ts"
-      ]
-    },
-    {
-      "n": 34,
-      "pr": null,
-      "branch": "nucleo/stop-cancellation",
-      "runner": "repo",
-      "subject": "cancel eligible stop work before bounded cleanup",
-      "featureOrFix": "stop cancels reply-owned execution before bounded cleanup while retaining adopted channel work and pending input; authenticated browser input completion prevents settled replay",
-      "tests": [
-        "src/cli/gateway-cli/run-loop-stop-cancellation.test.ts",
-        "src/gateway/server-methods/chat-send-stop-owner-custody.test.ts",
-        "src/gateway/server-methods/chat-send-stop-storage-recovery.test.ts",
-        "src/gateway/server-chat.agent-events.test.ts",
-        "src/auto-reply/reply/followup-runner.test.ts",
-        "src/config/sessions/session-accessor.pending-inputs-consumed.test.ts",
-        "src/sessions/user-turn-transcript.collected-completion.test.ts",
-        "src/gateway/server-close.test.ts",
-        "src/cli/gateway-cli/run-loop.test.ts",
-        "src/cli/gateway-cli/run-loop-shutdown-budget.test.ts",
-        "src/cli/gateway-cli/run-loop.direct-stop-active-work.process.test.ts",
-        "src/agents/embedded-agent-runner/runs.test.ts",
-        "src/gateway/server-methods/chat-send-pending-input-withdrawal.test.ts"
+        "src/gateway/worker-task-log.test.ts",
+        "src/infra/worker-task-pool.test.ts"
       ]
     },
     {
@@ -478,19 +153,8 @@
       "tests": [
         "ui/src/pages/chat/attachment-payload-snapshot.test.ts",
         "ui/src/pages/chat/durable-composer-storage-warning.test.ts"
-      ]
-    },
-    {
-      "n": 3,
-      "pr": 151441,
-      "branch": "fix/chat-send-reserved-marker",
-      "subject": "chat.send after a reconnect is no longer rejected",
-      "featureOrFix": "chat.send after a reconnect is no longer rejected",
-      "tests": [
-        "src/gateway/server-methods/chat-send-request.test.ts",
-        "src/gateway/server/ws-connection/handshake-auth-helpers.linux.test.ts",
-        "src/utils/message-channel.test.ts"
-      ]
+      ],
+      "prRepo": "upstream"
     },
     {
       "n": 4,
@@ -507,53 +171,8 @@
         "src/agents/runtime-plan/prepare-auth.test.ts",
         "src/commands/auth-choice.model-check.test.ts",
         "src/commands/models/list.status.test.ts"
-      ]
-    },
-    {
-      "n": 5,
-      "pr": 144745,
-      "branch": "fix/surface-model-ref-resolution-reason",
-      "subject": "config says why a model ref could not resolve",
-      "featureOrFix": "config says why a model ref could not resolve",
-      "tests": [
-        "src/cli/config-model-validation.test.ts",
-        "src/cli/config-model-validation.reporting.test.ts"
-      ]
-    },
-    {
-      "n": 6,
-      "pr": 152205,
-      "branch": "fix/exec-completion-steering",
-      "runner": "repo",
-      "subject": "background-exec completions steer into busy sessions",
-      "featureOrFix": "background-exec completions steer into busy sessions",
-      "tests": [
-        "src/agents/bash-process-registry.test.ts",
-        "src/agents/bash-tools.exec-runtime.settlement.test.ts",
-        "src/agents/bash-tools.exec-runtime.test.ts",
-        "src/agents/bash-tools.notify-on-exit-ack.test.ts",
-        "src/agents/code-mode.result-budget.test.ts",
-        "src/agents/embedded-agent-runner/run/attempt-context-advancement.test.ts",
-        "src/agents/embedded-agent-runner/run/attempt-prompt-build.provenance.test.ts",
-        "src/agents/embedded-agent-runner/run/attempt-prompt-error.test.ts",
-        "src/agents/embedded-agent-runner/run/attempt-prompt-submit.admission.test.ts",
-        "src/agents/embedded-agent-runner/run/attempt-prompt-submit.exec-steering.test.ts",
-        "src/agents/embedded-agent-runner/run/attempt-prompt-submit.projections.test.ts",
-        "src/agents/embedded-agent-runner/run/attempt-prompt-submit.retention.test.ts",
-        "src/agents/embedded-agent-runner/run/attempt-prompt-submit.steering.test.ts",
-        "src/agents/embedded-agent-runner/run/attempt-prompt-submit.test.ts",
-        "src/agents/embedded-agent-runner/run/attempt-session-replay.test.ts",
-        "src/agents/embedded-agent-runner/run/attempt-stream-settle.test.ts",
-        "src/agents/embedded-agent-runner/run/attempt-yield-handoff.test.ts",
-        "src/agents/embedded-agent-runner/run/attempt.media-hint-cache-boundary.test.ts",
-        "src/agents/exec-steering-queue.test.ts",
-        "src/auto-reply/reply/dispatch-from-config.exec-steering-settlement.test.ts",
-        "src/auto-reply/reply/session-reset-cleanup.test.ts",
-        "test/e2e/qa-lab/runtime/exec-completion-steering.product-proof.e2e.test.ts",
-        "test/plugins/native-reasoning-subscription.test.ts",
-        "test/tsconfig/tsconfig.core.test.agents-root.json",
-        "test/tsconfig/tsconfig.core.test.agents-tools.json"
-      ]
+      ],
+      "prRepo": "upstream"
     },
     {
       "n": 7,
@@ -562,21 +181,12 @@
       "subject": "Lobster runs native LLM stages in embedded workflows",
       "featureOrFix": "Lobster runs native LLM stages in embedded workflows",
       "tests": [
+        "extensions/lobster/src/lobster-runner.embedded-llm.test.ts",
+        "extensions/lobster/src/lobster-tool.embedded-llm.test.ts",
         "extensions/lobster/src/lobster-checkpoint-provenance.test.ts",
-        "extensions/lobster/src/lobster-gateway-scope.test.ts",
-        "extensions/lobster/src/lobster-runner.test.ts",
-        "extensions/lobster/src/lobster-tool.test.ts"
-      ]
-    },
-    {
-      "n": 8,
-      "pr": 162160,
-      "branch": "fix/gateway-startup-health-cold-worker-cache",
-      "subject": "bound a cold Vitest worker build",
-      "featureOrFix": "bound a cold Vitest worker build",
-      "tests": [
-        "test/scripts/run-vitest.test.ts"
-      ]
+        "extensions/lobster/src/lobster-gateway-scope.test.ts"
+      ],
+      "prRepo": "upstream"
     },
     {
       "n": 9,
@@ -586,27 +196,8 @@
       "featureOrFix": "name the startup phase that overruns the catalog deadline",
       "tests": [
         "src/gateway/server.catalog-startup.test.ts"
-      ]
-    },
-    {
-      "n": 10,
-      "pr": 162132,
-      "branch": "fix/cron-forced-run-ack-budget",
-      "subject": "cron forced-run ack budget under load",
-      "featureOrFix": "cron forced-run ack budget under load",
-      "tests": [
-        "src/gateway/server.cron.test.ts"
-      ]
-    },
-    {
-      "n": 11,
-      "pr": 162126,
-      "branch": "fix/subagent-orphan-retry-timer",
-      "subject": "orphan-recovery restart when the retry timer is not yet scheduled",
-      "featureOrFix": "orphan-recovery restart when the retry timer is not yet scheduled",
-      "tests": [
-        "src/agents/subagents/registry/subagent-orphan-recovery.restart-integration.test.ts"
-      ]
+      ],
+      "prRepo": "upstream"
     },
     {
       "n": 12,
@@ -620,7 +211,8 @@
         "test/scripts/tsdown-config.test.ts",
         "test/scripts/tsgo-core-test-dist-build.test.ts",
         "test/scripts/tsgo-core-test-shards.test.ts"
-      ]
+      ],
+      "prRepo": "upstream"
     },
     {
       "n": 14,
@@ -654,16 +246,6 @@
       ]
     },
     {
-      "n": 24,
-      "pr": null,
-      "branch": "fix/typecheck-core-pin",
-      "subject": "type the WAL timer stub and the Vitest project cache hook",
-      "featureOrFix": "type the WAL timer stub and the Vitest project cache hook",
-      "tests": [
-        "distro/scripts/tooling-types.test.mjs"
-      ]
-    },
-    {
       "n": 25,
       "pr": 155959,
       "branch": "nucleo/sqlite-snapshot-staging-reuse",
@@ -672,25 +254,16 @@
       "tests": [
         "src/infra/sqlite-readonly-location.copy.test.ts",
         "src/infra/sqlite-readonly-location.test.ts"
-      ]
-    },
-    {
-      "n": 26,
-      "pr": 155300,
-      "branch": "nucleo/session-projection-config-republish",
-      "subject": "stop a republished snapshot from invalidating session rows",
-      "featureOrFix": "republishing an unchanged config does not invalidate session rows",
-      "tests": [
-        "src/config/runtime-snapshot.preparation.test.ts",
-        "src/gateway/session-row-projection.invalidation.test.ts"
-      ]
+      ],
+      "prRepo": "upstream"
     },
     {
       "n": 27,
       "pr": null,
       "branch": "nucleo/docker-build-step-cache",
       "subject": "keep build-all's step cache across image builds",
-      "featureOrFix": "the image build reuses build-all's step cache"
+      "featureOrFix": "the image build reuses build-all's step cache",
+      "tests": []
     },
     {
       "n": 28,
@@ -757,20 +330,7 @@
         "src/gateway/control-ui-bootstrap-presentation.test.ts",
         "ui/src/app/config.test.ts",
         "ui/src/app/app-host.document-title.test.ts",
-        "ui/src/components/sidebar-build-chip.node.test.ts",
-        "ui/src/components/settings-sidebar.test.ts"
-      ]
-    },
-    {
-      "n": 33,
-      "pr": 167031,
-      "branch": "nucleo/quiet-page-resume",
-      "subject": "preserve terminal connection state on page resume",
-      "featureOrFix": "activation recovers stale retryable clients without restarting stopped, authentication-failed or reload-required connections",
-      "tests": [
-        "ui/src/app/gateway-page-activation.test.ts",
-        "ui/src/app/gateway-store.auth.test.ts",
-        "ui/src/api/gateway.node.test.ts"
+        "ui/src/components/sidebar-build-chip.node.test.ts"
       ]
     }
   ],
@@ -785,10 +345,9 @@
   "versioning": "0.0.0 is the starting dev line, not a release. The first release is v0.0.1. A release bumps the version and tags it on main; main itself always carries the next unreleased version.",
   "gatesNote": "Each name is a pnpm script in the pinned repo, except 'tests', which runs distro/scripts/patch-tests.mjs: every carried patch's own tests, from its upstream PR. Upstream's full suite is not re-run here, because upstream already runs it before every release; we test what our patches change. 'typecheck' does not exist upstream (ERR_PNPM_NO_SCRIPT made a false red), so the aggregate check is 'check'.",
   "_pathsNote": "This committed manifest is the only copy. Host values (checkout, logs, alert script) live in nucleo.local.json beside it, which is gitignored; these values are shape, not any host paths.",
-  "pinnedCommit": "fc23bc864e4553c2d215e479eeec47b67a0bf943",
+  "pinnedCommit": "7ee53dbe2ecd10dd503a769da5d1395b4fa25e36",
   "pinOwnedFiles": [
-    "config/assertion-safety-baseline.txt",
-    "config/max-lines-baseline.txt"
+    "config/assertion-safety-baseline.txt"
   ],
   "workBranch": "distro/<pin>",
   "devBuildNumber": "one more than the highest v<version>-dev.<n> tag on the fork, and a commit that already carries a dev tag keeps its number; scripts/build-number.mjs owns the rule, and CI computes it once per run and passes it on as NUCLEO_BUILD_NUMBER",
@@ -821,6 +380,188 @@
       "covers": [
         "nucleo/docker-build-step-cache"
       ]
+    }
+  ],
+  "retired": [
+    {
+      "branch": "fix/chat-send-reserved-marker",
+      "subject": "chat.send after a reconnect is no longer rejected",
+      "retiredOn": "v2026.12.12",
+      "reason": "upstream fixed it in openclaw#171528, which strips the reconnect marker for browser and native clients alike"
+    },
+    {
+      "branch": "fix/surface-model-ref-resolution-reason",
+      "subject": "config says why a model ref could not resolve",
+      "retiredOn": "v2026.12.12",
+      "reason": "upstream merged it as openclaw#168009"
+    },
+    {
+      "branch": "fix/exec-completion-steering",
+      "subject": "background-exec completions steer into busy sessions",
+      "retiredOn": "v2026.12.12",
+      "reason": "upstream redesigned exec completion delivery: a finished background command is stored durably and delivered as its own followup turn after the active run, which covers the busy session this patch solved. The difference: the result now arrives as a separate turn rather than added to the next one, and automatic turns pause after 20 since the last human message"
+    },
+    {
+      "branch": "fix/gateway-startup-health-cold-worker-cache",
+      "subject": "bound a cold Vitest worker build",
+      "retiredOn": "v2026.12.12",
+      "reason": "upstream openclaw#210849 keeps Vitest runs alive while a cold worker compiles"
+    },
+    {
+      "branch": "fix/cron-forced-run-ack-budget",
+      "subject": "cron forced-run ack budget under load",
+      "retiredOn": "v2026.12.12",
+      "reason": "upstream openclaw#183131 fixed the same flake by settling cron startup before the timed requests"
+    },
+    {
+      "branch": "fix/subagent-orphan-retry-timer",
+      "subject": "orphan-recovery restart when the retry timer is not yet scheduled",
+      "retiredOn": "v2026.12.12",
+      "reason": "upstream openclaw#185730 removed the test this patch fixed"
+    },
+    {
+      "branch": "fix/typecheck-core-pin",
+      "subject": "type the WAL timer stub and the Vitest project cache hook",
+      "retiredOn": "v2026.12.12",
+      "reason": "12.12 already types the WAL timer stub and the Vitest project cache hook"
+    },
+    {
+      "branch": "nucleo/session-projection-config-republish",
+      "subject": "stop a republished snapshot from invalidating session rows",
+      "retiredOn": "v2026.12.12",
+      "reason": "upstream merged it as openclaw#155300"
+    },
+    {
+      "branch": "nucleo/quiet-page-resume",
+      "subject": "preserve terminal connection state on page resume",
+      "retiredOn": "v2026.12.12",
+      "reason": "upstream merged it as openclaw#167031"
+    },
+    {
+      "branch": "nucleo/stop-cancellation",
+      "subject": "cancel eligible stop work before bounded cleanup",
+      "retiredOn": "v2026.12.12",
+      "reason": "upstream's graceful restart rework (openclaw#185730) replaced the stop and crash recovery path this patch bounded"
+    },
+    {
+      "branch": "nucleo/history-fail-fast",
+      "subject": "fail a busy history read fast and say why",
+      "retiredOn": "v2026.12.12",
+      "reason": "being rebuilt on 12.12's chat page and worker runtime; it returns in a following release under the same branch"
+    },
+    {
+      "branch": "nucleo/background-noise",
+      "subject": "keep background work off the foreground history worker",
+      "retiredOn": "v2026.12.12",
+      "reason": "12.12 runs history, search and store reads on separate worker lanes, so background work no longer occupies the foreground history worker"
+    },
+    {
+      "branch": "nucleo/failed-turn-retry-cancel",
+      "subject": "let the user retry or cancel a turn the server was too busy to start",
+      "retiredOn": "v2026.12.12",
+      "reason": "being rebuilt on 12.12's chat page and worker runtime; it returns in a following release under the same branch"
+    },
+    {
+      "branch": "nucleo/control-ui-slow-status",
+      "subject": "tell the user whether the gateway or the network is slow",
+      "retiredOn": "v2026.12.12",
+      "reason": "being rebuilt on 12.12's chat page and worker runtime; it returns in a following release under the same branch"
+    },
+    {
+      "branch": "nucleo/cold-start-listen-early",
+      "subject": "answer starting while activation repairs run, and keep full scans out of activation",
+      "retiredOn": "v2026.12.12",
+      "reason": "12.12 no longer runs Doctor when the container starts (openclaw#207200) and binds early on every boot, answering methods that are not ready yet as retryable"
+    },
+    {
+      "branch": "nucleo/saved-branch-and-cached-draw",
+      "subject": "save branch navigation, draw cached chat first and prove busy turn actions",
+      "retiredOn": "v2026.12.12",
+      "reason": "12.12 derives branch navigation from columns on transcript_events, and draws the saved conversation while reconnecting (openclaw#217668)"
+    },
+    {
+      "branch": "nucleo/startup-fast-listen",
+      "subject": "answer starting through every boot and stop rescanning finished transcript passes",
+      "retiredOn": "v2026.12.12",
+      "reason": "12.12 no longer runs Doctor when the container starts (openclaw#207200) and binds early on every boot, answering methods that are not ready yet as retryable"
+    },
+    {
+      "branch": "nucleo/resume-maintenance-bounds",
+      "subject": "keep transcript maintenance and background warming off the resume path",
+      "retiredOn": "v2026.12.12",
+      "reason": "12.12 derives navigation in SQL, lets tools.effective reads borrow the live plugin instances, and warms only the session being opened"
+    },
+    {
+      "branch": "nucleo/restart-steady-state",
+      "subject": "reuse the answers of plugin setup passes whose inputs have not changed",
+      "retiredOn": "v2026.12.12",
+      "reason": "with no Doctor on container start (openclaw#207200), a steady-state start no longer loads plugin setup entries"
+    },
+    {
+      "branch": "nucleo/worker-memory",
+      "subject": "retire idle worker isolates and keep provider transports out of session workers",
+      "retiredOn": "v2026.12.12",
+      "reason": "12.12 retires idle worker lanes, expires the idle catalog worker, and keeps provider transports out of session workers"
+    },
+    {
+      "branch": "nucleo/chat-sync-status",
+      "subject": "say when a chat is catching up or busy, and catch up on resume",
+      "retiredOn": "v2026.12.12",
+      "reason": "being rebuilt on 12.12's chat page and worker runtime; it returns in a following release under the same branch"
+    },
+    {
+      "branch": "nucleo/navigation-follows-moved-rows",
+      "subject": "let saved branch navigation follow a transcript row that moves",
+      "retiredOn": "v2026.12.12",
+      "reason": "it was built on the fork's saved navigation table, and 12.12 keeps navigation as columns on transcript_events instead"
+    },
+    {
+      "branch": "nucleo/config-get-sections",
+      "subject": "read only the config sections the chat screen needs at boot",
+      "retiredOn": "v2026.12.12",
+      "reason": "12.12's Control UI receives the config with the Gateway handshake and reads the full config only when a screen needs it"
+    },
+    {
+      "branch": "nucleo/chat-startup-first",
+      "subject": "send the chat transcript request first after the handshake",
+      "retiredOn": "v2026.12.12",
+      "reason": "12.12 already holds background bootstrap work until the chat pane is ready"
+    },
+    {
+      "branch": "perf/chat-history-window",
+      "subject": "keep a fixed three-page history window while scrolling a long chat",
+      "retiredOn": "v2026.12.12",
+      "reason": "being rebuilt on 12.12's chat page and worker runtime; it returns in a following release under the same branch"
+    },
+    {
+      "branch": "nucleo/bundled-source-host-identity",
+      "subject": "load bundled TypeScript plugins through the host loader instead of copying them",
+      "retiredOn": "v2026.12.12",
+      "reason": "upstream merged it as openclaw#163639"
+    },
+    {
+      "branch": "nucleo/navigation-restart-mark",
+      "subject": "check only the transcript rows written since the last navigation pass when the gateway starts",
+      "retiredOn": "v2026.12.12",
+      "reason": "it was built on the fork's saved navigation table, and 12.12 keeps navigation as columns on transcript_events instead"
+    },
+    {
+      "branch": "nucleo/route-call-budgets",
+      "subject": "declare each route's first-screen Gateway calls and hold the rest until it is drawn",
+      "retiredOn": "v2026.12.12",
+      "reason": "being rebuilt on 12.12's chat page and worker runtime; it returns in a following release under the same branch"
+    },
+    {
+      "branch": "fix/queued-turn-start",
+      "subject": "start a foreground turn read ahead of background work and record the busy pool",
+      "retiredOn": "v2026.12.12",
+      "reason": "12.12 sizes the model-context pool for parallel reads and runs background transcript exports on their own pool, so a turn's read no longer queues behind background work"
+    },
+    {
+      "branch": "nucleo/restart-auth-before-intent-read",
+      "subject": "take the restart authorization before the stored intent read",
+      "retiredOn": "v2026.12.12",
+      "reason": "12.12 already takes the restart authorization when the signal arrives (run-loop-signals.ts)"
     }
   ]
 }

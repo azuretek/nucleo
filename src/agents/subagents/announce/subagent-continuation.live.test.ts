@@ -175,7 +175,7 @@ describeLive("subagent continuation live", () => {
         });
         await page.addInitScript(() => {
           localStorage.setItem(
-            "openclaw:control-ui:community-invite",
+            "openclaw:control-ui:community-invite:v2",
             JSON.stringify({ dismissedAtMs: 1770000000000 }),
           );
         });
@@ -203,7 +203,6 @@ describeLive("subagent continuation live", () => {
                 sessionKey: childSessionKey,
                 message: `The release evidence is approved. Return your normal final exactly ${childToken}.`,
                 timeoutSeconds: 30,
-                watch: true,
               },
             )}.`,
             "Do not add mode, spawn another child, or send another message.",
@@ -315,7 +314,6 @@ describeLive("subagent continuation live", () => {
         expect(sends[0]?.arguments).toMatchObject({
           sessionKey: childSessionKey,
           timeoutSeconds: 30,
-          watch: true,
         });
         expect(sends[0]?.arguments).not.toHaveProperty("mode");
         const sendResult = parentMessages.find((message) => message.toolName === "sessions_send");

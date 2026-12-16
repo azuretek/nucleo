@@ -1,11 +1,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
-import chokidar from "chokidar";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, vi, type TestContext } from "vitest";
-import type { HelloOk } from "../../../packages/gateway-protocol/src/schema/frames.js";
 import { resolveDefaultAgentDir } from "../../../src/agents/agent-scope.js";
-import { prepareHostConfigSnapshot } from "../../../src/config/io.snapshot-preparation.js";
+import * as configFileSource from "../../../src/config/source-file.js";
 import { GatewayClient, GatewayClientRequestError } from "../../../src/gateway/client.js";
 import { invalidateConfigGetResponseCache } from "../../../src/gateway/config-get-response.js";
 import { pruneStaleControlPlaneBuckets } from "../../../src/gateway/control-plane-rate-limit.js";
@@ -27,21 +25,12 @@ const GATEWAY_TOKEN = "config-rpc-synthetic-token";
 let state: Awaited<ReturnType<typeof createOpenClawTestState>>;
 let server: Awaited<ReturnType<typeof startGatewayServer>> | undefined;
 let client: GatewayClient | undefined;
-let hello: HelloOk | undefined;
 const hotReloadRecovery = vi.fn(() => ({ status: "emitted" as const }));
-const unarmedConfigWatchers: ReturnType<typeof chokidar.watch>[] = [];
 
 type ConfigRpcGatewayOptions = {
   configRelativePath?: string;
   watchConfigFiles?: boolean;
 };
-
-export function requireHello(): HelloOk {
-  if (!hello) {
-    throw new Error("gateway test client has not received hello");
-  }
-  return hello;
-}
 
 export function requireClient(): GatewayClient {
   if (!client) {
@@ -55,14 +44,18 @@ export async function rpcReq<T extends Record<string, unknown>>(
   gatewayClient: GatewayClient,
   method: string,
   params?: unknown,
-  timeoutMs = 10_000,
+  requestLimit: number | { signal: AbortSignal } = 10_000,
 ): Promise<{
   ok: boolean;
   payload?: T;
   error?: { message?: string; code?: string; details?: unknown };
 }> {
+  const options =
+    typeof requestLimit === "number"
+      ? { timeoutMs: requestLimit }
+      : { timeoutMs: null, signal: requestLimit.signal };
   try {
-    return { ok: true, payload: await gatewayClient.request<T>(method, params, { timeoutMs }) };
+    return { ok: true, payload: await gatewayClient.request<T>(method, params, options) };
   } catch (error) {
     if (!(error instanceof GatewayClientRequestError)) {
       throw error;
@@ -137,15 +130,20 @@ async function startConfigRpcGateway(
     await state.writeConfig(config);
   }
   if (!watchConfigFiles) {
-    const watch = chokidar.watch;
-    vi.spyOn(chokidar, "watch").mockImplementation((paths, options) => {
-      if ((Array.isArray(paths) ? paths : [paths]).includes(configPath)) {
-        // Keep managed writes and the real read cache active without independent file notifications.
-        const watcher = new chokidar.FSWatcher(options);
-        unarmedConfigWatchers.push(watcher);
-        return watcher;
+    const createConfigFileAdapter = configFileSource.createConfigFileAdapter;
+    vi.spyOn(configFileSource, "createConfigFileAdapter").mockImplementation((options) => {
+      if (options.path !== configPath) {
+        return createConfigFileAdapter(options);
       }
-      return watch(paths, options);
+      // Managed writes and the real read cache remain active without independent notifications.
+      return {
+        start: async () => {},
+        whenSettled: async () => {},
+        observePaths: async () => {},
+        acceptPaths: async () => {},
+        stop: async () => {},
+        status: () => "active" as const,
+      };
     });
   }
   hotReloadRecovery.mockClear();
@@ -154,7 +152,6 @@ async function startConfigRpcGateway(
   recordPhase?.("server.start");
   server = await startGatewayServer(port, {
     auth: { mode: "token", token: GATEWAY_TOKEN },
-    prepareConfigSnapshot: prepareHostConfigSnapshot,
     controlUiEnabled: false,
     hotReloadRecovery,
   });
@@ -174,10 +171,7 @@ async function startConfigRpcGateway(
       storeDeviceAuthToken: () => {},
       clearDeviceAuthToken: () => {},
     },
-    onHelloOk: (helloOk) => {
-      hello = helloOk;
-      connected.resolve();
-    },
+    onHelloOk: () => connected.resolve(),
     onConnectError: (error) => connected.reject(error),
     onClose: (code, reason) => connected.reject(new Error(`closed ${code}: ${reason}`)),
   });
@@ -206,10 +200,6 @@ async function stopConfigRpcGateway(recordPhase?: (phase: string) => void) {
       recordPhase?.("server.close");
       await server?.close();
       server = undefined;
-    },
-    () => {
-      recordPhase?.("watchers.close");
-      return Promise.all(unarmedConfigWatchers.splice(0).map((watcher) => watcher.close()));
     },
     () => {
       recordPhase?.("restart.after");
@@ -276,7 +266,7 @@ export async function sendConfigSet(
   return await rpcReq(requireClient(), "config.set", params, timeoutMs);
 }
 
-export async function getCurrentConfigObject() {
+export async function getCurrentConfigObject(signal?: AbortSignal) {
   const current = await rpcReq<{
     raw?: string | null;
     valid?: boolean;
@@ -284,7 +274,7 @@ export async function getCurrentConfigObject() {
     path?: string;
     config?: Record<string, unknown>;
     sourceConfig?: Record<string, unknown>;
-  }>(requireClient(), "config.get", {});
+  }>(requireClient(), "config.get", {}, signal && { signal });
   expect(current.ok).toBe(true);
   expect(typeof current.payload?.hash).toBe("string");
   expect(typeof current.payload?.path).toBe("string");
@@ -357,45 +347,50 @@ export function installConfigWriteGatewayHooks(options: ConfigRpcGatewayOptions 
 }
 
 export function installSharedConfigWriteGatewayHooks({
-  configRelativePath,
   fixturePaths = [],
-}: {
-  configRelativePath?: string;
+  restoreApplyTimeoutMs,
+  ...options
+}: ConfigRpcGatewayOptions & {
   fixturePaths?: string[];
+  restoreApplyTimeoutMs?: number;
 } = {}) {
-  let original: Awaited<ReturnType<typeof getCurrentConfigObject>>;
-  beforeAll(async () => {
-    await startConfigRpcGateway({ configRelativePath });
-    original = await getCurrentConfigObject();
-  });
-  beforeEach(() => {
+  let original: Awaited<ReturnType<typeof getCurrentConfigObject>> | undefined;
+  beforeAll(() => startConfigRpcGateway(options));
+  beforeEach(async ({ signal }) => {
+    original ??= await getCurrentConfigObject(signal);
     pruneStaleControlPlaneBuckets(Number.MAX_SAFE_INTEGER);
     hotReloadRecovery.mockClear();
   });
-  afterEach(() =>
-    runQaGatewayFixture(
+  afterEach(() => {
+    const snapshot = original;
+    return runQaGatewayFixture(
       async () => resetGatewayRestartStateForInProcessRestart(),
       () => vi.restoreAllMocks(),
       async () => {
+        if (!snapshot) {
+          return;
+        }
         // Reset fixture data, then join the real reload owner before the next case.
         // config.set only acknowledges persistence; config.apply also joins application.
-        await restoreConfigFileForTest(original);
+        await restoreConfigFileForTest(snapshot);
         invalidateConfigGetResponseCache();
         const restored = await sendConfigApply(
-          configRawPayload(original.config, await getConfigHash()),
+          configRawPayload(snapshot.config, await getConfigHash()),
+          restoreApplyTimeoutMs,
         );
         expect(restored.ok, restored.error?.message).toBe(true);
       },
       () =>
+        snapshot &&
         Promise.all(
           fixturePaths.map((name) =>
-            fs.rm(path.join(path.dirname(original.path), name), { recursive: true, force: true }),
+            fs.rm(path.join(path.dirname(snapshot.path), name), { recursive: true, force: true }),
           ),
         ),
       () => resetGatewayRestartStateForInProcessRestart(),
       () => expect(hotReloadRecovery).not.toHaveBeenCalled(),
-    ),
-  );
+    );
+  });
   afterAll(() => stopConfigRpcGateway());
 }
 

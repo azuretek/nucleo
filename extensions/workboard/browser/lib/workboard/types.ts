@@ -1,6 +1,7 @@
 import type {
   WorkboardBoardSummary,
   WorkboardCard,
+  WorkboardCardCursor,
   WorkboardPriority,
   WorkboardStatus,
   WorkboardTemplateId,
@@ -41,6 +42,7 @@ export type WorkboardDependencyState = {
 };
 
 export type WorkboardDispatchSummary = {
+  firstFailure: string | null;
   started: number;
   failures: number;
   promoted: number;
@@ -51,13 +53,7 @@ export type WorkboardDispatchSummary = {
 
 export type WorkboardRefreshSource = "initial" | "manual" | "live";
 
-export type WorkboardHealthKey =
-  | "running"
-  | "blocked"
-  | "stale"
-  | "readyUnassigned"
-  | "missingProof"
-  | "failedAttempts";
+export type WorkboardHealthKey = "stale" | "missingProof";
 
 export type WorkboardBulkDialog =
   | { kind: "delete"; cardIds: string[]; observedCards: WorkboardCard[] }
@@ -67,7 +63,7 @@ export type WorkboardBulkDialog =
       observedCards: WorkboardCard[];
       priority: WorkboardPriority | "";
       agentId: string;
-      labels: string;
+      labels: string[];
       labelMode: "keep" | "add" | "replace" | "remove";
     };
 
@@ -78,6 +74,9 @@ export type WorkboardUiState = {
   mutationReadiness: "ready" | "canonical_reload_required" | "stale_edit_draft";
   error: string | null;
   cards: WorkboardCard[];
+  inlinePreviews: Map<WorkboardCard, WorkboardCard>;
+  pendingDrops: Map<string, Pick<WorkboardCard, "status" | "position">>;
+  nextCursor: WorkboardCardCursor | null;
   boards: WorkboardBoardSummary[];
   statuses: readonly WorkboardStatus[];
   lastDispatchSummary: WorkboardDispatchSummary | null;
@@ -86,7 +85,7 @@ export type WorkboardUiState = {
   searchOpen: boolean;
   priorityFilter: Set<WorkboardPriority>;
   statusFilter: Set<WorkboardStatus>;
-  attentionFilter: Set<"stale" | "missingProof">;
+  attentionFilter: Set<WorkboardHealthKey>;
   donePeriod: "all" | "week";
   agentFilter: string;
   boardFilter: string;
@@ -97,9 +96,7 @@ export type WorkboardUiState = {
   collapsedStatuses: Set<WorkboardStatus>;
   expandedEmptyStatuses: Set<WorkboardStatus>;
   lastRefreshAt: number | null;
-  lastRefreshStartedAt: number | null;
   lastRefreshError: string | null;
-  lastRefreshSource: WorkboardRefreshSource | null;
   draftOpen: boolean;
   draftDiscardOpen: boolean;
   draftSaving: boolean;
@@ -109,7 +106,7 @@ export type WorkboardUiState = {
   draftNotes: string;
   draftStatus: WorkboardStatus;
   draftPriority: WorkboardPriority;
-  draftLabels: string;
+  draftLabels: string[];
   draftAgentId: string;
   draftSessionKey: string;
   draftTemplateId: WorkboardTemplateId | "";
@@ -118,6 +115,7 @@ export type WorkboardUiState = {
   detailTab: "overview" | "activity" | "session" | "details";
   detailCommentBody: string;
   detailCommentDrafts: Map<string, string>;
+  pendingArchives: Map<string, boolean>;
   busyCardIds: Set<string>;
   selectedCardIds: Set<string>;
   bulkDialog: WorkboardBulkDialog | null;

@@ -29,14 +29,16 @@ import { afterEach, describe, expect, it } from "vitest";
 import { prepareSystemAgentRunAdmission } from "../../dist/agents/admitted-run-context.js";
 import { runEmbeddedAgent } from "../../dist/agents/embedded-agent-runner.js";
 import { runWithModelFallback } from "../../dist/agents/model-fallback-runner.js";
+import {
+  clearRuntimeConfigSnapshot,
+  setRuntimeConfigSnapshot,
+} from "../../dist/config/runtime-snapshot.js";
 // Deliberately loaded from the built runtime. The plugin artifact preference is
 // derived from the extension of OpenClaw's own executing module, so a
 // source-loaded graph transpiles every bundled plugin through Jiti at runtime.
-import {
-  disposeOpenClawAgentDatabaseByPath,
-  isOpenClawAgentDatabaseOpen,
-  resolveOpenClawAgentSqlitePath,
-} from "../../dist/state/openclaw-agent-db.js";
+import { disposeOpenClawAgentDatabaseByPath } from "../../dist/state/openclaw-agent-db-disposal.js";
+import { isOpenClawAgentDatabaseOpen } from "../../dist/state/openclaw-agent-db.js";
+import { resolveOpenClawAgentSqlitePath } from "../../dist/state/openclaw-agent-db.paths.js";
 import type { OpenClawConfig } from "../config/config.js";
 
 type RunResult = Awaited<ReturnType<typeof runEmbeddedAgent>>;
@@ -45,6 +47,7 @@ const servers = new Set<Server>();
 const roots = new Set<string>();
 
 afterEach(async () => {
+  clearRuntimeConfigSnapshot();
   await Promise.all(
     Array.from(servers, async (server) => {
       server.closeAllConnections();
@@ -56,7 +59,7 @@ afterEach(async () => {
   await Promise.all(
     Array.from(roots, async (root) => {
       const storePath = path.join(root, "agents", "main", "agent", "openclaw-agent.sqlite");
-      disposeOpenClawAgentDatabaseByPath(storePath);
+      await disposeOpenClawAgentDatabaseByPath(storePath);
       await fs.rm(root, { recursive: true, force: true });
       roots.delete(root);
     }),
@@ -98,7 +101,7 @@ function providerConfig(baseUrl: string, modelId: string) {
   return {
     api: "openai-responses" as const,
     auth: "api-key" as const,
-    apiKey: "***",
+    apiKey: "test-placeholder",
     baseUrl,
     models: [
       {
@@ -206,6 +209,10 @@ async function runFailoverScenario(params: {
       list: [{ id: "main" }],
     },
   };
+
+  // Gateway startup publishes the runtime config before any run reads it; the run's
+  // placement admission reads that publication rather than loading config itself.
+  setRuntimeConfigSnapshot(config);
 
   const runId = `retry-after-failover-${params.label}`;
   const sessionId = runId;

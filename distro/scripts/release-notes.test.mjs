@@ -126,3 +126,28 @@ test("an unreadable previous manifest lists every patch and says why", () => {
   assert.match(text, /manifest of v0\.0\.1-dev\.1\.aaaaaaaaaa could not be read/);
   assert.doesNotMatch(text, /First release/);
 });
+
+test("a removed patch carries the decision recorded for it, and says when none was", () => {
+  const lines = patchSection({
+    repo: "owner/fork",
+    head: "abc123",
+    pinnedTag: "v2",
+    patches: [a],
+    previous: { tag: "v0.0.1-dev.1", pinnedTag: "v1", patches: [a, b, c] },
+    retired: [
+      {
+        branch: "fix/b",
+        subject: "fix b",
+        retiredOn: "v2",
+        reason: "upstream merged it as openclaw#10",
+      },
+    ],
+  });
+  const text = lines.join("\n");
+  assert.match(text, /### Removed/);
+  assert.match(
+    text,
+    /- fix b \(\[openclaw#10\]\(https:\/\/github\.com\/openclaw\/openclaw\/pull\/10\)\)\. Why: upstream merged it as openclaw#10\./,
+  );
+  assert.match(text, /- fix c\. No reason was recorded for removing it\./);
+});

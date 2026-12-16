@@ -1,5 +1,6 @@
 import type { UserProfile, UsersSelfResult } from "../../../packages/gateway-protocol/src/index.js";
-import { GatewayRequestError } from "../api/gateway.ts";
+import { userProfileDisplayName } from "../../../src/shared/user-profile-display-name.js";
+import { GatewayRequestError } from "../api/gateway-connect-errors.ts";
 import { userProfileAvatarUrl } from "../pages/profile/profile-avatar-url.ts";
 import type { ApplicationGatewayConnection, ApplicationGatewaySnapshot } from "./gateway.ts";
 import { hasOperatorReadAccess, hasOperatorSelfReadAccess } from "./operator-access.ts";
@@ -17,22 +18,18 @@ export function createGatewaySelfProfile(options: {
   resourceBasePath?: string;
 }) {
   let selfProfileRequest: Promise<UserProfile | null> | null = null;
-  const settledSelfProfile = new WeakSet<Promise<UserProfile | null>>();
   let fallbackAvatarUrl: string | undefined;
-  const loadSelfProfile = (load?: { refresh?: boolean }): Promise<UserProfile | null> => {
+  const loadSelfProfile = (): Promise<UserProfile | null> => {
     const requestClient = options.getSnapshot().client;
     const hello = options.getSnapshot().hello;
-    if (
-      !requestClient ||
-      !hello ||
-      options.getSnapshot().phase !== "connected" ||
-      !hasOperatorSelfReadAccess(hello.auth ?? null)
-    ) {
+    if (!requestClient || !hello || options.getSnapshot().phase !== "connected") {
       return Promise.resolve(null);
     }
-    if (load?.refresh && selfProfileRequest) {
-      // An explicit refresh replaces a settled answer; a read still in flight is fresh enough.
-      selfProfileRequest = settledSelfProfile.has(selfProfileRequest) ? null : selfProfileRequest;
+    if (!hasOperatorSelfReadAccess(hello.auth ?? null)) {
+      if (!options.getSnapshot().selfUser) {
+        options.publish(null);
+      }
+      return Promise.resolve(null);
     }
     if (selfProfileRequest) {
       return selfProfileRequest;
@@ -72,7 +69,13 @@ export function createGatewaySelfProfile(options: {
         const selfUser = {
           id: profile.id,
           identity: { type: "profile" as const, id: profile.id },
-          name: newerDisplay ? newerDisplay.name : (profile.displayName ?? undefined),
+          name: newerDisplay
+            ? newerDisplay.name
+            : userProfileDisplayName(
+                profile.id,
+                profile.displayName,
+                profile.githubIdentity?.login,
+              ),
           email: profile.emails[0],
           // Refresh our timestamp fallback without replacing a precise presence/upload revision.
           avatarUrl,
@@ -93,19 +96,11 @@ export function createGatewaySelfProfile(options: {
         }
         throw error;
       })
-      .catch((error: unknown) => {
-        // A profile or a definitive denial answers later readers on this
-        // connection; identity changes, reconnects and local edits invalidate it.
-        // Any other failure stays retryable.
+      .finally(() => {
         if (selfProfileRequest === request) {
           selfProfileRequest = null;
         }
-        throw error;
       });
-    void request.then(
-      () => settledSelfProfile.add(request),
-      () => undefined,
-    );
     selfProfileRequest = request;
     return request;
   };

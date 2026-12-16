@@ -163,43 +163,61 @@ function openCheckpointProvenanceStore(api: OpenClawPluginApi) {
   });
 }
 
-export function createLobsterTool(api: OpenClawPluginApi, options?: LobsterToolOptions) {
+const LobsterParameters = Type.Object({
+  action: Type.Enum(["run", "resume"], { type: "string" }),
+  pipeline: Type.Optional(Type.String()),
+  argsJson: Type.Optional(Type.String()),
+  token: Type.Optional(Type.String()),
+  approvalId: Type.Optional(Type.String()),
+  approve: Type.Optional(Type.Boolean()),
+  responseJson: Type.Optional(
+    Type.String({
+      description: "User's answer as JSON for an input checkpoint. Use instead of approve.",
+    }),
+  ),
+  cancel: Type.Optional(Type.Literal(true)),
+  cwd: Type.Optional(
+    Type.String({
+      description:
+        "Relative working directory (optional). Must stay within the gateway working directory.",
+    }),
+  ),
+  timeoutMs: optionalPositiveIntegerSchema(),
+  maxStdoutBytes: optionalPositiveIntegerSchema(),
+});
+
+/**
+ * Without a host API (standalone use and unit tests) the tool runs Lobster with
+ * no embedded LLM route, exactly as before the adapter existed. The plugin entry
+ * always passes its API, so a gateway-registered tool carries the embedded route.
+ */
+function createDefaultRunner(api: OpenClawPluginApi | undefined, options?: LobsterToolOptions) {
+  if (!api) {
+    return createEmbeddedLobsterRunner();
+  }
   configureCheckpointProvenanceStore(openCheckpointProvenanceStore(api));
-  const runner =
-    options?.runner ??
-    createEmbeddedLobsterRunner({
-      // Register under a distinct provider id. Using "openclaw" here would
-      // shadow the existing HTTP provider route (Lobster prefers a direct
-      // ctx.llmAdapters entry over its HTTP adapter for the same provider), so
-      // existing provider=openclaw workflows would silently switch from their
-      // configured Gateway URL/token to host-owned inference on upgrade.
-      llmAdapters: { embedded: createOpenClawLlmAdapter(api, options?.callerAgentId) },
-      authorizeReplay: async () => await authorizeSavedAnswerForCaller(),
-      authorizeCheckpoint: async (provenance) =>
-        await authorizeCheckpointForCaller(provenance, options?.callerAgentId),
-      describeCaller: () => describeCurrentCaller(options?.callerAgentId),
-    });
+  return createEmbeddedLobsterRunner({
+    // Register under a distinct provider id. Using "openclaw" here would
+    // shadow the existing HTTP provider route (Lobster prefers a direct
+    // ctx.llmAdapters entry over its HTTP adapter for the same provider), so
+    // existing provider=openclaw workflows would silently switch from their
+    // configured Gateway URL/token to host-owned inference on upgrade.
+    llmAdapters: { embedded: createOpenClawLlmAdapter(api, options?.callerAgentId) },
+    authorizeReplay: async () => await authorizeSavedAnswerForCaller(),
+    authorizeCheckpoint: async (provenance) =>
+      await authorizeCheckpointForCaller(provenance, options?.callerAgentId),
+    describeCaller: () => describeCurrentCaller(options?.callerAgentId),
+  });
+}
+
+export function createLobsterTool(api?: OpenClawPluginApi, options?: LobsterToolOptions) {
+  const runner = options?.runner ?? createDefaultRunner(api, options);
   return {
     name: "lobster",
     label: "Lobster Workflow",
     description:
-      "Run Lobster pipelines as a local-first workflow runtime (typed JSON envelope + resumable approvals).",
-    parameters: Type.Object({
-      action: Type.Enum(["run", "resume"], { type: "string" }),
-      pipeline: Type.Optional(Type.String()),
-      argsJson: Type.Optional(Type.String()),
-      token: Type.Optional(Type.String()),
-      approvalId: Type.Optional(Type.String()),
-      approve: Type.Optional(Type.Boolean()),
-      cwd: Type.Optional(
-        Type.String({
-          description:
-            "Relative working directory (optional). Must stay within the gateway working directory.",
-        }),
-      ),
-      timeoutMs: optionalPositiveIntegerSchema(),
-      maxStdoutBytes: optionalPositiveIntegerSchema(),
-    }),
+      "Run Lobster workflows with resumable approvals and structured input. For needs_input, ask the user the returned prompt, then resume with their answer as responseJson matching responseSchema. For approvals, resume with approve. Use cancel: true to cancel a checkpoint.",
+    parameters: LobsterParameters,
     async execute(_id: string, params: Record<string, unknown>) {
       const action = typeof params.action === "string" ? params.action.trim() : "";
       if (!action) {
@@ -216,10 +234,6 @@ export function createLobsterTool(api: OpenClawPluginApi, options?: LobsterToolO
       // is waiting on Lobster's state lock stops when the client goes away.
       const requestSignal = getPluginRuntimeGatewayRequestScope()?.signal;
 
-      if (api.runtime?.version && api.logger?.debug) {
-        api.logger.debug(`lobster plugin runtime=${api.runtime.version}`);
-      }
-
       const runnerParams: LobsterRunnerParams = {
         action,
         ...(typeof params.pipeline === "string" ? { pipeline: params.pipeline } : {}),
@@ -227,6 +241,8 @@ export function createLobsterTool(api: OpenClawPluginApi, options?: LobsterToolO
         ...(typeof params.token === "string" ? { token: params.token } : {}),
         ...(typeof params.approvalId === "string" ? { approvalId: params.approvalId } : {}),
         ...(typeof params.approve === "boolean" ? { approve: params.approve } : {}),
+        ...(typeof params.responseJson === "string" ? { responseJson: params.responseJson } : {}),
+        ...(typeof params.cancel === "boolean" ? { cancel: params.cancel } : {}),
         cwd,
         timeoutMs,
         maxStdoutBytes,
@@ -234,9 +250,6 @@ export function createLobsterTool(api: OpenClawPluginApi, options?: LobsterToolO
       };
 
       const envelope = await runner.run(runnerParams);
-      if (!envelope.ok) {
-        throw new Error(envelope.error.message);
-      }
       return jsonResult(envelope);
     },
   };

@@ -22,7 +22,7 @@ const handoffs = resolveGlobalMap<string, SubagentCompletionToolHandoffEntry>(
 );
 
 function normalizeRegistration(
-  params: SubagentCompletionToolHandoffRegistration,
+  params: Partial<SubagentCompletionToolHandoffRegistration>,
 ): SubagentCompletionToolHandoffRegistration | undefined {
   const sourceSessionKey = normalizeOptionalString(params.sourceSessionKey);
   const sourceSessionId = normalizeOptionalString(params.sourceSessionId);
@@ -44,6 +44,7 @@ function normalizeRegistration(
   return {
     sourceSessionKey,
     ...(sourceSessionId ? { sourceSessionId } : {}),
+    oneShotSourceRevision: params.oneShotSourceRevision,
     targetSessionKey,
     targetSessionId,
     idempotencyKey,
@@ -102,28 +103,17 @@ export function consumeSubagentCompletionToolHandoff(params: {
   idempotencyKey?: string;
   provider?: string;
   model?: string;
-  nowMs?: number;
 }): TrustedSubagentCompletionHandoff | undefined {
   const handoffId = normalizeOptionalString(params.handoffId);
-  const sourceSessionKey = normalizeOptionalString(params.sourceSessionKey);
-  const sourceSessionId = normalizeOptionalString(params.sourceSessionId);
-  const targetSessionKey = normalizeOptionalString(params.targetSessionKey);
-  const targetSessionId = normalizeOptionalString(params.targetSessionId);
-  const idempotencyKey = normalizeOptionalString(params.idempotencyKey);
+  const registration = normalizeRegistration(params);
   const provider = normalizeOptionalString(params.provider)?.toLowerCase();
   const model = normalizeOptionalString(params.model);
-  if (
-    !handoffId ||
-    !sourceSessionKey ||
-    !targetSessionKey ||
-    !targetSessionId ||
-    !idempotencyKey ||
-    !provider ||
-    !model
-  ) {
+  if (!handoffId || !registration || !provider || !model) {
     return undefined;
   }
-  const nowMs = params.nowMs ?? Date.now();
+  const { sourceSessionKey, sourceSessionId, targetSessionKey, targetSessionId, idempotencyKey } =
+    registration;
+  const nowMs = Date.now();
   pruneExpired(nowMs);
   const entry = handoffs.get(handoffId);
   if (
@@ -145,6 +135,7 @@ export function consumeSubagentCompletionToolHandoff(params: {
     kind: "subagent-completion",
     sourceSessionKey,
     ...(sourceSessionId ? { sourceSessionId } : {}),
+    ...(entry.oneShotSourceRevision ? { oneShotSourceRevision: entry.oneShotSourceRevision } : {}),
     targetSessionKey,
     targetSessionId,
     provider,

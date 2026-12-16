@@ -2,9 +2,9 @@
 
 The gate runs two steps in order, and the image build follows a green gate. Upstream tests every release before publishing it, so the gate does not run upstream's full suite again; it tests what our patches change.
 
-| step    | what it covers                                                                                                                                                                                                                                    |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `lint`  | The pinned lint script, including type-aware lint and package-boundary preparation, scoped to changed source paths as in upstream CI.                                                                                                              |
+| step    | what it covers                                                                                                                                                                                                                                                                        |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `lint`  | The pinned lint script, including type-aware lint and package-boundary preparation, scoped to changed source paths as in upstream CI.                                                                                                                                                 |
 | `tests` | each carried patch's own tests, the ones its upstream PR adds or changes, listed as `tests` in `nucleo.json`. Distro `*.test.mjs` files use Node's test runner; upstream tests use Vitest. A patch with no tests of its own names the step that exercises it in `buildSteps[].covers` |
 
 The image build is the one compile of the tree. A compile error stops the chain there, before anything is published.

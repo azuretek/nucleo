@@ -5,7 +5,8 @@ import {
   createApiKeyCredential,
   createOAuthRefreshCredential,
 } from "../auth-profiles/credential-fixtures.test-support.js";
-import { prepareAgentRuntimeAuthPlan } from "./prepare-auth.test-support.js";
+import { createPreparationFixture } from "./auth-fixtures.test-support.js";
+import { prepareAuthFixture } from "./prepare-auth.test-support.js";
 
 // This suite owns the Platform-route requirement for a first-party id that has no
 // static route contract, so provider hooks stay out of the planner fixture.
@@ -15,6 +16,8 @@ vi.mock("../../plugins/provider-runtime.js", () => ({
   resolveProviderSyntheticAuthWithPlugin: () => undefined,
   shouldDeferProviderSyntheticProfileAuthWithPlugin: () => undefined,
 }));
+
+const { preparePlan: prepareAgentRuntimeAuthPlan } = createPreparationFixture(prepareAuthFixture);
 
 function authStore(
   profiles: AuthProfileStore["profiles"],

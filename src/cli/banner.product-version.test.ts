@@ -1,5 +1,5 @@
 import { stripVTControlCharacters } from "node:util";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatCliBannerLine } from "./banner.js";
 
 const stamp = vi.hoisted(() => ({ value: "0.0.1-dev.141" as string | null }));
@@ -13,8 +13,16 @@ vi.mock("../nucleo-version.js", async (importOriginal) => {
   };
 });
 
+const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform")!;
+
+beforeEach(() => {
+  // A generic Linux terminal drops the decorative emoji, so the line is the plain product text.
+  Object.defineProperty(process, "platform", { configurable: true, value: "linux" });
+});
+
 afterEach(() => {
   stamp.value = "0.0.1-dev.141";
+  Object.defineProperty(process, "platform", platformDescriptor);
 });
 
 describe("Gateway banner product metadata handoff", () => {
@@ -24,8 +32,6 @@ describe("Gateway banner product metadata handoff", () => {
       const line = formatCliBannerLine("2026.9.8", {
         env: {},
         commit: "abc1234",
-        platform: "linux",
-        isTty: false,
         richTty,
         mode: "off",
       });
@@ -43,8 +49,6 @@ describe("Gateway banner product metadata handoff", () => {
       formatCliBannerLine("2026.9.8", {
         env: { NUCLEO_VERSION: override },
         commit: "abc1234",
-        platform: "linux",
-        isTty: false,
         richTty: false,
         mode: "off",
       }),
@@ -57,8 +61,6 @@ describe("Gateway banner product metadata handoff", () => {
       formatCliBannerLine("2026.9.8", {
         env: {},
         commit: "abc1234",
-        platform: "linux",
-        isTty: false,
         richTty: false,
         mode: "off",
       }),

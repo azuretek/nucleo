@@ -335,11 +335,14 @@ for (const run of runs) {
   const started = Date.now();
   // The output streams to the step log as it is written, so a red run shows its failing test
   // there and a large run is never held in memory.
+  // Bare Vitest starts on Node with --js-base-64, as the checkout's own runner does
+  // (scripts/lib/vitest-node-args.mts): Node 24 exposes Uint8Array.fromBase64 only behind that V8
+  // flag, which NODE_OPTIONS does not accept, and Vitest's worker threads inherit it.
   const r = spawnSync(
     run.kind === "repo" ? process.execPath : "pnpm",
     run.kind === "repo"
       ? ["--import", "./" + repoRunner[0], repoRunner[1], ...run.files]
-      : ["exec", "vitest", "run", ...run.files],
+      : ["exec", "node", "--js-base-64", "node_modules/vitest/vitest.mjs", "run", ...run.files],
     {
       cwd: checkout,
       env: run.kind === "repo" ? runnerEnv : process.env,

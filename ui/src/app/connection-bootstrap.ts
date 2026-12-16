@@ -1,25 +1,9 @@
 /** Coordinates automatic Control UI bootstrap work for one Gateway connection epoch. */
 import { createDeferredCore } from "../../../src/shared/deferred.js";
 
-export type ConnectionBootstrapCoordinator = {
-  reset: () => void;
-  run: (
-    key: string | object,
-    task: () => Promise<unknown>,
-    options?: { background?: boolean },
-  ) => Promise<void>;
-  synchronize: (params: { client: object | null; connected: boolean }) => void;
-  /** Undefined is unresolved native navigation; null leaves background work unblocked. */
-  setForegroundRoute: (sessionKey: string | null | undefined) => void;
-  setForegroundPane: (
-    owner: object,
-    state: { sessionKey: string; client: object | null; ready: boolean } | null,
-  ) => void;
-  /** Calls the listener whenever a connected foreground route needs nothing more before other work. */
-  onForegroundSettled: (listener: () => void) => () => void;
-  /** True holds background work until the first committed screen is drawn; false releases it. */
-  setFirstScreenPending: (pending: boolean) => void;
-};
+export type ConnectionBootstrapCoordinator = ReturnType<
+  typeof createConnectionBootstrapCoordinator
+>;
 
 const MAX_CONNECTION_BOOTSTRAP_CONCURRENCY = 2;
 
@@ -31,49 +15,37 @@ type QueuedBootstrapTask = {
   run: () => Promise<unknown>;
 };
 
-/** Owns the queue and revokes pending work synchronously with its connection epoch. */
-export function createConnectionBootstrapCoordinator(): ConnectionBootstrapCoordinator {
+/** Owns the queue and clears pending work when its connection ends. */
+export function createConnectionBootstrapCoordinator() {
   let client: object | null = null;
-  let generation = 0;
   let active = 0;
   let foregroundRoute: string | null | undefined = null;
-  let firstScreenPending = false;
   let foregroundPane:
     | { owner: object; sessionKey: string; client: object | null; ready: boolean }
     | undefined;
   const tasks = new Map<string | object, QueuedBootstrapTask>();
-  const settledListeners = new Set<() => void>();
-  const isForegroundPending = () =>
-    firstScreenPending ||
-    (foregroundRoute !== null &&
-      (!foregroundPane?.ready ||
-        foregroundPane.client !== client ||
-        foregroundPane.sessionKey !== foregroundRoute));
+  const foregroundPending = () =>
+    foregroundRoute !== null &&
+    (!foregroundPane?.ready ||
+      foregroundPane.client !== client ||
+      foregroundPane.sessionKey !== foregroundRoute);
 
   const drain = () => {
-    if (client && !isForegroundPending()) {
-      for (const listener of settledListeners) {
-        listener();
-      }
-    }
     // The map owns both ordering and deduplication; route prerequisites can pass held bulk jobs.
     for (const [key, task] of tasks) {
       if (!client || active >= MAX_CONNECTION_BOOTSTRAP_CONCURRENCY) {
         return;
       }
-      if (task.started || (isForegroundPending() && task.background)) {
+      if (task.started || (foregroundPending() && task.background)) {
         continue;
       }
       task.started = true;
       active++;
-      const taskGeneration = generation;
       const finish = () => {
-        if (taskGeneration === generation) {
+        task.resolve();
+        if (tasks.get(key) === task) {
           tasks.delete(key);
           active--;
-        }
-        task.resolve();
-        if (taskGeneration === generation) {
           drain();
         }
       };
@@ -86,7 +58,6 @@ export function createConnectionBootstrapCoordinator(): ConnectionBootstrapCoord
   };
 
   const reset = () => {
-    generation += 1;
     client = null;
     active = 0;
     foregroundPane = undefined;
@@ -100,7 +71,18 @@ export function createConnectionBootstrapCoordinator(): ConnectionBootstrapCoord
 
   return {
     reset,
-    synchronize(params) {
+    /** Retiring a caller releases only its unstarted work, never an active slot. */
+    cancelQueued(this: void, key: string | object) {
+      const task = tasks.get(key);
+      if (task && !task.started) {
+        tasks.delete(key);
+        task.resolve();
+      }
+    },
+    get foregroundReady() {
+      return !foregroundPending();
+    },
+    synchronize(this: void, params: { client: object | null; connected: boolean }) {
       const nextClient = params.connected ? params.client : null;
       if (!nextClient || (client && client !== nextClient)) {
         reset();
@@ -108,15 +90,16 @@ export function createConnectionBootstrapCoordinator(): ConnectionBootstrapCoord
       client = nextClient;
       drain();
     },
-    setForegroundRoute(sessionKey) {
+    /** Undefined is unresolved native navigation; null leaves background work unblocked. */
+    setForegroundRoute(this: void, sessionKey: string | null | undefined) {
       foregroundRoute = sessionKey;
       drain();
     },
-    setFirstScreenPending(pending) {
-      firstScreenPending = pending;
-      drain();
-    },
-    setForegroundPane(owner, state) {
+    setForegroundPane(
+      this: void,
+      owner: object,
+      state: { sessionKey: string; client: object | null; ready: boolean } | null,
+    ) {
       if (state && (foregroundRoute === undefined || state.sessionKey === foregroundRoute)) {
         foregroundPane = { owner, ...state };
       } else if (!state && foregroundPane?.owner === owner) {
@@ -124,14 +107,12 @@ export function createConnectionBootstrapCoordinator(): ConnectionBootstrapCoord
       }
       drain();
     },
-    onForegroundSettled(listener) {
-      settledListeners.add(listener);
-      drain();
-      return () => {
-        settledListeners.delete(listener);
-      };
-    },
-    run(key, task, options) {
+    run(
+      this: void,
+      key: string | object,
+      task: () => Promise<unknown>,
+      options?: { background?: boolean },
+    ) {
       const current = tasks.get(key);
       if (current) {
         return current.promise;

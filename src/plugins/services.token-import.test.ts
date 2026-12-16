@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AuthProfileStore } from "../agents/auth-profiles/types.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import type { GatewayRequestContext } from "../gateway/server-methods/types.js";
+import type { GatewayScheduler } from "../infra/gateway-scheduler.js";
+import { createTestGatewayScheduler } from "../test-utils/gateway-scheduler-clock.js";
 import { createLazyPluginRuntime } from "./loader-module-runtime.js";
 import { createEmptyPluginRegistry } from "./registry-empty.js";
 import { markPluginRegistryActive, revokePluginRecord } from "./registry-lifecycle.js";
@@ -26,6 +28,7 @@ vi.mock("../logging/secret-redaction-registry.js", () => ({
   registerSecretValueForRedaction: mocks.redact,
 }));
 const handles: PluginServicesHandle[] = [];
+const schedulers: GatewayScheduler[] = [];
 let store: AuthProfileStore;
 let admission: Promise<void>;
 beforeEach(() => {
@@ -46,6 +49,9 @@ beforeEach(() => {
 afterEach(async () => {
   for (const handle of handles.splice(0)) {
     await handle.stop();
+  }
+  for (const scheduler of schedulers.splice(0)) {
+    await scheduler.stop();
   }
 });
 async function fixture(target = { provider: "anthropic", profileId: "anthropic:subscription" }) {
@@ -83,7 +89,9 @@ async function fixture(target = { provider: "anthropic", profileId: "anthropic:s
       },
     },
   });
-  const handle = await startPluginServices({ registry, config });
+  const scheduler = createTestGatewayScheduler();
+  schedulers.push(scheduler);
+  const handle = await startPluginServices({ registry, config, scheduler });
   handles.push(handle);
   if (!serviceContext?.importAuthTokenV1) {
     throw new Error("Gateway did not issue the import capability");

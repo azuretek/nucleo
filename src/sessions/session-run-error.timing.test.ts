@@ -1,28 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { WorkerTaskError } from "../infra/worker-task-error.js";
+import { WorkerTaskError } from "../infra/worker-task-pool.js";
 import { readWorkerTaskFailureTiming } from "./session-run-error.js";
 
 function workerBusy() {
-  return new WorkerTaskError("worker task did not start in time", "overloaded", {
-    pool: "Session model context",
-    queuedMs: 15_001,
-    runMs: 0,
+  return new WorkerTaskError("worker task did not start in time", "timeout", {
+    timing: { pool: "Session model context", queuedMs: 15_001, runMs: 0 },
   });
 }
 
 describe("worker failure timing", () => {
-  it("reads the pool and queue/run split from a typed worker failure", () => {
-    expect(readWorkerTaskFailureTiming(workerBusy())).toEqual({
-      pool: "Session model context",
-      queuedMs: 15_001,
-      runMs: 0,
-    });
-  });
-
-  it("keeps the timing when the failure is wrapped in a cause chain", () => {
-    // The dispatch path rewraps errors; the receipt must still name the pool.
-    const wrapped = new Error("chat send failed", { cause: workerBusy() });
-    expect(readWorkerTaskFailureTiming(wrapped)).toMatchObject({
+  it("reads the pool and the queue and run split from a typed failure inside a wrapper", () => {
+    const wrapped = new AggregateError(
+      [new Error("cleanup failed"), new Error("turn stopped", { cause: workerBusy() })],
+      "turn failed",
+    );
+    expect(readWorkerTaskFailureTiming(wrapped)).toEqual({
       pool: "Session model context",
       queuedMs: 15_001,
       runMs: 0,
@@ -39,7 +31,7 @@ describe("worker failure timing", () => {
     expect(
       readWorkerTaskFailureTiming(
         new Error(
-          "worker task capacity reached [readers 64/64] (pool=Session history admission, queued 0 ms, running 0 ms)",
+          "worker task capacity reached [readers 128/128] (pool=Session history admission, queued 0 ms, running 0 ms)",
         ),
       ),
     ).toEqual({ pool: "Session history admission", queuedMs: 0, runMs: 0 });

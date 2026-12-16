@@ -1,7 +1,7 @@
 import { extractSqliteTableSchema } from "../infra/sqlite-schema-sql.js";
 import { TRANSCRIPT_FTS_ROW_SCHEMA_VERSION } from "./openclaw-agent-db-contract.js";
 import { withoutSessionEntrySnapshotsSchema } from "./openclaw-agent-session-snapshots-schema.js";
-import { withDeployedTranscriptFtsRowSchema } from "./openclaw-agent-transcript-fts-schema.js";
+import { withDeployedTranscriptFtsRowSchema } from "./openclaw-agent-transcript-fts-schema-source.js";
 
 // These schema-21 definitions remain migration input until the schema-23
 // converters finish. Earlier structural/media migrations still write TEXT.
@@ -41,17 +41,6 @@ const LEGACY_STORAGE_TABLES = {
 /** Preserve historical storage contracts before the admitted schema-23 cutover. */
 export function withLegacyAgentStorageSchema(schema: string, version = 21): string {
   let historicalSchema = withoutSessionEntrySnapshotsSchema(schema);
-  const navigationStart = historicalSchema.indexOf(
-    "CREATE TABLE IF NOT EXISTS transcript_event_navigation (",
-  );
-  if (navigationStart >= 0) {
-    const navigationEnd = historicalSchema.indexOf(
-      "CREATE TABLE IF NOT EXISTS cache_entries (",
-      navigationStart,
-    );
-    historicalSchema =
-      historicalSchema.slice(0, navigationStart) + historicalSchema.slice(navigationEnd);
-  }
   for (const [table, legacySchema] of Object.entries(LEGACY_STORAGE_TABLES)) {
     historicalSchema = historicalSchema.replace(
       extractSqliteTableSchema(historicalSchema, table),

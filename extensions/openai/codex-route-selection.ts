@@ -12,27 +12,20 @@ import {
   isOpenAISubscriptionOnlyRouteModelId,
 } from "./model-route-contract.js";
 
-export function shouldUseCodexResponsesHooks(params: {
-  provider?: string;
+export function shouldUseCodexResponsesHooks(params?: {
   api?: ProviderRuntimeModel["api"] | null;
   baseUrl?: string;
 }): boolean {
-  if (params.api === "openai-chatgpt-responses") {
+  if (params?.api === "openai-chatgpt-responses") {
     return true;
   }
-  return typeof params.baseUrl === "string" && isOpenAICodexBaseUrl(params.baseUrl);
+  return typeof params?.baseUrl === "string" && isOpenAICodexBaseUrl(params.baseUrl);
 }
 
 export function shouldResolveDynamicModelThroughCodex(
   ctx: ProviderResolveDynamicModelContext,
 ): boolean {
-  if (
-    shouldUseCodexResponsesHooks({
-      provider: ctx.provider,
-      api: ctx.providerConfig?.api,
-      baseUrl: ctx.providerConfig?.baseUrl,
-    })
-  ) {
+  if (shouldUseCodexResponsesHooks(ctx.providerConfig)) {
     return true;
   }
   if (

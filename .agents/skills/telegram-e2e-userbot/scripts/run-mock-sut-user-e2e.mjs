@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -8,7 +8,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseRecorderReady, readScenarioFile, resolveChatTarget } from "./scenario.mjs";
 import { telegramPythonArgs } from "./telegram-runtime.mjs";
-import { startTelegramTestApiProxy } from "./telegram-test-api-proxy.mjs";
+import { startTelegramTestApiProxy, telegramTestApiPath } from "./telegram-test-api-proxy.mjs";
 import { acquireTelegramTestCredential } from "./telegram-test-credential.mjs";
 
 const SKILL_DIR =
@@ -23,7 +23,12 @@ const FOLLOWUP_DRAIN_CONTROL_PRELOAD_PATH = resolve(
   SKILL_DIR,
   "scripts/followup-drain-control-preload.mjs",
 );
-import { currentTelegramRun, withTelegramRun, runTelegramCli } from "./telegram-run-scope.mjs";
+import {
+  currentTelegramRun,
+  withTelegramRun,
+  runTelegramCli,
+  fetchWithLease,
+} from "./telegram-run-scope.mjs";
 const CHILD_ENV_DENIED_PREFIXES = [
   "BWS_",
   "CLAWSWEEPER_",
@@ -116,47 +121,76 @@ function parseArgs(argv) {
     output: "",
     chat: "",
     dm: false,
+    createForum: false,
+    createDmTopic: false,
     // Messages posted as the QA user before the driven turn, so history-scoped
     // scenarios (historyLimit, context visibility) have prior turns to scope.
     preSend: [],
     scenarioPath: "",
     scenario: null,
     sourceGateway: false,
+    gatewayReadyTimeoutMs: undefined,
+    recorderReadyTimeoutMs: undefined,
   };
-  for (let i = 0; i < argv.length; i += 1) {
+  let i = 0;
+  // An option that appeared must carry a value: a missing, empty or option-shaped
+  // token must not silently fall back to an empty string or a default.
+  const value = (option) => {
+    const next = argv[++i];
+    if (!next || next.startsWith("--")) {
+      throw new Error(`Missing value for ${option}.`);
+    }
+    return next;
+  };
+  for (; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--text") {
-      args.text = argv[++i] || "";
+      args.text = value(arg);
       args.textProvided = true;
-    } else if (arg === "--photo") args.photos.push(argv[++i] || "");
-    else if (arg === "--caption") args.caption = argv[++i] || "";
+    } else if (arg === "--photo") args.photos.push(value(arg));
+    else if (arg === "--caption") args.caption = value(arg);
     else if (arg === "--expect") {
       args.expectPassed = true;
-      args.expect.push(argv[++i] || "");
-    } else if (arg === "--timeout-ms") args.timeoutMs = Number(argv[++i] || args.timeoutMs);
-    else if (arg === "--gateway-port") args.gatewayPort = Number(argv[++i] || args.gatewayPort);
-    else if (arg === "--mock-port") args.mockPort = Number(argv[++i] || args.mockPort);
+      args.expect.push(value(arg));
+    } else if (arg === "--timeout-ms") args.timeoutMs = Number(value(arg));
+    else if (arg === "--gateway-port") args.gatewayPort = Number(value(arg));
+    else if (arg === "--mock-port") args.mockPort = Number(value(arg));
     else if (arg === "--backend") {
-      const value = (argv[++i] || "").trim();
-      if (!["mock", "qa-mock", "claude-cli"].includes(value)) {
-        throw new Error(`--backend takes "mock", "qa-mock", "claude-cli", got "${value}".`);
+      const backend = value(arg).trim();
+      if (!["mock", "qa-mock", "claude-cli"].includes(backend)) {
+        throw new Error(`--backend takes "mock", "qa-mock", "claude-cli", got "${backend}".`);
       }
-      args.backend = value;
+      args.backend = backend;
     } else if (arg === "--any-sut-reply") args.anySutReply = true;
-    else if (arg === "--output") args.output = argv[++i] || "";
+    else if (arg === "--output") args.output = value(arg);
     // Recording mode captures evidence for agent inspection. It does not turn
     // Telegram observations into a test verdict.
-    else if (arg === "--record") args.record = argv[++i] || "";
+    else if (arg === "--record") args.record = value(arg);
     else if (arg === "--expect-edit" || arg === "--expect-delete") {
       throw new Error(
         `${arg} was removed; record the live timeline and inspect the captured event.`,
       );
-    } else if (arg === "--chat") args.chat = argv[++i] || "";
+    } else if (arg === "--chat") args.chat = value(arg);
     else if (arg === "--dm") args.dm = true;
-    else if (arg === "--pre-send") args.preSend.push(argv[++i] || "");
-    else if (arg === "--scenario") args.scenarioPath = argv[++i] || "";
+    else if (arg === "--create-forum") args.createForum = true;
+    else if (arg === "--create-dm-topic") {
+      args.createDmTopic = true;
+    } else if (arg === "--pre-send") args.preSend.push(value(arg));
+    else if (arg === "--scenario") args.scenarioPath = value(arg);
     else if (arg === "--source-gateway") args.sourceGateway = true;
-    else if (arg === "--help" || arg === "-h") {
+    else if (arg === "--gateway-ready-timeout-ms") {
+      const ms = Number(value(arg));
+      if (!Number.isInteger(ms) || ms <= 0) {
+        throw new Error("--gateway-ready-timeout-ms takes a positive integer.");
+      }
+      args.gatewayReadyTimeoutMs = ms;
+    } else if (arg === "--recorder-ready-timeout-ms") {
+      const ms = Number(value(arg));
+      if (!Number.isInteger(ms) || ms <= 0) {
+        throw new Error("--recorder-ready-timeout-ms takes a positive integer.");
+      }
+      args.recorderReadyTimeoutMs = ms;
+    } else if (arg === "--help" || arg === "-h") {
       printHelp();
       process.exit(0);
     } else {
@@ -187,6 +221,25 @@ function parseArgs(argv) {
       throw new Error("Use --scenario instead of --text/--photo for the driven turn.");
     }
     args.scenario = readScenarioFile(resolve(args.scenarioPath));
+    if (!args.dm && args.scenario.actions.some((action) => action.type === "forwardBurst")) {
+      throw new Error("Scenario forwardBurst actions require --dm.");
+    }
+  }
+  if (args.createForum) {
+    if (!args.scenario || args.dm || args.chat) {
+      throw new Error("--create-forum takes a --scenario and replaces --dm/--chat.");
+    }
+    if (args.scenario.actions.some((action) => action.forumTopicId !== undefined)) {
+      throw new Error("--create-forum sends every scenario message to its created topic.");
+    }
+  }
+  if (args.createDmTopic) {
+    if (!args.scenario || !args.dm || args.chat || args.createForum) {
+      throw new Error("--create-dm-topic requires --dm and a --scenario.");
+    }
+    if (args.scenario.actions.some((action) => action.forumTopicId !== undefined)) {
+      throw new Error("--create-dm-topic sends every scenario message to its created topic.");
+    }
   }
   if (!args.expectPassed) args.expect.push("OPENCLAW_E2E_OK");
   return args;
@@ -214,12 +267,24 @@ function printHelp() {
   Add health.intervalMs to sample Gateway liveness during the timeline.
 
 Runtime:
-  --source-gateway     run the exact TypeScript checkout without building dist
+  --source-gateway     run core and the Telegram plugin from TypeScript source; other
+                       plugins use built output when present (rebuild to refresh)
+  --gateway-ready-timeout-ms N
+                       Gateway startup budget (default 45000 built, 900000 source);
+                       raise it on a heavily loaded host
+  --recorder-ready-timeout-ms N
+                       Recorder readiness budget (default 30000);
+                       raise it on a heavily loaded host
 
 Chat selection:
   --dm                direct chat with the leased SUT
   --chat TARGET       TDLib id, username, or supported Telegram link
+  --create-forum      create a run-owned forum and topic for a --scenario, send its
+                      messages to that topic, and delete the forum during cleanup
+  --create-dm-topic   enable the leased bot's Threaded Mode, create a DM topic for a
+                      --dm --scenario, then delete it and disable Threaded Mode at cleanup
   Scenario send actions accept forumTopicId for a specific forum topic.
+  Scenario forwardBurst actions require --dm and forward bot-authored text and photo in one TDLib call.
 
 Backends:
   --backend mock          (default) basic deterministic mock-openai
@@ -429,6 +494,11 @@ export function writeConfig(params) {
       enabled: true,
       allow: usesClaudeCli ? ["telegram", "anthropic"] : ["telegram", "openai"],
       entries: pluginEntries,
+      // Gateways run built bundled plugins when dist exists. Selecting the bundled
+      // source entry keeps its trust and runs the checkout's Telegram plugin instead.
+      ...(params.sourceGateway
+        ? { load: { paths: [path.join(params.repoRoot, "extensions", "telegram")] } }
+        : {}),
     },
     channels: {
       telegram: {
@@ -462,31 +532,9 @@ export function writeConfig(params) {
   return { root, stateDir, workspace, configPath };
 }
 
-export async function fetchWithLease(
-  url,
-  init,
-  lease,
-  fetchImpl = fetch,
-  consume = (response) => response.json(),
-) {
-  const scope = currentTelegramRun();
-  scope.assertActive();
-  lease.assertHealthy();
-  const work = (async () => {
-    const signal = init.signal ? AbortSignal.any([scope.signal, init.signal]) : scope.signal;
-    const response = await fetchImpl(url, { ...init, signal });
-    scope.assertActive();
-    const payload = await consume(response);
-    scope.assertActive();
-    lease.assertHealthy();
-    return { response, payload };
-  })();
-  return await scope.trackIo(work);
-}
-
-async function telegram(token, method, body = {}, lease, fetchImpl = fetch) {
-  const { response, payload } = await fetchWithLease(
-    `https://api.telegram.org/bot${token}/test/${method}`,
+export async function requestTelegramTestApi(token, method, body, lease, fetchImpl = fetch) {
+  return await fetchWithLease(
+    `https://api.telegram.org${telegramTestApiPath(`/bot${token}/${method}`)}`,
     {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -495,6 +543,10 @@ async function telegram(token, method, body = {}, lease, fetchImpl = fetch) {
     lease,
     fetchImpl,
   );
+}
+
+async function telegram(token, method, body = {}, lease, fetchImpl = fetch) {
+  const { response, payload } = await requestTelegramTestApi(token, method, body, lease, fetchImpl);
   lease.assertHealthy();
   if (!response.ok || !payload.ok) {
     throw new Error(payload.description || `${method} failed with status ${response.status}`);
@@ -793,19 +845,19 @@ function waitForExit(child, timeoutMs) {
   });
 }
 
-function processGroupExists(child) {
-  if (!child.pid) return false;
+function processGroupState(child) {
+  if (!child.pid) return "gone";
   try {
     process.kill(-child.pid, 0);
-    return true;
+    return "alive";
   } catch (error) {
-    if (error.code === "ESRCH") return false;
-    // macOS answers EPERM for a signal-0 probe of a group that holds a process we do not own;
-    // the group inventory decides instead of aborting cleanup (2026-09-14, lease left unreleased).
-    if (error.code !== "EPERM" || process.platform !== "darwin") throw error;
-    const groups = execFileSync("ps", ["-axo", "pgid="], { encoding: "utf8" }).trim().split(/\s+/u);
-    if (groups.some((group) => !/^\d+$/u.test(group))) throw error;
-    return groups.includes(String(child.pid));
+    if (error.code === "ESRCH") return "gone";
+    // macOS can report EPERM while an exiting group awaits reap. Keep waiting
+    // for ESRCH; EPERM never confirms cleanup, and setuid ps cannot run confined.
+    if (error.code === "EPERM") {
+      return "unconfirmed";
+    }
+    throw error;
   }
 }
 
@@ -825,20 +877,24 @@ export function watchChildCompletion(child) {
   });
 }
 
-function waitForProcessGroupExit(child, timeoutMs) {
+function waitForProcessGroupExit(child, timeoutMs, acceptedTimeoutMs = timeoutMs) {
   return new Promise((resolveWait, reject) => {
-    const deadline = Date.now() + timeoutMs;
+    const startedAt = Date.now();
+    let accepted = false;
     const poll = () => {
+      let state;
       try {
-        if (!processGroupExists(child)) {
-          resolveWait(true);
-          return;
-        }
+        state = processGroupState(child);
       } catch (error) {
         reject(error);
         return;
       }
-      if (Date.now() >= deadline) {
+      if (state === "gone") {
+        resolveWait(true);
+        return;
+      }
+      accepted ||= state === "alive";
+      if (Date.now() - startedAt >= (accepted ? acceptedTimeoutMs : timeoutMs)) {
         resolveWait(false);
         return;
       }
@@ -860,6 +916,11 @@ async function stopChild(child, graceMs) {
   return await currentTelegramRun().stopChild(child, graceMs);
 }
 
+// The kernel delivers SIGKILL only when an uninterruptible syscall returns; loaded
+// macOS hosts held APFS rename() for 15-194 s (2026-10). A member that answers a
+// probe after SIGKILL has it pending, so a later EPERM means exiting, not unkillable.
+const KILLED_GROUP_EXIT_MS = 300_000;
+
 async function stopChildProcess(child, graceMs = 5_000) {
   if (!child) return;
   signalChild(child, "SIGTERM");
@@ -869,11 +930,12 @@ async function stopChildProcess(child, graceMs = 5_000) {
   ]);
   if (childExited && groupExited) return;
   signalChild(child, "SIGKILL");
-  const stopped = await Promise.all([
-    waitForExit(child, 2_000),
-    waitForProcessGroupExit(child, 2_000),
-  ]);
-  if (stopped.some((value) => !value))
+  // A group that only ever answers EPERM cannot be confirmed: fail closed quickly.
+  // A gone group means the child was reaped, so its exit wait returns at once.
+  if (
+    !(await waitForProcessGroupExit(child, 2_000, KILLED_GROUP_EXIT_MS)) ||
+    !(await waitForExit(child, 2_000))
+  )
     throw new Error(`Telegram process group did not stop: ${child.pid}`);
 }
 
@@ -959,7 +1021,11 @@ async function checkScenarioCredential(credential, { signal, args }) {
     signal,
     dm: args?.dm,
     chat: args?.chat,
-    requireForum: args?.scenario?.actions.some((action) => action.forumTopicId !== undefined),
+    requireForum:
+      !args?.createDmTopic &&
+      args?.scenario?.actions.some((action) => action.forumTopicId !== undefined),
+    createForum: args?.createForum,
+    createDmTopic: args?.createDmTopic,
   });
 }
 
@@ -980,6 +1046,13 @@ export async function runTelegramTestScenario({
         scope.observeLease(credential);
         await checkCredential(credential, { signal: scope.signal, args });
         scope.assertActive();
+        const forumTopicId =
+          credential.testForum?.setup.forumTopicId ?? credential.testDmTopic?.setup.forumTopicId;
+        if (forumTopicId) {
+          for (const action of args.scenario.actions) {
+            if (action.type === "send") action.forumTopicId = forumTopicId;
+          }
+        }
         const result = await driveScenario(args, repoRoot, credential, {
           signal: scope.signal,
         });
@@ -999,6 +1072,16 @@ export async function runTelegramTestScenario({
       const evidenceDir = dirname(resolve(args.output));
       fs.mkdirSync(evidenceDir, { recursive: true });
       writePrivateJson(path.join(evidenceDir, "test-group.json"), credential.testGroup);
+    }
+    for (const fixtureKey of ["testForum", "testDmTopic"]) {
+      if (args?.output && credential?.[fixtureKey]) {
+        // Release has run: preserve both creation and restoration evidence.
+        const summaryPath = resolve(args.output);
+        writePrivateJson(summaryPath, {
+          ...readJson(summaryPath),
+          [fixtureKey]: credential[fixtureKey],
+        });
+      }
     }
   }
 }
@@ -1043,6 +1126,7 @@ async function driveWithTelegramProxy(args, repoRoot, creds, leaseHealth) {
     mockPort: args.mockPort,
     backend: args.backend,
     sourceGateway: args.sourceGateway,
+    repoRoot,
     telegramApiRoot: creds.telegramApiRoot,
     gatewayLog: evidenceDir ? path.join(evidenceDir, "gateway.log") : "",
   });
@@ -1076,7 +1160,7 @@ async function driveWithTelegramProxy(args, repoRoot, creds, leaseHealth) {
   };
   const assertScenarioActionsActive = () => {
     if (readActionFailure()) {
-      throw new Error(`Scenario actions stopped after uncertain send: ${actionFailure.error}`);
+      throw new Error(`Scenario actions stopped after recorder failure: ${actionFailure.error}`);
     }
   };
 
@@ -1163,8 +1247,9 @@ async function driveWithTelegramProxy(args, repoRoot, creds, leaseHealth) {
       gatewayEnv.TELEGRAM_E2E_FOLLOWUP_CONTROL_STATUS = followupControlStatusPath;
     }
     if (args.sourceGateway) {
+      // Built plugins still load dist core modules; pin their bundled root to the
+      // same source tree so the configured Telegram alias merges everywhere.
       gatewayEnv.OPENCLAW_BUNDLED_PLUGINS_DIR = path.join(repoRoot, "extensions");
-      gatewayEnv.OPENCLAW_TEST_TRUST_BUNDLED_PLUGINS_DIR = "1";
     }
     const controlEnv = createControlEnvironment({
       baseEnv: runtimeEnv,
@@ -1191,7 +1276,12 @@ async function driveWithTelegramProxy(args, repoRoot, creds, leaseHealth) {
         : ["dist/entry.js", "gateway", "--port", String(args.gatewayPort)];
       const child = spawnProcess(command, gatewayArgs, { cwd: repoRoot, env: gatewayEnv });
       try {
-        await waitForGatewayReady(child, args.gatewayPort, args.sourceGateway ? 300_000 : 45_000);
+        // Source startup transforms the Telegram plugin; loaded hosts took 4-9+ minutes.
+        await waitForGatewayReady(
+          child,
+          args.gatewayPort,
+          args.gatewayReadyTimeoutMs ?? (args.sourceGateway ? 900_000 : 45_000),
+        );
         return child;
       } catch (error) {
         await stopChild(child);
@@ -1304,7 +1394,7 @@ async function driveWithTelegramProxy(args, repoRoot, creds, leaseHealth) {
     currentTelegramRun().preserveEvidence(persistRecorderLogs);
     let recorderReady;
     if (args.scenario) {
-      const readiness = waitForRecorderReady(recorderReadyPath, probe);
+      const readiness = waitForRecorderReady(recorderReadyPath, probe, args.recorderReadyTimeoutMs);
       try {
         recorderReady = await readiness;
         leaseHealth.assertHealthy();
@@ -1369,6 +1459,16 @@ async function driveWithTelegramProxy(args, repoRoot, creds, leaseHealth) {
             !(await waitForScenarioOffset(scenarioStartedAt, action.atMs, scenarioActionsStopped))
           ) {
             break;
+          }
+          // The recorder owns native reply attribution. Timed controls must not
+          // overtake a send whose visible reply has not crossed that boundary.
+          const replyBarriers = args.scenario.actions
+            .slice(0, index)
+            .flatMap((prior, priorIndex) =>
+              prior.awaitReply ? [path.join(scenarioBarrierDir, String(priorIndex))] : [],
+            );
+          while (!scenarioActionsStopped() && replyBarriers.some((file) => !fs.existsSync(file))) {
+            await currentTelegramRun().sleep(50);
           }
           const beganAt = Date.now();
           leaseHealth.assertHealthy();
@@ -1465,6 +1565,8 @@ async function driveWithTelegramProxy(args, repoRoot, creds, leaseHealth) {
                 bodyIncludes: action.bodyIncludes,
                 times: action.times,
                 retryAfter: action.retryAfter,
+                reset: action.reset,
+                description: action.description,
               });
               telegramApi = { method: action.method, skip: action.skip };
             } else if (action.type === "telegramApiWaitHeld") {
@@ -1560,7 +1662,15 @@ async function driveWithTelegramProxy(args, repoRoot, creds, leaseHealth) {
         scratchRemovedAfterExit: true,
         mockRequests: requestRows,
         ...(actionFailure
-          ? { actionFailure: { ...actionFailure, error: redactRunnerText(actionFailure.error) } }
+          ? {
+              actionFailure: {
+                actionType: actionFailure.actionType,
+                actionIndex: actionFailure.actionIndex,
+                status: actionFailure.status,
+                ...(actionFailure.sendOutcome ? { sendOutcome: actionFailure.sendOutcome } : {}),
+                error: redactRunnerText(actionFailure.error),
+              },
+            }
           : {}),
         gatewayActions: gatewayActions.map((action) => ({
           type: action.type,

@@ -1,90 +1,23 @@
-import { SupersededHistoryReadError } from "../config/sessions/session-history-read-sharing.js";
 import { isSessionTranscriptProjectionUnavailableError } from "../config/sessions/session-transcript-projection-error.js";
-import { isSqliteLockError } from "../infra/sqlite-error-diagnostics.js";
 import { WorkerTaskError } from "../infra/worker-task-pool.js";
 
-/** Why a history read did not finish, so a client can say what is slow and offer Retry. */
-export type SessionHistoryUnavailableReason =
-  | "worker_queue"
-  | "worker_timeout"
-  | "database"
-  | "superseded";
-
-export type SessionHistoryUnavailable = {
-  message: string;
-  retryable: boolean;
-  /** Present when the gateway knows where the time went. */
-  details?: {
-    reason: SessionHistoryUnavailableReason;
-    pool?: string;
-    queuedMs?: number;
-    runMs?: number;
-  };
-};
-
-function seconds(ms: number): string {
-  return `${Math.max(1, Math.round(ms / 1000))} s`;
-}
-
-/** Maps a history read failure to the answer a client shows; undefined leaves it to the caller. */
-export function resolveSessionHistoryUnavailable(
-  error: unknown,
-): SessionHistoryUnavailable | undefined {
+export function resolveSessionHistoryUnavailableMessage(error: unknown): string | undefined {
   if (isSessionTranscriptProjectionUnavailableError(error)) {
-    return {
-      message:
-        error.reason === "window-changed"
-          ? "session history window changed; reload the conversation"
-          : "session history is rebuilding; retry shortly",
-      retryable: true,
-    };
-  }
-  if (error instanceof SupersededHistoryReadError) {
-    return { message: error.message, retryable: false, details: { reason: "superseded" } };
-  }
-  if (isSqliteLockError(error)) {
-    return {
-      message: "the session database is busy; try again",
-      retryable: true,
-      details: { reason: "database" },
-    };
+    return error.reason === "window-changed"
+      ? "session history window changed; reload the conversation"
+      : "session history is rebuilding; retry shortly";
   }
   if (!(error instanceof WorkerTaskError)) {
     return undefined;
   }
-  // A pool-raised failure knows its pool and where its time went; say so.
-  const timing =
-    error.pool !== undefined && error.queuedMs !== undefined && error.runMs !== undefined
-      ? { pool: error.pool, queuedMs: error.queuedMs, runMs: error.runMs }
-      : undefined;
   switch (error.code) {
     case "overloaded":
-      return timing
-        ? {
-            message: `session history is busy: the read waited ${seconds(timing.queuedMs)} behind other reads and did not start; try again`,
-            retryable: true,
-            details: { reason: "worker_queue", ...timing },
-          }
-        : { message: "session history is busy; retry shortly", retryable: true };
+      return "session history is busy; retry shortly";
     case "unavailable":
-      return {
-        message: "session history is temporarily unavailable; retry shortly",
-        retryable: true,
-      };
+      return "session history is temporarily unavailable; retry shortly";
     case "timeout":
-      return timing
-        ? {
-            message: `session history read ran for ${seconds(timing.runMs)} after waiting ${seconds(timing.queuedMs)} and was stopped; try again`,
-            retryable: true,
-            details: { reason: "worker_timeout", ...timing },
-          }
-        : { message: "session history read timed out; retry shortly", retryable: true };
+      return "session history read timed out; retry shortly";
     default:
       return undefined;
   }
-}
-
-/** The message alone, for callers that only show text. */
-export function resolveSessionHistoryUnavailableMessage(error: unknown): string | undefined {
-  return resolveSessionHistoryUnavailable(error)?.message;
 }

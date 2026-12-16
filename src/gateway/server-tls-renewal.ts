@@ -14,7 +14,8 @@ export function startGatewayTlsRenewal(params: {
   onRenewed: () => Promise<void>;
   log: { info: (message: string) => void; warn: (message: string) => void };
 }) {
-  const { runtime, scheduler } = params;
+  const { runtime } = params;
+  const scheduler = params.scheduler.scope();
   const options = runtime.tlsOptions;
   if (!runtime.enabled || !options || scheduler.signal.aborted) {
     return undefined;
@@ -23,30 +24,32 @@ export function startGatewayTlsRenewal(params: {
     (value): value is string => Boolean(value),
   );
   let enabled = params.enabled;
-  let stopped = false;
   let epoch = 0;
   let refreshJob: GatewayScheduledJob | undefined;
+  let pendingValidFrom: Date | undefined;
   let pending = Promise.resolve();
   const isCurrent = (expected: number) =>
-    !stopped && enabled && !scheduler.signal.aborted && epoch === expected;
-  const requestRefresh = () => {
+    enabled && !scheduler.signal.aborted && epoch === expected;
+  const scheduleRefresh = (validFrom?: Date) => {
+    pendingValidFrom = validFrom;
     const expected = ++epoch;
     refreshJob?.cancel();
     if (!isCurrent(expected)) {
-      if (!stopped && !enabled && !scheduler.signal.aborted) {
+      if (!enabled && !scheduler.signal.aborted) {
         params.log.info("gateway TLS renewal deferred (gateway.reload.mode=off)");
       }
       return;
     }
     refreshJob = scheduler.schedule({
       id: "gateway:tls-renewal",
-      delayMs: 300,
+      ...(validFrom ? { atMs: validFrom.getTime() } : { delayMs: 300 }),
       run: () =>
         (pending = pending
           .then(async () => {
             if (!isCurrent(expected)) {
               return;
             }
+            pendingValidFrom = undefined;
             const next = await loadGatewayTlsServerRuntime({
               enabled: true,
               autoGenerate: false,
@@ -61,6 +64,22 @@ export function startGatewayTlsRenewal(params: {
               throw new Error(next.error ?? "TLS renewal did not produce listener material");
             }
             if (isDeepStrictEqual(options, next.tlsOptions)) {
+              return;
+            }
+            if (!next.permitsServerAuth) {
+              throw new Error(
+                "certificate chain extended key usage does not allow TLS server authentication",
+              );
+            }
+            const now = scheduler.now();
+            if (next.validTo.getTime() <= now) {
+              throw new Error(`certificate expired at ${next.validTo.toISOString()}`);
+            }
+            if (next.validFrom.getTime() > now) {
+              params.log.warn(
+                `gateway TLS renewal deferred: certificate is not yet valid; keeping the current certificate and retrying at ${next.validFrom.toISOString()}`,
+              );
+              scheduleRefresh(next.validFrom);
               return;
             }
             // No await between ownership validation and publication. Every HTTPS
@@ -86,6 +105,7 @@ export function startGatewayTlsRenewal(params: {
           })),
     });
   };
+  const requestRefresh = () => scheduleRefresh();
   // Inode watches miss certificate symlinks and projected-secret directory swaps.
   // Poll only these accepted paths outside request handling, at most once a second.
   for (const path of paths) {
@@ -93,6 +113,9 @@ export function startGatewayTlsRenewal(params: {
   }
   requestRefresh();
   return {
+    name: "tls-renewal",
+    getPendingValidFrom: () =>
+      scheduler.signal.aborted ? undefined : pendingValidFrom?.toISOString(),
     setEnabled: (next: boolean) => {
       if (enabled !== next) {
         enabled = next;
@@ -100,12 +123,11 @@ export function startGatewayTlsRenewal(params: {
       }
     },
     async stop() {
-      stopped = true;
-      refreshJob?.cancel();
+      scheduler.beginClose();
       for (const path of paths) {
         unwatchFile(path, requestRefresh);
       }
-      await pending;
+      await scheduler.stop();
     },
   };
 }

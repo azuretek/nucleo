@@ -81,7 +81,11 @@ async function resolveRestoredRuntimeInvocation(
   const resolved = resolveBuildAllStep(step, {
     env: { ...env, OPENCLAW_BUILD_ALL_NO_PNPM: "1" },
   });
-  const scriptIndex = resolved.args.findIndex((arg) => /\.(?:c|m)?(?:j|t)s$/u.test(arg));
+  // The step's own script is the first script argument that is not a loader:
+  // plugin asset steps import ./scripts/tsx.mjs before naming their script.
+  const scriptIndex = resolved.args.findIndex(
+    (arg, index) => resolved.args[index - 1] !== "--import" && /\.(?:c|m)?(?:j|t)s$/u.test(arg),
+  );
   const script = scriptIndex < 0 ? undefined : resolved.args[scriptIndex];
   if (script === undefined) {
     throw new Error(`build-all step ${step.label} does not resolve to a script`);

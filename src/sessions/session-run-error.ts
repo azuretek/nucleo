@@ -1,30 +1,90 @@
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
-import { sliceUtf16Safe, truncateUtf16Safe } from "@openclaw/normalization-core/utf16-slice";
-import type { SessionRunStatus } from "../../packages/gateway-protocol/src/schema/sessions-row.js";
-import { renderUserFacingText } from "../agents/embedded-agent-helpers/user-facing-text.js";
+import {
+  renderAssistantRequestFailureCopy,
+  renderRecordedAssistantFailureCopy,
+} from "../agents/failover/assistant-request-failure-copy.js";
+import { renderCodexAppServerFailureCopy } from "../agents/failover/user-copy.js";
+import { isHostMissingReplyNoticeText } from "../agents/reply-completion.js";
 import {
   appendSessionTranscriptReport,
   type SessionTranscriptWriteScope,
 } from "../config/sessions/session-accessor.js";
-import { appendSessionTranscriptReportNative } from "../config/sessions/session-accessor.sqlite-transcript-reports.js";
+import type { CustomMessageReportAppend } from "../config/sessions/session-accessor.sqlite-transcript-reports.types.js";
+import type { SessionEntryCurrentCheck } from "../config/sessions/session-entry-current.types.js";
 import { withSessionTranscriptWriteAssertion } from "../config/sessions/transcript-write-context.js";
-import { readWorkerTaskTimingText, type WorkerTaskTiming } from "../infra/worker-task-error.js";
+import { classifyGatewayStorageFailure } from "../infra/sqlite-error-diagnostics.js";
+import {
+  readWorkerTaskTimingText,
+  WorkerTaskError,
+  type WorkerTaskTiming,
+} from "../infra/worker-task-pool.js";
 import { redactSensitiveText } from "../logging/redact.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
 import {
-  findWorkerTaskError,
-  isWorkerBusyFailure,
+  formatProviderCyberPolicyText,
+  isProviderRefusalNoticeText,
+  PROVIDER_CYBER_POLICY_NOTICE,
+} from "../shared/assistant-error-format.js";
+import { HARNESS_UPDATE_REQUIRED_CODE, readRunFailureCause } from "../shared/run-failure-notice.js";
+import { isSkillReadRecoveryMessage } from "../skills/skill-read-error.js";
+import { sanitizeSessionRunError, truncateSessionRunError } from "./session-run-error-format.js";
+import {
+  renderManagedWorktreeFailureCopy,
   STATE_CONTENTION_SUMMARY,
-  WORKER_BUSY_SUMMARY,
 } from "./session-run-error-presentation.js";
 
 const log = createSubsystemLogger("sessions/run-failure");
-const SESSION_RUN_ERROR_MAX_CHARS = 160;
 const RUN_FAILED_BEFORE_REPLY_TRANSCRIPT_TYPE = "run-failed-before-reply";
 
-function sanitizeSessionRunError(error: unknown): string {
-  const text = renderUserFacingText(error, { errorContext: true }).replace(/\s+/g, " ").trim();
-  return redactSensitiveText(text, { mode: "tools" });
+/** Which owner recorded a failed-run notice, so a busy refusal in the log names its path. */
+export type SessionRunFailureSource =
+  | "chat.send"
+  | "session-lifecycle"
+  | "subagent-registry"
+  | "followup-runner"
+  | "agent-turn-source-admission"
+  | "restart-resume";
+
+type GatewaySessionRunFailure = {
+  target: SessionTranscriptWriteScope & { sessionId: string };
+  runId: string;
+  error: unknown;
+  source: SessionRunFailureSource;
+  errorKind?: "state_contention";
+  suppressErrorNotice?: boolean;
+  /** Host-authored copy already shown to the requester; wins over error-derived copy. */
+  notice?: string;
+  summaryAsTitle?: true;
+  /** Desktop-only presentation metadata; never replaces shared content. */
+  desktopNotice?: string;
+  /** Provider error observation; only its bounded cause is kept. */
+  errorObservation?: unknown;
+  assertCommitAllowed?: () => void;
+  sessionEntryCurrent?: SessionEntryCurrentCheck;
+};
+
+/**
+ * The first worker failure inside an error: a failed turn or a cleanup error beside the cause keeps
+ * it in a cause chain or an aggregate. The walk is bounded so a cyclic graph cannot hang it.
+ */
+function findWorkerTaskError(error: unknown): WorkerTaskError | undefined {
+  const pending: unknown[] = [error];
+  const seen = new Set<unknown>();
+  while (pending.length > 0 && seen.size < 16) {
+    const current = pending.shift();
+    if (!(current instanceof Error) || seen.has(current)) {
+      continue;
+    }
+    seen.add(current);
+    if (current instanceof WorkerTaskError) {
+      return current;
+    }
+    pending.push(current.cause);
+    if (current instanceof AggregateError) {
+      pending.push(...current.errors);
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -43,125 +103,125 @@ export function readWorkerTaskFailureTiming(error: unknown): WorkerTaskTiming | 
   return error instanceof Error ? readWorkerTaskTimingText(error.message) : undefined;
 }
 
+const BUSY_REFUSAL_TEXT =
+  /\bworker task (?:timed out|did not start in time|capacity reached)\b|\bThe (?:gateway|server) is busy\b/i;
+
+/**
+ * A worker queue, a worker deadline or the gateway start queue refused the work. Lifecycle events
+ * carry the error as text, so the text is matched as well as the type.
+ */
+function isBusyRefusal(error: unknown): boolean {
+  const worker = findWorkerTaskError(error);
+  if (worker) {
+    return worker.code !== "failed";
+  }
+  const text = typeof error === "string" ? error : error instanceof Error ? error.message : "";
+  return BUSY_REFUSAL_TEXT.test(text);
+}
+
 /**
  * The operator-facing reason for the log line. User-facing rendering rewrites a worker refusal as
- * provider copy ("The AI service is temporarily overloaded"), which hides the limit that was hit,
- * so the log keeps the worker's own message, redacted.
+ * generic copy, which hides the limit that was hit, so the log keeps the worker's own message,
+ * redacted.
  */
-function describeBusyFailureForLog(error: unknown): string {
+function describeBusyRefusalForLog(error: unknown): string {
   const worker = findWorkerTaskError(error);
   const text =
     worker?.message ??
     (typeof error === "string" ? error : error instanceof Error ? error.message : String(error));
-  return truncateUtf16Safe(
+  return truncateSessionRunError(
     redactSensitiveText(text.replace(/\s+/g, " ").trim(), { mode: "tools" }),
     240,
   );
 }
 
-/** Which owner recorded a failed-run notice, so a busy refusal in the log names its path. */
-export type SessionRunFailureSource =
-  | "chat.send"
-  | "session-lifecycle"
-  | "subagent-registry"
-  | "chat-restart-recovery"
-  | "startup-session-migration";
-
-/** Shared failure receipt; optional settlement joins the receipt's synchronous transaction. */
-export async function recordGatewaySessionRunFailure(params: {
-  target: SessionTranscriptWriteScope & { sessionId: string };
-  runId: string;
-  error: unknown;
-  source: SessionRunFailureSource;
-  errorKind?: "state_contention" | "worker_busy";
-  assertCommitAllowed?: () => void;
-  settleStartupSession?: () => undefined;
-}): Promise<void> {
+export async function recordGatewaySessionRunFailure(
+  params: GatewaySessionRunFailure,
+): Promise<void> {
   const { runId } = params;
-  const error = truncateUtf16Safe(sanitizeSessionRunError(params.error), 512) || "unknown error";
   const workerTiming = readWorkerTaskFailureTiming(params.error);
   let wroteNotice = false;
-  // A busy server stopped the turn before the model ran: say so, and let the user retry it.
-  const errorKind =
-    params.errorKind ?? (isWorkerBusyFailure(params.error) ? "worker_busy" : undefined);
-  const append = params.settleStartupSession
-    ? appendSessionTranscriptReportNative
-    : appendSessionTranscriptReport;
+  const storageFailure = classifyGatewayStorageFailure(params.error);
+  const observation = isRecord(params.errorObservation) ? params.errorObservation : undefined;
+  const sanitized = sanitizeSessionRunError(params.error) || "unknown error";
+  const cyberPolicyNotice =
+    formatProviderCyberPolicyText(observation?.providerErrorCode) ??
+    (sanitized === PROVIDER_CYBER_POLICY_NOTICE ? sanitized : undefined);
+  const error = truncateSessionRunError(sanitized, 512);
+  const cause = readRunFailureCause(params.errorObservation);
+  const content =
+    params.errorKind === "state_contention"
+      ? STATE_CONTENTION_SUMMARY
+      : (params.notice ??
+        renderAssistantRequestFailureCopy({ storageFailure }) ??
+        renderManagedWorktreeFailureCopy(sanitized) ??
+        cyberPolicyNotice ??
+        // A host-created update error's message is the instruction the user needs.
+        (cause?.code === HARNESS_UPDATE_REQUIRED_CODE ? sanitized : undefined) ??
+        renderCodexAppServerFailureCopy(sanitized) ??
+        (isProviderRefusalNoticeText(sanitized)
+          ? `Your request couldn't be completed: ${sanitized}`
+          : undefined) ??
+        (isHostMissingReplyNoticeText(sanitized) ? sanitized : undefined) ??
+        (isSkillReadRecoveryMessage(sanitized.replace(/^⚠️ /u, "")) ? sanitized : undefined) ??
+        renderRecordedAssistantFailureCopy(
+          {
+            errorMessage: sanitized,
+            observedFailure: observation
+              ? { code: observation.providerErrorCode, reason: observation.failoverReason }
+              : undefined,
+          },
+          { includeRawFormatDetails: false },
+        ) ??
+        "Your request couldn't be completed.");
+  const report: CustomMessageReportAppend = {
+    customType: RUN_FAILED_BEFORE_REPLY_TRANSCRIPT_TYPE,
+    content,
+    display: params.suppressErrorNotice !== true,
+    excludeFromContext: true,
+    details: {
+      runId,
+      error,
+      // A missing answer is not a failure: its own sentence is the card's title, as on channels.
+      ...(params.summaryAsTitle ||
+      isHostMissingReplyNoticeText(content) ||
+      (cyberPolicyNotice && !params.notice && !params.errorKind)
+        ? { summaryAsTitle: true }
+        : {}),
+      ...(params.desktopNotice ? { desktopNotice: params.desktopNotice } : {}),
+      ...(params.errorKind ? { errorKind: params.errorKind } : {}),
+      ...(cause ? { cause } : {}),
+      ...(workerTiming ? { worker: workerTiming } : {}),
+    },
+  };
   const result = await withSessionTranscriptWriteAssertion(
     params.target,
     () => params.assertCommitAllowed?.(),
     () =>
-      append(params.target, {
-        kind: "custom",
-        customTypes: [RUN_FAILED_BEFORE_REPLY_TRANSCRIPT_TYPE],
-        suppressWhenAssistantRun: runId,
-        selectReport: (latest) => {
-          params.assertCommitAllowed?.();
-          params.settleStartupSession?.();
-          params.assertCommitAllowed?.();
-          if (isRecord(latest?.details) && latest.details.runId === runId) {
-            wroteNotice = false;
-            return undefined;
-          }
-          wroteNotice = true;
-          return {
-            customType: RUN_FAILED_BEFORE_REPLY_TRANSCRIPT_TYPE,
-            content:
-              errorKind === "state_contention"
-                ? STATE_CONTENTION_SUMMARY
-                : errorKind === "worker_busy"
-                  ? WORKER_BUSY_SUMMARY
-                  : `This turn ended before a reply: ${error}`,
-            display: true,
-            details: {
-              runId,
-              error,
-              ...(errorKind ? { errorKind } : {}),
-              ...(errorKind === "worker_busy" ? { retryable: true } : {}),
-              ...(workerTiming ? { worker: workerTiming } : {}),
-            },
-          };
+      appendSessionTranscriptReport(
+        params.target,
+        {
+          kind: "custom",
+          customTypes: [RUN_FAILED_BEFORE_REPLY_TRANSCRIPT_TYPE],
+          selectReport: (latest) => {
+            params.assertCommitAllowed?.();
+            wroteNotice = !(isRecord(latest?.details) && latest.details.runId === runId);
+            return wroteNotice ? report : undefined;
+          },
         },
-      }),
+        { sessionEntryCurrent: params.sessionEntryCurrent },
+      ),
   );
   if (!result.ok) {
     throw new Error(`Failed run notice could not be appended: ${result.error.code}`);
   }
-  if (wroteNotice && errorKind === "worker_busy") {
-    // One line per busy refusal a user sees, whichever owner recorded it: the stored notice is a
-    // generic summary, so this line is what names the pool, the limit that was hit and the path.
+  if (wroteNotice && isBusyRefusal(params.error)) {
+    // One line per busy refusal a user sees, whichever owner recorded it: the stored notice is
+    // generic copy, so this line is what names the pool, the limit that was hit and the path.
     log.warn(
       `session run busy source=${params.source} pool=${workerTiming?.pool ?? "unknown"}` +
         ` queuedMs=${workerTiming?.queuedMs ?? "unknown"} runMs=${workerTiming?.runMs ?? "unknown"}` +
-        ` session=${params.target.sessionKey ?? "unknown"} runId=${runId}: ${describeBusyFailureForLog(params.error)}`,
+        ` session=${params.target.sessionKey ?? "unknown"} runId=${runId}: ${describeBusyRefusalForLog(params.error)}`,
     );
   }
-}
-
-export function resolveSessionRunError(
-  outcome: { error?: string; errorKind?: unknown },
-  status: SessionRunStatus,
-): string | undefined {
-  if (
-    (status !== "failed" && status !== "timeout") ||
-    typeof outcome.error !== "string" ||
-    !outcome.error.trim()
-  ) {
-    return undefined;
-  }
-  if (outcome.errorKind === "state_contention") {
-    return STATE_CONTENTION_SUMMARY;
-  }
-  if (isWorkerBusyFailure(outcome.error)) {
-    return WORKER_BUSY_SUMMARY;
-  }
-  const error = sanitizeSessionRunError(outcome.error);
-  if (error.length <= SESSION_RUN_ERROR_MAX_CHARS) {
-    return error || undefined;
-  }
-  // Nested failure wrappers must leave room for the terminal diagnosis in session rows.
-  const marker = " ... ";
-  const headChars = Math.floor((SESSION_RUN_ERROR_MAX_CHARS - marker.length) / 3);
-  const tailChars = SESSION_RUN_ERROR_MAX_CHARS - marker.length - headChars;
-  return `${sliceUtf16Safe(error, 0, headChars).trimEnd()}${marker}${sliceUtf16Safe(error, -tailChars).trimStart()}`;
 }

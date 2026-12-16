@@ -1,4 +1,5 @@
 // Channel lifecycle core contracts define account lifecycle snapshots and sync hooks.
+import { AsyncResource } from "node:async_hooks";
 import type { ChannelAccountSnapshot } from "../channels/plugins/types.core.js";
 import { createRunStateMachine, type RunStateStatusSink } from "../channels/run-state-machine.js";
 import { KeyedAsyncQueue } from "./keyed-async-queue.js";
@@ -48,35 +49,6 @@ export function createAccountStatusSink(params: {
   };
 }
 
-function createTrackedRunState(params: ChannelRunQueueParams) {
-  const runStarts = new Map<symbol, number>();
-  const oldestRunStart = () => Math.min(...runStarts.values());
-  const runState = createRunStateMachine({
-    setStatus: (patch) => {
-      params.setStatus?.({
-        ...patch,
-        activeRunStartedAt: runStarts.size > 0 ? oldestRunStart() : null,
-      });
-    },
-    abortSignal: params.abortSignal,
-  });
-
-  return {
-    isActive: () => runState.isActive(),
-    deactivate: runState.deactivate,
-    onRunStart() {
-      const handle = Symbol("channel-run");
-      runStarts.set(handle, Date.now());
-      runState.onRunStart();
-      return handle;
-    },
-    onRunEnd(handle: symbol) {
-      runStarts.delete(handle);
-      runState.onRunEnd();
-    },
-  };
-}
-
 /**
  * Serialize channel work per key while keeping lifecycle/busy accounting out of
  * channel-specific message handlers. The queue does not impose run timeouts;
@@ -84,7 +56,17 @@ function createTrackedRunState(params: ChannelRunQueueParams) {
  */
 export function createChannelRunQueue(params: ChannelRunQueueParams): ChannelRunQueue {
   const queue = new KeyedAsyncQueue();
-  const runState = createTrackedRunState(params);
+  const runStarts = new Map<symbol, number>();
+  const runState = createRunStateMachine({
+    setStatus: (patch) => {
+      params.setStatus?.({
+        ...patch,
+        activeRunStartedAt: runStarts.size > 0 ? Math.min(...runStarts.values()) : null,
+      });
+    },
+    abortSignal: params.abortSignal,
+  });
+
   const reportError = (error: unknown) => {
     try {
       params.onError?.(error);
@@ -101,7 +83,9 @@ export function createChannelRunQueue(params: ChannelRunQueueParams): ChannelRun
           if (!runState.isActive()) {
             return;
           }
-          const runHandle = runState.onRunStart();
+          const runHandle = Symbol("channel-run");
+          runStarts.set(runHandle, Date.now());
+          runState.onRunStart();
           try {
             // Deactivation can happen while this key waited behind older work.
             if (!runState.isActive()) {
@@ -109,7 +93,8 @@ export function createChannelRunQueue(params: ChannelRunQueueParams): ChannelRun
             }
             await task({ lifecycleSignal: params.abortSignal });
           } finally {
-            runState.onRunEnd(runHandle);
+            runStarts.delete(runHandle);
+            runState.onRunEnd();
           }
         })
         .catch(reportError);
@@ -118,10 +103,8 @@ export function createChannelRunQueue(params: ChannelRunQueueParams): ChannelRun
   };
 }
 
-function runAbortCleanup(onAbort: (() => void | Promise<void>) | undefined): Promise<void> {
-  return new Promise<void>((resolve) => {
-    resolve(onAbort?.());
-  });
+async function runAbortCleanup(onAbort: (() => void | Promise<void>) | undefined): Promise<void> {
+  return onAbort?.();
 }
 
 /**
@@ -145,7 +128,7 @@ export function waitUntilAbort(
       complete();
       return;
     }
-    signal.addEventListener("abort", complete, { once: true });
+    signal.addEventListener("abort", AsyncResource.bind(complete), { once: true });
   });
 }
 
@@ -182,13 +165,8 @@ export async function keepHttpServerTaskAlive(params: {
     server.once("close", () => resolve());
   });
   let abortTask: Promise<void> = Promise.resolve();
-  let abortTriggered = false;
 
   const triggerAbort = () => {
-    if (abortTriggered) {
-      return;
-    }
-    abortTriggered = true;
     abortTask = runAbortCleanup(onAbort);
     // Cleanup can reject before close; retain that error for the task's final await.
     void abortTask.catch(() => {});

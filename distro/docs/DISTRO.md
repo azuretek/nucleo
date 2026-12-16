@@ -77,6 +77,7 @@ The driver names a newer upstream release and leaves it alone. A pin change land
 
 - **★ A shallow clone cannot carry a patch series.** `git apply -3` fails with "repository lacks the necessary
   blob to perform 3-way merge", which reads like a code problem and is not. `sync` refuses a shallow checkout.
+- **A work or test host clones blobless, not shallow:** `git clone --filter=blob:none git@github.com:azuretek/nucleo.git`, then fetch the pinned tag from upstream (`git fetch https://github.com/openclaw/openclaw.git tag <pinnedTag>`), since the fork carries no upstream tags. It keeps every commit, so ancestry checks, merges and a patch replay still work, and fetches file contents only when they are needed. Cloning the assembly checkout instead copies every branch and object it ever fetched.
 - **★ Our patch branches are based on `main`, which is far ahead of any release tag.** Replaying them onto a tag
   conflicts, typically one file at each patch's first commit. So `sync` resolves by POLICY and logs every
   decision rather than reporting a conflict and stopping.

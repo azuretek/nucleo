@@ -1,74 +1,111 @@
-import { GatewayRequestError } from "../../api/gateway.ts";
+import { GatewayProtocolRequestTimeoutError } from "@openclaw/gateway-client/browser";
+import { asOptionalRecord } from "@openclaw/normalization-core/record-coerce";
+import { sleepWithAbort } from "@openclaw/retry";
+import {
+  monotonicDeadlineAfter,
+  remainingMonotonicMs,
+} from "../../../../src/shared/monotonic-time.ts";
+import { GatewayRequestError } from "../../api/gateway-connect-errors.ts";
+import { t } from "../../i18n/index.ts";
+import { formatUiError } from "../../lib/format-error.ts";
+import {
+  isAgentDatabaseInspectionPendingError,
+  resolveGatewayReadRetryDelayMs,
+} from "../../lib/gateway-availability.ts";
+import { isGatewaySessionTargetChangedError } from "../../lib/gateway-errors.ts";
 
-/** A busy history read is retried at most this many times, and each retry is shown. */
-export const CHAT_HISTORY_MAX_RETRIES = 2;
-const DEFAULT_RETRY_MS = 500;
-const MAX_RETRY_MS = 5_000;
-const BUSY_REASONS = new Set(["gateway_busy", "worker_queue", "worker_timeout", "database"]);
+export const CHAT_HISTORY_RETRY_WINDOW_MS = 60_000;
 
-/** Whether the gateway or the network is the slow part, so the user is told which. */
-export type ChatRequestSlowCause = "gateway" | "network";
+type RetryableChatReadError = GatewayRequestError | GatewayProtocolRequestTimeoutError;
 
-export type ChatHistoryRetryStatus = {
-  attempt: number;
-  max: number;
-  cause: ChatRequestSlowCause;
-};
+/** One deadline and retry policy for tail, older-page, and speculative history reads. */
+export async function retryChatHistoryRead<T>(options: {
+  method: "chat.history" | "chat.startup";
+  controller: AbortController;
+  signal?: AbortSignal;
+  isCurrent: () => boolean;
+  request: (signal: AbortSignal) => Promise<T>;
+  onRetry?: () => void;
+}): Promise<T> {
+  const { controller, method } = options;
+  const signal = options.signal
+    ? AbortSignal.any([options.signal, controller.signal])
+    : controller.signal;
+  let lastRetryableError: unknown;
+  const deadlineAt = monotonicDeadlineAfter(CHAT_HISTORY_RETRY_WINDOW_MS);
+  const timeout = setTimeout(
+    () =>
+      controller.abort(
+        isAgentDatabaseInspectionPendingError(lastRetryableError)
+          ? lastRetryableError
+          : new GatewayProtocolRequestTimeoutError(
+              { method, timeoutMs: CHAT_HISTORY_RETRY_WINDOW_MS, requestSent: true },
+              t("chat.historyRequestTimedOut"),
+            ),
+      ),
+    CHAT_HISTORY_RETRY_WINDOW_MS,
+  );
+  const shouldRetry = () =>
+    !signal.aborted && remainingMonotonicMs(deadlineAt) > 0 && options.isCurrent();
+  try {
+    for (let attempt = 0; ; attempt += 1) {
+      signal.throwIfAborted();
+      try {
+        return await options.request(signal);
+      } catch (error) {
+        if (!shouldRetry() || !isRetryableChatReadError(error, method)) {
+          throw error;
+        }
+        lastRetryableError = error;
+        options.onRetry?.();
+        await sleepWithAbort(resolveGatewayReadRetryDelayMs(error, attempt), signal);
+        if (!shouldRetry()) {
+          throw error;
+        }
+      }
+    }
+  } catch (error) {
+    signal.throwIfAborted();
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
-export function isRetryableStartupUnavailable(
+export function isRetryableChatReadError(
   err: unknown,
   method: string,
-): err is GatewayRequestError {
-  if (!(err instanceof GatewayRequestError)) {
-    return false;
+): err is RetryableChatReadError {
+  if (err instanceof GatewayProtocolRequestTimeoutError) {
+    return err.method === method;
   }
-  if (err.gatewayCode !== "UNAVAILABLE" || !err.retryable) {
-    return false;
-  }
-  const details = err.details;
-  if (!details || typeof details !== "object") {
+  // A fresh subscription rechecks access; never replay a mutation or a denial.
+  if (method === "sessions.messages.subscribe" && isChatSubscriptionTargetChanged(err)) {
     return true;
   }
-  const detailMethod = (details as { method?: unknown }).method;
+  if (
+    !(err instanceof GatewayRequestError) ||
+    err.gatewayCode !== "UNAVAILABLE" ||
+    !err.retryable
+  ) {
+    return false;
+  }
+  const detailMethod = asOptionalRecord(err.details)?.method;
   return typeof detailMethod !== "string" || detailMethod === method;
 }
 
-/** A retry comes when the gateway asks for it, within bounds. */
-export function resolveStartupRetryDelayMs(err: GatewayRequestError): number {
-  const requested = typeof err.retryAfterMs === "number" ? err.retryAfterMs : DEFAULT_RETRY_MS;
-  return Math.min(Math.max(requested, 100), MAX_RETRY_MS);
-}
-
-/** An answer from the gateway saying it was busy, as opposed to no answer at all. */
-export function isGatewayBusyError(err: unknown): err is GatewayRequestError {
-  if (!(err instanceof GatewayRequestError) || err.gatewayCode !== "UNAVAILABLE") {
-    return false;
-  }
-  const reason = (err.details as { reason?: unknown } | undefined)?.reason;
-  return err.retryable || (typeof reason === "string" && BUSY_REASONS.has(reason));
-}
-
-/**
- * The gateway is the slow part when it answered busy, or when the socket still hears its
- * heartbeat but no answer came; otherwise the connection itself is slow or gone.
- */
-export function classifyChatRequestSlowCause(
-  err: unknown,
-  client?: { readonly needsWakeReconnect: boolean } | null,
-): ChatRequestSlowCause {
-  return isGatewayBusyError(err) || client?.needsWakeReconnect === false ? "gateway" : "network";
-}
-
-/** A newer read from this connection replaced this one; the newer read carries the answer. */
-export function isSupersededHistoryRead(err: unknown): boolean {
+export function isChatSubscriptionTargetChanged(error: unknown): boolean {
   return (
-    err instanceof GatewayRequestError &&
-    (err.details as { reason?: unknown } | undefined)?.reason === "superseded"
+    error instanceof GatewayRequestError &&
+    isGatewaySessionTargetChangedError(error, "sessions.messages.subscribe")
   );
 }
 
-export function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
+export function formatChatHistoryLoadError(error: unknown): string {
+  if (isAgentDatabaseInspectionPendingError(error)) {
+    return t("chat.agentDatabaseWarming");
+  }
+  return error instanceof GatewayProtocolRequestTimeoutError
+    ? t("chat.historyRequestTimedOut")
+    : formatUiError(error);
 }

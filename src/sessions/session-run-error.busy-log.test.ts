@@ -1,21 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { TranscriptReport } from "../config/sessions/session-accessor.sqlite-transcript-reports.kernel.js";
 
 const appended = vi.hoisted(() => [] as unknown[]);
 const latestReport = vi.hoisted(() => ({ current: undefined as unknown }));
 const busyLog = vi.hoisted(() => ({ warn: vi.fn() }));
 
-vi.mock("../config/sessions/session-accessor.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../config/sessions/session-accessor.js")>()),
-  appendSessionTranscriptReport: vi.fn(async (_scope: unknown, report: TranscriptReport) => {
-    if (report.kind === "custom") {
-      const selected = report.selectReport(latestReport.current as never);
-      if (selected) {
-        appended.push(selected);
+// mock-isolation: Capture run-failure notices without opening a real session store.
+vi.mock("../config/sessions/session-accessor.js", () => ({
+  appendSessionTranscriptReport: vi.fn(
+    async (
+      _scope: unknown,
+      report: { kind: string; selectReport?: (latest: never) => unknown },
+    ) => {
+      if (report.kind === "custom") {
+        const selected = report.selectReport?.(latestReport.current as never);
+        if (selected) {
+          appended.push(selected);
+        }
       }
-    }
-    return { ok: true, value: undefined };
-  }),
+      return { ok: true, value: undefined };
+    },
+  ),
 }));
 
 vi.mock("../logging/subsystem.js", async (importOriginal) => {
@@ -28,7 +32,7 @@ vi.mock("../logging/subsystem.js", async (importOriginal) => {
 });
 
 const { recordGatewaySessionRunFailure } = await import("./session-run-error.js");
-const { WorkerTaskError } = await import("../infra/worker-task-error.js");
+const { WorkerTaskError } = await import("../infra/worker-task-pool.js");
 
 const target = {
   agentId: "main",
@@ -49,10 +53,8 @@ describe("the busy refusal log line", () => {
       target,
       runId: "run-typed",
       source: "chat.send",
-      error: new WorkerTaskError("worker task did not start in time", "overloaded", {
-        pool: "Session model context",
-        queuedMs: 15_003,
-        runMs: 0,
+      error: new WorkerTaskError("worker task did not start in time", "timeout", {
+        timing: { pool: "Session model context", queuedMs: 15_003, runMs: 0 },
       }),
     });
     expect(busyLog.warn).toHaveBeenCalledOnce();
@@ -69,7 +71,7 @@ describe("the busy refusal log line", () => {
       runId: "run-text",
       source: "session-lifecycle",
       error:
-        "WorkerTaskError: worker task capacity reached [readers 64/64] (pool=Session history admission, queued 0 ms, running 0 ms)",
+        "WorkerTaskError: worker task capacity reached [readers 128/128] (pool=Session history admission, queued 0 ms, running 0 ms)",
     });
     expect(appended).toEqual([
       expect.objectContaining({
@@ -80,19 +82,37 @@ describe("the busy refusal log line", () => {
     ]);
     const line = busyLog.warn.mock.calls[0]?.[0] as string;
     expect(line).toContain("source=session-lifecycle pool=Session history admission");
-    expect(line).toContain("[readers 64/64]");
+    expect(line).toContain("[readers 128/128]");
+  });
+
+  it("names the pool that refused at its own admission", async () => {
+    await recordGatewaySessionRunFailure({
+      target,
+      runId: "run-capacity",
+      source: "subagent-registry",
+      error: new Error("turn stopped", {
+        cause: new WorkerTaskError(
+          "worker task capacity reached [pool pending tasks: pendingTasks=1 maxPendingTasks=1 inputBytes=8]",
+          "overloaded",
+          { timing: { pool: "Session model context", queuedMs: 0, runMs: 0 } },
+        ),
+      }),
+    });
+    const line = busyLog.warn.mock.calls[0]?.[0] as string;
+    expect(line).toContain("source=subagent-registry pool=Session model context queuedMs=0");
+    expect(line).toContain("pendingTasks=1 maxPendingTasks=1");
   });
 
   it("still logs a busy refusal whose pool is unknown", async () => {
     await recordGatewaySessionRunFailure({
       target,
       runId: "run-gateway",
-      source: "chat-restart-recovery",
-      error: "The gateway is busy. Please try again in a moment.",
+      source: "restart-resume",
+      error: "The server is busy. Please try again in a moment.",
     });
     const line = busyLog.warn.mock.calls[0]?.[0] as string;
-    expect(line).toContain("source=chat-restart-recovery pool=unknown");
-    expect(line).toContain("The gateway is busy");
+    expect(line).toContain("source=restart-resume pool=unknown queuedMs=unknown runMs=unknown");
+    expect(line).toContain("The server is busy");
   });
 
   it("logs nothing when the run already has its notice", async () => {
@@ -111,10 +131,16 @@ describe("the busy refusal log line", () => {
     await recordGatewaySessionRunFailure({
       target,
       runId: "run-other",
-      source: "subagent-registry",
+      source: "followup-runner",
       error: "provider rejected the request",
     });
-    expect(appended).toHaveLength(1);
+    await recordGatewaySessionRunFailure({
+      target,
+      runId: "run-worker-failed",
+      source: "followup-runner",
+      error: new WorkerTaskError("handler failure", "failed"),
+    });
+    expect(appended).toHaveLength(2);
     expect(busyLog.warn).not.toHaveBeenCalled();
   });
 });

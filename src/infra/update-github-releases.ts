@@ -4,7 +4,7 @@
 // Unset, nothing here runs and the npm registry stays the source.
 import { readProviderJsonResponse } from "../agents/provider-http-errors.js";
 import { buildTimeoutAbortSignal } from "../utils/fetch-timeout.js";
-import { cancelUnreadResponseBody } from "./http-body.js";
+import { cancelUnreadResponseBody } from "./http-response-body.js";
 import { compareOpenClawReleaseVersions } from "./npm-registry-spec.js";
 import { compareValidSemver, normalizeLegacyDotBetaVersion } from "./semver.js";
 import type { UpdateChannel } from "./update-channels.js";

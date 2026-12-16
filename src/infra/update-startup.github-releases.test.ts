@@ -1,57 +1,18 @@
 // Covers the startup update check reading a distribution's own GitHub releases instead of npm.
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readConfigMachineState } from "../state/config-machine-state.js";
-import { closeOpenClawStateDatabaseForTest } from "../state/openclaw-state-db.js";
-import { createTestGatewayScheduler } from "../test-utils/gateway-scheduler-clock.js";
-import {
-  createOpenClawTestState,
-  type OpenClawTestState,
-} from "../test-utils/openclaw-test-state.js";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { OpenClawTestState } from "../test-utils/openclaw-test-state.js";
 import type { UpdateCheckResult } from "./update-check.js";
+import {
+  closeUpdateFixtureDatabases,
+  resetUpdateFixtureModules,
+} from "./update-fixture.test-support.js";
+import { idleActiveWorkInspectors } from "./update-startup-suite.test-support.js";
 
 const {
-  checkTelemetryUpdateMock,
-  getRuntimeConfigMock,
-  refreshRemoteModelCatalogMock,
+  checkTelemetryUpdateMock: telemetry,
+  getRuntimeConfigMock: runtimeConfig,
   versionMock,
-} = vi.hoisted(() => ({
-  checkTelemetryUpdateMock: vi.fn<typeof import("./telemetry.js").checkTelemetryUpdate>(),
-  getRuntimeConfigMock: vi.fn(() => ({})),
-  refreshRemoteModelCatalogMock: vi.fn(async () => ({
-    status: "unchanged" as const,
-    providers: 1,
-    models: 1,
-    generatedAt: 1_753_500_000_000,
-  })),
-  versionMock: { value: "0.0.1-dev.103" },
-}));
-
-vi.mock("../config/config.js", () => ({ getRuntimeConfig: getRuntimeConfigMock }));
-vi.mock("./telemetry.js", () => ({ checkTelemetryUpdate: checkTelemetryUpdateMock }));
-vi.mock("../model-catalog/remote-refresh.js", async () => ({
-  ...(await vi.importActual<typeof import("../model-catalog/remote-refresh.js")>(
-    "../model-catalog/remote-refresh.js",
-  )),
-  refreshRemoteModelCatalog: refreshRemoteModelCatalogMock,
-}));
-vi.mock("./openclaw-root.js", async () => ({
-  ...(await vi.importActual<typeof import("./openclaw-root.js")>("./openclaw-root.js")),
-  resolveOpenClawPackageRoot: vi.fn(async () => "/opt/openclaw"),
-}));
-vi.mock("./update-check.js", async () => ({
-  ...(await vi.importActual<typeof import("./update-check.js")>("./update-check.js")),
-  checkUpdateStatus: vi.fn(async (): Promise<UpdateCheckResult> => ({
-    root: "/opt/openclaw",
-    installKind: "package",
-    packageManager: "npm",
-  })),
-  resolveNpmChannelTag: vi.fn(async () => ({ tag: "latest", version: "2026.10.4" })),
-}));
-vi.mock("../version.js", () => ({
-  get VERSION() {
-    return versionMock.value;
-  },
-}));
+} = await vi.hoisted(() => import("./update-startup.test-support.js"));
 
 const RELEASES = [
   {
@@ -70,12 +31,20 @@ const RELEASES = [
 
 describe("update-startup with GitHub releases as the update source", () => {
   let testState: OpenClawTestState;
-  let scheduler: ReturnType<typeof createTestGatewayScheduler>;
+  let scheduler: ReturnType<
+    (typeof import("../test-utils/gateway-scheduler-clock.js"))["createTestGatewayScheduler"]
+  >;
+  let readConfigMachineState: (typeof import("../state/config-machine-state.js"))["readConfigMachineState"];
   const fetchMock = vi.fn(async () => new Response(JSON.stringify(RELEASES), { status: 200 }));
 
   beforeEach(async () => {
+    await resetUpdateFixtureModules();
+    versionMock.value = "0.0.1-dev.103";
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-10-18T10:00:00Z"));
+    const { createTestGatewayScheduler } = await import("../test-utils/gateway-scheduler-clock.js");
+    const { createOpenClawTestState } = await import("../test-utils/openclaw-test-state.js");
+    ({ readConfigMachineState } = await import("../state/config-machine-state.js"));
     scheduler = createTestGatewayScheduler("fake-timers");
     testState = await createOpenClawTestState({
       layout: "state-only",
@@ -88,34 +57,48 @@ describe("update-startup with GitHub releases as the update source", () => {
         VITEST: undefined,
       },
     });
-    checkTelemetryUpdateMock.mockReset().mockResolvedValue({ version: "2026.10.4" });
+    runtimeConfig.mockReset().mockReturnValue({});
+    telemetry.mockReset().mockResolvedValue({ version: "2026.10.4" });
+    const { resolveOpenClawPackageRoot } = await import("./openclaw-root.js");
+    const { checkUpdateStatus, resolveNpmChannelTag } = await import("./update-check.js");
+    vi.mocked(resolveOpenClawPackageRoot).mockResolvedValue("/opt/openclaw");
+    vi.mocked(checkUpdateStatus).mockResolvedValue({
+      root: "/opt/openclaw",
+      installKind: "package",
+      packageManager: "npm",
+    } satisfies UpdateCheckResult);
+    vi.mocked(resolveNpmChannelTag)
+      .mockReset()
+      .mockResolvedValue({ tag: "latest", version: "2026.10.4" });
     fetchMock.mockClear();
     vi.stubGlobal("fetch", fetchMock);
-    const { resetUpdateAvailableStateForTest } = await import("./update-startup.js");
-    resetUpdateAvailableStateForTest(scheduler);
+    const { createGatewayUpdateLifecycle } = await import("./update-check-lifecycle.js");
+    createGatewayUpdateLifecycle(scheduler);
   });
 
   afterEach(async () => {
-    const { resetUpdateAvailableStateForTest } = await import("./update-startup.js");
-    resetUpdateAvailableStateForTest(scheduler);
     await scheduler.stop();
     vi.unstubAllGlobals();
     vi.useRealTimers();
-    closeOpenClawStateDatabaseForTest();
+    await closeUpdateFixtureDatabases();
+    vi.restoreAllMocks();
     await testState.cleanup();
   });
+
+  afterAll(closeUpdateFixtureDatabases);
 
   async function runCheck(cfg: Record<string, unknown>) {
     const { runGatewayUpdateCheck } = await import("./update-startup.js");
     const { resolveNpmChannelTag } = await import("./update-check.js");
+    const autoRun = await import("./update-startup-auto-run.js");
+    const runAutoUpdate = vi.spyOn(autoRun, "runAutoUpdateCommand");
     const log = { info: vi.fn() };
-    const runAutoUpdate = vi.fn();
     await runGatewayUpdateCheck({
       getConfig: () => cfg,
       log,
       isNixMode: false,
       allowInTests: true,
-      runAutoUpdate,
+      activeWorkInspectors: idleActiveWorkInspectors(),
     });
     return { log, runAutoUpdate, resolveNpmChannelTag: vi.mocked(resolveNpmChannelTag) };
   }
@@ -141,13 +124,9 @@ describe("update-startup with GitHub releases as the update source", () => {
 
   it("stays quiet when the running build is the newest release", async () => {
     versionMock.value = "0.0.1-dev.104";
-    try {
-      const { log } = await runCheck({ update: { channel: "stable" } });
-      const notices = log.info.mock.calls.map((call) => String(call[0]));
-      expect(notices.some((line) => line.startsWith("update available"))).toBe(false);
-    } finally {
-      versionMock.value = "0.0.1-dev.103";
-    }
+    const { log } = await runCheck({ update: { channel: "stable" } });
+    const notices = log.info.mock.calls.map((call) => String(call[0]));
+    expect(notices.some((line) => line.startsWith("update available"))).toBe(false);
   });
 
   it("never hands a release to the package auto-updater", async () => {

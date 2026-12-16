@@ -193,7 +193,7 @@ test("the E2E runtime is prepared once and the opted-in patches share one runner
     assert.match(green.stdout, /held=4 of 4/);
     assert.equal(
       fs.readFileSync(path.join(root, "pnpm-runs"), "utf8"),
-      "exec vitest run src/bare.e2e.test.ts prebuilt=none\n",
+      "exec node --js-base-64 node_modules/vitest/vitest.mjs run src/bare.e2e.test.ts prebuilt=none\n",
     );
     assert.equal(fs.readFileSync(path.join(root, "setup-runs"), "utf8"), "x");
     const runs = fs
@@ -304,7 +304,9 @@ test("a patch without a runner keeps bare Vitest and never touches the repositor
     assert.match(r.stdout, /held=1 of 1/);
     assert.equal(
       fs.readFileSync(path.join(root, "pnpm-runs"), "utf8"),
-      "exec vitest run " + files.join(" ") + " prebuilt=none\n",
+      "exec node --js-base-64 node_modules/vitest/vitest.mjs run " +
+        files.join(" ") +
+        " prebuilt=none\n",
     );
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
@@ -362,7 +364,7 @@ test("bare-Vitest patches share one start and run each listed file once", () => 
     assert.match(r.stdout, /held=2 of 2/);
     assert.equal(
       fs.readFileSync(path.join(root, "pnpm-runs"), "utf8"),
-      "exec vitest run src/one.test.ts src/shared.test.ts src/two.test.ts prebuilt=none\n",
+      "exec node --js-base-64 node_modules/vitest/vitest.mjs run src/one.test.ts src/shared.test.ts src/two.test.ts prebuilt=none\n",
     );
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
@@ -493,12 +495,10 @@ test("the parts run every file exactly once between them, and only the E2E part 
       .readFileSync(path.join(root, "pnpm-runs"), "utf8")
       .trim()
       .split("\n")
-      .flatMap((line) =>
-        line
-          .replace(/ prebuilt=.*$/, "")
-          .split(" ")
-          .slice(3),
-      );
+      .flatMap((line) => {
+        const words = line.replace(/ prebuilt=.*$/, "").split(" ");
+        return words.slice(words.indexOf("run") + 1);
+      });
     assert.deepEqual(bare.sort(), [...files.bare].sort());
     const repoRuns = fs
       .readFileSync(path.join(root, "runner-runs"), "utf8")
