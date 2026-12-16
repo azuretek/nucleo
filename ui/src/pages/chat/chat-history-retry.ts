@@ -83,7 +83,7 @@ export function classifyChatRequestSlowness(
   if (error instanceof GatewayRequestError) {
     return { cause: "gateway" };
   }
-  return client?.connected && client.needsWakeReconnect === false
+  return client?.connected && !client.needsWakeReconnect
     ? { cause: "gateway", reason: "noAnswer" }
     : { cause: "network" };
 }

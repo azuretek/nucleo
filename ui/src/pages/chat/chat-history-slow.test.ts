@@ -223,7 +223,7 @@ describe("the slow-read status in the chat view", () => {
     );
     expect(cancel).toBeDefined();
     cancel!.click();
-    await flush();
+    flush();
     expect(container.querySelector(".chat-history-error--inline")).toBeNull();
     expect(container.querySelector(".chat-thread")).not.toBeNull();
   });

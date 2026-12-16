@@ -144,17 +144,14 @@ export function createSharedHistoryReads<T>(options: {
         }
       };
       const received = receive(read, params);
-      let operation: Promise<T>;
-      try {
-        operation = start({
+      // An async wrapper calls start synchronously and turns a synchronous throw into a rejection.
+      const operation = (async () =>
+        start({
           signal: read.controller.signal,
           started: () => {
             read.startedVersion ??= options.currentVersion();
           },
-        });
-      } catch (error) {
-        operation = Promise.reject(error);
-      }
+        }))();
       void operation.then(
         (value) => {
           forget();

@@ -225,10 +225,10 @@ export function requestSharedHistory(
       controller,
       isCurrent: () => [...consumers].some((entry) => entry.isCurrent()),
       request: attempt,
-      onRetry: (error, attempt, busyRetry) => {
+      onRetry: (error, attemptNumber, busyRetry) => {
         for (const entry of consumers) {
           if (entry.isCurrent()) {
-            entry.onRetry?.(error, attempt, busyRetry);
+            entry.onRetry?.(error, attemptNumber, busyRetry);
           }
         }
       },
