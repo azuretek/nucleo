@@ -351,8 +351,8 @@ const readers: Readers & ThisType<ReaderContext> = {
     (input) => ({ kind: "session-activity-summary-source", ...input }),
     (value) => value.source,
   ),
-  async run(prepare, inputBytes) {
-    return this.runRequest(prepare, inputBytes, (value) => value);
+  async run(prepare, inputBytes, signal) {
+    return this.runRequest(prepare, inputBytes, (value) => value, signal);
   },
   async readTranscript(input, signal) {
     const caller = input.caller ?? getSessionTranscriptHydrationCaller();
