@@ -38,22 +38,29 @@ function isSessionRouteData(data: unknown): boolean {
 const LOADING_PLACEHOLDER =
   ".skeleton, .loading-skeleton, .lazy-view-state--loading, [aria-busy='true']";
 
-function routeOutlet(): (Element & Partial<FirstScreenOutlet>) | null {
-  return typeof document === "undefined" ? null : document.querySelector("openclaw-router-outlet");
-}
+type RouteOutletRef = () => (HTMLElement & Partial<FirstScreenOutlet>) | null | undefined;
 
 /** The routed view is drawn once it has rendered content and shows no loading placeholder. */
-function routedViewDrawn(): boolean {
+function routedViewDrawn(routeOutlet: RouteOutletRef): boolean {
   const outlet = routeOutlet();
   if (!outlet) {
     return typeof document === "undefined";
   }
+  const rendered = outlet.getElementsByTagName("*");
   // A lazy page that has not rendered yet leaves the outlet nearly empty.
-  return outlet.getElementsByTagName("*").length >= 3 && !outlet.querySelector(LOADING_PLACEHOLDER);
+  if (rendered.length < 3) {
+    return false;
+  }
+  for (const element of rendered) {
+    if (element.matches(LOADING_PLACEHOLDER)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /** The outlet's own commit contract: true once its current destination is on screen. */
-function settleRoutedPresentation(): Promise<boolean> {
+function settleRoutedPresentation(routeOutlet: RouteOutletRef): Promise<boolean> {
   const outlet = routeOutlet();
   return typeof outlet?.settlePresentation === "function"
     ? outlet.settlePresentation()
@@ -98,14 +105,18 @@ export function holdBackgroundUntilFirstScreen<TClient extends FirstScreenClient
   router: FirstScreenRouter;
   /** Installs transcript priority before this hold hands a chat route to its pane. */
   beforeChatHandoff?: () => void;
+  /** The shell's routed outlet; absent until the shell mounts. */
+  routeOutlet?: RouteOutletRef;
   afterPaint?: (callback: () => void) => void;
   isDrawn?: () => boolean;
   settlePresentation?: () => Promise<boolean>;
   deadlineMs?: number;
 }): () => void {
   const afterPaint = params.afterPaint ?? afterNextPaint;
-  const isDrawn = params.isDrawn ?? routedViewDrawn;
-  const settlePresentation = params.settlePresentation ?? settleRoutedPresentation;
+  const routeOutlet: RouteOutletRef = params.routeOutlet ?? (() => null);
+  const isDrawn = params.isDrawn ?? (() => routedViewDrawn(routeOutlet));
+  const settlePresentation =
+    params.settlePresentation ?? (() => settleRoutedPresentation(routeOutlet));
   let released = false;
   let intentGeneration = 0;
   let currentIntent: (() => boolean) | null = null;

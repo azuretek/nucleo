@@ -283,6 +283,8 @@ export function bootstrapApplication(
       startsApplicationRouter &&
       sessionRefFromPath(applicationLocation.pathname, basePath) !== null,
     holdFirstScreen: startsApplicationRouter,
+    // Read only after the shell mounts, once the first screen can be drawn.
+    routeOutlet: () => shell?.routeOutlet,
   });
   const scopeUpgrade = createScopeUpgradeCapability(gateway);
   const sessions = createSessionCapability(gateway, agentSelection, {

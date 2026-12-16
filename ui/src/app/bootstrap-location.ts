@@ -311,6 +311,7 @@ export function subscribeForegroundRouteBootstrap({
   connectionBootstrap,
   initialChatRoute,
   holdFirstScreen = true,
+  routeOutlet,
   chatSubmissions,
 }: Pick<
   ApplicationContext,
@@ -320,6 +321,8 @@ export function subscribeForegroundRouteBootstrap({
   initialChatRoute: boolean;
   /** False when the application router does not start, so no first screen will draw. */
   holdFirstScreen?: boolean;
+  /** The mounted shell's routed outlet, read when the first screen is checked. */
+  routeOutlet?: () => ApplicationContext["routeOutlet"];
 }): () => void {
   connectionBootstrap.setForegroundRoute(initialChatRoute ? undefined : null);
   const bootPath = window.location.pathname;
@@ -377,6 +380,7 @@ export function subscribeForegroundRouteBootstrap({
             gateway,
             router,
             beforeChatHandoff: synchronize,
+            routeOutlet,
           }),
         ]
       : []),
