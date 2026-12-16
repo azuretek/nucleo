@@ -32,6 +32,14 @@ export function gatewayStartBusyError(): ErrorShape {
 }
 
 /**
+ * A pool refused the work at admission: it names itself, but the work never queued or ran, so
+ * "waited" would report a wait that did not happen.
+ */
+export function isAdmissionRefusal(timing: { queuedMs: number; runMs: number }): boolean {
+  return timing.queuedMs === 0 && timing.runMs === 0;
+}
+
+/**
  * Work that failed because a worker queue or a worker deadline was busy: a retryable answer that
  * names the pool and where the time went. Other worker failures are left to the caller.
  */
@@ -46,7 +54,9 @@ export function resolveWorkerBusyError(error: unknown, method?: string): ErrorSh
     return timing
       ? errorShape(
           ErrorCodes.UNAVAILABLE,
-          `The gateway is busy: ${timing.pool} work waited ${formatBusySeconds(timing.queuedMs)} and did not start. Please try again.`,
+          isAdmissionRefusal(timing)
+            ? `The gateway is busy: ${timing.pool} is full and did not accept the work. Please try again.`
+            : `The gateway is busy: ${timing.pool} work waited ${formatBusySeconds(timing.queuedMs)} and did not start. Please try again.`,
           {
             retryable: true,
             retryAfterMs: 1_000,

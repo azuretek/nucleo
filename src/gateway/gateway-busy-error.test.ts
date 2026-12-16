@@ -14,6 +14,35 @@ const stopped = new WorkerTaskError("worker task timed out", "timeout", {
 const databaseBusy = Object.assign(new Error("database is locked"), { errcode: 5 });
 
 describe("busy answers say why", () => {
+  // A pool that refuses work at its own admission names itself, but the work never queued or ran.
+  const refused = new WorkerTaskError(
+    "worker task capacity reached [pendingReaders]",
+    "overloaded",
+    {
+      timing: { pool: "Session history admission", queuedMs: 0, runMs: 0 },
+    },
+  );
+
+  it("says a pool was full rather than that refused work waited", () => {
+    expect(workerCapacityErrorShape(refused, "chat.history")).toMatchObject({
+      code: "UNAVAILABLE",
+      retryable: true,
+      message:
+        "The gateway is busy: Session history admission is full and did not accept the work. Please try again.",
+      details: {
+        method: "chat.history",
+        reason: "worker_queue",
+        pool: "Session history admission",
+      },
+    });
+    expect(resolveSessionHistoryUnavailable(refused)).toEqual({
+      message:
+        "session history is busy: Session history admission is full and did not accept the read; try again",
+      retryable: true,
+      details: { reason: "worker_queue", pool: "Session history admission", queuedMs: 0, runMs: 0 },
+    });
+  });
+
   it("says a history read waited in the worker queue and never started", () => {
     expect(resolveSessionHistoryUnavailable(queued)).toEqual({
       message:

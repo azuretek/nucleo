@@ -3,7 +3,11 @@ import { isSessionTranscriptProjectionUnavailableError } from "../config/session
 import { isSqliteLockError } from "../infra/sqlite-error-diagnostics.js";
 import { hasSqliteWorkerOutcomeUnknown } from "../infra/sqlite-worker-contract.js";
 import { WorkerTaskError } from "../infra/worker-task-pool.js";
-import { formatBusySeconds, readWorkerTaskTiming } from "./gateway-busy-error.js";
+import {
+  formatBusySeconds,
+  isAdmissionRefusal,
+  readWorkerTaskTiming,
+} from "./gateway-busy-error.js";
 
 /** Why a history read did not finish, so a client can say what is slow and offer Retry. */
 export type SessionHistoryUnavailableReason =
@@ -56,7 +60,9 @@ export function resolveSessionHistoryUnavailable(
     case "overloaded":
       return timing
         ? {
-            message: `session history is busy: the read waited ${formatBusySeconds(timing.queuedMs)} behind other reads and did not start; try again`,
+            message: isAdmissionRefusal(timing)
+              ? `session history is busy: ${timing.pool} is full and did not accept the read; try again`
+              : `session history is busy: the read waited ${formatBusySeconds(timing.queuedMs)} behind other reads and did not start; try again`,
             retryable: true,
             details: { reason: "worker_queue", ...timing },
           }
