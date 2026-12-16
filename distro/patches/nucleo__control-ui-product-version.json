@@ -1,0 +1,14 @@
+{
+  "branch": "nucleo/control-ui-product-version",
+  "carriedSince": "2026-10-20",
+  "pr": 138,
+  "prRepo": "fork",
+  "subject": "show the product version in Control UI navigation",
+  "featureOrFix": "Control UI bootstrap retains a separate product display through client normalization and shell navigation without changing the server compatibility version",
+  "tests": [
+    "src/gateway/control-ui-bootstrap-presentation.test.ts",
+    "ui/src/app/config.test.ts",
+    "ui/src/app/app-host.document-title.test.ts",
+    "ui/src/components/sidebar-build-chip.node.test.ts"
+  ]
+}

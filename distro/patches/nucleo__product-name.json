@@ -1,0 +1,16 @@
+{
+  "branch": "nucleo/product-name",
+  "carriedSince": "2026-10-18",
+  "pr": null,
+  "subject": "show Núcleo as the product name people see",
+  "featureOrFix": "the CLI, its banner and errors, and the Control UI show Núcleo, and the CLI installs as nucleo",
+  "tests": [
+    "src/cli/banner.test.ts",
+    "src/cli/program/help.test.ts",
+    "src/cli/program/error-output.test.ts",
+    "src/cli/failure-output.test.ts",
+    "src/cli/program/root-command-descriptions.test.ts",
+    "ui/src/app/app-host.document-title.test.ts",
+    "src/entry.version-fast-path.test.ts"
+  ]
+}

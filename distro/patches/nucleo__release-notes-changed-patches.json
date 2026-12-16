@@ -1,0 +1,10 @@
+{
+  "branch": "nucleo/release-notes-changed-patches",
+  "carriedSince": "2026-12-15",
+  "pr": null,
+  "subject": "name only the patches a dev release added, updated or removed",
+  "featureOrFix": "a dev release lists the patches added, updated or removed since the previous release, keyed by branch, with a link to the full manifest at its commit, and links a fork pull request to the fork rather than upstream",
+  "tests": [
+    "distro/scripts/release-notes.test.mjs"
+  ]
+}

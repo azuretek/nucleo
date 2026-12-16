@@ -6,12 +6,14 @@
 // it later the same check keeps passing. So each patch names the tests that encode its feature or fix,
 // and passing those tests is the acceptance criterion, never "our diff applied".
 //
-// Usage: node scripts/patch-tests.mjs <checkout> [patchNumber]
+// Usage: node scripts/patch-tests.mjs <checkout> [branch] [--list]
+//   --list   resolve every patch's tests against the checkout and print the runs, running nothing
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parsePart, sliceFiles } from "./gate-parts.mjs";
+import { loadManifest } from "./manifest.mjs";
 
 // The manifest is found rather than assumed: this script runs both from the skill that owns it
 // and from a copy inside a checkout, and a relative path only works from one of those.
@@ -32,16 +34,21 @@ function findManifest(checkoutArg) {
   console.error("no nucleo.json found; tried:\n  " + candidates.join("\n  "));
   return process.exit(2);
 }
-const checkoutArg = process.argv[2];
-const manifest = JSON.parse(readFileSync(findManifest(checkoutArg), "utf8"));
+const LIST = process.argv.includes("--list");
+const [checkoutArg, onlyBranch] = process.argv.slice(2).filter((arg) => arg !== "--list");
+const manifest = loadManifest(findManifest(checkoutArg));
 const checkout = checkoutArg || manifest.checkout;
-const only = process.argv[3] ? Number(process.argv[3]) : null;
+const only = onlyBranch || null;
 if (!existsSync(checkout)) {
   console.error("checkout not found: " + checkout);
   process.exit(2);
 }
 
-const patches = manifest.patches.filter((p) => (only ? p.n === only : true));
+const patches = manifest.patches.filter((p) => (only ? p.branch === only : true));
+if (only && !patches.length) {
+  console.error("no carried patch on branch " + only);
+  process.exit(2);
+}
 let held = 0;
 const missing = [];
 
@@ -78,8 +85,7 @@ const PREPARE_MS = 45 * 60 * 1000;
 // the budget its patches had between them, so sharing a start never tightens or loosens the bound.
 const PER_PATCH_MS = 10 * 60 * 1000;
 const repoRunner = ["scripts/tsx.mjs", "scripts/test-projects.mts"];
-const report = (p, mark, text) =>
-  console.log(String(p.n).padStart(2) + " " + p.branch.padEnd(46) + mark + " " + text);
+const report = (p, mark, text) => console.log(p.branch.padEnd(46) + mark + " " + text);
 const timeoutNote = (ms) =>
   console.log(
     "     timed out after " +
@@ -182,6 +188,37 @@ for (const run of runs) {
       run.patches.push(r.p);
     }
   }
+}
+
+// A listing proves every patch's declared tests resolve in this tree and shows which run would carry
+// them, without starting a runner.
+if (LIST) {
+  for (const { p, files } of nodePatches) {
+    report(p, " LIST ", "node --test, " + files.length + " file(s)");
+  }
+  for (const run of runs) {
+    console.log(
+      "   " +
+        run.label +
+        ": " +
+        run.files.length +
+        " file(s) for " +
+        run.patches.length +
+        " patch(es)",
+    );
+    for (const p of run.patches) {
+      report(p, " LIST ", run.label);
+    }
+  }
+  console.log(
+    "== patch tests listed=" +
+      (nodePatches.length + runnerPatches.length + held) +
+      " of " +
+      patches.length +
+      (missing.length ? "; not resolvable: " + missing.join(", ") : "") +
+      " ==",
+  );
+  process.exit(missing.length ? 1 : 0);
 }
 
 // The E2E runtime is prepared only where an E2E file runs, once, and every repository-runner run

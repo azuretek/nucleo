@@ -1,0 +1,11 @@
+{
+  "branch": "nucleo/update-source",
+  "carriedSince": "2026-10-18",
+  "pr": null,
+  "subject": "read update notices from Núcleo's own releases",
+  "featureOrFix": "with OPENCLAW_UPDATE_GITHUB_REPO set, which the Núcleo image sets, the gateway's update check and update status read that repository's GitHub releases instead of the openclaw npm package, name the release page, and never hand a release to the package auto-updater",
+  "tests": [
+    "src/infra/update-github-releases.test.ts",
+    "src/infra/update-startup.github-releases.test.ts"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "branch": "fix/lobster-llm-adapter-current",
+  "carriedSince": "2026-10-18",
+  "pr": 161344,
+  "prRepo": "upstream",
+  "subject": "Lobster runs native LLM stages in embedded workflows",
+  "featureOrFix": "Lobster runs native LLM stages in embedded workflows",
+  "tests": [
+    "extensions/lobster/src/lobster-runner.embedded-llm.test.ts",
+    "extensions/lobster/src/lobster-tool.embedded-llm.test.ts",
+    "extensions/lobster/src/lobster-checkpoint-provenance.test.ts",
+    "extensions/lobster/src/lobster-gateway-scope.test.ts"
+  ]
+}

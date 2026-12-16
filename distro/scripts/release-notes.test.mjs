@@ -38,6 +38,21 @@ test("a changed manifest entry is updated, and a renumbered one is not", () => {
   assert.deepEqual(removed, []);
 });
 
+test("a patch moved into its own file is not updated by the move", () => {
+  // Before the split an entry carried a number and left prRepo out for an upstream PR; its file
+  // has no number, says "upstream", and records the date it was first carried.
+  const before = { ...b, n: 2 };
+  const { n, ...rest } = before;
+  const after = { ...rest, prRepo: "upstream", carriedSince: "2026-10-18" };
+  assert.equal(n, 2);
+  assert.deepEqual(patchChanges([before], [after]), { added: [], updated: [], removed: [] });
+  const moved = { ...after, prRepo: "fork" };
+  assert.deepEqual(
+    patchChanges([before], [moved]).updated.map((p) => p.branch),
+    ["fix/b"],
+  );
+});
+
 test("the previous release is the newest other tag, dev or full, never a draft", () => {
   const releases = [
     { tagName: "v0.0.1-dev.135.3a97e0e503", createdAt: "2026-12-10T00:00:00Z" },
@@ -49,7 +64,7 @@ test("the previous release is the newest other tag, dev or full, never a draft",
   assert.equal(previousReleaseTag([], "x"), null);
 });
 
-test("the notes list only what changed and link the full manifest", () => {
+test("the notes list only what changed and link the full patch list", () => {
   const lines = patchSection({
     repo: "owner/fork",
     head: "abc123",
@@ -64,7 +79,7 @@ test("the notes list only what changed and link the full manifest", () => {
   assert.doesNotMatch(text, /- fix a/);
   assert.doesNotMatch(text, /### Removed/);
   assert.match(text, /carries 3 patches in all/);
-  assert.match(text, /blob\/abc123\/distro\/nucleo\.json/);
+  assert.match(text, /tree\/abc123\/distro\/patches\)/);
 });
 
 test("no change says so, and a moved pin is named", () => {

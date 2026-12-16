@@ -1,0 +1,15 @@
+{
+  "branch": "fix/e2e-built-runtime-typed",
+  "carriedSince": "2026-10-18",
+  "pr": 150246,
+  "prRepo": "upstream",
+  "runner": "repo",
+  "subject": "run the retry-after e2e against the built runtime",
+  "featureOrFix": "run the retry-after e2e against the built runtime",
+  "tests": [
+    "src/agents/embedded-agent-runner.retry-after-failover.e2e.test.ts",
+    "test/scripts/tsdown-config.test.ts",
+    "test/scripts/tsgo-core-test-dist-build.test.ts",
+    "test/scripts/tsgo-core-test-shards.test.ts"
+  ]
+}

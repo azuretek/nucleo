@@ -1,0 +1,14 @@
+{
+  "branch": "nucleo/claude-subscription-keeper",
+  "carriedSince": "2026-10-20",
+  "pr": null,
+  "subject": "opt-in Claude CLI subscription credential keeper",
+  "featureOrFix": "an explicitly enabled Linux keeper lets Claude CLI exclusively refresh subscription credentials and synchronizes access-only material through a revocable provider-bound Gateway service capability, with single-flight, backoff, quota-aware health and no paid fallback",
+  "tests": [
+    "extensions/anthropic/subscription-keeper.test.ts",
+    "extensions/anthropic/subscription-keeper-linux.test.ts",
+    "src/plugins/services.token-import.test.ts",
+    "src/plugins/services.token-import.integration.test.ts",
+    "src/gateway/model-auth-refresh.subscription.test.ts"
+  ]
+}

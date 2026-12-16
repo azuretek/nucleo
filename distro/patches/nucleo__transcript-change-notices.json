@@ -1,0 +1,11 @@
+{
+  "branch": "nucleo/transcript-change-notices",
+  "carriedSince": "2026-12-07",
+  "pr": null,
+  "runner": "repo",
+  "subject": "never let a newer session notice erase one that says the transcript changed",
+  "featureOrFix": "sessions.changed notices for one session are coalesced for 100 ms and the newest reason used to replace the waiting one, so a rename or other row change landing right after a busy turn's failure notice turned chat.dispatch-error into patch and the open chat never reread its transcript, leaving the turn without Retry and Cancel until a reload; a waiting notice whose reason says the transcript changed is now published first with its own reason, the set of such reasons lives in one module the publisher and the Control UI share, and repeated notices of one kind still fold into one",
+  "tests": [
+    "src/gateway/server-methods/session-change-event.transcript.test.ts"
+  ]
+}

@@ -21,10 +21,11 @@ import { fileURLToPath } from "node:url";
 import { nextDevBuildNumber, tagNamesFromLsRemote } from "./build-number.mjs";
 import { lintCommands } from "./gate-parts.mjs";
 import { failureReport, failureSummary, workflowCommands } from "./gate-report.mjs";
+import { loadManifest, patchesAtCommit } from "./manifest.mjs";
 import { patchSection, previousReleaseTag } from "./release-notes.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const MANIFEST = JSON.parse(readFileSync(join(HERE, "..", "nucleo.json"), "utf8"));
+const MANIFEST = loadManifest(join(HERE, "..", "nucleo.json"));
 // ★ This file lives in a PUBLIC repository, so no host path may be committed: it would
 // leak the machine, and publish-scan refuses it. Anything that differs by host comes
 // from a gitignored nucleo.local.json beside this file. A placeholder that survives
@@ -229,7 +230,7 @@ function sync() {
     // dozens of commits left to upstream and the landing check refuses an assembly that is correct.
     const base = gitTry(["merge-base", MANIFEST.pinnedCommit, ref]);
     if (!base.ok) {
-      log("  " + p.n + " " + p.branch + ": NO MERGE BASE, skipped");
+      log("  " + p.branch + ": NO MERGE BASE, skipped");
       failed++;
       continue;
     }
@@ -352,7 +353,7 @@ function sync() {
       applied++;
       if (pid) appliedPatchIds.add(pid);
     }
-    log("  " + String(p.n).padStart(2) + " " + p.branch + ": done");
+    log("  " + p.branch + ": done");
   }
 
   const dupes = duplicateTopLevelDeclarations();
@@ -515,7 +516,7 @@ function verify() {
           .filter(Boolean)
       : [];
     if (!commits.length) {
-      log(`  ??   ${p.n} ${p.branch}: no commits found`);
+      log(`  ??   ${p.branch}: no commits found`);
       bad++;
       continue;
     }
@@ -569,16 +570,16 @@ function verify() {
     // criterion the manifest carries for every patch.
     const featureOrFix = Array.isArray(p.tests) && p.tests.length ? p.featureOrFix : "";
     if (absent === 0) {
-      log(`  ok      ${p.n} ${p.branch} (${mine} carried, ${theirs} left to upstream)`);
+      log(`  ok      ${p.branch} (${mine} carried, ${theirs} left to upstream)`);
       ok++;
     } else if (featureOrFix) {
       log(
-        `  partial ${p.n} ${p.branch}: ${absent} added line(s) not in the tree, upstream preferred there; acceptance is the feature or fix: ${featureOrFix}`,
+        `  partial ${p.branch}: ${absent} added line(s) not in the tree, upstream preferred there; acceptance is the feature or fix: ${featureOrFix}`,
       );
       partial++;
     } else {
       log(
-        `  FAIL    ${p.n} ${p.branch}: ${absent} added line(s) absent from a CARRIED patch and it names no feature or fix`,
+        `  FAIL    ${p.branch}: ${absent} added line(s) absent from a CARRIED patch and it names no feature or fix`,
       );
       bad++;
     }
@@ -975,8 +976,19 @@ function previousManifest(tag) {
   const file = commit.ok ? gitTry(["show", commit.out + ":distro/nucleo.json"]) : { ok: false };
   if (!file.ok) return { previous: null, unreadableTag: prevTag };
   try {
-    const m = JSON.parse(file.out);
-    return { previous: { tag: prevTag, pinnedTag: m.pinnedTag, patches: m.patches || [] } };
+    // A release made before the split keeps its patches inside nucleo.json; a later one has a file each.
+    const { manifest: m, patches } = patchesAtCommit({
+      manifestText: file.out,
+      list: (dir) => {
+        const r = gitTry(["ls-tree", "--name-only", commit.out + ":" + dir]);
+        return r.ok ? r.out.split("\n").filter(Boolean) : null;
+      },
+      show: (path) => {
+        const r = gitTry(["show", commit.out + ":" + path]);
+        return r.ok ? r.out : null;
+      },
+    });
+    return { previous: { tag: prevTag, pinnedTag: m.pinnedTag, patches } };
   } catch {
     return { previous: null, unreadableTag: prevTag };
   }

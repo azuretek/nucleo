@@ -1,0 +1,11 @@
+{
+  "branch": "fix/catalog-startup-phase-trace",
+  "carriedSince": "2026-10-18",
+  "pr": 162144,
+  "prRepo": "upstream",
+  "subject": "name the startup phase that overruns the catalog deadline",
+  "featureOrFix": "name the startup phase that overruns the catalog deadline",
+  "tests": [
+    "src/gateway/server.catalog-startup.test.ts"
+  ]
+}

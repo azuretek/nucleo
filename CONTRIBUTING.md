@@ -2,7 +2,7 @@
 
 Núcleo is OpenClaw plus a patch series and the tooling that assembles, gates and builds it. A change belongs in one of two places:
 
-- **A change to OpenClaw's source is a patch**: a branch cut from the pinned release tag and listed in `distro/nucleo.json`. Fixes, performance work and the Núcleo rename all go this way.
+- **A change to OpenClaw's source is a patch**: a branch cut from the pinned release tag and described by its own file in `distro/patches/`. Fixes, performance work and the Núcleo rename all go this way.
 - **Distribution tooling and repository identity** (`distro/`, the `distro.yml` workflow, this file, the README, `SECURITY.md`, `VISION.md`, `CHANGELOG.md`) change directly on `main` through a pull request.
 
 Why it is built this way is [distro/docs/DESIGN.md](distro/docs/DESIGN.md). How to run the chain is [distro/docs/DISTRO.md](distro/docs/DISTRO.md). Where we are going is [VISION.md](VISION.md).
@@ -22,7 +22,7 @@ A pull request body carries three things: the problem, the change, and the evide
 1. **Cut the branch from the pinned release tag**, never from upstream `main`. A branch written against unreleased code cannot apply to a release. `sync` reports `authored_off_pin`, and 0 is the healthy number.
 2. **Fix it here first.** The patch lands in our tree and ships once it passes the gate. We never wait on upstream.
 3. **Then send upstream a version written against their `main`**, when upstream would want it: an issue and a pull request from a topic branch, filed on openclaw/openclaw and never against this fork. Upstream `main` is usually well past our pin, so this is often a separate port of the same change.
-4. **List it in `distro/nucleo.json`** with its upstream pull request (`null` when it is ours alone), the behaviour it exists for, and the tests that prove it.
+4. **Add its file to `distro/patches/`**, named after the branch, with its pull request (`null` while there is none) and whose it is, the date it is first carried, the behaviour it exists for, and the tests that prove it. `distro/docs/PATCHES.md` describes the file.
 5. **A patch is accepted on its behaviour, never on its diff being present.** Its tests fail without the change and pass with it, and the gate runs them on every build.
 
 A fix leaves the series once the release we pin includes it. Performance work and changes upstream does not want stay on purpose.

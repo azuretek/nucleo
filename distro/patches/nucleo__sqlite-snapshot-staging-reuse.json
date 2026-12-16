@@ -1,0 +1,12 @@
+{
+  "branch": "nucleo/sqlite-snapshot-staging-reuse",
+  "carriedSince": "2026-10-18",
+  "pr": 155959,
+  "prRepo": "upstream",
+  "subject": "reuse one staging directory across snapshot retries",
+  "featureOrFix": "a retried read-only state snapshot reuses one staging directory",
+  "tests": [
+    "src/infra/sqlite-readonly-location.copy.test.ts",
+    "src/infra/sqlite-readonly-location.test.ts"
+  ]
+}

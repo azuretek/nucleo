@@ -10,10 +10,12 @@
 //
 // Usage: node scripts/port.mjs <checkout> [worktreeDir]
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { loadManifest } from "./manifest.mjs";
 
-const manifest = JSON.parse(readFileSync(new URL("../nucleo.json", import.meta.url), "utf8"));
+const manifest = loadManifest(fileURLToPath(new URL("../nucleo.json", import.meta.url)));
 const checkout = process.argv[2] || manifest.checkout;
 const probe = process.argv[3] || "/tmp/nucleo-port-probe";
 if (!existsSync(checkout)) {
@@ -76,16 +78,7 @@ for (const p of manifest.patches) {
     }
     spawnSync("sh", ["-c", 'find . -name "*.rej" -not -path "./.git/*" -delete'], { cwd: probe });
   }
-  console.log(
-    "  " +
-      String(p.n).padStart(2) +
-      " " +
-      p.branch.padEnd(46) +
-      " ours=" +
-      commits.length +
-      " points=" +
-      rejects,
-  );
+  console.log("  " + p.branch.padEnd(46) + " ours=" + commits.length + " points=" + rejects);
 }
 console.log(
   "== our commits=" +

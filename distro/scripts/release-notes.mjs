@@ -2,20 +2,26 @@
 //
 // The notes used to list every carried patch on every build, so a reader could not tell which patches a
 // build actually brought. Now a release names the patches added, updated or removed since the release
-// before it, and links the full manifest at its own commit for anyone who wants the whole list. A patch
-// is identified by its branch, because its number is renumbered as patches land and leave. A patch is
-// updated when its manifest entry changed: its subject, what it fixes, its tests, its upstream PR or its
-// test runner.
+// before it, and links the full patch list at its own commit for anyone who wants the whole list. A
+// patch is identified by its branch, which is its only identity. A patch is updated when its entry
+// changed: its subject, what it fixes, its tests, its PR and where that PR lives, or its test runner.
+// The date it was first carried orders the series and is not a change to the patch.
 
-const COMPARED = ["subject", "featureOrFix", "tests", "pr", "runner"];
+const COMPARED = ["subject", "featureOrFix", "tests", "pr", "prRepo", "runner"];
 
 function entryKey(patch) {
   return patch.branch || patch.subject;
 }
 
+// Entries written before `prRepo` was required left it out for upstream pull requests.
+function compared(patch, field) {
+  if (field === "prRepo") return patch.pr ? (patch.prRepo ?? "upstream") : null;
+  return patch[field] ?? null;
+}
+
 function sameEntry(a, b) {
   return COMPARED.every(
-    (field) => JSON.stringify(a[field] ?? null) === JSON.stringify(b[field] ?? null),
+    (field) => JSON.stringify(compared(a, field)) === JSON.stringify(compared(b, field)),
   );
 }
 
@@ -42,8 +48,9 @@ export function previousReleaseTag(releases, excludeTag) {
   return candidates.length ? candidates[0].tagName : null;
 }
 
-// A patch's `pr` is upstream's pull request unless its entry says `"prRepo": "fork"`: the number alone
-// cannot tell them apart, and linking fork PR #200 to upstream #200 named an unrelated change.
+// A patch's `prRepo` says whose pull request `pr` is, "upstream" or "fork": the number alone cannot
+// tell them apart, and linking fork PR #200 to upstream #200 named an unrelated change. Entries from
+// before `prRepo` was required meant upstream when they left it out.
 function patchLine(p, repo) {
   if (!p.pr) return "- " + p.subject;
   const [label, base] =
@@ -72,7 +79,7 @@ function removedLine(p, repo, retired) {
  */
 export function patchSection({ repo, head, pinnedTag, patches, previous, unreadableTag, retired }) {
   const manifestLink =
-    "[distro/nucleo.json](https://github.com/" + repo + "/blob/" + head + "/distro/nucleo.json)";
+    "[distro/patches](https://github.com/" + repo + "/tree/" + head + "/distro/patches)";
   const lines = [];
   if (!previous) {
     const why = unreadableTag

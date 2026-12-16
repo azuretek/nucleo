@@ -1,0 +1,10 @@
+{
+  "branch": "fix/distro-not-upstream-source",
+  "carriedSince": "2026-10-18",
+  "pr": null,
+  "subject": "the fork tooling tree is not scanned as upstream source",
+  "featureOrFix": "the fork tooling tree is not scanned as upstream source",
+  "tests": [
+    "distro/scripts/duplicate-source.test.mjs"
+  ]
+}
