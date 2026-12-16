@@ -21,7 +21,15 @@ const sessionKey = "agent:main:census-conversation";
 const transcriptText = "The route census conversation.";
 
 // Answers in the shape a screen reads where the default mock has none, so every route can draw.
+// The default config.schema answer is empty, which no Gateway sends: a page that reads after it
+// finds no schema and asks again, a duplicate the census would blame on the route.
 const censusResponses = {
+  "config.schema": {
+    schema: { type: "object", properties: {} },
+    uiHints: {},
+    version: "census",
+    generatedAt: "2026-01-01T00:00:00.000Z",
+  },
   "plugins.catalog.browse": { items: [] },
   "plugins.catalog.categories": { categories: [] },
   "transcripts.list": { sessions: [], nextCursor: null },
