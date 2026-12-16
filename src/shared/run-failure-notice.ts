@@ -21,7 +21,26 @@ export type RunFailureNotice = {
   summary: string;
   summaryAsTitle?: true;
   cause?: RunFailureCause;
+  /** The Gateway was too busy to start the turn; it is saved and can be retried or cancelled. */
+  retryable?: true;
 };
+
+/** The transcript notice that records the user's Retry or Cancel for a failed turn. */
+export const FAILED_TURN_RESOLUTION_TYPE = "run-failed-resolution";
+
+export type FailedTurnResolution = { runId: string; action: "retry" | "cancel" };
+
+/** The run and the answer a failed-turn resolution notice records. */
+export function readFailedTurnResolution(message: unknown): FailedTurnResolution | undefined {
+  const entry = asOptionalRecord(message);
+  const details = asOptionalRecord(entry?.details);
+  return entry?.customType === FAILED_TURN_RESOLUTION_TYPE &&
+    typeof details?.runId === "string" &&
+    details.runId.trim() &&
+    (details.action === "retry" || details.action === "cancel")
+    ? { runId: details.runId, action: details.action }
+    : undefined;
+}
 
 // Provider ids and failover reason codes are short identifiers; anything longer is not one.
 const readCauseField = (value: unknown) =>
@@ -73,5 +92,6 @@ export function readRunFailureNotice(
     summary,
     ...(notice.summaryAsTitle === true ? { summaryAsTitle: true } : {}),
     ...(cause ? { cause } : {}),
+    ...(notice.retryable === true ? { retryable: true } : {}),
   };
 }

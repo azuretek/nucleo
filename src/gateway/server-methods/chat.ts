@@ -10,6 +10,7 @@ import { acquireSessionActorStorage } from "../../config/sessions/session-actor-
 import { runWithSessionActorStorage } from "../../config/sessions/session-actor-storage-binding.js";
 import { isIncognitoSessionKey } from "../../routing/session-key.js";
 import { chatVideoUploadLimit } from "../chat-attachment-policy.js";
+import { chatFailedTurnHandlers } from "./chat-failed-turn.js";
 import { chatHistoryHandlers } from "./chat-history-handler.js";
 import { injectGatewayAssistantMessage } from "./chat-inject.js";
 import { chatMessageGetHandlers } from "./chat-message-get-handler.js";
@@ -70,6 +71,7 @@ export const chatHandlers: GatewayRequestHandlers = {
   ...chatPendingInputsDismissHandlers,
   ...chatPendingInputsOwnHandlers,
   ...chatSteerNowHandlers,
+  ...chatFailedTurnHandlers,
   "chat.toolTitles": async ({ params, respond }) => {
     if (!assertValidParams(params, validateChatToolTitlesParams, "chat.toolTitles", respond)) {
       return;

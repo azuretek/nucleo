@@ -508,6 +508,10 @@ function projectRunFailureNotices(
                   : {}),
                 ...(desktopSummary ? { desktopSummary } : {}),
                 ...(cause ? { cause } : {}),
+                // Only a busy refusal before the model ran is offered Retry and Cancel.
+                ...(details?.errorKind === "worker_busy" && details.retryable === true
+                  ? { retryable: true }
+                  : {}),
               },
             },
           ]

@@ -1,7 +1,10 @@
 import { asNullableRecord as asRecord } from "@openclaw/normalization-core/record-coerce";
 import type { ChatPendingInputsPage } from "../../../../packages/gateway-protocol/src/schema/logs-chat.js";
 import { readPluginNoticeView } from "../../../../src/shared/plugin-notice.js";
-import { readRunFailureNotice } from "../../../../src/shared/run-failure-notice.js";
+import {
+  readFailedTurnResolution,
+  readRunFailureNotice,
+} from "../../../../src/shared/run-failure-notice.js";
 import { readSkillWorkshopChangeNotice } from "../../../../src/shared/skill-workshop-change-notice.js";
 import { isOpenClawDeliveryMirrorAssistantMessage } from "../../../../src/shared/transcript-only-openclaw-assistant.js";
 import { t } from "../../i18n/index.ts";
@@ -256,6 +259,15 @@ export function projectChatSystemNotice(
   const runError = readRunFailureNotice(item.message, { audience: "desktop" });
   if (runError) {
     return notice(readMessage()?.timestamp ?? 0, { text: runError.summary, runError });
+  }
+  const failedTurnResolution = readFailedTurnResolution(item.message);
+  if (failedTurnResolution) {
+    return notice(readMessage()?.timestamp ?? 0, {
+      icon: "cpu",
+      label: t("common.system"),
+      text: extractTextCached(item.message)?.trim() ?? "",
+      failedTurnResolution,
+    });
   }
   // Persisted notices from before structured skill markers still carry the
   // Workshop writer's idempotency key. Keep their original text, not a guessed

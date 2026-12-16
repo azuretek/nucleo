@@ -87,6 +87,7 @@ export function createChatPaneRunRecoveryActions(
     | "handleSendChat"
     | "chatRunError"
     | "chatDismissedRunErrorId"
+    | "resolveFailedChatTurn"
   >,
   options: {
     canSend: boolean;
@@ -94,7 +95,7 @@ export function createChatPaneRunRecoveryActions(
     latestFailedRunId: () => string | undefined;
     onStartNewSession?: (summary: string) => Promise<boolean>;
   },
-): Pick<ChatProps, "onRetryRun" | "onStartNewSession" | "onDismissRunError"> {
+): Pick<ChatProps, "onRetryRun" | "onStartNewSession" | "onFailedTurn" | "onDismissRunError"> {
   const sessionKey = state.sessionKey;
   const ownsFailure = (runId: string) =>
     options.isCurrent() &&
@@ -118,6 +119,15 @@ export function createChatPaneRunRecoveryActions(
         ? (runId, summary) => {
             if (ownsFailure(runId)) {
               void options.onStartNewSession?.(summary);
+            }
+          }
+        : undefined,
+    // A busy refusal names its own run; the Gateway refuses it once it was answered or moved on.
+    onFailedTurn:
+      options.canSend && state.resolveFailedChatTurn
+        ? (runId, action) => {
+            if (options.isCurrent() && state.sessionKey === sessionKey && state.connected) {
+              void state.resolveFailedChatTurn?.(runId, action);
             }
           }
         : undefined,

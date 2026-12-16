@@ -1,5 +1,17 @@
 import { isSqliteLockError } from "../infra/sqlite-error-diagnostics.js";
 
+/** What the user sees when a turn could not start because the Gateway was busy. */
+export const WORKER_BUSY_SUMMARY =
+  "This message did not run because the Gateway was too busy to start it. It is saved: retry it or cancel it.";
+
+const WORKER_BUSY_TEXT =
+  /\bworker task (?:timed out|did not start in time|capacity reached)\b|\bThe Gateway is busy\b/iu;
+
+/** Lifecycle events and session rows carry a busy refusal as text, not as its typed error. */
+export function isWorkerBusyFailureText(text: string): boolean {
+  return WORKER_BUSY_TEXT.test(text);
+}
+
 export const STATE_CONTENTION_SUMMARY =
   "Your request was interrupted while the server was busy. Check its status before trying again.";
 

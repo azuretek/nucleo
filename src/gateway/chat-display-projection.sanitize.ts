@@ -21,6 +21,7 @@ import {
   readTerminalSourceReplyDeliveryMirror,
   resolveAssistantMessagePhase,
 } from "../shared/chat-message-content.js";
+import { readFailedTurnResolution } from "../shared/run-failure-notice.js";
 import { findNativeToolMarkerTextBlocks } from "../shared/text/native-tool-marker.js";
 import {
   isToolHistoryBlockType,
@@ -514,6 +515,9 @@ export function sanitizeChatHistoryMessage(
       readRecord(entry.details)?.errorKind === "state_contention"
         ? { errorKind: "state_contention", diagnostic: STATE_CONTENTION_DIAGNOSTIC }
         : undefined;
+    // A failed-turn answer names only its run and the choice, so clients retire the actions.
+    const failedTurnResolution =
+      entry.role === "custom" ? readFailedTurnResolution(entry) : undefined;
     const modelChange =
       entry.role === "custom" && entry.customType === "session-model-change"
         ? readRecord(entry.details)
@@ -530,6 +534,7 @@ export function sanitizeChatHistoryMessage(
       conflictDetails ??
       toolResultDetails?.details ??
       runFailureDetails ??
+      failedTurnResolution ??
       modelChangeDetails ??
       (typeof projectName === "string" ? { projectName } : undefined);
     if (projectedDetails) {

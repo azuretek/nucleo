@@ -242,6 +242,10 @@ export const validateChatSteerNowParams = createProtocolValidator(
   S.ChatSteerNowParamsSchema,
   Checks.isChatSteerNowParams,
 );
+export const validateChatFailedTurnParams = createProtocolValidator(
+  S.ChatFailedTurnParamsSchema,
+  Checks.isChatFailedTurnParams,
+);
 export const validateChatPredictParams = createProtocolValidator(
   S.ChatPredictParamsSchema,
   Checks.isChatPredictParams,

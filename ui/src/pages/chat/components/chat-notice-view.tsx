@@ -21,6 +21,16 @@ function FailureNotice(props: ChatNoticeProps) {
     const initialRunId = failure().runId;
     const initialSummary = failure().summary;
     const recovery = props.recovery;
+    // A busy refusal is saved; the Gateway decides whether it can still be retried or cancelled.
+    const onFailedTurn = recovery?.onFailedTurn;
+    if (failure().retryable && onFailedTurn) {
+      return recovery?.runActive
+        ? undefined
+        : {
+            onRetryTurn: () => onFailedTurn(initialRunId, "retry"),
+            onCancelTurn: () => onFailedTurn(initialRunId, "cancel"),
+          };
+    }
     if (
       !recovery ||
       initialRunId !== recovery.failureActionsRunId ||
@@ -53,6 +63,8 @@ function FailureNotice(props: ChatNoticeProps) {
         repeatCount={props.item.repeatCount}
         onRetry={actions()?.onRetry}
         onStartNewSession={actions()?.onStartNewSession}
+        onRetryTurn={actions()?.onRetryTurn}
+        onCancelTurn={actions()?.onCancelTurn}
       />
     </div>
   );

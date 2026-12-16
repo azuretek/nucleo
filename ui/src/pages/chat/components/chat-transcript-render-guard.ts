@@ -116,6 +116,7 @@ export function transcriptContextDependencies(
     ChatThreadProps,
     | "onRetryRun"
     | "onStartNewSession"
+    | "onFailedTurn"
     | "failureActionsRunId"
     | "modelCatalog"
     | "displayFacts"
@@ -133,6 +134,7 @@ export function transcriptContextDependencies(
         : []),
       props.onRetryRun,
       props.onStartNewSession,
+      props.onFailedTurn,
       props.failureActionsRunId,
       // Model names and the failure heading's provider name come from the catalog.
       item.modelChange || item.runError?.cause ? props.modelCatalog : undefined,
