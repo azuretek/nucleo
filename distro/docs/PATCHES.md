@@ -41,6 +41,7 @@ The tables below are generated from the patch files and from `retired` in `nucle
 | 2026-12-15    | ours, fork issue #213 | `nucleo/device-identity-single-connection` | refuse a second live node that shares a device identity                             |
 | 2026-12-15    | ours, fork issue #212 | `nucleo/local-turn-claim-release`          | release a local turn claim whose run is gone                                        |
 | 2026-12-15    | ours                  | `nucleo/release-notes-changed-patches`     | name only the patches a dev release added, updated or removed                       |
+| 2026-12-17    | #225696               | `perf/plugin-capture-identity-admission`   | admit unchanged plugin captures by identity and copy each plugin once at startup    |
 
 ## Retired when the pin moved to v2026.12.12
 

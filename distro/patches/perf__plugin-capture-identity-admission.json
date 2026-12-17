@@ -1,0 +1,15 @@
+{
+  "branch": "perf/plugin-capture-identity-admission",
+  "carriedSince": "2026-12-17",
+  "pr": 225696,
+  "prRepo": "upstream",
+  "issue": 228,
+  "subject": "admit unchanged plugin captures by identity and copy each plugin once at startup",
+  "featureOrFix": "backport of openclaw#223288 (the preparation worker hands its capture to the recovery owner instead of copying it a second time) and openclaw#225696 (the host receipt admits a worker-hashed private copy by its recorded identity instead of re-reading it), both merged upstream after v2026.12.12; retire when the pin includes both",
+  "tests": [
+    "src/plugins/plugin-generation-artifact.streaming.test.ts",
+    "src/plugins/plugin-generation-metrics.test.ts",
+    "src/plugins/plugin-recovery-source-copy.test.ts",
+    "src/plugins/plugin-source-file.copy.test.ts"
+  ]
+}
