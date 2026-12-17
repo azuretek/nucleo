@@ -117,6 +117,15 @@ export const pluginSourceIdentityChangedOnlyByCtime = (
 ): boolean =>
   previous.slice(0, previous.lastIndexOf(":")) === current.slice(0, current.lastIndexOf(":"));
 
+// Records the copy's identity only when it held across hashing, so a concurrent write cannot
+// pair a stale digest with a fresh identity.
+function hashCopiedDescriptor(fd: number, sourceIdentity: string) {
+  const before = pluginSourceStatIdentity(fs.fstatSync(fd, { bigint: true }));
+  const content = hashPluginSourceDescriptor(fd);
+  const after = pluginSourceStatIdentity(fs.fstatSync(fd, { bigint: true }));
+  return { ...content, sourceIdentity, ...(before === after ? { capturedIdentity: after } : {}) };
+}
+
 function withPluginSourceFile<T>(
   source: string,
   boundary: string,
@@ -254,10 +263,7 @@ export function copyPluginSourceFile(
             );
           }
           return hashCopiedContent
-            ? {
-                ...hashPluginSourceDescriptor(copied.fd),
-                sourceIdentity: pluginSourceStatIdentity(admitted),
-              }
+            ? hashCopiedDescriptor(copied.fd, pluginSourceStatIdentity(admitted))
             : undefined;
         }
         // Keep our pin alive; fs-safe binds its own admitted open to this exact inode.
@@ -275,10 +281,10 @@ export function copyPluginSourceFile(
         }
         // The initial hash belongs to the copied descriptor; receipts still recheck its path.
         return options.hashCopiedContent
-          ? {
-              ...hashPluginSourceDescriptor(copied.fd),
-              sourceIdentity: pluginSourceStatIdentity(admitted, copied.sourceIdentity),
-            }
+          ? hashCopiedDescriptor(
+              copied.fd,
+              pluginSourceStatIdentity(admitted, copied.sourceIdentity),
+            )
           : undefined;
       } catch (error) {
         // fs-safe wraps native failures; retain the disk-full code and detail that
