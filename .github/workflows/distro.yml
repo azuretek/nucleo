@@ -191,6 +191,22 @@ jobs:
           path: ${{ steps.tsx-cache.outputs.dir }}
           key: tsx-transform-${{ strategy.job-index }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: tsx-transform-${{ strategy.job-index }}-${{ hashFiles('pnpm-lock.yaml') }}-
+      # Vitest transforms every TypeScript module a test imports, the gateway's own included, and
+      # keeps the output in the checkout's .cache/vitest, which a fresh runner does not have, so a
+      # test that starts a whole gateway transformed it from scratch inside its own timeout. The
+      # key carries upstream's fingerprint of the transform inputs, so an archive built from other
+      # inputs is never restored; within one, Vitest keys each module by its content.
+      - name: fingerprint the Vitest transform inputs
+        id: vitest-cache
+        run: |
+          generation=$(node .github/actions/setup-node-env/transform-fingerprint.mjs)
+          echo "generation=$generation" >> "$GITHUB_OUTPUT"
+      - name: restore the Vitest module cache
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: .cache/vitest
+          key: vitest-module-${{ strategy.job-index }}-${{ steps.vitest-cache.outputs.generation }}-${{ github.sha }}
+          restore-keys: vitest-module-${{ strategy.job-index }}-${{ steps.vitest-cache.outputs.generation }}-
       - name: cache workspace dependencies
         id: node-modules
         uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
