@@ -267,16 +267,20 @@ export function collectRecoveryInventory(params: {
     target.databaseIdentity
       ? `${target.sqlitePath}\0${target.databaseIdentity.dev}:${target.databaseIdentity.ino}`
       : undefined;
-  const startupBackupCompletedAt = (ref: RecoveryArtifactReference) => {
+  // An image whose release was interrupted still records its pending disposal. It never counts
+  // toward the limit, and stays releasable while enough verified images newer than it remain, so
+  // the next run finishes releasing it.
+  const startupBackupCompletedAt = (ref: RecoveryArtifactReference, resumable = false) => {
     const completedAt = Date.parse(ref.run.manifest.completedAt ?? "");
     const live = statMigrationPath(ref.target.sqlitePath, { bigint: true });
+    const disposal = ref.move.artifact?.disposal.state;
     return ref.trusted &&
       ref.run.manifest.updateRunId === undefined &&
       Number.isFinite(completedAt) &&
       ref.target.validationBeforeArchive === "passed" &&
       ref.target.issues.every((issue) => isSessionSqliteMigrationWarning(issue)) &&
       ref.move.artifact?.classification === "repair-original" &&
-      ref.move.artifact.disposal.state === "retained" &&
+      (disposal === "retained" || (resumable && disposal === "pending-disposal")) &&
       live?.isFile() === true &&
       String(live.dev) === ref.target.databaseIdentity?.dev &&
       String(live.ino) === ref.target.databaseIdentity?.ino
@@ -310,20 +314,28 @@ export function collectRecoveryInventory(params: {
       }
       const backups = startupBackups.get(key) ?? [];
       if (!backups.some((backup) => backup.archivePath === archivePath)) {
+        let verified: boolean | undefined;
         backups.push({
           archivePath,
           completedAt,
-          // A kept image counts toward the limit only once its content is re-proven. Bounded
-          // status scans never hash a backup, so nothing is released there.
+          // A kept image counts toward the limit only once its content is re-proven. Each proof
+          // reads the whole image, so it runs at most once per inventory. Bounded status scans
+          // never hash a backup, so nothing is released there.
           verify: () => {
             if (params.scan) {
               return false;
             }
-            try {
-              return sameMigrationArtifact(readMigrationArtifactIdentity(archivePath), identity);
-            } catch {
-              return false;
+            if (verified === undefined) {
+              try {
+                verified = sameMigrationArtifact(
+                  readMigrationArtifactIdentity(archivePath),
+                  identity,
+                );
+              } catch {
+                verified = false;
+              }
             }
+            return verified;
           },
         });
       }
@@ -352,14 +364,33 @@ export function collectRecoveryInventory(params: {
     }
     return releasable;
   };
+  const verifiedStartupBackupsNewerThan = (key: string, completedAt: number) => {
+    let verified = 0;
+    for (const backup of startupBackups.get(key) ?? []) {
+      if (verified >= keepStartupBackups) {
+        break;
+      }
+      verified += backup.completedAt > completedAt && backup.verify() ? 1 : 0;
+    }
+    return verified;
+  };
   const supersededByNewerStartupBackups = (
     archivePath: string,
     refs: RecoveryArtifactReference[],
   ) =>
     refs.every((ref) => {
       const key = startupBackupKey(ref.target);
+      if (key === undefined) {
+        return false;
+      }
+      if (ref.move.artifact?.disposal.state === "pending-disposal") {
+        const completedAt = startupBackupCompletedAt(ref, true);
+        return (
+          completedAt !== undefined &&
+          verifiedStartupBackupsNewerThan(key, completedAt) >= keepStartupBackups
+        );
+      }
       return (
-        key !== undefined &&
         startupBackupCompletedAt(ref) !== undefined &&
         releasableStartupBackupsOf(key).has(archivePath)
       );
