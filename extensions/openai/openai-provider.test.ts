@@ -38,8 +38,6 @@ const catalogContext = {
   workspaceDir: "/tmp/openai-workspace",
 };
 
-}
-
 describe("buildOpenAIProvider", () => {
   beforeEach(() => {
     clearLiveCatalogCacheForTests();
