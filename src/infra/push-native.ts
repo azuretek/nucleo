@@ -84,9 +84,12 @@ export function resolveNativePushRelayUrl(cfg: OpenClawConfig): string | null {
   }
 }
 
-function bounded(text: string, max: number): string {
-  const chars = [...text];
-  return chars.length > max ? `${chars.slice(0, max - 1).join("")}\u2026` : text;
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/** At most `max` user-perceived characters, ending in an ellipsis when cut. */
+export function truncateNoticeText(text: string, max: number): string {
+  const parts = Array.from(graphemes.segment(text), ({ segment }) => segment);
+  return parts.length > max ? `${parts.slice(0, max - 1).join("")}\u2026` : text;
 }
 
 /** The notice a phone shows, bounded so the sealed form always fits the relay's limit. */
@@ -94,8 +97,8 @@ export function nativePushNotice(params: Omit<NativePushNotice, "v">): NativePus
   return {
     v: 1,
     category: params.category,
-    title: bounded(params.title, TITLE_MAX),
-    body: bounded(params.body, BODY_MAX),
+    title: truncateNoticeText(params.title, TITLE_MAX),
+    body: truncateNoticeText(params.body, BODY_MAX),
     tag: params.tag,
     path: params.path,
     ...(params.sessionKey ? { sessionKey: params.sessionKey } : {}),

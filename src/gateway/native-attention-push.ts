@@ -17,6 +17,7 @@ import {
   resolveNativePushRelayUrl,
   sealNativePushNotice,
   sendNativePushThroughRelay,
+  truncateNoticeText,
   type NativePushNotice,
   type NativePushRegistration,
   type NativePushRelayFetch,
@@ -251,7 +252,7 @@ export function createNativeAttentionPushDestination(params: {
     }
     const shorter = sealNativePushNotice(
       key,
-      nativePushNotice({ ...notice, body: [...notice.body].slice(0, FALLBACK_BODY_MAX).join("") }),
+      nativePushNotice({ ...notice, body: truncateNoticeText(notice.body, FALLBACK_BODY_MAX) }),
     );
     return shorter.length <= NATIVE_PUSH_SEALED_MAX ? shorter : undefined;
   };

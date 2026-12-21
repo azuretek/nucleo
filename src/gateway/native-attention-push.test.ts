@@ -179,7 +179,7 @@ type RelayCall = { url: string; body: Record<string, unknown> };
 function setup(options: { clients?: GatewayClient[]; status?: number; cfg?: OpenClawConfig } = {}) {
   const calls: RelayCall[] = [];
   const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
-    calls.push({ url, body: JSON.parse(String(init.body)) as Record<string, unknown> });
+    calls.push({ url, body: JSON.parse(init.body as string) as Record<string, unknown> });
     return new Response(JSON.stringify({ ok: true }), { status: options.status ?? 200 });
   });
   const destination = createNativeAttentionPushDestination({

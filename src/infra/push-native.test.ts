@@ -103,7 +103,7 @@ describe("sealing", () => {
       tag: "tag",
       path: "chat/research/taxes?run=run-7",
     });
-    expect([...notice.body]).toHaveLength(600);
+    expect(notice.body).toHaveLength(600);
     expect(notice.body.endsWith("\u2026")).toBe(true);
     expect(sealNativePushNotice(KEY, notice).length).toBeLessThanOrEqual(NATIVE_PUSH_SEALED_MAX);
   });
@@ -121,7 +121,7 @@ describe("relay calls", () => {
       }),
     ).resolves.toEqual({ ok: true, ticket: "v1.mac" });
     expect(fetchImpl.mock.calls[0]?.[0]).toBe("https://relay.example.test/relay/register");
-    expect(JSON.parse(String(fetchImpl.mock.calls[0]?.[1].body))).toEqual({
+    expect(JSON.parse(fetchImpl.mock.calls[0]?.[1].body as string)).toEqual({
       token: "token:abc",
       platform: "ios",
     });
@@ -152,7 +152,7 @@ describe("relay calls", () => {
     await expect(
       sendNativePushThroughRelay({ registration: registration(), sealed: "c2VhbGVk", fetchImpl }),
     ).resolves.toEqual({ result: "sent", status: 200 });
-    expect(JSON.parse(String(fetchImpl.mock.calls[0]?.[1].body))).toEqual({
+    expect(JSON.parse(fetchImpl.mock.calls[0]?.[1].body as string)).toEqual({
       token: "token:abc",
       ticket: "v1.ticket",
       sealed: "c2VhbGVk",
