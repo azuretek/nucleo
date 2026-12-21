@@ -2,11 +2,6 @@ import { GatewayProtocolRequestTimeoutError } from "@openclaw/gateway-client/bro
 import { asOptionalRecord } from "@openclaw/normalization-core/record-coerce";
 import { sleepWithAbort } from "@openclaw/retry";
 import {
-  GATEWAY_RESTART_UNAVAILABLE_REASON,
-  GATEWAY_SUSPEND_UNAVAILABLE_REASON,
-} from "../../../../packages/gateway-protocol/src/restart-unavailable.ts";
-import { GATEWAY_STARTUP_UNAVAILABLE_REASON } from "../../../../packages/gateway-protocol/src/startup-unavailable.ts";
-import {
   monotonicDeadlineAfter,
   remainingMonotonicMs,
 } from "../../../../src/shared/monotonic-time.ts";
@@ -17,6 +12,11 @@ import {
   isAgentDatabaseInspectionPendingError,
   resolveGatewayReadRetryDelayMs,
 } from "../../lib/gateway-availability.ts";
+import {
+  type ChatGatewayBusyReason,
+  gatewayUnavailableReason,
+  isGatewayOverloadedError,
+} from "../../lib/gateway-busy-reason.ts";
 import { isGatewaySessionTargetChangedError } from "../../lib/gateway-errors.ts";
 
 export const CHAT_HISTORY_RETRY_WINDOW_MS = 60_000;
@@ -29,15 +29,6 @@ export const CHAT_HISTORY_MAX_BUSY_RETRIES = 2;
 
 /** Whether the Gateway or the network is the slow part, so the user is told which. */
 export type ChatRequestSlowCause = "gateway" | "network";
-
-/** Why the Gateway is the slow part, as far as its answer (or its silence) says. */
-export type ChatGatewayBusyReason =
-  | "starting"
-  | "restarting"
-  | "suspending"
-  | "agentStarting"
-  | "overloaded"
-  | "noAnswer";
 
 export type ChatRequestSlowness = {
   cause: ChatRequestSlowCause;
@@ -52,23 +43,6 @@ export type ChatHistoryRetryStatus = ChatRequestSlowness & {
 
 type RetryableChatReadError = GatewayRequestError | GatewayProtocolRequestTimeoutError;
 
-function unavailableReason(error: GatewayRequestError): ChatGatewayBusyReason {
-  const details = asOptionalRecord(error.details);
-  if (details?.code === "agent-database-inspection-pending") {
-    return "agentStarting";
-  }
-  switch (details?.reason) {
-    case GATEWAY_STARTUP_UNAVAILABLE_REASON:
-      return "starting";
-    case GATEWAY_RESTART_UNAVAILABLE_REASON:
-      return "restarting";
-    case GATEWAY_SUSPEND_UNAVAILABLE_REASON:
-      return "suspending";
-    default:
-      return "overloaded";
-  }
-}
-
 /**
  * The Gateway is the slow part when it answered (busy, starting, restarting), or when the
  * socket still hears it but this request got no answer; otherwise the connection is slow or gone.
@@ -78,7 +52,7 @@ export function classifyChatRequestSlowness(
   client?: { readonly connected: boolean; readonly needsWakeReconnect: boolean } | null,
 ): ChatRequestSlowness {
   if (error instanceof GatewayRequestError && error.gatewayCode === "UNAVAILABLE") {
-    return { cause: "gateway", reason: unavailableReason(error) };
+    return { cause: "gateway", reason: gatewayUnavailableReason(error) };
   }
   if (error instanceof GatewayRequestError) {
     return { cause: "gateway" };
@@ -86,16 +60,6 @@ export function classifyChatRequestSlowness(
   return client?.connected && !client.needsWakeReconnect
     ? { cause: "gateway", reason: "noAnswer" }
     : { cause: "network" };
-}
-
-/** A busy answer, as opposed to a Gateway that is starting, restarting or suspending. */
-export function isGatewayOverloadedError(error: unknown): error is GatewayRequestError {
-  return (
-    error instanceof GatewayRequestError &&
-    error.gatewayCode === "UNAVAILABLE" &&
-    error.retryable &&
-    unavailableReason(error) === "overloaded"
-  );
 }
 
 /** One deadline and retry policy for tail, older-page, and speculative history reads. */

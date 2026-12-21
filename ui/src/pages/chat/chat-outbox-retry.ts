@@ -2,7 +2,7 @@ import { asOptionalRecord } from "@openclaw/normalization-core/record-coerce";
 import { computeBackoff } from "@openclaw/retry";
 import { GatewayRequestError } from "../../api/gateway-connect-errors.ts";
 import type { GatewayBrowserClient } from "../../api/gateway.ts";
-import { isGatewayOverloadedError } from "./chat-history-retry.ts";
+import { isGatewayOverloadedError } from "../../lib/gateway-busy-reason.ts";
 import type { ChatHost } from "./chat-send-contract.ts";
 
 type RetryTimer = {
