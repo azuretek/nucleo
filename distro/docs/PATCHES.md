@@ -100,6 +100,7 @@ A retired patch is an entry in `retired` in `nucleo.json` (branch, subject, the 
 2. If it fixes upstream, open it upstream as an issue and a pull request from a topic branch against their `main`, and backport it onto the pin on its own branch here. The patch branch is never the upstream pull request's head: that head is rebased onto upstream `main`, and `sync` replays everything between the pin and the patch branch, so a patch branch based on `main` would replay thousands of upstream commits.
 3. Add its file under `distro/patches/` with its pull request, the feature or fix it exists for, and the tests that prove it, so its status is a lookup rather than a memory. Run `node scripts/patches-doc.mjs --write` and `node scripts/validate-manifest.mjs` from `distro/`.
 4. Run the chain. A patch is accepted on its feature or fix, never on its diff being present.
+5. A change to a carried patch lands on `main` by pull request, and the same change then fast-forwards the patch branch. Never open a pull request into a `nucleo/` patch branch: its gate treats the pull request's base as the whole distro, so it gates the pin plus that one patch and fails on what the other carried patches fix.
 
 ## Carried and left to upstream
 
