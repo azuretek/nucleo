@@ -5,6 +5,7 @@ import type { ControlUiSurfaceProps } from "../../../../src/plugin-sdk/control-u
 import type { ApplicationContext } from "../../app/context-types.ts";
 import { createSkillFileHovercard } from "../../components/skill-file-hovercard.tsx";
 import { Icon } from "../../components/solid/icon.tsx";
+import { registerChatHistoryStatusEnglish } from "../../i18n/locales/en-chat-history-status.ts";
 import { registerChatSessionEnglish } from "../../i18n/locales/en-chat-session.ts";
 import { composerInputFocusElement, focusComposerInput } from "../../lib/composer-input.ts";
 import {
@@ -58,6 +59,7 @@ import { TranscriptSearch } from "./components/chat-transcript-search.tsx";
 import { TemplateSetupComposer } from "./template-setup-composer.tsx";
 
 registerEnglishCatalog(registerChatSessionEnglish);
+registerEnglishCatalog(registerChatHistoryStatusEnglish);
 
 export type { ChatProps } from "./chat-view-frame.ts";
 
