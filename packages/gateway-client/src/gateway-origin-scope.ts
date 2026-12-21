@@ -3,7 +3,7 @@
 const scopes = new Map<string, string>();
 
 function normalizeGatewayScope(gatewayUrl: string, includeSearch: boolean): string {
-  const key = `${+includeSearch}${(globalThis as { location?: { href: string } }).location?.href} ${gatewayUrl}`;
+  const key = `${includeSearch ? 1 : 0}${(globalThis as { location?: { href: string } }).location?.href} ${gatewayUrl}`;
   let scope = scopes.get(key);
   if (scope === undefined) {
     scope = parseGatewayScope(gatewayUrl, includeSearch);
