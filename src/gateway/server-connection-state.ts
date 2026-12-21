@@ -12,6 +12,7 @@ import {
   createLocalAttentionDestination,
 } from "./local-attention-notify.js";
 import { createMentionInbox } from "./mention-inbox.js";
+import { createNativeAttentionPushDestination } from "./native-attention-push.js";
 import { createNotificationDelivery } from "./notification-delivery.js";
 import { createNotificationSummarizer } from "./notification-summary.js";
 import { createPresenceRecipientProjection } from "./presence-projection.js";
@@ -135,6 +136,11 @@ export function createGatewayConnectionState(params: {
         listClients: () => clients,
         send: (connIds, payload) =>
           gatewayBroadcaster.broadcastToConnIds(ATTENTION_NOTIFY_EVENT, payload, connIds),
+        getSessionRowProjection: () => sessionRowProjection,
+      }),
+      createNativeAttentionPushDestination({
+        getRuntimeConfig: loadRuntimeConfig,
+        listClients: () => clients,
         getSessionRowProjection: () => sessionRowProjection,
       }),
     ],

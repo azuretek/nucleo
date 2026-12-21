@@ -213,6 +213,7 @@ const CORE_RELOAD_POLICIES: ReloadPolicy[] = [
       "gateway.nodes.pluginTools.enabled",
       "gateway.nodes.allowSkills",
       "gateway.push.apns.relay",
+      "gateway.push.native",
       "gateway.terminal",
       "gateway.auth.rateLimit",
       "gateway.roles",

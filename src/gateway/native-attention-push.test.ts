@@ -1,0 +1,426 @@
+import { createDecipheriv } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { OpenClawConfig } from "../config/types.openclaw.js";
+import {
+  listNativePushRegistrations,
+  upsertNativePushRegistration,
+  type NativePushRegistration,
+} from "../infra/push-native.js";
+import {
+  WEB_PUSH_USER_PREFERENCES_KEY,
+  localNotificationDevicePreferencesKey,
+} from "../infra/push-web-preferences.js";
+import type { ExecApprovalRecord } from "./exec-approval-manager.js";
+import { createNativeAttentionPushDestination } from "./native-attention-push.js";
+import { resolveEventNotificationIntent, type NotificationIntent } from "./notification-intent.js";
+import type { GatewayClient } from "./server-methods/client-types.js";
+
+const mocks = vi.hoisted(() => ({
+  preferences: new Map<string, Map<string, unknown>>(),
+  profiles: new Set<string>(),
+  sessions: new Map<string, unknown>(),
+  paired: [] as unknown[],
+  approvalVisible: vi.fn(() => true),
+}));
+
+// mock-isolation: profiles come from the test table, not the shared state database.
+vi.mock("../state/user-profile-list.js", () => ({
+  prepareUserProfileCatalog: async () => ({
+    readCurrentIdentity: (profileId: string) =>
+      mocks.profiles.has(profileId)
+        ? { profileId, role: null, aliases: new Set([profileId]) }
+        : undefined,
+    release: () => {},
+  }),
+}));
+// mock-isolation: preferences come from the test table, not the shared state database.
+vi.mock("../state/user-preferences.js", () => ({
+  getUserPreferenceValues: async (profileIds: readonly string[], key: string) => ({
+    values: new Map(
+      profileIds.flatMap((id) => {
+        const value = mocks.preferences.get(key)?.get(id);
+        return value === undefined ? [] : [[id, value]];
+      }),
+    ),
+    isCurrent: () => true,
+  }),
+}));
+// mock-isolation: paired devices come from the test table, not the pairing store.
+vi.mock("../infra/device-pairing-worker.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../infra/device-pairing-worker.js")>()),
+  withCurrentDevicePairingSnapshot: (async (_stateDir, prepare) =>
+    prepare(
+      mocks.paired as never,
+    )?.start()) satisfies typeof import("../infra/device-pairing-worker.js").withCurrentDevicePairingSnapshot,
+}));
+// mock-isolation: no OpenClaw ID tunnel bindings in these tests.
+vi.mock("./openclaw-id/device-token-binding.js", () => ({
+  prepareDeviceTokenBindingLookup: async () => () => undefined,
+}));
+vi.mock("./openclaw-id/tunnel-principal.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./openclaw-id/tunnel-principal.js")>()),
+  prepareOpenClawIdTunnelPrincipalLookup: async () => () => undefined,
+}));
+vi.mock("./notification-authority.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./notification-authority.js")>()),
+  withNotificationSessionFacts: async (
+    _params: unknown,
+    run: (facts: unknown) => Promise<unknown>,
+  ) =>
+    run({
+      read: () => mocks.sessions,
+      publication: (prepare?: () => Promise<void>) => prepare,
+    }),
+}));
+vi.mock("./server-methods/approval-record-lookup.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./server-methods/approval-record-lookup.js")>()),
+  isApprovalRecordVisibleToClient: mocks.approvalVisible,
+}));
+
+const SESSION = "agent:research:taxes";
+const READ = "operator.read";
+const APPROVALS = "operator.approvals";
+const QUESTIONS = "operator.questions";
+const RELAY = "https://relay.example.test/relay";
+
+let stateDir: string;
+
+function deviceKey(byte: number): string {
+  return Buffer.alloc(32, byte).toString("base64url");
+}
+
+/** What the phone does: open the sealed notice with its key (CryptoKit's combined form). */
+function open(sealed: string, keyText: string): Record<string, unknown> {
+  const bytes = Buffer.from(sealed, "base64url");
+  const decipher = createDecipheriv(
+    "aes-256-gcm",
+    Buffer.from(keyText, "base64url"),
+    bytes.subarray(0, 12),
+  );
+  decipher.setAuthTag(bytes.subarray(-16));
+  const plain = Buffer.concat([decipher.update(bytes.subarray(12, -16)), decipher.final()]);
+  return JSON.parse(plain.toString("utf8")) as Record<string, unknown>;
+}
+
+function registration(deviceId: string, byte: number, profileId = "profile-ana") {
+  return {
+    deviceId,
+    userProfileId: profileId,
+    platform: "ios",
+    token: `token-${deviceId}`,
+    key: deviceKey(byte),
+    ticket: `v1.ticket-${deviceId}`,
+    relayUrl: RELAY,
+    registeredAtMs: 1,
+  } satisfies NativePushRegistration;
+}
+
+function pair(deviceId: string, scopes = [READ, APPROVALS, QUESTIONS], revoked = false) {
+  mocks.paired.push({
+    deviceId,
+    roles: ["operator"],
+    approvedScopes: scopes,
+    tokens: {
+      operator: { role: "operator", scopes, ...(revoked ? { revokedAtMs: 5 } : {}) },
+    },
+  });
+}
+
+function openClient(deviceId: string): GatewayClient {
+  return {
+    connId: `conn-${deviceId}`,
+    connect: {
+      minProtocol: 1,
+      maxProtocol: 1,
+      client: { id: "openclaw-control-ui", version: "test", platform: "ios", mode: "webchat" },
+      role: "operator",
+      scopes: [READ],
+      device: { id: deviceId, publicKey: "k", signature: "s", signedAt: 0, nonce: "n" },
+    },
+  } as unknown as GatewayClient;
+}
+
+function setPreference(prefKey: string, profileId: string, value: unknown) {
+  const byProfile = mocks.preferences.get(prefKey) ?? new Map<string, unknown>();
+  byProfile.set(profileId, value);
+  mocks.preferences.set(prefKey, byProfile);
+}
+
+function accountDefaults(profileId: string, value: Record<string, unknown> = {}) {
+  setPreference(WEB_PUSH_USER_PREFERENCES_KEY, profileId, {
+    sessionScope: "all",
+    detailLevel: "identified",
+    ...value,
+    categories: {
+      approvalRequested: true,
+      agentFinished: true,
+      agentQuestion: true,
+      ...(value.categories as Record<string, boolean> | undefined),
+    },
+  });
+}
+
+function session(entry: Record<string, unknown>) {
+  mocks.sessions.set(SESSION, {
+    target: {
+      agentId: "research",
+      storePath: "/state/sessions.json",
+      canonicalKey: SESSION,
+      entry: { sessionId: "session-1", ...entry },
+    },
+  });
+}
+
+type RelayCall = { url: string; body: Record<string, unknown> };
+
+function setup(options: { clients?: GatewayClient[]; status?: number; cfg?: OpenClawConfig } = {}) {
+  const calls: RelayCall[] = [];
+  const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
+    calls.push({ url, body: JSON.parse(String(init.body)) as Record<string, unknown> });
+    return new Response(JSON.stringify({ ok: true }), { status: options.status ?? 200 });
+  });
+  const destination = createNativeAttentionPushDestination({
+    getRuntimeConfig: () =>
+      options.cfg ?? ({ gateway: { push: { native: { relayUrl: RELAY } } } } as OpenClawConfig),
+    listClients: () => options.clients ?? [],
+    baseDir: stateDir,
+    fetchImpl,
+  });
+  return { calls, destination };
+}
+
+function visible(intent: NotificationIntent | null, canReceive = true): NotificationIntent {
+  if (!intent) {
+    throw new Error("expected an intent");
+  }
+  return { ...intent, canReceive: () => canReceive };
+}
+
+const finished = () =>
+  visible(
+    resolveEventNotificationIntent(
+      "chat",
+      {
+        state: "final",
+        sessionKey: SESSION,
+        runId: "run-7",
+        message: { role: "assistant", content: "The return is filed." },
+      },
+      { agentId: "research", sessionKeys: [SESSION], notificationRun: { replied: true } },
+    ),
+  );
+
+const question = () =>
+  visible(
+    resolveEventNotificationIntent(
+      "question.requested",
+      { id: "q-1", sessionKey: SESSION, questions: [{ question: "Which year?" }] },
+      { agentId: "research", sessionKeys: [SESSION] },
+    ),
+  );
+
+function approvalRecord(): ExecApprovalRecord<unknown> {
+  return {
+    id: "appr-1",
+    request: { command: "rm -rf build", agentId: "research", sessionKey: SESSION },
+    createdAtMs: Date.now(),
+    expiresAtMs: Date.now() + 60_000,
+  } as unknown as ExecApprovalRecord<unknown>;
+}
+
+/** Delivers and waits until the destination has finished its relay calls and cleanup. */
+async function deliver(
+  destination: ReturnType<typeof setup>["destination"],
+  intent: NotificationIntent,
+) {
+  destination.deliver(intent);
+  for (let turn = 0; turn < 20; turn += 1) {
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 5);
+    });
+  }
+}
+
+beforeEach(async () => {
+  stateDir = await mkdtemp(path.join(os.tmpdir(), "native-push-"));
+  mocks.preferences.clear();
+  mocks.profiles = new Set(["profile-ana"]);
+  mocks.sessions.clear();
+  mocks.paired = [];
+  mocks.approvalVisible.mockReturnValue(true);
+  accountDefaults("profile-ana");
+  session({ label: "Taxes 2026" });
+});
+
+afterEach(async () => {
+  await rm(stateDir, { recursive: true, force: true });
+});
+
+describe("native attention push", () => {
+  it("seals one readable alert with the reply's exact path for each offline device", async () => {
+    await upsertNativePushRegistration(registration("phone", 1), stateDir);
+    pair("phone");
+    const { calls, destination } = setup();
+    await deliver(destination, finished());
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toBe(`${RELAY}/send`);
+    expect(Object.keys(calls[0]?.body ?? {}).toSorted()).toEqual(["sealed", "ticket", "token"]);
+    expect(calls[0]?.body).toMatchObject({ token: "token-phone", ticket: "v1.ticket-phone" });
+    expect(open(String(calls[0]?.body.sealed), deviceKey(1))).toEqual({
+      v: 1,
+      category: "agent-finished",
+      title: "research replied · Taxes 2026",
+      body: "Done. Open to read the reply.",
+      tag: "openclaw-agent-finished-run-7",
+      path: "chat/research/taxes?run=run-7",
+      sessionKey: SESSION,
+    });
+  });
+
+  it("sends nothing to a device that has an open connection", async () => {
+    await upsertNativePushRegistration(registration("phone", 1), stateDir);
+    pair("phone");
+    const { calls, destination } = setup({ clients: [openClient("phone")] });
+    await deliver(destination, finished());
+    expect(calls).toHaveLength(0);
+  });
+
+  it("opens a question at its own page and titles an unnamed session by its generated title", async () => {
+    session({ displayName: "Quarterly estimate" });
+    await upsertNativePushRegistration(registration("phone", 1), stateDir);
+    pair("phone");
+    const { calls, destination } = setup();
+    await deliver(destination, question());
+    expect(open(String(calls[0]?.body.sealed), deviceKey(1))).toMatchObject({
+      title: "research has a question · Quarterly estimate",
+      body: "Waiting for your answer.",
+      path: "ask/q-1",
+    });
+  });
+
+  it("stops a category turned off in account defaults", async () => {
+    accountDefaults("profile-ana", { categories: { agentFinished: false } });
+    await upsertNativePushRegistration(registration("phone", 1), stateDir);
+    pair("phone");
+    const { calls, destination } = setup();
+    await deliver(destination, finished());
+    expect(calls).toHaveLength(0);
+  });
+
+  it("stays silent during quiet hours", async () => {
+    accountDefaults("profile-ana", {
+      quietHours: { enabled: true, startMinute: 0, endMinute: 1439, timeZone: "UTC" },
+    });
+    await upsertNativePushRegistration(registration("phone", 1), stateDir);
+    pair("phone");
+    const { calls, destination } = setup();
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 0, 1, 12) });
+    try {
+      await deliver(destination, finished());
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  it("keeps two phones of one profile apart: an override mutes or words only its device", async () => {
+    await upsertNativePushRegistration(registration("phone", 1), stateDir);
+    await upsertNativePushRegistration(registration("tablet", 2), stateDir);
+    pair("phone");
+    pair("tablet");
+    setPreference(localNotificationDevicePreferencesKey("tablet"), "profile-ana", {
+      categories: { agentFinished: false },
+    });
+    setPreference(localNotificationDevicePreferencesKey("phone"), "profile-ana", {
+      label: "Phone",
+    });
+    const { calls, destination } = setup();
+    await deliver(destination, finished());
+    expect(calls.map(({ body }) => body.token)).toEqual(["token-phone"]);
+    expect(open(String(calls[0]?.body.sealed), deviceKey(1)).title).toBe(
+      "Phone · research replied · Taxes 2026",
+    );
+  });
+
+  it("never notifies a session the device cannot see", async () => {
+    await upsertNativePushRegistration(registration("phone", 1), stateDir);
+    pair("phone");
+    const { calls, destination } = setup();
+    await deliver(destination, visible(finished(), false));
+    expect(calls).toHaveLength(0);
+  });
+
+  it("honours a session scope of sessions involving me", async () => {
+    accountDefaults("profile-ana", { sessionScope: "involving-me" });
+    await upsertNativePushRegistration(registration("phone", 1), stateDir);
+    pair("phone");
+    const { calls, destination } = setup();
+    await deliver(destination, finished());
+    expect(calls).toHaveLength(0);
+  });
+
+  it("sends approval alerts only to devices holding operator.approvals, opening that approval", async () => {
+    await upsertNativePushRegistration(registration("reviewer", 1), stateDir);
+    await upsertNativePushRegistration(registration("reader", 2), stateDir);
+    pair("reviewer");
+    pair("reader", [READ]);
+    const { calls, destination } = setup();
+    await expect(destination.handleApprovalRequested(approvalRecord())).resolves.toBe(1);
+    expect(calls.map(({ body }) => body.token)).toEqual(["token-reviewer"]);
+    expect(open(String(calls[0]?.body.sealed), deviceKey(1))).toEqual({
+      v: 1,
+      category: "approval-requested",
+      title: "research needs approval · Taxes 2026",
+      body: "Waiting for you to allow or deny a command.",
+      tag: "openclaw-approval-appr-1",
+      path: "approve/appr-1",
+      sessionKey: SESSION,
+    });
+  });
+
+  it("sends nothing for an approval that is already resolved", async () => {
+    await upsertNativePushRegistration(registration("reviewer", 1), stateDir);
+    pair("reviewer");
+    const { calls, destination } = setup();
+    const record = { ...approvalRecord(), resolvedAtMs: Date.now() };
+    await expect(destination.handleApprovalRequested(record)).resolves.toBe(0);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("forgets a device the relay reports gone", async () => {
+    await upsertNativePushRegistration(registration("phone", 1), stateDir);
+    pair("phone");
+    const { calls, destination } = setup({ status: 410 });
+    await deliver(destination, finished());
+    expect(calls).toHaveLength(1);
+    await vi.waitFor(async () => expect(await listNativePushRegistrations(stateDir)).toEqual([]));
+  });
+
+  it("stops a revoked device and forgets its registration, leaving the other phone", async () => {
+    await upsertNativePushRegistration(registration("phone", 1), stateDir);
+    await upsertNativePushRegistration(registration("old-phone", 2), stateDir);
+    pair("phone");
+    pair("old-phone", [READ, APPROVALS, QUESTIONS], true);
+    const { calls, destination } = setup();
+    await deliver(destination, finished());
+    expect(calls.map(({ body }) => body.token)).toEqual(["token-phone"]);
+    await vi.waitFor(async () =>
+      expect((await listNativePushRegistrations(stateDir)).map((r) => r.deviceId)).toEqual([
+        "phone",
+      ]),
+    );
+  });
+
+  it("sends nothing when the relay is switched off", async () => {
+    await upsertNativePushRegistration(registration("phone", 1), stateDir);
+    pair("phone");
+    const { calls, destination } = setup({
+      cfg: { gateway: { push: { native: { relayUrl: null } } } } as OpenClawConfig,
+    });
+    await deliver(destination, finished());
+    expect(calls).toHaveLength(0);
+  });
+});

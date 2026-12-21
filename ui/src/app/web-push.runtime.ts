@@ -10,8 +10,14 @@ import { showToast } from "../lib/toast.ts";
 import type { ConnectionBootstrapCoordinator } from "./connection-bootstrap.ts";
 import type { ApplicationGateway } from "./gateway.ts";
 import { supportsLocalAttentionNotifications } from "./local-attention-notifications.ts";
+import { hasNativePushShell } from "./native-push-registration.ts";
 import { openClawIdDocumentConfig } from "./openclaw-id-document.ts";
 import { readWebPushAccess, type WebPushAccess } from "./web-push-access.ts";
+
+/** This device's own overrides apply without a subscription: live alerts or native push. */
+function hasDeviceNotificationsWithoutSubscription(): boolean {
+  return supportsLocalAttentionNotifications() || hasNativePushShell();
+}
 
 const SW_READY_TIMEOUT = 10_000;
 
@@ -170,7 +176,7 @@ async function registerPushSubscription(
 async function getLocalNotificationPreferences(
   client: WebPushClient,
 ): Promise<WebPushPreferencesResult | null> {
-  if (!supportsLocalAttentionNotifications() || !client.canReadPreferences()) {
+  if (!hasDeviceNotificationsWithoutSubscription() || !client.canReadPreferences()) {
     return null;
   }
   try {
@@ -549,7 +555,7 @@ async function runWebPushCapabilityAction(
       client.assertCanManage();
       const subscription = await getExistingSubscription();
       if (!subscription) {
-        if (!supportsLocalAttentionNotifications()) {
+        if (!hasDeviceNotificationsWithoutSubscription()) {
           throw new UserFacingError(t("notificationErrors.enableFirst"));
         }
         await client.request("push.web.preferences.set", {

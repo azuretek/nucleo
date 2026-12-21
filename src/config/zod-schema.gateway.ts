@@ -598,6 +598,11 @@ const GatewayConfigObjectSchema = z
               .optional(),
           })
           .optional(),
+        native: z
+          .strictObject({
+            relayUrl: z.union([z.string().url(), z.null()]).optional(),
+          })
+          .optional(),
       })
       .optional(),
     nodes: z

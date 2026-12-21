@@ -299,6 +299,8 @@ export const FIELD_LABELS: Record<string, string> = {
   "gateway.push.apns.relay": "Gateway APNs Relay",
   "gateway.push.apns.relay.baseUrl": "Gateway APNs Relay Base URL",
   "gateway.push.apns.relay.timeoutMs": "Gateway APNs Relay Timeout (ms)",
+  "gateway.push.native": "Gateway Native App Push",
+  "gateway.push.native.relayUrl": "Gateway Native App Push Relay URL",
   "gateway.http.endpoints.chatCompletions.enabled": "OpenAI Chat Completions Endpoint",
   "gateway.http.endpoints.chatCompletions.images": "OpenAI Chat Completions Image Limits",
   "gateway.http.endpoints.chatCompletions.images.allowUrl":

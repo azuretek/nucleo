@@ -3,6 +3,7 @@ import type { PluginApprovalRequestPayload } from "../../infra/plugin-approvals.
 import { runWithRetainedGatewayRootWork } from "../../process/gateway-work-admission.js";
 import { trackAsyncWork } from "../../shared/async-work-scope.js";
 import { createRequestLocalAttentionDestination } from "../local-attention-notify.js";
+import { createRequestNativeAttentionPushDestination } from "../native-attention-push.js";
 import { buildRequestedApprovalEvent, handlePendingApprovalRequest } from "./approval-shared.js";
 
 type ApprovalPayloadByKind = {
@@ -96,6 +97,15 @@ export function handlePendingApprovalRequestWithDelivery<TKind extends keyof App
       } catch (err) {
         pending.context.logGateway?.error?.(`approval Web Push request failed: ${String(err)}`);
       }
+      // A phone with the app closed is reached through its native push registration, which is a
+      // delivery route like Web Push: the person it reaches can decide the request.
+      startDelivery(
+        () =>
+          createRequestNativeAttentionPushDestination(pending.context)
+            .handleApprovalRequested(pending.record)
+            .then((reached) => reached > 0),
+        `${logPrefix} native push ${logContext}request failed`,
+      );
       const channelDelivery = pending.context.approvalChannelDelivery;
       if (channelDelivery) {
         startDelivery(
