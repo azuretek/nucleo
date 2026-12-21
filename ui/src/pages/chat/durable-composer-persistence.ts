@@ -150,9 +150,7 @@ export class DurableChatComposerPersistence {
   restoring: Promise<void> = Promise.resolve();
 
   constructor(
-    private readonly onStorageError: (
-      operation: "save" | "restore" | "payload-too-large",
-    ) => void,
+    private readonly onStorageError: (operation: "save" | "restore" | "payload-too-large") => void,
     private readonly onConflict: () => void,
   ) {}
 
