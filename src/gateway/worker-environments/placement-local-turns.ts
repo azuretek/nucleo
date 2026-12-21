@@ -1,4 +1,3 @@
-import { getAgentEventLifecycleGeneration } from "../../infra/agent-events.js";
 import { hasAgentRunContextExecutionOwner } from "../../infra/agent-run-registry.js";
 import { createSubsystemLogger } from "../../logging/subsystem.js";
 import { emitSessionLifecycleEvent } from "../../sessions/session-lifecycle-events.js";
@@ -28,13 +27,13 @@ const log = createSubsystemLogger("gateway/placement");
 type LocalPlacementContext = ReturnType<typeof captureOpenClawStateWorkerContext>;
 
 /**
- * Who took a plain-local claim. Plain-local claims live only in this process, so
- * their holder is either a run of the current Gateway lifecycle or nobody.
+ * Who took a plain-local claim. Plain-local claims live only in this process, and an
+ * in-process restart drops them with the placement owners, so the holder is a run of
+ * the current Gateway lifecycle or nobody.
  */
 type LocalClaimHolder = {
   claimId: string;
   runId: string;
-  lifecycleGeneration: string;
   runTracked: boolean;
 };
 
@@ -50,16 +49,13 @@ function holdersFor(owner: PlacementAuthorityOwner) {
 }
 
 /**
- * A holder is gone when its Gateway lifecycle was retired, or when its run was
- * registered as executing and the run registry no longer has an owner for it.
- * A holder without a registered run can only be proven gone by its lifecycle.
+ * A holder is gone when its run was registered as executing and the run registry
+ * no longer has an owner for it. A holder whose run never registered cannot be
+ * proven gone, so its claim stands.
  */
 function isLocalClaimHolderGone(holder: LocalClaimHolder | undefined): boolean {
   if (!holder) {
     return false;
-  }
-  if (holder.lifecycleGeneration !== getAgentEventLifecycleGeneration()) {
-    return true;
   }
   if (hasAgentRunContextExecutionOwner(holder.runId)) {
     holder.runTracked = true;
@@ -139,10 +135,6 @@ function releaseGoneLocalClaim(
   log.warn("Released a local turn claim whose run is gone", {
     sessionId,
     runId: turnClaim.runId,
-    reason:
-      holder.lifecycleGeneration === getAgentEventLifecycleGeneration()
-        ? "run-ended"
-        : "gateway-lifecycle-retired",
   });
   emitSessionLifecycleEvent({
     sessionKey: placement.sessionKey,
@@ -151,22 +143,6 @@ function releaseGoneLocalClaim(
     scope: "runtime",
   });
   return placement;
-}
-
-/** Startup sweep: drops plain-local claims whose holders did not survive into this lifecycle. */
-export function releaseGoneLocalPlacementTurnClaims(runtime: {
-  path: string;
-  now?: () => number;
-}): number {
-  const context = captureOpenClawStateWorkerContext({ path: runtime.path });
-  const owner = placementAuthorityOwnerFor(context.admission.identity);
-  let released = 0;
-  for (const sessionId of owner.localClaimSessions) {
-    if (releaseGoneLocalClaim(runtime, context, owner, sessionId)) {
-      released += 1;
-    }
-  }
-  return released;
 }
 
 export function createLocalPlacementTurnOps(
@@ -207,8 +183,8 @@ export function createLocalPlacementTurnOps(
         placement.turnClaim.runId === runId &&
         placement.turnClaim.generation === placement.generation;
       if (current?.turnClaim && !reentrant(current)) {
-        // A claim whose run died, or whose Gateway lifecycle was retired, must not
-        // freeze the session: nothing else would ever release it.
+        // A claim whose run is gone must not freeze the session: nothing else
+        // would ever release it.
         current = releaseGoneLocalClaim(runtime, context, owner, identity.sessionId) ?? current;
       }
       if (current?.turnClaim && !reentrant(current)) {
@@ -252,7 +228,6 @@ export function createLocalPlacementTurnOps(
       holdersFor(owner).set(identity.sessionId, {
         claimId,
         runId,
-        lifecycleGeneration: getAgentEventLifecycleGeneration(),
         runTracked: hasAgentRunContextExecutionOwner(runId),
       });
       publish(placement);

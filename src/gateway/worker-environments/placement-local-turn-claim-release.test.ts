@@ -5,6 +5,7 @@ import {
 } from "../../infra/agent-events.js";
 import { claimAgentRunContext, releaseAgentRunContext } from "../../infra/agent-run-registry.js";
 import { executeSqliteQuerySync } from "../../infra/kysely-sync.js";
+import { resetGlobalSingletonLifecycleState } from "../../shared/global-singleton.js";
 import {
   openOpenClawStateDatabase,
   runOpenClawStateWriteTransaction,
@@ -100,26 +101,16 @@ describe("leaked local turn claims", () => {
     expect(store.validateTurnClaim(next)).toBe(true);
   });
 
-  it("releases a local claim left by an earlier Gateway epoch on the next delivery", async () => {
-    const endRun = startRun("run-earlier-epoch");
-    const leaked = await deliver("run-earlier-epoch");
-    // An in-process Gateway restart retires every owner of the previous lifecycle.
+  it("drops an in-memory local claim when an in-process restart resets the placement owners", async () => {
+    const leaked = await deliver("run-before-in-process-restart");
+    // The restart iteration rotates the lifecycle, then drains close-and-restart singletons,
+    // and the next Gateway start builds its placement store on fresh owners.
     rotateAgentEventLifecycleGeneration();
-    endRun();
+    await resetGlobalSingletonLifecycleState(Symbol.for("openclaw.placementTurnAuthorities"));
+    store = createWorkerSessionPlacementStore({ database, now: () => 1_000 });
 
-    const next = await deliver("run-current-epoch");
-    expect(store.validateTurnClaim(next)).toBe(true);
     expect(store.validateTurnClaim(leaked)).toBe(false);
-  });
-
-  it("releases a local claim left by an earlier Gateway epoch at startup", async () => {
-    const leaked = await deliver("run-untracked-earlier-epoch");
-    rotateAgentEventLifecycleGeneration();
-
-    expect(await store.clearLocalTurnClaimsAfterRestartAsync()).toBe(1);
-    expect(store.validateTurnClaim(leaked)).toBe(false);
-    expect((await store.getAsync(SESSION.sessionId))?.turnClaim ?? null).toBeNull();
-    const next = await deliver("run-after-startup");
+    const next = await deliver("run-after-in-process-restart");
     expect(store.validateTurnClaim(next)).toBe(true);
   });
 
