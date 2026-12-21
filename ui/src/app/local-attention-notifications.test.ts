@@ -32,12 +32,17 @@ function stubNotification() {
   const shown: Array<{
     title: string;
     options: NotificationOptions;
-    instance: { onclick?: () => void; close: () => void };
+    instance: { clickListener?: () => void; close: () => void };
   }> = [];
   class FakeNotification {
     static permission = "granted";
-    onclick?: () => void;
+    clickListener?: () => void;
     close = vi.fn();
+    addEventListener = vi.fn((type: string, listener: () => void) => {
+      if (type === "click") {
+        this.clickListener = listener;
+      }
+    });
     constructor(title: string, options: NotificationOptions) {
       shown.push({ title, options, instance: this });
     }
@@ -86,6 +91,7 @@ describe("attention notifications without Web Push", () => {
     expect(shown[0]?.title).toBe(payload.title);
     expect(shown[0]?.options).toMatchObject({ body: payload.body, tag: payload.tag });
     expect(String(shown[0]?.options.icon)).toMatch(/apple-touch-icon\.png$/u);
+    expect(typeof shown[0]?.instance.clickListener).toBe("function");
   });
 
   it("focuses the window, asks the shell to raise it, and opens the exact path on click", () => {

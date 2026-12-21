@@ -139,9 +139,9 @@ export async function handleAttentionNotifyEvent(
     tag: payload.tag,
     icon: appIconUrl(),
   });
-  notification.onclick = () => {
+  notification.addEventListener("click", () => {
     notification.close();
     openAttentionNotification(payload);
-  };
+  });
   return notification;
 }
