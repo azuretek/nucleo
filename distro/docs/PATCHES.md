@@ -8,40 +8,41 @@ The tables below are generated from the patch files and from `retired` in `nucle
 
 ## Carried
 
-| Carried since | Upstream  | Branch                                     | Subject                                                                             |
-| ------------- | --------- | ------------------------------------------ | ----------------------------------------------------------------------------------- |
-| 2026-10-18    | ours      | `fix/boundary-dts-timeout-knob`            | let a slow host raise the boundary dts timeout                                      |
-| 2026-10-18    | #162144   | `fix/catalog-startup-phase-trace`          | name the startup phase that overruns the catalog deadline                           |
-| 2026-10-18    | ours      | `fix/distro-not-upstream-source`           | the fork tooling tree is not scanned as upstream source                             |
-| 2026-10-18    | #150246   | `fix/e2e-built-runtime-typed`              | run the retry-after e2e against the built runtime                                   |
-| 2026-10-18    | #163964   | `fix/image-draft-snapshot`                 | image drafts survive a temporary file disappearing                                  |
-| 2026-10-18    | #161344   | `fix/lobster-llm-adapter-current`          | Lobster runs native LLM stages in embedded workflows                                |
-| 2026-10-18    | #148581   | `fix/openai-nano-platform-route`           | gpt-5.4-nano no longer rejects keys as incompatible                                 |
-| 2026-10-18    | ours      | `nucleo/docker-build-step-cache`           | keep build-all's step cache across image builds                                     |
-| 2026-10-18    | ours      | `nucleo/product-name`                      | show Núcleo as the product name people see                                          |
-| 2026-10-18    | #155959   | `nucleo/sqlite-snapshot-staging-reuse`     | reuse one staging directory across snapshot retries                                 |
-| 2026-10-18    | ours      | `nucleo/update-source`                     | read update notices from Núcleo's own releases                                      |
-| 2026-10-18    | ours      | `perf/oxlint-extension-chunk-size`         | let any host size serial plugin lint chunks                                         |
-| 2026-10-20    | ours      | `nucleo/claude-subscription-keeper`        | opt-in Claude CLI subscription credential keeper                                    |
-| 2026-10-20    | fork #138 | `nucleo/control-ui-product-version`        | show the product version in Control UI navigation                                   |
-| 2026-10-20    | ours      | `nucleo/product-build-metadata`            | persist the separate product version in image build metadata                        |
-| 2026-12-03    | ours      | `nucleo/control-ui-slow-status`            | tell the user whether the gateway or the network is slow                            |
-| 2026-12-03    | ours      | `nucleo/failed-turn-retry-cancel`          | let the user retry or cancel a turn the Gateway was too busy to start               |
-| 2026-12-03    | ours      | `nucleo/history-fail-fast`                 | fail a busy history read fast and say why                                           |
-| 2026-12-03    | ours      | `nucleo/worker-task-observability`         | log every worker task's pool, queue wait and run time                               |
-| 2026-12-05    | ours      | `nucleo/attempt-session-store-target`      | read quota resume state from the run's own session store                            |
-| 2026-12-05    | ours      | `nucleo/bounded-transcript-loading`        | resume a long chat with one reconnect                                               |
-| 2026-12-07    | ours      | `nucleo/chat-sync-status`                  | say when a chat is catching up or the gateway is busy                               |
-| 2026-12-07    | ours      | `nucleo/transcript-change-notices`         | never let a newer session notice erase one that says the transcript changed         |
-| 2026-12-08    | ours      | `nucleo/route-call-budgets`                | declare each route's first-screen Gateway calls and hold the rest until it is drawn |
-| 2026-12-08    | ours      | `perf/chat-history-window`                 | keep a fixed three-page history window while scrolling a long chat                  |
-| 2026-12-15    | fork #198 | `fix/197-cached-chat-first-bubble`         | find a known chat route in the saved roster before the handshake                    |
-| 2026-12-15    | fork #208 | `fix/busy-refusal-logs`                    | log every busy refusal with the path, pool and limit that refused it                |
-| 2026-12-15    | #226770   | `nucleo/agent-db-growth`                   | release startup-migration backups beyond the newest verified ones                   |
-| 2026-12-15    | #226772   | `nucleo/device-identity-single-connection` | refuse a second live node that shares a device identity                             |
-| 2026-12-15    | #226771   | `nucleo/local-turn-claim-release`          | release a local turn claim whose run is gone                                        |
-| 2026-12-15    | ours      | `nucleo/release-notes-changed-patches`     | name only the patches a dev release added, updated or removed                       |
-| 2026-12-17    | #225696   | `perf/plugin-capture-identity-admission`   | admit unchanged plugin captures by identity and copy each plugin once at startup    |
+| Carried since | Upstream              | Branch                                     | Subject                                                                             |
+| ------------- | --------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------- |
+| 2026-10-18    | ours                  | `fix/boundary-dts-timeout-knob`            | let a slow host raise the boundary dts timeout                                      |
+| 2026-10-18    | #162144               | `fix/catalog-startup-phase-trace`          | name the startup phase that overruns the catalog deadline                           |
+| 2026-10-18    | ours                  | `fix/distro-not-upstream-source`           | the fork tooling tree is not scanned as upstream source                             |
+| 2026-10-18    | #150246               | `fix/e2e-built-runtime-typed`              | run the retry-after e2e against the built runtime                                   |
+| 2026-10-18    | #163964               | `fix/image-draft-snapshot`                 | image drafts survive a temporary file disappearing                                  |
+| 2026-10-18    | #161344               | `fix/lobster-llm-adapter-current`          | Lobster runs native LLM stages in embedded workflows                                |
+| 2026-10-18    | #148581               | `fix/openai-nano-platform-route`           | gpt-5.4-nano no longer rejects keys as incompatible                                 |
+| 2026-10-18    | ours                  | `nucleo/docker-build-step-cache`           | keep build-all's step cache across image builds                                     |
+| 2026-10-18    | ours                  | `nucleo/product-name`                      | show Núcleo as the product name people see                                          |
+| 2026-10-18    | #155959               | `nucleo/sqlite-snapshot-staging-reuse`     | reuse one staging directory across snapshot retries                                 |
+| 2026-10-18    | ours                  | `nucleo/update-source`                     | read update notices from Núcleo's own releases                                      |
+| 2026-10-18    | ours                  | `perf/oxlint-extension-chunk-size`         | let any host size serial plugin lint chunks                                         |
+| 2026-10-20    | ours                  | `nucleo/claude-subscription-keeper`        | opt-in Claude CLI subscription credential keeper                                    |
+| 2026-10-20    | fork #138             | `nucleo/control-ui-product-version`        | show the product version in Control UI navigation                                   |
+| 2026-10-20    | ours                  | `nucleo/product-build-metadata`            | persist the separate product version in image build metadata                        |
+| 2026-12-03    | ours                  | `nucleo/control-ui-slow-status`            | tell the user whether the gateway or the network is slow                            |
+| 2026-12-03    | ours                  | `nucleo/failed-turn-retry-cancel`          | let the user retry or cancel a turn the Gateway was too busy to start               |
+| 2026-12-03    | ours                  | `nucleo/history-fail-fast`                 | fail a busy history read fast and say why                                           |
+| 2026-12-03    | ours                  | `nucleo/worker-task-observability`         | log every worker task's pool, queue wait and run time                               |
+| 2026-12-05    | ours                  | `nucleo/attempt-session-store-target`      | read quota resume state from the run's own session store                            |
+| 2026-12-05    | ours                  | `nucleo/bounded-transcript-loading`        | resume a long chat with one reconnect                                               |
+| 2026-12-07    | ours                  | `nucleo/chat-sync-status`                  | say when a chat is catching up or the gateway is busy                               |
+| 2026-12-07    | ours                  | `nucleo/transcript-change-notices`         | never let a newer session notice erase one that says the transcript changed         |
+| 2026-12-08    | ours                  | `nucleo/route-call-budgets`                | declare each route's first-screen Gateway calls and hold the rest until it is drawn |
+| 2026-12-08    | ours                  | `perf/chat-history-window`                 | keep a fixed three-page history window while scrolling a long chat                  |
+| 2026-12-15    | fork #198             | `fix/197-cached-chat-first-bubble`         | find a known chat route in the saved roster before the handshake                    |
+| 2026-12-15    | fork #208             | `fix/busy-refusal-logs`                    | log every busy refusal with the path, pool and limit that refused it                |
+| 2026-12-15    | #226770               | `nucleo/agent-db-growth`                   | release startup-migration backups beyond the newest verified ones                   |
+| 2026-12-15    | #226772               | `nucleo/device-identity-single-connection` | refuse a second live node that shares a device identity                             |
+| 2026-12-15    | #226771               | `nucleo/local-turn-claim-release`          | release a local turn claim whose run is gone                                        |
+| 2026-12-15    | ours                  | `nucleo/release-notes-changed-patches`     | name only the patches a dev release added, updated or removed                       |
+| 2026-12-17    | #225696               | `perf/plugin-capture-identity-admission`   | admit unchanged plugin captures by identity and copy each plugin once at startup    |
+| 2026-12-20    | ours, fork issue #233 | `fix/233-stop-timeout`                     | size the shutdown from a stop timeout the container's creator declares              |
 
 ## Retired when the pin moved to v2026.12.12
 
