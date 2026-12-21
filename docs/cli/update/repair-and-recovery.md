@@ -1548,6 +1548,8 @@ Private package, command-shim, and Git runtime backups remain owned by the updat
 transaction and are outside this migration cleanup. An interrupted entry in update
 history does not block cleanup of otherwise eligible migration archives.
 
+A `.pre-startup-migration-<id>.bak` original that no update run owns, such as one taken when an install upgrades by replacing its container image or running `npm install -g`, also becomes eligible, as `candidate` / `superseded-by-newer-verified-backup`, once a newer full original of the same, unchanged live database has completed and verified. Doctor re-proves the newer original's recorded content first, and after recording a migration as verified it releases these originals on its own, and nothing else. The newest verified full original of each database is always kept, so one rollback generation remains: the database as it was before the most recent migration. An original that is unverified, failed verification, no longer matches its recorded content, or belongs to a database that was replaced since is kept. To keep an older generation as well, create a [verified backup](#before-updating-create-a-verified-backup) before upgrading.
+
 Original-state update captures in `<state-directory>.update-captures/` are listed
 as well, including captures retained beside the previous default state directory
 after migration. Each capture directory reports its logical bytes. The text
@@ -1568,6 +1570,7 @@ captures through their sealed manifests; it never reads the captured payload:
   successful update without recorded Gateway health verification, or of any
   update that finished after it. Migration originals use the same reason until a
   later update starts or a verified update finishes after their migration.
+- `candidate` / `superseded-by-newer-verified-backup`: a Doctor migration original no update run owns, when a newer verified full original of the same live database exists. Doctor releases it automatically.
 - `protected` / `awaiting-later-verified-update`: an unsealed capture without
   a later successful update's recorded Gateway readiness verification.
 - `protected` / `unfinished-update-run` or `pending-update-recovery`: the update is
