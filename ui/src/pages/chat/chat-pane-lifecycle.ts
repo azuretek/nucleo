@@ -29,6 +29,7 @@ import { exportCurrentChat } from "./chat-export.ts";
 import { CHAT_ROUTE_READY_EVENT } from "./chat-history-events.ts";
 import { retireInitialChatSnapshot } from "./chat-history-state.ts";
 import { syncSelectedSessionMessageSubscription } from "./chat-history-subscription.ts";
+import { clearChatHistoryWindow } from "./chat-history-window.ts";
 import { loadChatHistory } from "./chat-history.ts";
 import type { InlineCommandPresentation } from "./chat-inline-command-presentation.ts";
 import { disposeChatLiveEvents } from "./chat-live-events.ts";
@@ -424,6 +425,8 @@ export abstract class ChatPaneLifecycle extends ChatPaneSessionObservation {
           sessionKey: initialSessionKey,
         });
         if (snapshot && this.ownsChatSnapshot({ sessionKey: initialSessionKey })) {
+          // A snapshot is one contiguous transcript ending at the live end.
+          clearChatHistoryWindow(pageState);
           applyChatCacheSnapshot(pageState, snapshot);
           this.syncSessionReactions();
           const target = this.resolveChatReadTarget();
