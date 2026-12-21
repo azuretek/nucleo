@@ -100,7 +100,8 @@ export const ROUTE_FIRST_SCREEN_CALLS: Readonly<Record<RouteId, RouteFirstScreen
   lobsterdex: SHELL,
   device: SHELL,
   "device-permissions": SHELL,
-  notifications: CONFIG_FORM,
+  // Without a push subscription the page reads this device's own notification overrides.
+  notifications: [...CONFIG_FORM, "push.web.preferences.get"],
   security: CONFIG_FORM,
   secrets: SHELL,
   advanced: CONFIG_FORM,

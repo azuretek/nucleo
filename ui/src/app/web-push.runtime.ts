@@ -37,6 +37,8 @@ type PreferenceScope = "user" | "device";
 export type WebPushCapabilityAction =
   | { kind: "enable"; origin?: "composer" }
   | { kind: "disable" | "test" }
+  /** Settings reads the defaults and this device's overrides when there is no subscription. */
+  | { kind: "load-local" }
   | {
       kind: "set";
       scope: PreferenceScope;
@@ -187,9 +189,7 @@ async function resolveWebPushCapabilityPatch(
     preferences:
       result.state === "registered" && client.canReadPreferences()
         ? await getWebPushPreferences(client, result.subscription)
-        : result.state === "missing"
-          ? await getLocalNotificationPreferences(client)
-          : null,
+        : null,
     error: result.state === "vapid-mismatch" ? result.error : null,
   };
 }
@@ -517,6 +517,11 @@ async function runWebPushCapabilityAction(
     case "test":
       await client.request("push.web.test", {});
       return {};
+    case "load-local":
+      // A subscription's own read already supplies preferences.
+      return (await getExistingSubscription())
+        ? {}
+        : { preferences: await getLocalNotificationPreferences(client) };
     case "set": {
       client.assertCanManage();
       const subscription = await getExistingSubscription();

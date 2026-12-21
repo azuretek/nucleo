@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import {
   action,
+  createEffect,
   createMemo,
   createOptimistic,
   Errored,
@@ -44,6 +45,7 @@ export type NotificationsSectionProps = Pick<
   | "onWebPushSubscribe"
   | "onWebPushUnsubscribe"
   | "onWebPushTest"
+  | "onWebPushLoadLocal"
   | "onWebPushSetUserPreferences"
   | "onWebPushSetDevicePreferences"
 > & { notificationAgents?: NotificationAgentCatalog; onNotificationAgentsLoad?: () => void };
@@ -205,6 +207,20 @@ function WebPushSection(props: {
 }) {
   const read = createMemo(() => props.push.read);
   const [preferences, setPreferences] = createOptimistic(() => props.push.preferences);
+  // Without a subscription, this device's own overrides load when the section opens.
+  let localRequested = false;
+  createEffect(
+    () =>
+      props.push.subscription === "missing" &&
+      props.push.canReadPreferences &&
+      !props.push.preferences,
+    (missing) => {
+      if (missing && !localRequested) {
+        localRequested = true;
+        void props.actions.onWebPushLoadLocal?.();
+      }
+    },
+  );
   const [saving, setSaving] = createOptimistic(false, { equals: false });
   const present = action(function* (
     completion: Promise<void>,

@@ -644,6 +644,7 @@ export function createConfigPage(
       onWebPushSubscribe: () => context.webPush.run({ kind: "enable" }),
       onWebPushUnsubscribe: () => context.webPush.run({ kind: "disable" }),
       onWebPushTest: () => context.webPush.run({ kind: "test" }),
+      onWebPushLoadLocal: () => context.webPush.run({ kind: "load-local" }),
       onWebPushSetUserPreferences: (value: PushPreferences["user"], field?: "agentIds") =>
         context.webPush.run({ kind: "set", scope: "user", preferences: value, field }),
       onWebPushSetDevicePreferences: (value: PushPreferences["device"], field?: "agentIds") =>
