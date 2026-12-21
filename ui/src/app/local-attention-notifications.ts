@@ -2,6 +2,7 @@
 // holds no push subscription, such as a desktop shell. The Gateway decides who is notified,
 // with Web Push's settings, scopes and session visibility; this page decides only whether its
 // own window already shows the source.
+import { listen } from "../lib/reactive/listener.ts";
 import { areUiSessionKeysEquivalent } from "../lib/sessions/session-key.ts";
 import { resolveControlUiPaths } from "./browser.ts";
 import { isNativeMobileHost } from "./native-web-chrome.ts";
@@ -139,7 +140,7 @@ export async function handleAttentionNotifyEvent(
     tag: payload.tag,
     icon: appIconUrl(),
   });
-  notification.addEventListener("click", () => {
+  listen(notification, "click", () => {
     notification.close();
     openAttentionNotification(payload);
   });
