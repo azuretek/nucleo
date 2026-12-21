@@ -72,6 +72,13 @@ export type NotificationIntent = {
   identifiedBody: string;
   /** Above `private`, the session's explicit label is the title when one is authorized. */
   labelsSession?: boolean;
+  /**
+   * What an agent needs from the recipient. Above `private` the title then reads
+   * "<agent> <needs> · <session>", and `detailed` shows the summary or detail alone.
+   */
+  attention?: NotificationAttention;
+  /** The run whose reply the notification opens; its session path carries it as `run`. */
+  runAnchor?: string;
   /** Stable dedupe key; a later intent with the same tag replaces the earlier one. */
   tag: string;
   /** Control UI path without a leading slash. Defaults to the session, then the sessions list. */
@@ -104,6 +111,15 @@ export type NotificationIntent = {
    * call it only after a `detailed` recipient passes the recheck; it never rejects.
    */
   readSummary?: () => Promise<string | undefined>;
+};
+
+/** The three alerts that ask a person to act, each titled by who needs what, and where. */
+export type NotificationAttention = "replied" | "question" | "approval";
+
+const ATTENTION_TITLE_VERBS: Record<NotificationAttention, string> = {
+  replied: "replied",
+  question: "has a question",
+  approval: "needs approval",
 };
 
 /** Conversation content a utility model condenses into a `detailed` notification body. */
@@ -215,8 +231,9 @@ export function resolveEventNotificationIntent(
       category: "agent-question",
       title: "Agent question",
       body,
-      identifiedBody: "Has a question for you.",
+      identifiedBody: "Waiting for your answer.",
       labelsSession: true,
+      attention: "question",
       tag: `openclaw-question-${id}`,
       ...(questionId ? { path: `ask/${encodeURIComponent(questionId)}` } : {}),
       requiredScopes: [READ_SCOPE, QUESTIONS_SCOPE],
@@ -257,14 +274,17 @@ export function resolveEventNotificationIntent(
       return null;
     }
     const runId = normalizeWebPushDisplayLabel(value.runId) ?? "finished";
+    const runAnchor = normalizeOptionalString(value.runId);
     const body = "An agent completed its response.";
     const reply = readChatMessageText(value.message);
     return {
       category: "agent-finished",
       title: "Agent finished",
       body,
-      identifiedBody: "Finished its response.",
+      identifiedBody: "Done. Open to read the reply.",
       labelsSession: true,
+      attention: "replied",
+      ...(runAnchor ? { runAnchor } : {}),
       tag: `openclaw-agent-finished-${runId}`,
       requiredScopes: [READ_SCOPE],
       urgency: "normal",
@@ -382,17 +402,21 @@ export function approvalNotificationIntent(params: {
   detail?: string;
 }): NotificationIntent & { path: string } {
   const title = `Approval ${params.terminal ? "updated" : "requested"}`;
+  // An exec approval's detail is its command; a plugin approval asks about something else.
+  const asks = params.detail?.startsWith("Command:") ? "a command" : "a request";
   return {
     category: "approval-requested",
     title,
     // Terminal copy replaces the request in place and names no agent or session.
-    ...(params.terminal ? { identifiedTitle: title } : { labelsSession: true }),
+    ...(params.terminal
+      ? { identifiedTitle: title }
+      : { labelsSession: true, attention: "approval" as const }),
     body: params.terminal
       ? "This approval is no longer pending."
       : "Open OpenClaw to review this request.",
     identifiedBody: params.terminal
       ? "This approval is no longer pending."
-      : "Needs your approval.",
+      : `Waiting for you to allow or deny ${asks}.`,
     tag: `openclaw-approval-${params.approvalId}`,
     path: `approve/${encodeURIComponent(params.approvalId)}`,
     ...(params.agentId ? { agentId: params.agentId } : {}),
@@ -542,8 +566,8 @@ export type NotificationLabels = {
 
 /**
  * Renders intent copy at one detail level. `private` keeps the generic title and body. Above
- * it, the title is the session label, else the intent's `identifiedTitle`, else the agent's
- * display name. At `detailed`, a generated `summary` replaces the identified body; otherwise
+ * it, an `attention` intent is titled "<agent> <needs> · <session>"; any other title is the
+ * session label, else the intent's `identifiedTitle`, else the agent's display name. At `detailed`, a generated `summary` replaces the identified body; otherwise
  * the intent's `detail` follows it on its own line.
  */
 export function renderNotificationCopy(
@@ -556,6 +580,17 @@ export function renderNotificationCopy(
     return { title: intent.title, body: intent.body };
   }
   const sessionLabel = intent.labelsSession ? labels.sessionLabel : undefined;
+  if (intent.attention) {
+    const who = `${labels.agentName ?? "Agent"} ${ATTENTION_TITLE_VERBS[intent.attention]}`;
+    return {
+      title: sessionLabel ? `${who} · ${sessionLabel}` : who,
+      // Names only is one plain line; Detailed is the summary, question or command itself.
+      body:
+        detailLevel === "detailed"
+          ? (summary ?? intent.detail ?? intent.identifiedBody)
+          : intent.identifiedBody,
+    };
+  }
   const body = detailLevel === "detailed" && summary ? summary : intent.identifiedBody;
   return {
     title: sessionLabel ?? intent.identifiedTitle ?? labels.agentName ?? intent.title,

@@ -117,8 +117,9 @@ export const WebPushTestParamsSchema = closedObject({
   body: Type.Optional(Type.String()),
 });
 
+/** Without an endpoint, the requesting paired device's own preferences (no push subscription). */
 export const WebPushPreferencesGetParamsSchema = closedObject({
-  endpoint: Type.String({ minLength: 1, maxLength: 2048, pattern: "^https://" }),
+  endpoint: Type.Optional(Type.String({ minLength: 1, maxLength: 2048, pattern: "^https://" })),
 });
 
 const WebPushPreferencesEndpointSchema = Type.String({
@@ -129,12 +130,12 @@ const WebPushPreferencesEndpointSchema = Type.String({
 
 export const WebPushPreferencesSetParamsSchema = Type.Union([
   closedObject({
-    endpoint: WebPushPreferencesEndpointSchema,
+    endpoint: Type.Optional(WebPushPreferencesEndpointSchema),
     scope: Type.Literal("user"),
     preferences: WebPushNotificationPreferencesSchema,
   }),
   closedObject({
-    endpoint: WebPushPreferencesEndpointSchema,
+    endpoint: Type.Optional(WebPushPreferencesEndpointSchema),
     scope: Type.Literal("device"),
     preferences: WebPushDevicePreferencesSchema,
   }),

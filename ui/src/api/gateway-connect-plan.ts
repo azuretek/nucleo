@@ -28,6 +28,10 @@ import {
   CONTROL_UI_OWNER_BOOTSTRAP_OPERATOR_SCOPES,
 } from "../../../src/shared/device-bootstrap-profile.js";
 import { roleScopesAllow } from "../../../src/shared/operator-scope-compat.js";
+import {
+  LOCAL_NOTIFICATIONS_CAP,
+  supportsLocalAttentionNotifications,
+} from "../app/local-attention-notifications.ts";
 import type {
   NativeGatewayAuthorization,
   NativeGatewayConnectAuth,
@@ -312,6 +316,7 @@ export async function buildBrowserGatewayConnectPlan({
           "model-wait-status",
           "question-form-message",
           "question-requester-session",
+          ...(supportsLocalAttentionNotifications() ? [LOCAL_NOTIFICATIONS_CAP] : []),
           ...(!isNativeMobileHost() ? ["ui-agent-github-settings", "ui-commands"] : []),
           "ultrafast",
           "usage-refreshing",

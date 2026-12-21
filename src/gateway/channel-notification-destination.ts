@@ -18,12 +18,7 @@ import {
   hasEnabledChannelNotificationAccount,
   resolveEffectiveChannelNotificationPreferences,
 } from "../infra/notification-channel-preferences.js";
-import {
-  WEB_PUSH_USER_PREFERENCES_KEY,
-  isWebPushQuietHours,
-  webPushAgentAllowed,
-  webPushCategoryEnabled,
-} from "../infra/push-web-preferences.js";
+import { WEB_PUSH_USER_PREFERENCES_KEY } from "../infra/push-web-preferences.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
 import {
   listCanonicalUserChannelIdentities,
@@ -58,6 +53,7 @@ import {
   type NotificationIntent,
 } from "./notification-intent.js";
 import { buildNotificationChatPayload } from "./notification-presentation.js";
+import { notificationPreferencesAllow } from "./notification-target-gate.js";
 import { ADMIN_SCOPE } from "./operator-scopes.js";
 import {
   canAccessApprovalSession,
@@ -220,11 +216,7 @@ export function createChannelNotificationDestination(params: {
           channels: channelSettings.get(profileId),
           identity,
         });
-        if (
-          !webPushCategoryEnabled(preferences, intent.category) ||
-          isWebPushQuietHours(preferences) ||
-          !(intent.accountWide || webPushAgentAllowed(preferences, intent.agentId))
-        ) {
+        if (!notificationPreferencesAllow(preferences, intent)) {
           continue;
         }
         if (approval && routeMatches(approval.origin, identity)) {

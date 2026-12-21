@@ -150,7 +150,14 @@ export function resolveNotificationPath(
   if (intent.recipient && !sessionPath) {
     return undefined;
   }
-  return sessionPath?.slice(1) ?? "sessions";
+  if (!sessionPath) {
+    return "sessions";
+  }
+  const path = sessionPath.slice(1);
+  // An agent reply opens its session scrolled to the reply its run wrote.
+  return intent.runAnchor
+    ? `${path}${path.includes("?") ? "&" : "?"}run=${encodeURIComponent(intent.runAnchor)}`
+    : path;
 }
 
 /** The intent agent's sanitized display name, falling back to its id; none for account-wide alerts. */

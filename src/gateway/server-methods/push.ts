@@ -18,6 +18,7 @@ import {
 } from "../../infra/push-apns.js";
 import {
   WEB_PUSH_USER_PREFERENCES_KEY,
+  localNotificationDevicePreferencesKey,
   normalizeWebPushDevicePreferences,
   normalizeWebPushNotificationPreferences,
   resolveEffectiveWebPushPreferences,
@@ -193,6 +194,155 @@ function withAuthorizedWebPushSubscription<T>(
   });
 }
 
+/** Saves a profile's account defaults and tells that profile's open connections. */
+async function saveUserNotificationDefaults(params: {
+  options: PushRequestOptions;
+  currentProfileId: string;
+  assertCurrent: () => unknown;
+  preferences: unknown;
+}): Promise<void> {
+  const { respond, context } = params.options;
+  const { currentProfileId, assertCurrent } = params;
+  const preferences = normalizeWebPushNotificationPreferences(params.preferences);
+  const recipients = await prepareUserProfileCatalog();
+  try {
+    assertCurrent();
+    const result = await setCanonicalUserPreferences(
+      currentProfileId,
+      { [WEB_PUSH_USER_PREFERENCES_KEY]: preferences },
+      { assertCurrent },
+    );
+    assertCurrent();
+    if (!result?.ok) {
+      respondError(respond, ErrorCodes.INVALID_REQUEST, "could not save notification preferences");
+      return;
+    }
+    respond(true, { scope: "user", preferences }, undefined);
+    const connIds = context.getClientConnIds?.((connectedClient) => {
+      const connectedProfileId = connectedClient.authenticatedUserProfile?.profileId;
+      return Boolean(
+        connectedProfileId &&
+        recipients.readCurrentIdentity(connectedProfileId)?.profileId === currentProfileId,
+      );
+    });
+    if (connIds?.size) {
+      context.broadcastToConnIds(
+        "users.prefs.changed",
+        { profileId: currentProfileId, keys: [WEB_PUSH_USER_PREFERENCES_KEY] },
+        connIds,
+      );
+    }
+  } finally {
+    recipients.release();
+  }
+}
+
+/**
+ * The requesting paired device as a notification target without a push subscription, such as
+ * a desktop shell. Its overrides live with its profile's preferences, one key per device.
+ */
+async function prepareLocalNotificationTarget(options: PushRequestOptions) {
+  const { client, respond } = options;
+  const deviceId = normalizeOptionalString(client?.connect.device?.id);
+  if (!deviceId) {
+    respondWebPushForbidden(respond, "notification preferences require a paired device");
+    return undefined;
+  }
+  const requester = createWebPushRequestGuard(options);
+  const profileReference = client?.authenticatedUserProfile?.profileId;
+  const profile = profileReference
+    ? await prepareUserProfileSelectionAuthority(profileReference)
+    : undefined;
+  requester.assertCurrent();
+  if (profileReference && !profile?.profileId) {
+    respondWebPushForbidden(respond, "requester profile is not current");
+    return undefined;
+  }
+  const assertCurrent = () => {
+    requester.assertCurrent();
+    if (profile && !profile.isCurrent()) {
+      throw new Error("Web Push requester profile changed");
+    }
+    requester.authority.expectedProfileBinding?.assertMatchesResolvedProfile(profile?.profileId);
+    return profile?.profileId;
+  };
+  return { deviceKey: localNotificationDevicePreferencesKey(deviceId), assertCurrent };
+}
+
+async function readLocalNotificationPreferences(options: PushRequestOptions): Promise<void> {
+  const target = await prepareLocalNotificationTarget(options);
+  if (!target) {
+    return;
+  }
+  const currentProfileId = target.assertCurrent();
+  const stored = currentProfileId
+    ? await getCanonicalUserPreferences(currentProfileId, [
+        WEB_PUSH_USER_PREFERENCES_KEY,
+        target.deviceKey,
+      ])
+    : undefined;
+  target.assertCurrent();
+  if (currentProfileId && stored?.profileId !== currentProfileId) {
+    throw new Error("Web Push requester profile changed");
+  }
+  const user = normalizeWebPushNotificationPreferences(
+    stored?.entries[WEB_PUSH_USER_PREFERENCES_KEY],
+  );
+  const device = normalizeWebPushDevicePreferences(stored?.entries[target.deviceKey]);
+  options.respond(
+    true,
+    {
+      durableIdentity: Boolean(currentProfileId),
+      user,
+      device,
+      effective: resolveEffectiveWebPushPreferences({ user, device }),
+    },
+    undefined,
+  );
+}
+
+async function writeLocalNotificationPreferences(
+  options: PushRequestOptions & {
+    params: { scope: "user" | "device"; preferences: unknown };
+  },
+): Promise<void> {
+  const { params, respond } = options;
+  const target = await prepareLocalNotificationTarget(options);
+  if (!target) {
+    return;
+  }
+  const currentProfileId = target.assertCurrent();
+  if (!currentProfileId) {
+    respondError(
+      respond,
+      ErrorCodes.INVALID_REQUEST,
+      "notification preferences without a push subscription require a durable authenticated profile",
+    );
+    return;
+  }
+  if (params.scope === "user") {
+    await saveUserNotificationDefaults({
+      options,
+      currentProfileId,
+      assertCurrent: target.assertCurrent,
+      preferences: params.preferences,
+    });
+    return;
+  }
+  const preferences = normalizeWebPushDevicePreferences(params.preferences);
+  const result = await setCanonicalUserPreferences(
+    currentProfileId,
+    { [target.deviceKey]: preferences },
+    { assertCurrent: target.assertCurrent },
+  );
+  target.assertCurrent();
+  if (!result?.ok) {
+    respondError(respond, ErrorCodes.INVALID_REQUEST, "could not save notification preferences");
+    return;
+  }
+  respond(true, { scope: "device", preferences }, undefined);
+}
+
 export const pushHandlers = {
   "push.test": defineValidatedGatewayHandler(
     "push.test",
@@ -336,6 +486,10 @@ export const pushHandlers = {
     validateWebPushPreferencesGetParams,
     async (options) => {
       const { params, respond } = options;
+      if (params.endpoint === undefined) {
+        await respondUnavailableOnThrow(respond, () => readLocalNotificationPreferences(options));
+        return;
+      }
       await withAuthorizedWebPushSubscription(params.endpoint, options, async (authorized) => {
         const { subscription } = authorized;
         const currentProfileId = authorized.assertCurrent();
@@ -371,7 +525,21 @@ export const pushHandlers = {
     "push.web.preferences.set",
     validateWebPushPreferencesSetParams,
     async (options) => {
-      const { params, respond, context } = options;
+      const { params, respond } = options;
+      if (!params.endpoint && !hasValidWebPushQuietHoursTimeZone(params.preferences)) {
+        respondError(
+          respond,
+          ErrorCodes.INVALID_REQUEST,
+          "invalid notification quiet-hours time zone",
+        );
+        return;
+      }
+      if (params.endpoint === undefined) {
+        await respondUnavailableOnThrow(respond, () =>
+          writeLocalNotificationPreferences({ ...options, params }),
+        );
+        return;
+      }
       await withAuthorizedWebPushSubscription(params.endpoint, options, async (authorized) => {
         const currentProfileId = authorized.assertCurrent();
         if (!hasValidWebPushQuietHoursTimeZone(params.preferences)) {
@@ -391,43 +559,13 @@ export const pushHandlers = {
             );
             return undefined;
           }
-          const preferences = normalizeWebPushNotificationPreferences(params.preferences);
-          const recipients = await prepareUserProfileCatalog();
-          try {
-            authorized.assertCurrent();
-            const result = await setCanonicalUserPreferences(
-              currentProfileId,
-              { [WEB_PUSH_USER_PREFERENCES_KEY]: preferences },
-              { assertCurrent: authorized.assertCurrent },
-            );
-            authorized.assertCurrent();
-            if (!result?.ok) {
-              respondError(
-                respond,
-                ErrorCodes.INVALID_REQUEST,
-                "could not save notification preferences",
-              );
-              return undefined;
-            }
-            respond(true, { scope: "user", preferences }, undefined);
-            const connIds = context.getClientConnIds?.((connectedClient) => {
-              const connectedProfileId = connectedClient.authenticatedUserProfile?.profileId;
-              return Boolean(
-                connectedProfileId &&
-                recipients.readCurrentIdentity(connectedProfileId)?.profileId === currentProfileId,
-              );
-            });
-            if (connIds?.size) {
-              context.broadcastToConnIds(
-                "users.prefs.changed",
-                { profileId: currentProfileId, keys: [WEB_PUSH_USER_PREFERENCES_KEY] },
-                connIds,
-              );
-            }
-            return undefined;
-          } finally {
-            recipients.release();
-          }
+          await saveUserNotificationDefaults({
+            options,
+            currentProfileId,
+            assertCurrent: authorized.assertCurrent,
+            preferences: params.preferences,
+          });
+          return undefined;
         }
         const preferences = normalizeWebPushDevicePreferences(params.preferences);
         return authorized.deferMutation(
