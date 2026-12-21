@@ -155,7 +155,7 @@ export const PushNativeRegisterParamsSchema = closedObject({
 export const PushNativeUnregisterParamsSchema = closedObject({});
 
 export type PushNativeRegisterParams = Static<typeof PushNativeRegisterParamsSchema>;
-export type PushNativeUnregisterParams = Record<string, never>;
+export type PushNativeUnregisterParams = Static<typeof PushNativeUnregisterParamsSchema>;
 export type WebPushVapidPublicKeyParams = Record<string, never>;
 /** Browser PushSubscription subset persisted by the gateway. */
 export type WebPushSubscribeParams = Static<typeof WebPushSubscribeParamsSchema>;
