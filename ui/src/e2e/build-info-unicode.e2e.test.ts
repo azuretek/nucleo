@@ -12,6 +12,7 @@ const suite = createControlUiE2eSuite({
   startServer: () =>
     startControlUiE2eServer({
       version: "2026.7.10",
+      nucleoVersion: null,
       commit: "0123456789abcdef0123456789abcdef01234567",
       commitAt: "2026-07-10T11:22:33.000Z",
       builtAt: "2026-07-10T12:34:56.000Z",
@@ -35,7 +36,7 @@ suite.define(() => {
       await page.goto(`${suite.server.baseUrl}chat`);
       await expect
         .poll(() => page.locator(".sidebar-identity-card").getAttribute("aria-label"))
-        .toMatch(/: a{12}😀…@0123456\* · \S/u);
+        .toMatch(/: OpenClaw 2026\.7\.10 · a{12}😀…@0123456\* · \S/u);
       const sidebar = page.locator("openclaw-app-sidebar");
       await sidebar.getByRole("button", { name: /^Identity and app menu for / }).click();
       const buildLink = sidebar.getByRole("menuitem", {

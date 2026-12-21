@@ -81,7 +81,6 @@ export type SettingsSidebarProps = {
   footerStatus?: GatewayStatusProps | null;
   lastError: string | null;
   gatewayVersion: string;
-  productVersion?: string | null;
   searchQuery: string;
   searchSchemaReady?: () => boolean;
   searchSchemaRequest?: Promise<unknown> | null;
@@ -714,7 +713,6 @@ export function renderSettingsSidebar(props: SettingsSidebarProps) {
             <SidebarBuildChip
               basePath={props.basePath}
               gatewayVersion={props.gatewayVersion || null}
-              productVersion={props.productVersion ?? null}
               variant="settings"
               onNavigate={() => props.onNavigate("about")}
             />

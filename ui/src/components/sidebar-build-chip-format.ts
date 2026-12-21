@@ -3,7 +3,8 @@ import type { ControlUiBuildInfo } from "../build-info.ts";
 import { formatRelativeTimestamp } from "../lib/format.ts";
 
 const BRANCH_DISPLAY_LENGTH = 14;
-function formatNonReleaseGitIdentity(info: ControlUiBuildInfo): string | null {
+/** `branch@sha` for a build that is not a release, so a dev build still names its source. */
+export function formatNonReleaseGitIdentity(info: ControlUiBuildInfo): string | null {
   if (info.release || !info.commit) {
     return null;
   }
@@ -25,18 +26,4 @@ export function formatSidebarBuildSubtitle(info: ControlUiBuildInfo): string | n
   return Number.isFinite(commitAt)
     ? `${gitIdentity} · ${formatRelativeTimestamp(commitAt)}`
     : gitIdentity;
-}
-
-export function formatSettingsBuildLabel(
-  info: ControlUiBuildInfo,
-  gatewayVersion: string | null,
-  productVersion?: string | null,
-): string | null {
-  // Product display is independent of the bundled OpenClaw compatibility identity.
-  const version = productVersion ?? info.version ?? gatewayVersion;
-  const gitIdentity = formatNonReleaseGitIdentity(info);
-  if (!gitIdentity) {
-    return version;
-  }
-  return [version, gitIdentity].filter((value): value is string => Boolean(value)).join(" · ");
 }

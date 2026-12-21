@@ -1535,7 +1535,7 @@ const enSettings = {
     },
     page: {
       channel: "Release channel",
-      channelDescription: "Choose which OpenClaw release track this Gateway follows.",
+      channelDescription: "Choose which Núcleo release track this Gateway follows.",
       checkForUpdates: "Check for updates",
       checkForUpdatesDescription: "Periodically check for new versions and show update notices.",
       automaticUpdates: "Automatic updates",

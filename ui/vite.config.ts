@@ -276,6 +276,8 @@ export function resolveControlUiBuildInfo(
   const explicitBuildId = env.OPENCLAW_CONTROL_UI_BUILD_ID?.trim();
   return {
     ...metadata,
+    // Display only, and kept out of the build id: the id compares artifacts, not names.
+    nucleoVersion: env.NUCLEO_VERSION?.trim() || null,
     commitAt,
     branch,
     dirty,

@@ -2,6 +2,7 @@ import { createMemo, createSignal } from "solid-js";
 import { CONTROL_UI_BUILD_INFO } from "../../build-info.ts";
 import { SettingsPageHeader } from "../../components/solid/settings-ui.tsx";
 import { SettingsWorkspace } from "../../components/solid/settings-workspace.tsx";
+import { gatewayIdentity, readClientIdentity } from "../../lib/product-identity.ts";
 import { projectGateway } from "../../lib/reactive/application.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
 import { t } from "../../lib/reactive/i18n.ts";
@@ -33,15 +34,9 @@ export function AboutPage() {
     waveReset.schedule();
   }
 
-  // The connected Gateway reports its own startup-bound identity; never infer it from this UI build.
-  const gatewayBuild = createMemo(() => {
-    const server = gateway().read().snapshot.hello?.server;
-    return {
-      version: server?.version?.trim() || null,
-      commit: server?.commit ?? null,
-      builtAt: server?.builtAt ?? null,
-    };
-  });
+  // The connected Gateway reports its own identity in every hello; never infer it from this UI build.
+  const gatewayBuild = createMemo(() => gatewayIdentity(gateway().read().snapshot.hello?.server));
+  const client = readClientIdentity();
 
   return (
     <openclaw-about-page>
@@ -50,6 +45,7 @@ export function AboutPage() {
         <AboutView
           buildInfo={CONTROL_UI_BUILD_INFO}
           gateway={gatewayBuild()}
+          client={client}
           clawdWaving={clawdWaving()}
           onPokeClawd={pokeClawd}
         />

@@ -23,6 +23,11 @@ import { retireStoredGoalOperations } from "../lib/chat/goal-operation-storage.t
 import { readConnectionAuthReason } from "../lib/connection-hints.ts";
 import { formatUiError, formatUiExternalText } from "../lib/format-error.ts";
 import { createGatewayRetryOwner } from "../lib/gateway-retry.ts";
+import {
+  gatewayIdentity,
+  publishGatewayIdentity,
+  webAppIdentity,
+} from "../lib/product-identity.ts";
 import { resolveSessionKey } from "../lib/sessions/navigation.ts";
 import { readSessionDefaults } from "../lib/sessions/session-key.ts";
 import { generateUUID } from "../lib/uuid.ts";
@@ -457,6 +462,11 @@ export function createApplicationGateway(
           asOptionalRecord(hello.snapshot)?.authMode === "token" ? nextConnection.token : "",
         );
         setUnavailableDeadline("suspensionPhase");
+        // Replaced on every hello, so a client's own About reads the gateway running now.
+        publishGatewayIdentity({
+          gateway: gatewayIdentity(hello.server),
+          webApp: webAppIdentity(CONTROL_UI_BUILD_INFO),
+        });
         const exactBuildIdentityAvailable = Boolean(hello.server?.buildId?.trim());
         const controlUiBuildFresh = !(
           isSameOriginGateway(nextConnection.gatewayUrl) &&
