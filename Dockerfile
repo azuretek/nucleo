@@ -526,6 +526,9 @@ RUN install -d -m 0755 -o node -g node /home/node/.config && \
     stat -c '%U:%G %a' /home/node/.config/openclaw | grep -qx 'node:node 700'
 
 ENV NODE_ENV=production
+# Stop within 30 seconds, so the gateway can run where an instance is reclaimed at short notice
+# (distro/docs/SHUTDOWN.md). Whoever creates the container overrides it with the runtime's own stop timeout.
+ENV OPENCLAW_STOP_TIMEOUT_MS=30000
 # Limit glibc arena fragmentation; container environment overrides remain authoritative.
 ENV MALLOC_ARENA_MAX=2
 

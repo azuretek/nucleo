@@ -6,6 +6,7 @@ Shared documentation for Núcleo. One distribution and one set of rules, so anyt
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | [DESIGN.md](DESIGN.md)                   | What Núcleo is, why it is pinned to a release, how the patch series works, and what we deliberately do not do. |
 | [RELEASE.md](RELEASE.md)                 | What a release is, how a build is versioned and named, and which tag carries what.                             |
+| [SHUTDOWN.md](SHUTDOWN.md)               | The 30 second shutdown target, where the gateway's stop deadline comes from, and how it is split.              |
 | [TESTING.md](TESTING.md)                 | The gate: what each step covers, how to run one alone, and what the log is for.                                |
 | [CONTRIBUTING.md](../../CONTRIBUTING.md) | How a change is made here, what every change carries, and where a question goes.                               |
 | [DISTRO.md](DISTRO.md)                   | How to run, watch and set up the chain from pin to built image.                                                |
