@@ -719,7 +719,7 @@ function ChatContent(input: {
                     <Show when={catchingUp()}>
                       {(status) => (
                         <div
-                          class="chat-sync-status"
+                          class="chat-sync-status muted"
                           role="status"
                           data-chat-sync="catching-up"
                           onWheel={forwardWheel}

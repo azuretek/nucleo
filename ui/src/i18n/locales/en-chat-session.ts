@@ -6,6 +6,27 @@ import { en } from "./en.ts";
 // This copy follows its lazy rendering consumers; shared labels stay in en.ts.
 const enChatSession = {
   chat: {
+    historySlow: {
+      gatewayTitle: "The Gateway is busy: {reason}. It didn’t load this conversation.",
+      gatewayAnsweredTitle: "The Gateway didn’t load this conversation.",
+      networkTitle: "The connection to the Gateway is slow or was lost.",
+      gatewayRetrying: "The Gateway is busy: {reason}. {progress}",
+      networkRetrying: "The connection to the Gateway is slow. {progress}",
+      retrying: "Retrying (attempt {attempt})…",
+      retryingOf: "Retrying ({attempt} of {max})…",
+      reasons: {
+        starting: "starting up",
+        restarting: "restarting",
+        suspending: "suspending",
+        agentStarting: "this agent is still starting",
+        overloaded: "too much other work",
+        noAnswer: "no answer in time",
+      },
+    },
+    historySync: {
+      catchingUp: "Catching up on new messages…",
+      waitingForConnection: "Waiting for the connection to catch up…",
+    },
     settingErrors: {
       model: "Couldn’t change the model. Try again. {error}",
       thinking: "Couldn’t change effort. Try again. {error}",
