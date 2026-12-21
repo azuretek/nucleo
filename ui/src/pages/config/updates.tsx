@@ -41,6 +41,7 @@ import { registerSettingsEnglish } from "../../i18n/locales/en-settings.ts";
 import { registerUpdateActionsEnglish } from "../../i18n/locales/en-update-actions.ts";
 import { formatUiError } from "../../lib/format-error.ts";
 import { formatTimeAgo } from "../../lib/format.ts";
+import { nucleoLabel, UPSTREAM_NAME } from "../../lib/product-identity.ts";
 import { getLocale, registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
 import { DeviceUpdates } from "./updates-device.tsx";
 import { UpdatesSchedule } from "./updates-schedule.tsx";
@@ -884,10 +885,24 @@ function GatewayUpdates(props: UpdatesViewProps & { full: boolean; historyHref: 
               stacked
               title={t("updates.history.facts.running")}
               control={
-                <span class="updates-facts__version">
-                  {props.gatewayVersion ? `OpenClaw ${props.gatewayVersion}` : t("common.na")}
-                  <Show when={props.controlUiCommit}>
-                    {(commit) => <code title={commit()}>{commit().slice(0, 7)}</code>}
+                <span class="updates-facts__running">
+                  <span class="updates-facts__version">
+                    {nucleoLabel({
+                      version: props.gatewayNucleoVersion ?? null,
+                      openclawVersion: props.gatewayVersion,
+                      commit: null,
+                      builtAt: null,
+                    }) ?? t("common.na")}
+                    <Show when={props.gatewayCommit}>
+                      {(commit) => <code title={commit()}>{commit().slice(0, 7)}</code>}
+                    </Show>
+                  </span>
+                  <Show when={props.gatewayNucleoVersion && props.gatewayVersion}>
+                    <span class="updates-facts__upstream">
+                      {t("updates.history.facts.builtOn", {
+                        name: `${UPSTREAM_NAME} ${props.gatewayVersion}`,
+                      })}
+                    </span>
                   </Show>
                 </span>
               }

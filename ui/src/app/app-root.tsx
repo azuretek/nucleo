@@ -42,6 +42,7 @@ import type {
   SolidReadinessShell,
 } from "./control-ui-readiness-solid.ts";
 import type { ControlUiReadiness } from "./control-ui-readiness.ts";
+import { GatewayIdentityPublisher } from "./gateway-identity-publisher.tsx";
 import { availableLinkReaders, availableLinkPreviewReaders } from "./link-reader-routing.ts";
 import { nativeEmbedHost, isNativeWebChromeHost } from "./native-web-chrome.ts";
 import { resolveOnboardingMode } from "./onboarding-mode.ts";
@@ -609,6 +610,7 @@ function OpenClawApp(host: HTMLElement, runtime: ApplicationRuntime): SolidJSX.E
   }
   return (
     <ApplicationProvider value={context} host={host}>
+      <GatewayIdentityPublisher />
       <Show when={readinessRequest()} keyed>
         {(request) => {
           try {

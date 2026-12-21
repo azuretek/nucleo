@@ -324,7 +324,8 @@ describe("renderUpdates", () => {
   it("shows the running build and retains policy controls across a config refresh", () => {
     const onAutomaticUpdatesChange = vi.fn();
     renderUpdates({ onAutomaticUpdatesChange });
-    expect(text("Running")).toContain("OpenClaw 2026.8.1");
+    // Ours first, with our commit; the OpenClaw release on the line under it.
+    expect(text("Running")).toMatch(/Núcleo 0\.0\.1-dev\.142.*Built on OpenClaw 2026\.8\.1/su);
     expect(row("Running").querySelector("code")?.title).toBe(
       "0123456789abcdef0123456789abcdef01234567",
     );

@@ -102,6 +102,7 @@ export const HelloOkSchema = closedObject({
   protocol: Type.Integer({ minimum: 1 }),
   server: closedObject({
     version: NonEmptyString,
+    nucleoVersion: Type.Optional(NonEmptyString),
     buildId: Type.Optional(Type.String({ minLength: 1, maxLength: 96 })),
     commit: Type.Optional(Type.String({ pattern: "^[0-9a-f]{7,40}$" })),
     builtAt: Type.Optional(NonEmptyString),

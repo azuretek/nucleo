@@ -21,6 +21,7 @@ import { recordPairedDeviceAccess } from "../../../infra/device-pairing.js";
 import { formatErrorMessage as formatError } from "../../../infra/errors.js";
 import { NODE_MCP_ELICITATION_CAPABILITY } from "../../../infra/node-commands.js";
 import { commitPresence } from "../../../infra/system-presence.js";
+import { resolveNucleoVersion } from "../../../nucleo-version.js";
 import { getGatewaySuspendAdmissionPhase } from "../../../process/gateway-work-admission.js";
 import { isOpenClawIdEnabled } from "../../../shared/openclaw-id-policy.js";
 import { hasMultipleResidentSessionSharingIdentities } from "../../../state/user-profile-list.js";
@@ -194,6 +195,7 @@ export async function sendGatewayHello(
   const serverBuildId = resolveRuntimeServiceBuildId();
   const serverCommit = resolveRuntimeServiceCommit();
   const serverBuiltAt = resolveRuntimeServiceBuiltAt();
+  const serverNucleoVersion = resolveNucleoVersion();
   const rolePolicy =
     role === "operator"
       ? resolveOperatorRolePolicy(context.handler.getClient(), context.configSnapshot)
@@ -219,6 +221,7 @@ export async function sendGatewayHello(
     protocol: PROTOCOL_VERSION,
     server: {
       version: resolveRuntimeServiceVersion(process.env),
+      ...(serverNucleoVersion ? { nucleoVersion: serverNucleoVersion } : {}),
       ...(serverBuildId ? { buildId: serverBuildId } : {}),
       ...(serverCommit ? { commit: serverCommit } : {}),
       ...(serverBuiltAt ? { builtAt: serverBuiltAt } : {}),

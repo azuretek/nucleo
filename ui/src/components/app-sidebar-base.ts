@@ -63,7 +63,6 @@ export type AppSidebarProps = {
   pinnedAgentIds: readonly string[];
   themeMode: ThemeMode;
   gatewayVersion: string | null;
-  productVersion: string | null;
   devGitBranch: string | null;
   watchUpdateProgress: ((listener: (progress: UpdateProgress) => void) => () => void) | undefined;
   onOpenPalette: (() => void) | undefined;
@@ -106,7 +105,6 @@ export const appSidebarProperties = {
   pinnedAgentIds: { default: [], attribute: false },
   themeMode: { default: "system", attribute: false },
   gatewayVersion: { default: null, attribute: false },
-  productVersion: { default: null, attribute: false },
   devGitBranch: { default: null, attribute: false },
   watchUpdateProgress: { default: undefined, attribute: false },
   onOpenPalette: { default: undefined, attribute: false },
@@ -156,7 +154,6 @@ export abstract class AppSidebarBase {
   declare pinnedAgentIds: AppSidebarProps["pinnedAgentIds"];
   declare themeMode: AppSidebarProps["themeMode"];
   declare gatewayVersion: AppSidebarProps["gatewayVersion"];
-  declare productVersion: AppSidebarProps["productVersion"];
   declare devGitBranch: AppSidebarProps["devGitBranch"];
   declare watchUpdateProgress: AppSidebarProps["watchUpdateProgress"];
   declare onOpenPalette: AppSidebarProps["onOpenPalette"];

@@ -38,7 +38,7 @@ suite.define(() => {
       await expectAttribute(aboutLink, "aria-current").toBe("page");
 
       const ui = page.locator('dl.about-build__facts[aria-label="Web app build details"]');
-      const gatewayFacts = page.locator('dl.about-build__facts[aria-label="Gateway"]');
+      const gatewayFacts = page.locator('dl.about-build__facts[aria-label="Núcleo gateway"]');
       const fact = (list: typeof ui, term: string) =>
         list.locator("dt", { hasText: term }).locator("xpath=following-sibling::dd[1]");
       await expectText(fact(ui, "Version")).toBe("2026.7.10");

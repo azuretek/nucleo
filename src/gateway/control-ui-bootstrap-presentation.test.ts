@@ -1,15 +1,6 @@
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { resolveControlUiBootstrapPresentation } from "./control-ui-bootstrap-presentation.js";
 
-it("publishes the product display without replacing the compatibility version", () => {
-  vi.stubEnv("NUCLEO_VERSION", " 0.0.1-dev.104 ");
-  onTestFinished(() => {
-    vi.unstubAllEnvs();
-  });
-  const presentation = resolveControlUiBootstrapPresentation(undefined, "2026.9.8");
-  expect(presentation.productVersion).toBe("Núcleo 0.0.1-dev.104 (OpenClaw 2026.9.8)");
-});
-
 it.each([
   { readOnly: "1", notice: "  Edit in Console. ", enabled: true, guidance: "Edit in Console." },
   { nixMode: "1", notice: " ", enabled: true, guidance: undefined },

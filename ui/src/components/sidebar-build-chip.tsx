@@ -4,63 +4,102 @@ import { CONTROL_UI_BUILD_INFO } from "../build-info.ts";
 import { copyToClipboard } from "../lib/clipboard.ts";
 import { formatDateTimeMs } from "../lib/format.ts";
 import { handleNavigationClick } from "../lib/navigation-click.ts";
+import {
+  clientLabel,
+  gatewayIdentity,
+  nucleoLabel,
+  productLabel,
+  readClientIdentity,
+  shortCommit,
+  UPSTREAM_NAME,
+  webAppIdentity,
+} from "../lib/product-identity.ts";
 import "./tooltip.ts";
+import { projectGateway } from "../lib/reactive/application.ts";
+import { useOptionalApplication } from "../lib/reactive/context.ts";
 import { t } from "../lib/reactive/i18n.ts";
 import { createTimeout } from "../lib/reactive/timers.ts";
 import {
-  formatSettingsBuildLabel,
+  formatNonReleaseGitIdentity,
   formatSidebarBuildSubtitle,
 } from "./sidebar-build-chip-format.ts";
 import { Icon } from "./solid/icon.tsx";
 import type { MenuItemBindings } from "./solid/menu.tsx";
 
+const BUILT_AT_FORMAT: Intl.DateTimeFormatOptions = {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+  timeZone: "UTC",
+};
+
 export function SidebarBuildChip(props: {
   basePath: string;
   gatewayVersion: string | null;
-  productVersion?: string | null;
   onNavigate?: (routeId: "about") => void;
   variant: "identity" | "settings";
   menuAttributes?: MenuItemBindings;
   copyButtonRef?: (element: HTMLButtonElement) => void;
 }) {
-  const text = createMemo(() =>
-    props.variant === "settings"
-      ? formatSettingsBuildLabel(
-          CONTROL_UI_BUILD_INFO,
-          props.gatewayVersion,
-          props.productVersion ?? null,
-        )
-      : (props.productVersion ?? formatSidebarBuildSubtitle(CONTROL_UI_BUILD_INFO)),
+  // The gateway is read from the live connection's hello, so an update shows on the next reconnect.
+  const application = useOptionalApplication();
+  const gatewayProjection = application
+    ? createMemo(() => projectGateway(application.gateway))
+    : null;
+  const gateway = createMemo(() =>
+    gatewayIdentity(
+      gatewayProjection?.().read().snapshot.hello?.server ??
+        (props.gatewayVersion ? { version: props.gatewayVersion } : null),
+    ),
+  );
+  const client = readClientIdentity();
+  const webApp = webAppIdentity(CONTROL_UI_BUILD_INFO);
+  // The product first; a build that is not a release keeps its source after it.
+  const text = createMemo(
+    () =>
+      [
+        productLabel({ client, gateway: gateway(), webApp }),
+        props.variant === "settings"
+          ? formatNonReleaseGitIdentity(CONTROL_UI_BUILD_INFO)
+          : formatSidebarBuildSubtitle(CONTROL_UI_BUILD_INFO),
+      ]
+        .filter((part): part is string => Boolean(part))
+        .join(" · ") || null,
   );
   function renderSidebarServerDetails() {
-    const info = CONTROL_UI_BUILD_INFO;
-    const gatewayVersion = props.gatewayVersion;
     const copyButtonRef = props.copyButtonRef;
-    const commit = info.commit?.slice(0, 12) ?? null;
-    const builtAtMs = info.builtAt ? Date.parse(info.builtAt) : Number.NaN;
+    const builtAtMs = webApp.builtAt ? Date.parse(webApp.builtAt) : Number.NaN;
     const builtAt = Number.isFinite(builtAtMs)
-      ? `${formatDateTimeMs(builtAtMs, {
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: false,
-          timeZone: "UTC",
-        })} UTC`
+      ? `${formatDateTimeMs(builtAtMs, BUILT_AT_FORMAT)} UTC`
       : null;
     const unavailable = t("aboutPage.unavailable");
+    const live = gateway();
+    const upstream = live.openclawVersion ?? webApp.openclawVersion;
     return (
       <div class="sidebar-hover-card__server-details">
-        <div class="sidebar-hover-card__summary">
-          {info.version ? `v${info.version}` : unavailable}
-        </div>
+        <div class="sidebar-hover-card__summary">{text() ?? unavailable}</div>
         <dl class="sidebar-hover-card__metadata">
+          {client ? (
+            <div class="sidebar-hover-card__metadata-row">
+              <dt>{client.product}</dt>
+              <dd class="sidebar-hover-card__metadata-value--mono">
+                {[clientLabel(client), client.commit].filter(Boolean).join(" ")}
+              </dd>
+            </div>
+          ) : null}
           <div class="sidebar-hover-card__metadata-row">
-            <dt>{t("aboutPage.commit")}</dt>
+            <dt>{t("aboutPage.artifactTitle")}</dt>
             <dd class="sidebar-hover-card__metadata-value--mono sidebar-build-hover-card__commit">
-              <span>{commit ?? unavailable}</span>
-              {commit ? <BuildCommitCopy commit={commit} buttonRef={copyButtonRef} /> : null}
+              <span>
+                {[nucleoLabel(webApp), shortCommit(webApp.commit, 12)].filter(Boolean).join(" ") ||
+                  unavailable}
+              </span>
+              {webApp.commit ? (
+                <BuildCommitCopy commit={webApp.commit} buttonRef={copyButtonRef} />
+              ) : null}
             </dd>
           </div>
           <div class="sidebar-hover-card__metadata-row">
@@ -68,16 +107,21 @@ export function SidebarBuildChip(props: {
             <dd>{builtAt ?? unavailable}</dd>
           </div>
           <div class="sidebar-hover-card__metadata-row">
-            <dt>{t("aboutPage.gateway")}</dt>
+            <dt>{t("aboutPage.gatewayTitle")}</dt>
             <dd>
-              {gatewayVersion ? (
+              {live.openclawVersion ? (
                 <>
                   <span class="sidebar-build-hover-card__gateway-state" aria-hidden="true" />
                   <span class="sr-only">{t("common.connected")}</span>
                 </>
               ) : null}
-              {gatewayVersion ?? unavailable}
+              {[nucleoLabel(live), shortCommit(live.commit, 12)].filter(Boolean).join(" ") ||
+                unavailable}
             </dd>
+          </div>
+          <div class="sidebar-hover-card__metadata-row">
+            <dt>{UPSTREAM_NAME}</dt>
+            <dd>{upstream ?? unavailable}</dd>
           </div>
         </dl>
       </div>

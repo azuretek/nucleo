@@ -19,6 +19,7 @@ import {
 
 const featureBuild: ControlUiBuildInfo = {
   version: "2026.8.14",
+  nucleoVersion: null,
   commit: "0123456789abcdef0123456789abcdef01234567",
   commitAt: "2026-08-14T12:00:00.000Z",
   builtAt: "2026-08-14T12:00:00.000Z",
