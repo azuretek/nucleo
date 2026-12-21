@@ -184,7 +184,7 @@ describe("connection bootstrap coordinator", () => {
 });
 
 describe("sidebar hold", () => {
-  it("holds the sidebar until the opened chat's transcript is ready", () => {
+  it("holds the sidebar until the opened chat's transcript is ready and painted", async () => {
     const coordinator = createConnectionBootstrapCoordinator();
     const client = {};
     const owner = {};
@@ -199,7 +199,9 @@ describe("sidebar hold", () => {
     expect(coordinator.sidebarHeld).toBe(true);
     coordinator.setForegroundPane(owner, { sessionKey: "agent:main:opened", client, ready: true });
     coordinator.setForegroundPane(owner, { sessionKey: "agent:main:opened", client, ready: true });
-    expect(released).toHaveBeenCalledOnce();
+    // Released only after the frame that paints the transcript.
+    expect(released).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(released).toHaveBeenCalledOnce());
     expect(coordinator.sidebarHeld).toBe(false);
   });
 

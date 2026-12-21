@@ -7,6 +7,14 @@ export type ConnectionBootstrapCoordinator = ReturnType<
 
 const MAX_CONNECTION_BOOTSTRAP_CONCURRENCY = 2;
 
+function afterPaint(run: () => void): void {
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(() => setTimeout(run, 0));
+  } else {
+    setTimeout(run, 0);
+  }
+}
+
 type QueuedBootstrapTask = {
   promise: Promise<void>;
   background: boolean;
@@ -155,8 +163,10 @@ export function createConnectionBootstrapCoordinator() {
     ) {
       if (state && (foregroundRoute === undefined || state.sessionKey === foregroundRoute)) {
         foregroundPane = { owner, ...state };
-        if (state.ready) {
-          releaseSidebar();
+        if (state.ready && sidebarHeld) {
+          // Ready means committed; release after the transcript paints so the sidebar's
+          // render does not land between the commit and the first bubble.
+          afterPaint(releaseSidebar);
         }
       } else if (!state && foregroundPane?.owner === owner) {
         foregroundPane = undefined;
