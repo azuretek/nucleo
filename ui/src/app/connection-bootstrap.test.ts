@@ -182,3 +182,33 @@ describe("connection bootstrap coordinator", () => {
     expect(hydrate).toHaveBeenCalledOnce();
   });
 });
+
+describe("sidebar hold", () => {
+  it("holds the sidebar until the opened chat's transcript is ready", () => {
+    const coordinator = createConnectionBootstrapCoordinator();
+    const client = {};
+    const owner = {};
+    const released = vi.fn();
+    coordinator.holdSidebar();
+    coordinator.onSidebarRelease(released);
+    coordinator.synchronize({ client: null, connected: false });
+    coordinator.synchronize({ client, connected: true });
+    coordinator.setForegroundRoute("agent:main:opened");
+    coordinator.setForegroundPane(owner, { sessionKey: "agent:main:opened", client, ready: false });
+    expect(released).not.toHaveBeenCalled();
+    expect(coordinator.sidebarHeld).toBe(true);
+    coordinator.setForegroundPane(owner, { sessionKey: "agent:main:opened", client, ready: true });
+    coordinator.setForegroundPane(owner, { sessionKey: "agent:main:opened", client, ready: true });
+    expect(released).toHaveBeenCalledOnce();
+    expect(coordinator.sidebarHeld).toBe(false);
+  });
+
+  it("lets the sidebar render at once when nothing holds it, without a release callback", () => {
+    const coordinator = createConnectionBootstrapCoordinator();
+    const released = vi.fn();
+    coordinator.onSidebarRelease(released);
+    coordinator.releaseSidebar();
+    expect(coordinator.sidebarHeld).toBe(false);
+    expect(released).not.toHaveBeenCalled();
+  });
+});

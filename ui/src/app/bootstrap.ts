@@ -84,6 +84,7 @@ import {
   resolveGatewayCredentialsForUrlEdit,
 } from "./settings.ts";
 import { createSidebarAttentionStore } from "./sidebar-attention-store.ts";
+import { holdSidebarForOpenedChat } from "./sidebar-first-render.ts";
 import { createStartupLifecycle, type StartupStep } from "./startup-lifecycle.ts";
 import { bindUpdateConfigWriteInterlock } from "./update-config-interlock.ts";
 import { bindUpdateToast } from "./update-toast.ts";
@@ -143,6 +144,11 @@ export function bootstrapApplication(
     isDocumentGateway() ? getGatewayAuth() : {},
   );
   const connectionBootstrap = createConnectionBootstrapCoordinator();
+  holdSidebarForOpenedChat(
+    connectionBootstrap,
+    gateway,
+    routeIdFromPath(applicationLocation.pathname, basePath),
+  );
   const chatSubmissions = createChatSubmissions();
   const router = createApplicationRouter();
   const bootRecord = initial.bootRecord;

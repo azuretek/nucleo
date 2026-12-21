@@ -31,6 +31,19 @@ export function createConnectionBootstrapCoordinator() {
     | undefined;
   let foregroundScreen: string | null = null;
   const tasks = new Map<string | object, QueuedBootstrapTask>();
+  // The opened chat draws before the sidebar on a chat route's first load.
+  let sidebarHeld = false;
+  const sidebarWaiters = new Set<() => void>();
+  const releaseSidebar = () => {
+    if (!sidebarHeld) {
+      return;
+    }
+    sidebarHeld = false;
+    for (const waiter of sidebarWaiters) {
+      waiter();
+    }
+    sidebarWaiters.clear();
+  };
   const foregroundPending = () =>
     foregroundScreen !== null ||
     (foregroundRoute !== null &&
@@ -114,6 +127,27 @@ export function createConnectionBootstrapCoordinator() {
     get foregroundScreen() {
       return foregroundScreen;
     },
+    /** Holds the sidebar's first render until the opened chat's transcript is ready. */
+    holdSidebar(this: void) {
+      sidebarHeld = true;
+    },
+    releaseSidebar(this: void) {
+      releaseSidebar();
+    },
+    get sidebarHeld() {
+      return sidebarHeld;
+    },
+    /**
+     * Calls waiter when a held sidebar is released, never synchronously: a caller reads
+     * sidebarHeld for the current state, so no reactive write happens while it renders.
+     */
+    onSidebarRelease(this: void, waiter: () => void): () => void {
+      if (!sidebarHeld) {
+        return () => undefined;
+      }
+      sidebarWaiters.add(waiter);
+      return () => sidebarWaiters.delete(waiter);
+    },
     setForegroundPane(
       this: void,
       owner: object,
@@ -121,6 +155,9 @@ export function createConnectionBootstrapCoordinator() {
     ) {
       if (state && (foregroundRoute === undefined || state.sessionKey === foregroundRoute)) {
         foregroundPane = { owner, ...state };
+        if (state.ready) {
+          releaseSidebar();
+        }
       } else if (!state && foregroundPane?.owner === owner) {
         foregroundPane = undefined;
       }
