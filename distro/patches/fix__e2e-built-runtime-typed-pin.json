@@ -1,5 +1,5 @@
 {
-  "branch": "fix/e2e-built-runtime-typed",
+  "branch": "fix/e2e-built-runtime-typed-pin",
   "carriedSince": "2026-10-18",
   "pr": 150246,
   "prRepo": "upstream",

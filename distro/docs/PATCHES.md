@@ -13,7 +13,7 @@ The tables below are generated from the patch files and from `retired` in `nucle
 | 2026-10-18    | ours                  | `fix/boundary-dts-timeout-knob`            | let a slow host raise the boundary dts timeout                                      |
 | 2026-10-18    | #162144               | `fix/catalog-startup-phase-trace-pin`      | name the startup phase that overruns the catalog deadline                           |
 | 2026-10-18    | ours                  | `fix/distro-not-upstream-source`           | the fork tooling tree is not scanned as upstream source                             |
-| 2026-10-18    | #150246               | `fix/e2e-built-runtime-typed`              | run the retry-after e2e against the built runtime                                   |
+| 2026-10-18    | #150246               | `fix/e2e-built-runtime-typed-pin`          | run the retry-after e2e against the built runtime                                   |
 | 2026-10-18    | #163964               | `fix/image-draft-snapshot-pin`             | image drafts survive a temporary file disappearing                                  |
 | 2026-10-18    | #161344               | `fix/lobster-llm-adapter-pin`              | Lobster runs native LLM stages in embedded workflows                                |
 | 2026-10-18    | #148581               | `fix/openai-nano-platform-route-pin`       | gpt-5.4-nano no longer rejects keys as incompatible                                 |
