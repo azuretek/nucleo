@@ -75,7 +75,9 @@ export const ROUTE_FIRST_SCREEN_CALLS: Readonly<Record<RouteId, RouteFirstScreen
   dashboard: SESSION,
   // Drawn from the shell's session roster, so its first screen is not held behind it.
   dashboards: [...SHELL, ...SHELL_BACKGROUND],
-  custodian: [...SHELL, "health"],
+  // The companion reads its saved transcript once its setup state is known, which a warm
+  // load can know before the screen is drawn.
+  custodian: [...SHELL, "health", "openclaw.chat.history"],
   "new-session": [
     ...SHELL,
     "talk.catalog",
