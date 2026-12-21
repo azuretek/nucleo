@@ -1,6 +1,8 @@
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
 import {
   ErrorCodes,
+  validatePushNativeRegisterParams,
+  validatePushNativeUnregisterParams,
   validatePushTestParams,
   validateWebPushSubscribeParams,
   validateWebPushPreferencesGetParams,
@@ -16,6 +18,16 @@ import {
   sendApnsAlert,
   shouldClearStoredApnsRegistration,
 } from "../../infra/push-apns.js";
+import {
+  deleteNativePushRegistration,
+  isNativePushKey,
+  isNativePushPlatform,
+  isNativePushToken,
+  loadNativePushRegistration,
+  registerNativePushWithRelay,
+  resolveNativePushRelayUrl,
+  upsertNativePushRegistration,
+} from "../../infra/push-native.js";
 import {
   WEB_PUSH_USER_PREFERENCES_KEY,
   localNotificationDevicePreferencesKey,
@@ -395,6 +407,114 @@ export const pushHandlers = {
           });
         }
         respond(true, result, undefined);
+      });
+    },
+  ),
+
+  // A native shell's push registration for its own paired device (gateway.push.native).
+  // One registration per device; registering again replaces it.
+  "push.native.register": defineValidatedGatewayHandler(
+    "push.native.register",
+    validatePushNativeRegisterParams,
+    async (options) => {
+      const { params, respond, client, context } = options;
+      const deviceId = normalizeOptionalString(client?.connect.device?.id);
+      if (!deviceId) {
+        respondError(respond, ErrorCodes.INVALID_REQUEST, "native push requires a paired device");
+        return;
+      }
+      const userProfileId = normalizeOptionalString(client?.authenticatedUserProfile?.profileId);
+      const cfg = context.getRuntimeConfig();
+      if (isNamedOperatorRoleEnforcementEnabled(cfg) && !userProfileId) {
+        respondError(
+          respond,
+          ErrorCodes.INVALID_REQUEST,
+          "native push requires an authenticated user profile when Gateway roles are enabled",
+        );
+        return;
+      }
+      if (
+        !isNativePushToken(params.token) ||
+        !isNativePushKey(params.key) ||
+        !isNativePushPlatform(params.platform)
+      ) {
+        respondError(respond, ErrorCodes.INVALID_REQUEST, "invalid native push registration");
+        return;
+      }
+      const relayUrl = resolveNativePushRelayUrl(cfg);
+      if (!relayUrl) {
+        respondError(
+          respond,
+          ErrorCodes.UNAVAILABLE,
+          "native push is switched off on this Gateway",
+        );
+        return;
+      }
+      const { platform } = params;
+      await respondUnavailableOnThrow(respond, async () => {
+        const requester = createWebPushRequestGuard(options);
+        requester.assertCurrent();
+        const existing = await loadNativePushRegistration(deviceId);
+        // The ticket is bound to the token on that relay; a new key alone needs no new ticket.
+        let ticket =
+          existing &&
+          existing.token === params.token &&
+          existing.platform === platform &&
+          existing.relayUrl === relayUrl
+            ? existing.ticket
+            : undefined;
+        if (!ticket) {
+          const relay = await registerNativePushWithRelay({
+            relayUrl,
+            token: params.token,
+            platform,
+          });
+          if (!relay.ok) {
+            if (relay.reason === "token-gone") {
+              respondError(
+                respond,
+                ErrorCodes.INVALID_REQUEST,
+                "the push relay reports this token reaches no device",
+              );
+              return;
+            }
+            respondError(
+              respond,
+              ErrorCodes.UNAVAILABLE,
+              "the push relay did not register this device",
+              { details: { reason: relay.reason } },
+            );
+            return;
+          }
+          ticket = relay.ticket;
+        }
+        requester.assertCurrent();
+        await upsertNativePushRegistration({
+          deviceId,
+          userProfileId: userProfileId ?? null,
+          platform,
+          token: params.token,
+          key: params.key,
+          ticket,
+          relayUrl,
+          registeredAtMs: Date.now(),
+        });
+        respond(true, { registered: true, platform }, undefined);
+      });
+    },
+  ),
+
+  "push.native.unregister": defineValidatedGatewayHandler(
+    "push.native.unregister",
+    validatePushNativeUnregisterParams,
+    async ({ respond, client }) => {
+      const deviceId = normalizeOptionalString(client?.connect.device?.id);
+      if (!deviceId) {
+        respondError(respond, ErrorCodes.INVALID_REQUEST, "native push requires a paired device");
+        return;
+      }
+      await respondUnavailableOnThrow(respond, async () => {
+        respond(true, { removed: await deleteNativePushRegistration(deviceId) }, undefined);
       });
     },
   ),

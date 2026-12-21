@@ -303,6 +303,10 @@ export const RUNTIME_FIELD_HELP: Record<string, string> = {
     "Optional custom base HTTPS URL for the external APNs relay service used by official App Store iOS builds. Keep this aligned with the relay URL baked into the iOS build so registration and send traffic hit the same deployment.",
   "gateway.push.apns.relay.timeoutMs":
     "Timeout in milliseconds for relay send requests from the gateway to the APNs relay (default: 10000). Increase for slower relays or networks, or lower to fail wake attempts faster.",
+  "gateway.push.native":
+    "Attention notifications for native shells whose web view has no Web Push, such as an iPhone app. A shell registers its push token and a key it made for its paired device; the gateway seals each alert with that key and hands only the token, the relay's ticket and the sealed bytes to the push relay, and only for a device with no open connection.",
+  "gateway.push.native.relayUrl":
+    "Base URL of the push relay for native shells. Unset uses the relay the shells' release builds are registered with; null switches native push off. The relay must accept POST /register and POST /send.",
   "gateway.http.endpoints.chatCompletions.enabled":
     "Enable the OpenAI-compatible `POST /v1/chat/completions` endpoint (default: false).",
   "gateway.http.endpoints.chatCompletions.images":

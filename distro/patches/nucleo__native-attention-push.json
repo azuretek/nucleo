@@ -1,0 +1,15 @@
+{
+  "branch": "nucleo/native-attention-push",
+  "carriedSince": "2026-12-21",
+  "pr": null,
+  "issue": 231,
+  "runner": "repo",
+  "subject": "notify a phone app that is closed through native push",
+  "featureOrFix": "a native shell registers a push token, its platform and a 32-byte key for its own paired device with push.native.register (one registration per device, push.native.unregister removes it); the gateway registers the token with the push relay in gateway.push.native.relayUrl (unset uses the default relay, null switches native push off) and keeps the ticket; approvals, questions and agent replies reach each registered device that has no open connection, decided by the shared notification-target-gate with the account defaults and that device's own overrides, with Web Push's copy and path, sealed with AES-256-GCM under the device's key so the relay sees only the token, the ticket and ciphertext; a device the relay reports gone, or that is removed or revoked, is forgotten; the Control UI calls window.openclawShell.pushRegistration() once connected, opens a tapped notification's path from window.openclawShell.takeAttentionPath() and the openclaw:attention-path event, and shows this device's overrides in Settings without a subscription",
+  "tests": [
+    "src/gateway/native-attention-push.test.ts",
+    "src/gateway/server-methods/push-native.test.ts",
+    "src/infra/push-native.test.ts",
+    "ui/src/app/native-push-registration.test.ts"
+  ]
+}

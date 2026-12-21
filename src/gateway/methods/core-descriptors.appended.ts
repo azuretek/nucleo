@@ -47,4 +47,6 @@ export const CORE_GATEWAY_METHOD_SPECS_APPENDED = [
   ["chat.videoUpload", "chat", "operator.write", "2026.12", OWN_SESSION_WRITE],
   ["talk.dictation.recovery", "talk", "operator.talk", "2026.12"],
   ["chat.failedTurn", "chat", "operator.write", "2026.12", OWN_SESSION_WRITE],
+  ["push.native.register", "push", "operator.write", "2026.12"],
+  ["push.native.unregister", "push", "operator.write", "2026.12"],
 ] as const satisfies readonly CoreGatewayMethodSpecRow[];

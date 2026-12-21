@@ -25,6 +25,7 @@ import {
   ATTENTION_NOTIFY_EVENT,
   handleAttentionNotifyEvent,
 } from "./local-attention-notifications.ts";
+import { installAttentionPathHandler, registerNativePush } from "./native-push-registration.ts";
 import { isNativeMobileHost } from "./native-web-chrome.ts";
 import { hasOperatorWriteAccess } from "./operator-access.ts";
 import {
@@ -107,7 +108,10 @@ export class ShellGatewayOwner {
     promise: Promise<void>;
   } | null = null;
 
-  constructor(private readonly host: ShellGatewayHost) {}
+  constructor(private readonly host: ShellGatewayHost) {
+    // A tapped native notification opens its source, whichever route the page started on.
+    installAttentionPathHandler();
+  }
 
   observeSessions(
     sessions: ApplicationContext["sessions"],
@@ -518,6 +522,10 @@ export class ShellGatewayOwner {
     }
     if (previousPhase !== "connected" && snapshot.phase === "connected") {
       i18n.retryPendingLocale();
+      // A native shell registers this device's push once per connection; the Gateway keeps one.
+      if (snapshot.client) {
+        void registerNativePush(snapshot.client).catch(() => undefined);
+      }
     }
   }
 

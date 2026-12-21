@@ -34,6 +34,7 @@ import {
   updatePairedDeviceMetadata,
 } from "../../infra/device-pairing.js";
 import type { DiagnosticSecurityEventInput } from "../../infra/diagnostic-events.js";
+import { deleteNativePushRegistration } from "../../infra/push-native.js";
 import type {
   DevicePairingList,
   PairedDevice as RedactedPairedDevice,
@@ -275,6 +276,9 @@ function createDeviceTokenHandler(operation: "rotate" | "revoke"): GatewayReques
           clearRemovedNodeRuntimeState({ nodeId: normalizedDeviceId, context });
           await reconcileRevokedDeviceWorker(context, normalizedDeviceId);
         }
+        if (entry.role === "operator") {
+          await forgetNativePushRegistration(context, normalizedDeviceId);
+        }
       }
     } finally {
       queueMicrotask(() => {
@@ -291,6 +295,18 @@ function createDeviceTokenHandler(operation: "rotate" | "revoke"): GatewayReques
       undefined,
     );
   };
+}
+
+/** A removed or revoked device stops receiving native push at once; delivery also drops stale ones. */
+async function forgetNativePushRegistration(
+  context: Pick<GatewayRequestContext, "logGateway">,
+  deviceId: string,
+): Promise<void> {
+  await deleteNativePushRegistration(deviceId).catch((error: unknown) => {
+    context.logGateway.warn(
+      `device ${deviceId} lost its pairing but its native push registration was not cleared: ${String(error)}`,
+    );
+  });
 }
 
 async function runDevicePairingMutation(params: {
@@ -677,6 +693,7 @@ export const deviceHandlers: GatewayRequestHandlers = {
               );
             });
             await reconcileRevokedDeviceWorker(context, removed.deviceId);
+            await forgetNativePushRegistration(context, removed.deviceId);
           }
           context.logGateway.info(`device pairing removed device=${removed.deviceId}`);
           emitDevicePairingLifecycleSecurityEvent({

@@ -1,6 +1,8 @@
 // Push schemas stay grouped outside the main public barrel so this growing
 // protocol family remains reviewable without expanding an unrelated export list.
 export {
+  PushNativeRegisterParamsSchema,
+  PushNativeUnregisterParamsSchema,
   PushTestParamsSchema,
   PushTestResultSchema,
   WebPushPreferencesGetParamsSchema,
