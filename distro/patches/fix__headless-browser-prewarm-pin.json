@@ -1,0 +1,11 @@
+{
+  "branch": "fix/headless-browser-prewarm-pin",
+  "carriedSince": "2026-12-20",
+  "pr": null,
+  "issue": 175,
+  "subject": "skip the browser prewarm when the server option disables Control UI",
+  "featureOrFix": "a gateway started with controlUiEnabled: false no longer prewarms the session-history worker, the chat and sessions handlers and the plugin list, which only the Control UI uses; the server option overrides config here as it already does for requests, and controlUiEnabled: true still prewarms them over a config that disables the UI",
+  "tests": [
+    "src/gateway/server-startup-handler-prewarm.test.ts"
+  ]
+}

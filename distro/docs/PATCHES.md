@@ -43,6 +43,7 @@ The tables below are generated from the patch files and from `retired` in `nucle
 | 2026-12-15    | ours                  | `nucleo/release-notes-changed-patches`     | name only the patches a dev release added, updated or removed                       |
 | 2026-12-17    | #225696               | `perf/plugin-capture-identity-admission`   | admit unchanged plugin captures by identity and copy each plugin once at startup    |
 | 2026-12-20    | ours, fork issue #233 | `fix/233-stop-timeout`                     | size the shutdown from a stop timeout the container's creator declares              |
+| 2026-12-20    | ours, fork issue #175 | `fix/headless-browser-prewarm-pin`         | skip the browser prewarm when the server option disables Control UI                 |
 | 2026-12-21    | ours, fork issue #231 | `nucleo/local-attention-notifications`     | notify a desktop window that cannot hold a push subscription                        |
 
 ## Retired when the pin moved to v2026.12.12

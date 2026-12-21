@@ -155,6 +155,31 @@ it("leaves browser handlers cold when Control UI is explicitly disabled", async 
   expect(mocks.executeRequest).not.toHaveBeenCalled();
 });
 
+it("leaves browser handlers cold when the server option disables Control UI", async () => {
+  // A gateway started with controlUiEnabled: false serves no browser, whatever config says.
+  const cfg: OpenClawConfig = {};
+  schedule({ getConfig: () => cfg, controlUiEnabled: false });
+  await drainPrewarm();
+
+  expect(mocks.events).not.toContain("handlers");
+  expect(mocks.prewarmGatewaySessionHistory).not.toHaveBeenCalled();
+  expect(mocks.listManagedPlugins).not.toHaveBeenCalled();
+  expect(mocks.prewarmContextWindowCacheAfterReady).toHaveBeenCalledExactlyOnceWith({
+    config: cfg,
+    isCancelled: expect.any(Function),
+  });
+});
+
+it("prewarms browser handlers when the server option enables Control UI over config", async () => {
+  const cfg: OpenClawConfig = { gateway: { controlUi: { enabled: false } } };
+  schedule({ getConfig: () => cfg, controlUiEnabled: true });
+  await drainPrewarm();
+
+  expect(mocks.events).toContain("handlers");
+  expect(mocks.prewarmGatewaySessionHistory).toHaveBeenCalledOnce();
+  expect(mocks.listManagedPlugins).toHaveBeenCalledOnce();
+});
+
 it.each([
   ["handlers", false],
   ["handlers", true],
