@@ -162,7 +162,7 @@ export function releaseGoneLocalPlacementTurnClaims(runtime: {
   const owner = placementAuthorityOwnerFor(context.admission.identity);
   let released = 0;
   // A copy: releasing a claim removes its session from the set being walked.
-  for (const sessionId of Array.from(owner.localClaimSessions)) {
+  for (const sessionId of owner.localClaimSessions) {
     if (releaseGoneLocalClaim(runtime, context, owner, sessionId)) {
       released += 1;
     }
