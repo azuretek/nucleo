@@ -160,7 +160,8 @@ it("keeps an older backup when the newer one no longer matches its recorded cont
     // Same length and times, different bytes: the newer image cannot stand in.
     const stat = fs.statSync(newer);
     const bytes = fs.readFileSync(newer);
-    bytes[bytes.length - 1] ^= 0xff;
+    const last = bytes.length - 1;
+    bytes.writeUInt8(bytes.readUInt8(last) ^ 0xff, last);
     fs.writeFileSync(newer, bytes);
     fs.utimesSync(newer, stat.atime, stat.mtime);
     await cleanUp(state);
