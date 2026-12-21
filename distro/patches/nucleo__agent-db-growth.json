@@ -1,7 +1,8 @@
 {
   "branch": "nucleo/agent-db-growth",
   "carriedSince": "2026-12-15",
-  "pr": null,
+  "pr": 226770,
+  "prRepo": "upstream",
   "issue": 211,
   "runner": "repo",
   "subject": "release startup-migration backups beyond the newest verified ones",

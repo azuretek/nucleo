@@ -183,7 +183,8 @@ it("does not count a backup that no longer matches its recorded content", async 
     const newest = archives[2]!;
     const stat = fs.statSync(newest);
     const bytes = fs.readFileSync(newest);
-    bytes[bytes.length - 1] ^= 0xff;
+    const last = bytes.length - 1;
+    bytes.writeUInt8(bytes.readUInt8(last) ^ 0xff, last);
     fs.writeFileSync(newest, bytes);
     fs.utimesSync(newest, stat.atime, stat.mtime);
     await cleanUp(state);

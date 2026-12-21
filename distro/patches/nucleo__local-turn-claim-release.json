@@ -1,7 +1,8 @@
 {
   "branch": "nucleo/local-turn-claim-release",
   "carriedSince": "2026-12-15",
-  "pr": null,
+  "pr": 226771,
+  "prRepo": "upstream",
   "issue": 212,
   "runner": "repo",
   "subject": "release a local turn claim whose run is gone",
