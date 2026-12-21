@@ -14,6 +14,18 @@ const MAX_BOOT_EVENTS = 256;
 const MAX_BOOT_BYTES = 2 * 1024 * 1024;
 const MAX_BOOT_WAIT_MS = 10_000;
 const boots = new WeakMap<GatewayBrowserClient, EarlyGateway>();
+type SubscriptionRuntime =
+  typeof import("../lib/sessions/session-message-subscriptions.runtime.ts");
+let provided: (runtime: SubscriptionRuntime) => void;
+const providedRuntime = new Promise<SubscriptionRuntime>((resolve) => (provided = resolve));
+
+/**
+ * The application graph registers the subscription runtime as it evaluates. A dynamic import of
+ * it settles only with that whole graph, seconds later on a slow device, so take whichever is first.
+ */
+export function provideSessionMessageSubscriptionRuntime(runtime: SubscriptionRuntime): void {
+  provided(runtime);
+}
 
 /** One transport retains delivery until its application and foreground consumer exist. */
 export class EarlyGateway {
@@ -125,7 +137,10 @@ export class EarlyGateway {
     ) {
       return;
     }
-    this.subscription = import("../lib/sessions/session-message-subscriptions.runtime.ts")
+    this.subscription = Promise.race([
+      providedRuntime,
+      import("../lib/sessions/session-message-subscriptions.runtime.ts"),
+    ])
       .then((runtime) => {
         // Loading code must not admit history for a retired hello or recovery scope.
         if (
