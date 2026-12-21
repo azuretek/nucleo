@@ -121,7 +121,9 @@ export const ROUTE_FIRST_SCREEN_CALLS: Readonly<Record<RouteId, RouteFirstScreen
   sessions: [...SHELL, "sessions.list"],
   systems: [...SHELL, "environments.list", "system.info", "node.list"],
   usage: [...SHELL, "sessions.usage", "usage.status"],
-  debug: [...SHELL, "diagnostics.lanes", "status", "health", "last-heartbeat"],
+  // Diagnostics read the selected agent's models, so a load that knows the agent before that
+  // read (a warm roster) sends models.list with it; without one the page skips the read.
+  debug: [...SHELL, "models.list", "diagnostics.lanes", "status", "health", "last-heartbeat"],
   logs: [...SHELL, "logs.tail"],
   "skill-workshop": [...SHELL, "plugins.list"],
   skills: [...SHELL, "skills.library.list", "skills.status", "skills.search"],
