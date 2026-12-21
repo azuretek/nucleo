@@ -1,5 +1,5 @@
 {
-  "branch": "fix/openai-nano-platform-route",
+  "branch": "fix/openai-nano-platform-route-pin",
   "carriedSince": "2026-10-18",
   "pr": 148581,
   "prRepo": "upstream",

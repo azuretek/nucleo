@@ -1,5 +1,5 @@
 {
-  "branch": "fix/catalog-startup-phase-trace",
+  "branch": "fix/catalog-startup-phase-trace-pin",
   "carriedSince": "2026-10-18",
   "pr": 162144,
   "prRepo": "upstream",
