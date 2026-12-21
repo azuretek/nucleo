@@ -5,11 +5,6 @@ import { normalizeOptionalString } from "@openclaw/normalization-core";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import {
-  isWebPushQuietHours,
-  webPushAgentAllowed,
-  webPushCategoryEnabled,
-} from "../infra/push-web-preferences.js";
-import {
   deleteWebPushApprovalDeliveryTargets,
   hasBoundWebPushSubscriptions,
   listTerminalWebPushApprovalDeliveryIds,
@@ -20,6 +15,7 @@ import {
 } from "../infra/push-web.js";
 import { getOrCreatePromise } from "../shared/lazy-promise.js";
 import { resolveControlUiWebPushUrl } from "./control-ui-shared.js";
+import { readNotificationSessionLabel } from "./event-web-push.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
 import {
   canNotificationRecipientReceive,
@@ -31,6 +27,7 @@ import {
   renderNotificationCopy,
   type NotificationIntent,
 } from "./notification-intent.js";
+import { canNotificationTargetReceive } from "./notification-target-gate.js";
 import { canAccessOperatorApproval } from "./operator-approval-authorization.js";
 import { getOperatorApprovalDetailed } from "./operator-approval-store.js";
 import {
@@ -64,11 +61,13 @@ function approvalNotificationCopy(params: {
   intent: NotificationIntent & { path: string };
   target: Pick<CurrentWebPushTarget, "preferences" | "principal">;
   icon?: string;
+  sessionLabel?: string;
 }) {
   const { preferences } = params.target;
   const label = preferences.label ? `${preferences.label} · ` : "";
   const copy = renderNotificationCopy(params.intent, preferences.detailLevel, {
     agentName: readNotificationAgentName(params.intent, params.cfg),
+    ...(params.sessionLabel ? { sessionLabel: params.sessionLabel } : {}),
   });
   return {
     ...(preferences.detailLevel !== "private" && params.icon ? { icon: params.icon } : {}),
@@ -156,16 +155,17 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
     listCurrentWebPushTargets({
       ...authority,
       requiredScopes: intent.requiredScopes,
-    }).filter((target) => {
-      const { preferences } = target;
-      const client = webPushTargetClient(target);
-      return (
-        webPushCategoryEnabled(preferences, intent.category) &&
-        !isWebPushQuietHours(preferences) &&
-        webPushAgentAllowed(preferences, agentId) &&
-        canNotificationRecipientReceive(intent, authority, client)
-      );
-    });
+    }).filter((target) =>
+      canNotificationTargetReceive({
+        intent,
+        snapshot: authority,
+        client: webPushTargetClient(target),
+        profileId: target.userProfileId,
+        preferences: target.preferences,
+        readProjection: () => undefined,
+        readProfileId: (id) => authority.profile?.readCurrentIdentity(id)?.profileId,
+      }),
+    );
   const subscriptions = await withCurrentWebPushAuthority(preparation, (authority) => ({
     start: () => eligibleTargets(authority).map((target) => target.subscription),
   }));
@@ -213,6 +213,7 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
     }
     const ttlSeconds = Math.ceil((params.record.expiresAtMs - now) / 1_000);
     const requestGroups = new Map<string, ApprovalNotificationGroup>();
+    const sessionLabel = readNotificationSessionLabel(intent, authority, undefined);
     for (const target of currentEligibleTargets) {
       const { subscription } = target;
       const copy = approvalNotificationCopy({
@@ -220,6 +221,7 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
         intent,
         target,
         icon: currentWebPushAgentIcon(cfg, preparedIcon),
+        ...(target.preferences.detailLevel !== "private" && sessionLabel ? { sessionLabel } : {}),
       });
       const key = JSON.stringify(copy);
       const group = requestGroups.get(key) ?? { copy, subscriptions: [] };

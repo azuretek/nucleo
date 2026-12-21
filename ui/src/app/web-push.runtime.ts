@@ -9,6 +9,7 @@ import { t } from "../lib/local-error-catalog.ts";
 import { showToast } from "../lib/toast.ts";
 import type { ConnectionBootstrapCoordinator } from "./connection-bootstrap.ts";
 import type { ApplicationGateway } from "./gateway.ts";
+import { supportsLocalAttentionNotifications } from "./local-attention-notifications.ts";
 import { openClawIdDocumentConfig } from "./openclaw-id-document.ts";
 import { readWebPushAccess, type WebPushAccess } from "./web-push-access.ts";
 
@@ -160,6 +161,23 @@ async function registerPushSubscription(
   return { state: "registered", subscription };
 }
 
+/**
+ * Without a push subscription, the account defaults and this paired device's own overrides,
+ * which govern its live notifications; null where the Gateway or this page cannot serve them.
+ */
+async function getLocalNotificationPreferences(
+  client: WebPushClient,
+): Promise<WebPushPreferencesResult | null> {
+  if (!supportsLocalAttentionNotifications() || !client.canReadPreferences()) {
+    return null;
+  }
+  try {
+    return await client.request<WebPushPreferencesResult>("push.web.preferences.get", {});
+  } catch {
+    return null;
+  }
+}
+
 async function resolveWebPushCapabilityPatch(
   client: WebPushClient,
   result: WebPushReconcileResult,
@@ -169,7 +187,9 @@ async function resolveWebPushCapabilityPatch(
     preferences:
       result.state === "registered" && client.canReadPreferences()
         ? await getWebPushPreferences(client, result.subscription)
-        : null,
+        : result.state === "missing"
+          ? await getLocalNotificationPreferences(client)
+          : null,
     error: result.state === "vapid-mismatch" ? result.error : null,
   };
 }
@@ -490,7 +510,10 @@ async function runWebPushCapabilityAction(
       );
     case "disable":
       await unsubscribeFromWebPush(client);
-      return { subscription: "missing", preferences: null };
+      return {
+        subscription: "missing",
+        preferences: await getLocalNotificationPreferences(client),
+      };
     case "test":
       await client.request("push.web.test", {});
       return {};
@@ -498,7 +521,14 @@ async function runWebPushCapabilityAction(
       client.assertCanManage();
       const subscription = await getExistingSubscription();
       if (!subscription) {
-        throw new UserFacingError(t("notificationErrors.enableFirst"));
+        if (!supportsLocalAttentionNotifications()) {
+          throw new UserFacingError(t("notificationErrors.enableFirst"));
+        }
+        await client.request("push.web.preferences.set", {
+          scope: action.scope,
+          preferences: action.preferences,
+        });
+        return { preferences: await getLocalNotificationPreferences(client) };
       }
       await client.request("push.web.preferences.set", {
         endpoint: subscription.endpoint,

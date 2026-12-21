@@ -13,6 +13,14 @@ import { sanitizeExecApprovalDisplayText } from "./exec-approval-text-sanitize.j
 
 export const WEB_PUSH_USER_PREFERENCES_KEY = "notifications.web.v1";
 
+/**
+ * The profile preference holding one paired device's notification overrides when it has no
+ * push subscription: the fields a subscription's device preferences carry, one key per device.
+ */
+export function localNotificationDevicePreferencesKey(deviceId: string): string {
+  return `notifications.local.device.v1:${deviceId}`;
+}
+
 export function normalizeWebPushDisplayLabel(value: unknown): string | undefined {
   if (typeof value !== "string") {
     return undefined;

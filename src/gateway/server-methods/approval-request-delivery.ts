@@ -2,6 +2,7 @@ import type { ExecApprovalRequestPayload } from "../../infra/exec-approvals.js";
 import type { PluginApprovalRequestPayload } from "../../infra/plugin-approvals.js";
 import { runWithRetainedGatewayRootWork } from "../../process/gateway-work-admission.js";
 import { trackAsyncWork } from "../../shared/async-work-scope.js";
+import { createRequestLocalAttentionDestination } from "../local-attention-notify.js";
 import { buildRequestedApprovalEvent, handlePendingApprovalRequest } from "./approval-shared.js";
 
 type ApprovalPayloadByKind = {
@@ -102,6 +103,19 @@ export function handlePendingApprovalRequestWithDelivery<TKind extends keyof App
           `${logPrefix} chat app ${logContext}request failed`,
         );
       }
+      // Open desktop windows show the request themselves. They already receive the approval
+      // broadcast, so this alert is not a delivery route that unblocks the request.
+      void trackAsyncWork(() =>
+        runWithRetainedGatewayRootWork(() =>
+          createRequestLocalAttentionDestination(pending.context).handleApprovalRequested(
+            pending.record,
+          ),
+        ),
+      ).catch((err: unknown) => {
+        pending.context.logGateway?.error?.(
+          `${logPrefix} local notification ${logContext}request failed: ${String(err)}`,
+        );
+      });
       if (deliveryTasks.length === 0) {
         return false;
       }

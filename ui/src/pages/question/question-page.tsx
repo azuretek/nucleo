@@ -47,6 +47,18 @@ type QuestionPageProps = { questionId: string };
 
 const questionIdHandlers = new WeakMap<HTMLElement, () => void>();
 
+/** The first control a person answers with: a text field, a choice, or the first option. */
+function focusFirstAnswerField(panel: HTMLElement) {
+  if (!panel.isConnected) {
+    return;
+  }
+  panel
+    .querySelector<HTMLElement>(
+      "textarea:not([disabled]), input:not([type='hidden']):not([disabled]), select:not([disabled]), [role='radio'], [role='option'], button:not([disabled])",
+    )
+    ?.focus({ preventScroll: true });
+}
+
 function QuestionPageContent(
   props: QuestionPageProps,
   host: SolidBridgeElement<QuestionPageProps>,
@@ -240,8 +252,15 @@ function QuestionPageContent(
   }
 
   const refreshQuestions = () => questionState.onChange();
+  let answerFieldFocused = false;
   const setPanel = (element: HTMLElement) => {
     questionPanel = element;
+    if (answerFieldFocused) {
+      return;
+    }
+    answerFieldFocused = true;
+    // Opened from a notification, the page is there to answer: start in the first field.
+    requestAnimationFrame(() => focusFirstAnswerField(element));
   };
   const needsFocus = () => questionPanelHadFocus && !questionPanel?.isConnected;
   const retry = () => {

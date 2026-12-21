@@ -161,7 +161,7 @@ it("uses one summary for detailed browsers and the identified copy for others", 
   expect(summarize).toHaveBeenCalledTimes(1);
   expect(sent).toEqual(
     expect.arrayContaining([
-      { body: "Finished its response.", devices: ["laptop"] },
+      { body: "Done. Open to read the reply.", devices: ["laptop"] },
       {
         body: "Fixed the login redirect. Nothing is needed from you.",
         devices: ["phone", "tablet"],
@@ -182,19 +182,21 @@ it("checks pairing again after summary generation and sends only to current brow
     paired.filter(({ deviceId }: { deviceId: string }) => deviceId !== "phone"),
   );
   summary.resolve("Private conversation summary.");
-  expect(await delivery).toEqual([{ body: "Finished its response.", devices: ["laptop"] }]);
+  expect(await delivery).toEqual([{ body: "Done. Open to read the reply.", devices: ["laptop"] }]);
 });
 
 it("does not summarize without a detailed browser, and falls back when none arrives", async () => {
   setBrowsers(browser("laptop", "identified"));
   const unused = vi.fn(async () => "unused");
-  expect(await finish(unused)).toEqual([{ body: "Finished its response.", devices: ["laptop"] }]);
+  expect(await finish(unused)).toEqual([
+    { body: "Done. Open to read the reply.", devices: ["laptop"] },
+  ]);
   expect(unused).not.toHaveBeenCalled();
 
   mocks.send.mockClear();
   setBrowsers(browser("phone", "detailed"));
   expect(await finish(async () => undefined)).toEqual([
-    { body: "Finished its response.", devices: ["phone"] },
+    { body: "Done. Open to read the reply.", devices: ["phone"] },
   ]);
 });
 
@@ -301,6 +303,6 @@ it("waits for final completion after a parent yields to its children", async () 
   await vi.waitFor(() => expect(mocks.send).toHaveBeenCalledOnce());
   expect(mocks.send.mock.calls[0]?.[0].payload).toMatchObject({
     tag: "openclaw-agent-finished-run-1",
-    url: "chat/research",
+    url: "chat/research?run=run-1",
   });
 });

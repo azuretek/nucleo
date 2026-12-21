@@ -7,6 +7,10 @@ import { sessionChanges } from "../sessions/session-row-changes.js";
 // This state is transport-fed but can be constructed without HTTP or WebSocket servers.
 import { createChannelNotificationDestination } from "./channel-notification-destination.js";
 import { createWebPushNotificationDestination } from "./event-web-push.js";
+import {
+  ATTENTION_NOTIFY_EVENT,
+  createLocalAttentionDestination,
+} from "./local-attention-notify.js";
 import { createMentionInbox } from "./mention-inbox.js";
 import { createNotificationDelivery } from "./notification-delivery.js";
 import { createNotificationSummarizer } from "./notification-summary.js";
@@ -126,6 +130,13 @@ export function createGatewayConnectionState(params: {
         },
         () => sessionRowProjection,
       ),
+      createLocalAttentionDestination({
+        getRuntimeConfig: loadRuntimeConfig,
+        listClients: () => clients,
+        send: (connIds, payload) =>
+          gatewayBroadcaster.broadcastToConnIds(ATTENTION_NOTIFY_EVENT, payload, connIds),
+        getSessionRowProjection: () => sessionRowProjection,
+      }),
     ],
     createNotificationSummarizer({ getRuntimeConfig: loadRuntimeConfig }),
   );
