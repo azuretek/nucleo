@@ -152,7 +152,6 @@ jobs:
     env:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
       NUCLEO_TEST_PART: ${{ matrix.part }}
-      NODE_COMPILE_CACHE: ${{ github.workspace }}/../.cache/nucleo/node-compile
       OPENCLAW_OXLINT_SHARD_TIMEOUT_MS: "2700000"
       OPENCLAW_BOUNDARY_DTS_TIMEOUT_MS: "1800000"
       OPENCLAW_PLUGIN_SDK_BOUNDARY_ROOT_SHIMS_TIMEOUT_MS: "1800000"
@@ -173,10 +172,18 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      # actions/cache refuses a path with a "." or ".." segment: it restores nothing and skips the
+      # save with only a warning, so the compile cache once kept beside the checkout was never stored.
+      - name: locate the node compile cache
+        id: node-compile
+        run: |
+          dir="$HOME/.cache/nucleo/node-compile"
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+          echo "NODE_COMPILE_CACHE=$dir" >> "$GITHUB_ENV"
       - name: restore the node compile cache
         uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
-          path: ${{ github.workspace }}/../.cache/nucleo/node-compile
+          path: ${{ steps.node-compile.outputs.dir }}
           key: node-compile-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
           restore-keys: node-compile-${{ hashFiles('pnpm-lock.yaml') }}-
       # tsx compiles each TypeScript file a test loads outside Vite (worker threads, and plugins

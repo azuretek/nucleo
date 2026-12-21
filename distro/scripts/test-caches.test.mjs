@@ -46,6 +46,31 @@ test("every tests part restores the Vitest module cache before the gate runs", (
 });
 
 test("every tests part restores the compile caches its runs write", () => {
-  assert.ok(restoreOf(testsJob.env.NODE_COMPILE_CACHE), "Node compile cache not restored");
+  // The directory is computed in a step, since an absolute path outside the checkout cannot be
+  // written in the job's env without a ".." segment.
+  const locate = beforeGate().find((step) => step.id === "node-compile");
+  assert.ok(locate, "no step locates the Node compile cache");
+  assert.ok(locate.run.includes('echo "NODE_COMPILE_CACHE=$dir" >> "$GITHUB_ENV"'));
+  assert.equal(testsJob.env?.NODE_COMPILE_CACHE, undefined);
+  assert.ok(restoreOf("${{ steps.node-compile.outputs.dir }}"), "Node compile cache not restored");
   assert.ok(restoreOf("${{ steps.tsx-cache.outputs.dir }}"), "tsx transform cache not restored");
+});
+
+// actions/cache refuses a path with a "." or ".." segment: it restores nothing and skips the save
+// with only a warning, so the job stays green while the cache is never stored.
+test("no cache the tests job restores has a relative path segment", () => {
+  const caches = beforeGate().filter((step) =>
+    String(step.uses || "").startsWith("actions/cache@"),
+  );
+  assert.ok(caches.length > 0);
+  for (const step of caches) {
+    for (const entry of String(step.with.path)
+      .split("\n")
+      .map((line) => line.trim())) {
+      if (entry) {
+        const segments = entry.split("/");
+        assert.ok(!segments.includes("..") && !segments.includes("."), step.name + ": " + entry);
+      }
+    }
+  }
 });
