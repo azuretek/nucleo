@@ -2,6 +2,8 @@ import * as Checks from "../compiled/protocol.generated/validators-integrations.
 import { createProtocolValidator } from "../protocol-validator.js";
 import * as S from "../schema-modules.js";
 import type {
+  PushNativeRegisterParams,
+  PushNativeUnregisterParams,
   WebPushSubscribeParams,
   WebPushPreferencesGetParams,
   WebPushPreferencesSetParams,
@@ -42,6 +44,15 @@ export const validateWebPushPreferencesSetParams =
   createProtocolValidator<WebPushPreferencesSetParams>(
     S.WebPushPreferencesSetParamsSchema,
     Checks.isWebPushPreferencesSetParams,
+  );
+export const validatePushNativeRegisterParams = createProtocolValidator<PushNativeRegisterParams>(
+  S.PushNativeRegisterParamsSchema,
+  Checks.isPushNativeRegisterParams,
+);
+export const validatePushNativeUnregisterParams =
+  createProtocolValidator<PushNativeUnregisterParams>(
+    S.PushNativeUnregisterParamsSchema,
+    Checks.isPushNativeUnregisterParams,
   );
 export const validateTalkModeParams = createProtocolValidator(
   S.TalkModeParamsSchema,

@@ -1,7 +1,8 @@
 {
   "branch": "nucleo/device-identity-single-connection",
   "carriedSince": "2026-12-15",
-  "pr": null,
+  "pr": 226772,
+  "prRepo": "upstream",
   "issue": 213,
   "runner": "repo",
   "subject": "refuse a second live node that shares a device identity",

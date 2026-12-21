@@ -15,6 +15,11 @@ import { SettingsGroup, SettingsPage } from "../../components/solid/settings-ui.
 import { ThemeBrandIcon } from "../../components/theme-brand-icon.tsx";
 import { registerAboutEnglish } from "../../i18n/locales/en-about.ts";
 import { buildExternalLinkRel, EXTERNAL_LINK_TARGET } from "../../lib/external-link.ts";
+import {
+  PRODUCT_NAME,
+  type ClientIdentity,
+  type NucleoIdentity,
+} from "../../lib/product-identity.ts";
 import { COMMUNITY_DISCORD_URL, OFFICIAL_SUPPORT_URL } from "../../lib/product-links.ts";
 import { formatDateTimeMs } from "../../lib/reactive/format.ts";
 import { t } from "../../lib/reactive/i18n.ts";
@@ -35,7 +40,8 @@ type AboutBuild = {
 
 type AboutProps = {
   buildInfo: ControlUiBuildInfo;
-  gateway: AboutBuild;
+  gateway: NucleoIdentity;
+  client: ClientIdentity | null;
   clawdWaving: boolean;
   onPokeClawd: () => void;
 };
@@ -75,6 +81,92 @@ const ABOUT_LINKS: readonly AboutLink[] = [
   },
   { href: "https://x.com/openclaw", kind: "brand", name: "x", labelKey: "aboutPage.linkX" },
 ];
+
+// Ours first. The OpenClaw links below stay, because it is the release Núcleo runs.
+const NUCLEO_LINKS: readonly AboutLink[] = [
+  {
+    href: "https://github.com/azuretek/nucleo",
+    kind: "brand",
+    name: "github",
+    labelKey: "aboutPage.linkNucleoGitHub",
+  },
+  {
+    href: "https://github.com/azuretek/nucleo/releases",
+    kind: "icon",
+    name: "scrollText",
+    labelKey: "aboutPage.linkNucleoReleases",
+  },
+];
+
+/** The rows in display order: the client, our web app, our gateway, then the OpenClaw release. */
+function aboutRows(props: AboutProps) {
+  const info = props.buildInfo;
+  const rows: Array<{ title: string; label: string; build: AboutBuild }> = [];
+  if (props.client) {
+    rows.push({
+      title: props.client.product,
+      label: props.client.product,
+      build: {
+        version: props.client.version,
+        commit: props.client.commit,
+        builtAt: null,
+        dirty: props.client.dirty,
+      },
+    });
+  }
+  rows.push({
+    title: t("aboutPage.artifactTitle"),
+    label: t("aboutPage.artifactDetails"),
+    build: {
+      version: info.nucleoVersion ?? info.version,
+      commit: info.commit,
+      builtAt: info.builtAt,
+      branch: info.branch,
+      dirty: info.dirty,
+    },
+  });
+  rows.push({
+    title: t("aboutPage.gatewayTitle"),
+    label: t("aboutPage.gatewayTitle"),
+    build: {
+      version: props.gateway.version ?? props.gateway.openclawVersion,
+      commit: props.gateway.commit,
+      builtAt: props.gateway.builtAt,
+    },
+  });
+  rows.push({
+    title: t("aboutPage.upstreamTitle"),
+    label: t("aboutPage.upstreamTitle"),
+    build: { version: props.gateway.openclawVersion ?? info.version, commit: null, builtAt: null },
+  });
+  return rows;
+}
+
+function AboutLinkRow(props: { link: AboutLink }) {
+  return (
+    <a
+      class="settings-row settings-row--nav about-link"
+      data-settings-info
+      href={props.link.href}
+      target={EXTERNAL_LINK_TARGET}
+      rel={buildExternalLinkRel()}
+    >
+      <span class="about-link__icon" aria-hidden="true">
+        {props.link.kind === "brand" ? (
+          <BrandIcon name={props.link.name} />
+        ) : (
+          <Icon name={props.link.name} />
+        )}
+      </span>
+      <span class="settings-row__text">
+        <span class="settings-row__title">{t(props.link.labelKey)}</span>
+      </span>
+      <span class="settings-row__chevron">
+        <Icon name="arrowUpRight" />
+      </span>
+    </a>
+  );
+}
 
 const BUILT_AT_FORMAT: Intl.DateTimeFormatOptions = {
   year: "numeric",
@@ -201,53 +293,28 @@ export function AboutView(props: AboutProps) {
           </button>
         )}
         <div class="about-identity__text">
-          <h2 class="about-identity__name">{branding.read().brandName}</h2>
+          <h2 class="about-identity__name">{props.client?.product ?? PRODUCT_NAME}</h2>
           <p class="about-identity__tagline">{t("aboutPage.tagline")}</p>
         </div>
       </section>
       <SettingsGroup>
-        <BuildRow
-          title={t("aboutPage.artifactTitle")}
-          label={t("aboutPage.artifactDetails")}
-          build={props.buildInfo}
-        />
-        <BuildRow
-          title={t("aboutPage.gateway")}
-          label={t("aboutPage.gateway")}
-          build={props.gateway}
-        />
+        <For each={aboutRows(props)}>
+          {(row) => <BuildRow title={row.title} label={row.label} build={row.build} />}
+        </For>
       </SettingsGroup>
+      <nav aria-label={t("aboutPage.ourLinksLabel")}>
+        <SettingsGroup>
+          <For each={NUCLEO_LINKS}>{(link) => <AboutLinkRow link={link} />}</For>
+        </SettingsGroup>
+      </nav>
       <Show when={branding.read().communityLinks}>
         <nav aria-label={t("aboutPage.linksLabel")}>
           <SettingsGroup>
-            <For each={ABOUT_LINKS}>
-              {(link) => (
-                <a
-                  class="settings-row settings-row--nav about-link"
-                  data-settings-info
-                  href={link.href}
-                  target={EXTERNAL_LINK_TARGET}
-                  rel={buildExternalLinkRel()}
-                >
-                  <span class="about-link__icon" aria-hidden="true">
-                    {link.kind === "brand" ? (
-                      <BrandIcon name={link.name} />
-                    ) : (
-                      <Icon name={link.name} />
-                    )}
-                  </span>
-                  <span class="settings-row__text">
-                    <span class="settings-row__title">{t(link.labelKey)}</span>
-                  </span>
-                  <span class="settings-row__chevron">
-                    <Icon name="arrowUpRight" />
-                  </span>
-                </a>
-              )}
-            </For>
+            <For each={ABOUT_LINKS}>{(link) => <AboutLinkRow link={link} />}</For>
           </SettingsGroup>
         </nav>
       </Show>
+      <p class="about-footer">{t("aboutPage.distribution")}</p>
       <p class="about-footer">{t("aboutPage.license")}</p>
     </SettingsPage>
   );

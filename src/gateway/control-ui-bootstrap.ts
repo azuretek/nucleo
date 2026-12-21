@@ -115,7 +115,7 @@ export async function prepareControlUiBootstrapConfig(
         ? (resolveRuntimeServiceBuildId() ?? undefined)
         : undefined,
     devGitBranch: devGitBranch ?? undefined,
-    ...resolveControlUiBootstrapPresentation(config, serverVersion),
+    ...resolveControlUiBootstrapPresentation(config),
     terminalEnabled,
     cliAgentsEnabled: config?.gateway?.cliAgents?.enabled !== false,
     pluginAssetsRequireAuth: opts?.auth !== undefined && opts.auth.mode !== "none",

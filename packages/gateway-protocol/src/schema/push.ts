@@ -117,8 +117,9 @@ export const WebPushTestParamsSchema = closedObject({
   body: Type.Optional(Type.String()),
 });
 
+/** Without an endpoint, the requesting paired device's own preferences (no push subscription). */
 export const WebPushPreferencesGetParamsSchema = closedObject({
-  endpoint: Type.String({ minLength: 1, maxLength: 2048, pattern: "^https://" }),
+  endpoint: Type.Optional(Type.String({ minLength: 1, maxLength: 2048, pattern: "^https://" })),
 });
 
 const WebPushPreferencesEndpointSchema = Type.String({
@@ -129,17 +130,32 @@ const WebPushPreferencesEndpointSchema = Type.String({
 
 export const WebPushPreferencesSetParamsSchema = Type.Union([
   closedObject({
-    endpoint: WebPushPreferencesEndpointSchema,
+    endpoint: Type.Optional(WebPushPreferencesEndpointSchema),
     scope: Type.Literal("user"),
     preferences: WebPushNotificationPreferencesSchema,
   }),
   closedObject({
-    endpoint: WebPushPreferencesEndpointSchema,
+    endpoint: Type.Optional(WebPushPreferencesEndpointSchema),
     scope: Type.Literal("device"),
     preferences: WebPushDevicePreferencesSchema,
   }),
 ]);
 
+/**
+ * A native shell's push registration for its own paired device: the token its push service gave it,
+ * the platform, and a 32-byte key (base64url) the Gateway seals that device's alerts with.
+ */
+export const PushNativeRegisterParamsSchema = closedObject({
+  token: Type.String({ minLength: 1, maxLength: 4096, pattern: "^[A-Za-z0-9_:.-]+$" }),
+  platform: Type.String({ enum: ["ios", "android"] }),
+  key: Type.String({ minLength: 43, maxLength: 43, pattern: "^[A-Za-z0-9_-]+$" }),
+});
+
+/** Removes the requesting paired device's native push registration. */
+export const PushNativeUnregisterParamsSchema = closedObject({});
+
+export type PushNativeRegisterParams = Static<typeof PushNativeRegisterParamsSchema>;
+export type PushNativeUnregisterParams = Static<typeof PushNativeUnregisterParamsSchema>;
 export type WebPushVapidPublicKeyParams = Record<string, never>;
 /** Browser PushSubscription subset persisted by the gateway. */
 export type WebPushSubscribeParams = Static<typeof WebPushSubscribeParamsSchema>;

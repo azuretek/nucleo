@@ -207,6 +207,7 @@ type ControlUiE2eServerOptions = {
 
 const DEFAULT_CONTROL_UI_E2E_BUILD_INFO: ControlUiBuildInfo = {
   version: "2026.7.10",
+  nucleoVersion: null,
   commit: "0123456789abcdef0123456789abcdef01234567",
   commitAt: "2026-07-10T11:22:33.000Z",
   builtAt: "2026-07-10T12:34:56.000Z",

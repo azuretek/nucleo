@@ -21,6 +21,7 @@ type ConfigData = {
     | "onWebPushSubscribe"
     | "onWebPushUnsubscribe"
     | "onWebPushTest"
+    | "onWebPushLoadLocal"
     | "onWebPushSetUserPreferences"
     | "onWebPushSetDevicePreferences"
     ? ConfigPageProps[Key]
@@ -80,6 +81,7 @@ type ConfigViewOptions = Partial<
     | "onWebPushSubscribe"
     | "onWebPushUnsubscribe"
     | "onWebPushTest"
+    | "onWebPushLoadLocal"
     | "onWebPushSetUserPreferences"
     | "onWebPushSetDevicePreferences"
     | "chatMessageMaxWidth"

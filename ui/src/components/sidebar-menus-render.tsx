@@ -339,7 +339,6 @@ function renderSidebarMenus(
               position: menu,
               basePath: view.basePath,
               gatewayVersion: view.gatewayVersion,
-              productVersion: view.productVersion,
               updateAvailable: updateAvailable(),
               profileViewer: profileViewer(),
               canRetryConnection: canRetryGatewayStatus(view.connectionStatus),

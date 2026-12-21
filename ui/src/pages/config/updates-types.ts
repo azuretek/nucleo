@@ -21,7 +21,9 @@ export type UpdatesViewProps = {
   configObject: Record<string, unknown>;
   gatewayVersion: string | null;
   gatewayBuildId?: string | null;
-  controlUiCommit: string | null;
+  /** The live gateway's Núcleo release and commit, read from its hello. */
+  gatewayNucleoVersion?: string | null;
+  gatewayCommit?: string | null;
   connected: boolean;
   configBusy: boolean;
   canAdmin: boolean;

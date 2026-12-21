@@ -10,7 +10,6 @@ import {
   isWebPushQuietHours,
   normalizeWebPushDisplayLabel,
   webPushAgentAllowed,
-  webPushCategoryEnabled,
   webPushDeviceCategoryMayNotify,
 } from "../infra/push-web-preferences.js";
 import {
@@ -23,8 +22,6 @@ import { createSubsystemLogger } from "../logging/subsystem.js";
 import { readUserProfileAliasRevision } from "../state/user-profile-events.js";
 import { resolveControlUiWebPushUrl } from "./control-ui-shared.js";
 import {
-  canNotificationRecipientReceive,
-  isNotificationSessionInScope,
   currentNotificationRecipientProfileId,
   readNotificationAgentName,
   resolveNotificationPath,
@@ -32,6 +29,7 @@ import {
 } from "./notification-authority.js";
 import type { NotificationDestination } from "./notification-delivery.js";
 import { renderNotificationCopy, type NotificationIntent } from "./notification-intent.js";
+import { canNotificationTargetReceive } from "./notification-target-gate.js";
 import type { SessionRowProjection } from "./session-row-projection.js";
 import type { SessionViewerPresenceDeclarations } from "./session-viewer-presence.js";
 import {
@@ -47,7 +45,11 @@ const EVENT_PUSH_PREPARATION_CONCURRENCY = 8;
 const NEEDS_SUMMARY = Symbol("Web Push needs summary");
 const log = createSubsystemLogger("gateway/web-push");
 
-/** The authorized session's explicit label for `labelsSession` intents about exactly one session. */
+/**
+ * The authorized session's title for `labelsSession` intents about exactly one session: its
+ * explicit label, else its generated title (display name, then subject), in the order the
+ * session list titles it. Never a session key.
+ */
 export function readNotificationSessionLabel(
   intent: NotificationIntent,
   snapshot: NotificationAuthoritySnapshot,
@@ -59,15 +61,23 @@ export function readNotificationSessionLabel(
   }
   // Read resident metadata only after authorization; never infer a title from content.
   const authorized = snapshot.sessions.get(sessionKey)?.target;
-  const entry = authorized
+  const resident = authorized
     ? projection?.readCapabilityEntry({
         agentId: authorized.agentId,
         storePath: authorized.storePath,
         key: authorized.canonicalKey,
       })?.entry
     : undefined;
-  return normalizeWebPushDisplayLabel(
-    entry?.sessionId === authorized?.entry.sessionId ? entry?.label : undefined,
+  // Without a resident projection, the authorized facts' own entry is the current one.
+  const entry = projection
+    ? resident?.sessionId === authorized?.entry.sessionId
+      ? resident
+      : undefined
+    : authorized?.entry;
+  return (
+    normalizeWebPushDisplayLabel(entry?.label) ??
+    normalizeWebPushDisplayLabel(entry?.displayName) ??
+    normalizeWebPushDisplayLabel(entry?.subject)
   );
 }
 
@@ -176,23 +186,12 @@ export function createWebPushNotificationDestination(
                   aliasRevision,
                 });
                 if (
-                  !webPushCategoryEnabled(preferences, intent.category) ||
-                  isWebPushQuietHours(preferences) ||
-                  !(intent.accountWide || webPushAgentAllowed(preferences, agentId))
-                ) {
-                  continue;
-                }
-                if (
-                  !canNotificationRecipientReceive(intent, authority, webPushTargetClient(target))
-                ) {
-                  continue;
-                }
-                if (
-                  !isNotificationSessionInScope({
+                  !canNotificationTargetReceive({
                     intent,
                     snapshot: authority,
+                    client: webPushTargetClient(target),
                     profileId: target.userProfileId,
-                    scope: preferences.sessionScope,
+                    preferences,
                     readProjection: () => getSessionRowProjection?.(),
                     readProfileId: (id) => authority.profile?.readCurrentIdentity(id)?.profileId,
                   })

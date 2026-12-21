@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ControlUiBuildInfo } from "../build-info.ts";
-import {
-  formatSettingsBuildLabel,
-  formatSidebarBuildSubtitle,
-} from "./sidebar-build-chip-format.ts";
+import { formatSidebarBuildSubtitle } from "./sidebar-build-chip-format.ts";
 
 const COMMIT = "e8cbc62f0123456789abcdef0123456789abcdef";
 const BUILT_AT = "2026-07-10T12:00:00.000Z";
@@ -12,6 +9,7 @@ const NOW = new Date("2026-07-10T16:00:00.000Z");
 function buildInfo(overrides: Partial<ControlUiBuildInfo> = {}): ControlUiBuildInfo {
   return {
     version: "2026.7.10",
+    nucleoVersion: null,
     commit: COMMIT,
     commitAt: null,
     builtAt: BUILT_AT,
@@ -46,42 +44,6 @@ describe("formatSidebarBuildSubtitle branch truncation", () => {
       expect(formatSidebarBuildSubtitle(testCase.info)).toBe(testCase.expected);
     });
   }
-});
-
-describe("formatSettingsBuildLabel", () => {
-  it("keeps product display ahead of bundled compatibility metadata", () => {
-    const product = "Núcleo 0.0.1-dev.104 (OpenClaw 2026.9.8)";
-    expect(formatSettingsBuildLabel(buildInfo({ release: true }), "2026.7.9", product)).toBe(
-      product,
-    );
-    expect(formatSettingsBuildLabel(buildInfo(), "2026.7.9", product)).toBe(
-      product + " · git@e8cbc62",
-    );
-  });
-  it("keeps official release artifacts version-only", () => {
-    expect(formatSettingsBuildLabel(buildInfo({ release: true }), "2026.7.9")).toBe("2026.7.10");
-  });
-
-  it("adds branch and dirty provenance for development builds", () => {
-    expect(formatSettingsBuildLabel(buildInfo({ branch: "feat/x", dirty: true }), "2026.7.9")).toBe(
-      "2026.7.10 · feat/x@e8cbc62*",
-    );
-  });
-
-  it("falls back to the Gateway version when artifact metadata is unavailable", () => {
-    expect(
-      formatSettingsBuildLabel(
-        buildInfo({ version: null, commit: null, branch: null, dirty: null }),
-        "2026.7.9",
-      ),
-    ).toBe("2026.7.9");
-  });
-
-  it("keeps detached clean source builds distinguishable from releases", () => {
-    expect(formatSettingsBuildLabel(buildInfo({ branch: null, dirty: false }), "2026.7.9")).toBe(
-      "2026.7.10 · git@e8cbc62",
-    );
-  });
 });
 
 describe("formatSidebarBuildSubtitle", () => {

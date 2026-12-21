@@ -7,7 +7,6 @@ import {
   createUpdateProgressWatcher,
 } from "../../app/update-confirmation.ts";
 import { canReportUpdateFailure } from "../../app/update-failure-report-owner.ts";
-import { CONTROL_UI_BUILD_INFO } from "../../build-info.ts";
 import { canCallGatewayMethod, isGatewayMethodAdvertised } from "../../lib/gateway-methods.ts";
 import {
   projectApplicationConfig,
@@ -49,7 +48,8 @@ export function UpdatesPage(props: {
       configObject={props.configObject}
       gatewayVersion={snapshot().hello?.server?.version ?? config().read().serverVersion ?? null}
       gatewayBuildId={snapshot().hello?.server?.buildId}
-      controlUiCommit={CONTROL_UI_BUILD_INFO.commit}
+      gatewayNucleoVersion={snapshot().hello?.server?.nucleoVersion ?? null}
+      gatewayCommit={snapshot().hello?.server?.commit ?? null}
       connected={snapshot().phase === "connected"}
       configBusy={props.configBusy}
       canAdmin={hasOperatorAdminAccess(snapshot().hello?.auth ?? null)}

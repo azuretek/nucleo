@@ -6,7 +6,7 @@ import {
 } from "./doctor-session-sqlite-recovery-inventory.js";
 import { retireOwnedSessionSqliteRecovery } from "./doctor-session-sqlite-retirement.js";
 
-export const SUPERSEDED_STARTUP_BACKUP_REASON = "superseded-by-newer-verified-backup";
+const SUPERSEDED_STARTUP_BACKUP_REASON = "superseded-by-newer-verified-backup";
 
 /**
  * Remove Doctor startup-migration originals older than the verified images of the same live

@@ -47,6 +47,7 @@ export function normalizeControlUiBuildInfo(value: unknown): ControlUiBuildInfo 
   const release = record.release === true;
   return {
     version,
+    nucleoVersion: normalizeNullableString(record.nucleoVersion),
     commit,
     builtAt,
     release,

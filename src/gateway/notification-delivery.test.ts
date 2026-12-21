@@ -168,20 +168,20 @@ describe("notification intents", () => {
     const labels = { sessionLabel: "Launch", agentName: "Caius" };
 
     expect(renderNotificationCopy(finished, "identified", labels)).toEqual({
-      title: "Launch",
-      body: "Finished its response.",
+      title: "Caius replied · Launch",
+      body: "Done. Open to read the reply.",
     });
     expect(renderNotificationCopy(finished, "identified", { agentName: "Caius" })).toEqual({
-      title: "Caius",
-      body: "Finished its response.",
+      title: "Caius replied",
+      body: "Done. Open to read the reply.",
     });
     expect(renderNotificationCopy(finished, "private", labels)).toEqual({
       title: "Agent finished",
       body: "An agent completed its response.",
     });
     expect(renderNotificationCopy(approval, "identified", labels)).toEqual({
-      title: "Launch",
-      body: "Needs your approval.",
+      title: "Caius needs approval · Launch",
+      body: "Waiting for you to allow or deny a request.",
     });
     expect(renderNotificationCopy(approval, "private", labels).title).toBe("Approval requested");
     expect(
@@ -470,15 +470,17 @@ describe("detailed notification content", () => {
       body: "An agent completed its response.",
     });
     expect(renderNotificationCopy(intent, "identified", labels, summary)).toEqual({
-      title: "Login fix",
-      body: "Finished its response.",
+      title: "research replied · Login fix",
+      body: "Done. Open to read the reply.",
     });
     expect(renderNotificationCopy(intent, "detailed", labels, summary)).toEqual({
-      title: "Login fix",
+      title: "research replied · Login fix",
       body: summary,
     });
     // Without a summary, detailed falls back to the identified copy.
-    expect(renderNotificationCopy(intent, "detailed", labels).body).toBe("Finished its response.");
+    expect(renderNotificationCopy(intent, "detailed", labels).body).toBe(
+      "Done. Open to read the reply.",
+    );
 
     const { intents, destination } = recordingDestination();
     createNotificationDelivery([destination]).deliverMention({
@@ -523,9 +525,12 @@ describe("detailed notification content", () => {
       canReceive: () => true,
       ...(detail ? { detail } : {}),
     });
-    expect(renderNotificationCopy(intent, "identified").body).toBe("Needs your approval.");
+    expect(renderNotificationCopy(intent, "identified").body).toBe(
+      "Waiting for you to allow or deny a command.",
+    );
+    // Detailed shows the command itself.
     expect(renderNotificationCopy(intent, "detailed").body).toBe(
-      "Needs your approval.\nCommand: pnpm test --filter gateway",
+      "Command: pnpm test --filter gateway",
     );
     // Commands keep their shell syntax; they are not read as Markdown.
     expect(approvalRequestDetail({ command: "echo `date` *.log" })).toBe(

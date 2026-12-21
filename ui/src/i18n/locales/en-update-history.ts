@@ -116,6 +116,7 @@ const enUpdateHistory = {
       },
       facts: {
         running: "Running",
+        builtOn: "Built on {name}",
         installedAs: "Installed as",
         installedOn: "{kind} on {branch}",
         typical: "Typical update",

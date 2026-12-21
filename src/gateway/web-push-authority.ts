@@ -34,8 +34,16 @@ import type { GatewayClient } from "./server-methods/types.js";
 
 const OPERATOR_ROLE = "operator";
 
-export type CurrentWebPushTarget = {
-  subscription: BoundWebPushSubscription;
+/** The binding a target is resolved from: a Web Push subscription, or a native push registration. */
+export type PairedNotificationBinding = Pick<
+  BoundWebPushSubscription,
+  "deviceId" | "userProfileId" | "devicePreferences"
+>;
+
+export type CurrentWebPushTarget<
+  TBinding extends PairedNotificationBinding = BoundWebPushSubscription,
+> = {
+  subscription: TBinding;
   scopes: string[];
   userProfileId: string | null;
   profile: GatewayClient["preparedSessionProfile"];
@@ -53,12 +61,15 @@ export type WebPushAuthority = NotificationAuthoritySnapshot & {
 };
 
 /** Resolve current recipients from the pairing owner's prepared authority facts. */
-export function listCurrentWebPushTargets(
-  params: WebPushAuthority & {
+export function listCurrentWebPushTargets<
+  TBinding extends PairedNotificationBinding = BoundWebPushSubscription,
+>(
+  params: Omit<WebPushAuthority, "subscriptions"> & {
+    subscriptions: readonly TBinding[];
     requiredScopes: readonly string[];
     visibilityScopes?: readonly string[];
   },
-): CurrentWebPushTarget[] {
+): CurrentWebPushTarget<TBinding>[] {
   const pairedByDeviceId = new Map(params.pairedDevices.map((device) => [device.deviceId, device]));
   return params.subscriptions.flatMap((subscription) => {
     const device = pairedByDeviceId.get(subscription.deviceId);
@@ -326,7 +337,9 @@ export function notificationPersonClient(params: {
   };
 }
 
-export function webPushTargetClient(target: CurrentWebPushTarget): GatewayClient {
+export function webPushTargetClient(
+  target: CurrentWebPushTarget<PairedNotificationBinding>,
+): GatewayClient {
   return {
     preparedSessionProfile: target.profile,
     ...(target.principal ? { internal: { openclawIdPrincipal: target.principal } } : {}),

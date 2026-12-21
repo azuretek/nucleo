@@ -16,7 +16,10 @@ type GatewayHandlerPrewarmItem = {
   load: (isCancelled: () => boolean) => Promise<unknown>;
 };
 
-function gatewayPrewarmItems(getConfig: () => OpenClawConfig): GatewayHandlerPrewarmItem[] {
+function gatewayPrewarmItems(
+  getConfig: () => OpenClawConfig,
+  controlUiEnabled: boolean | undefined,
+): GatewayHandlerPrewarmItem[] {
   const items: GatewayHandlerPrewarmItem[] = [
     {
       name: "session-history-worker",
@@ -89,7 +92,8 @@ function gatewayPrewarmItems(getConfig: () => OpenClawConfig): GatewayHandlerPre
     },
   ];
   // Headless clients retain the request-time loaders without paying for browser preparation.
-  return getConfig().gateway?.controlUi?.enabled === false
+  // The server option overrides config here as it does for requests.
+  return (controlUiEnabled ?? getConfig().gateway?.controlUi?.enabled) === false
     ? items.filter((item) => !item.requiresControlUi)
     : items;
 }
@@ -97,6 +101,8 @@ function gatewayPrewarmItems(getConfig: () => OpenClawConfig): GatewayHandlerPre
 export function scheduleGatewayHandlerPrewarm(params: {
   scheduler: GatewayScheduler;
   getConfig: () => OpenClawConfig;
+  /** The server's explicit Control UI option; unset defers to config. */
+  controlUiEnabled?: boolean;
   startupTrace?: Pick<GatewayStartupTrace, "measure">;
   log: { warn: (msg: string) => void };
   waitForPostReadyWork?: () => Promise<void>;
@@ -106,7 +112,7 @@ export function scheduleGatewayHandlerPrewarm(params: {
   const shouldStop = () => stopped || isMemoryPressureHigh();
   const startedAt = params.scheduler.now();
   // Warm code and local facts without executing requests or acquiring live provider catalogs.
-  const items = gatewayPrewarmItems(params.getConfig);
+  const items = gatewayPrewarmItems(params.getConfig, params.controlUiEnabled);
   let nextIndex = 0;
   let currentItemName = "unknown";
   let idleTask: GatewayIdleTaskHandle | undefined;

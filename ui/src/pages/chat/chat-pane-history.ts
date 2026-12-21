@@ -74,6 +74,7 @@ import {
   readTranscriptViewport,
 } from "./components/chat-transcript-scroll-events.ts";
 import { persistChatComposerState } from "./composer-draft-storage.ts";
+import { CHAT_RUN_ANCHOR_PARAM, findRunReplyMessageId } from "./route-run-anchor.ts";
 import { lockChatScroll, saveChatSessionScrollPosition, scheduleChatScroll } from "./scroll.ts";
 import { resetToolStream } from "./tool-stream-state.ts";
 
@@ -181,6 +182,14 @@ export abstract class ChatPaneHistory extends ChatPaneSnapshotHydration {
     ) {
       // Visibility interruptions keep the route; real errors still require manual Retry.
       void this.openReplyMessage(this.routeMessageId, new URL(window.location.href));
+    }
+    if (
+      load?.phase === "committed" &&
+      state &&
+      !this.routeMessageId &&
+      document.visibilityState !== "hidden"
+    ) {
+      this.revealRouteRun(state.chatMessages);
     }
   }
 
@@ -521,6 +530,21 @@ export abstract class ChatPaneHistory extends ChatPaneSnapshotHydration {
     // reaches the edge through whichever writer lands last.
     this.recordReaderDirection(true);
     this.evaluateHistoryEdge();
+  }
+
+  private revealedRunRoute: string | null = null;
+
+  /** An agent-reply notification names its run; open the session at that reply, once per link. */
+  protected revealRouteRun(messages: readonly unknown[]): void {
+    const href = window.location.href;
+    const runId = new URL(href).searchParams.get(CHAT_RUN_ANCHOR_PARAM);
+    if (!runId || this.revealedRunRoute === href) {
+      return;
+    }
+    const messageId = findRunReplyMessageId(messages, runId);
+    if (messageId && this.transcript.revealMessage(messageId)) {
+      this.revealedRunRoute = href;
+    }
   }
 
   protected readonly searchEarlier = () => this.loadOlderMessages(false);

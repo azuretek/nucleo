@@ -44,6 +44,7 @@ export type NotificationsSectionProps = Pick<
   | "onWebPushSubscribe"
   | "onWebPushUnsubscribe"
   | "onWebPushTest"
+  | "onWebPushLoadLocal"
   | "onWebPushSetUserPreferences"
   | "onWebPushSetDevicePreferences"
 > & { notificationAgents?: NotificationAgentCatalog; onNotificationAgentsLoad?: () => void };
@@ -205,6 +206,10 @@ function WebPushSection(props: {
 }) {
   const read = createMemo(() => props.push.read);
   const [preferences, setPreferences] = createOptimistic(() => props.push.preferences);
+  // Without a subscription, this device's own overrides load once the section is shown.
+  onSettled(() => {
+    void props.actions.onWebPushLoadLocal?.();
+  });
   const [saving, setSaving] = createOptimistic(false, { equals: false });
   const present = action(function* (
     completion: Promise<void>,

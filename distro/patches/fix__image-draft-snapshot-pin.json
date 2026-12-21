@@ -1,5 +1,5 @@
 {
-  "branch": "fix/image-draft-snapshot",
+  "branch": "fix/image-draft-snapshot-pin",
   "carriedSince": "2026-10-18",
   "pr": 163964,
   "prRepo": "upstream",

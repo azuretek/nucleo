@@ -7,11 +7,24 @@ import {
   resolveSupervisorExitMarginMs,
 } from "../../infra/gateway-shutdown-budget.js";
 import { readLaunchdStopTimeout } from "../../infra/launchd-stop-timeout.js";
+import { readStopTimeoutOverride } from "../../infra/stop-timeout-override.js";
 import { readSystemdStopTimeout } from "../../infra/systemd-stop-timeout.js";
 
 // Only an inconclusive probe may retain the startup budget; a confirmed absence
 // of a native deadline must not constrain an in-process restart.
 async function readNativeStopTimeout(stopping: boolean) {
+  // A deadline the creator of a container states wins: the runtime enforces it, and nothing inside can read it.
+  const override = readStopTimeoutOverride(process.env);
+  if (override.stop) {
+    return { stop: override.stop, inconclusive: false };
+  }
+  const native = await readSupervisorStopTimeout(stopping);
+  return override.warning
+    ? { ...native, warning: [override.warning, native.warning].filter(Boolean).join(" ") }
+    : native;
+}
+
+async function readSupervisorStopTimeout(stopping: boolean) {
   if (process.platform === "linux") {
     const systemd = await readSystemdStopTimeout();
     return {

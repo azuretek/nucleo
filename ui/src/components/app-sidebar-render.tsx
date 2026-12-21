@@ -13,6 +13,12 @@ import { resolveAgentAvatarUrl } from "../lib/avatar.ts";
 import { resolveTrustedAvatarUrl } from "../lib/identity-avatar.ts";
 import { KEYBOARD_SHORTCUT_COMBOS } from "../lib/keyboard-shortcut-contract.ts";
 import { shouldHandleNavigationClick } from "../lib/navigation-click.ts";
+import {
+  gatewayIdentity,
+  productLabel,
+  readClientIdentity,
+  webAppIdentity,
+} from "../lib/product-identity.ts";
 import { projectGateway } from "../lib/reactive/application.ts";
 import { useApplication } from "../lib/reactive/context.ts";
 import { t } from "../lib/reactive/i18n.ts";
@@ -383,8 +389,19 @@ export function renderAppSidebarFooterBar(host: AppSidebarRenderHost): SolidJSX.
     watchedSessions: [],
   }));
   const gateway = () => readSidebarNativeGateway(host);
+  // The client first, then Núcleo, read from the live hello so a gateway update shows on reconnect.
+  const sidebarClient = readClientIdentity();
   const buildSubtitle = () =>
-    host.productVersion ?? formatSidebarBuildSubtitle(CONTROL_UI_BUILD_INFO);
+    [
+      productLabel({
+        client: sidebarClient,
+        gateway: gatewayIdentity(profileGateway.read().snapshot.hello?.server),
+        webApp: webAppIdentity(CONTROL_UI_BUILD_INFO),
+      }),
+      formatSidebarBuildSubtitle(CONTROL_UI_BUILD_INFO),
+    ]
+      .filter((part): part is string => Boolean(part))
+      .join(" · ") || null;
   const gatewayPrimaryTag = () => (gateway()?.isPrimary ? t("nav.gateway.primaryTag") : null);
   const identityMenuLabel = () => t("profilePage.identity.menuButtonLabel", { name: selfLabel() });
   const connected = () => host.gatewayStatus?.kind === "connected";

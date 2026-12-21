@@ -9,8 +9,15 @@ import { t } from "../lib/local-error-catalog.ts";
 import { showToast } from "../lib/toast.ts";
 import type { ConnectionBootstrapCoordinator } from "./connection-bootstrap.ts";
 import type { ApplicationGateway } from "./gateway.ts";
+import { supportsLocalAttentionNotifications } from "./local-attention-notifications.ts";
+import { hasNativePushShell } from "./native-push-registration.ts";
 import { openClawIdDocumentConfig } from "./openclaw-id-document.ts";
 import { readWebPushAccess, type WebPushAccess } from "./web-push-access.ts";
+
+/** This device's own overrides apply without a subscription: live alerts or native push. */
+function hasDeviceNotificationsWithoutSubscription(): boolean {
+  return supportsLocalAttentionNotifications() || hasNativePushShell();
+}
 
 const SW_READY_TIMEOUT = 10_000;
 
@@ -36,6 +43,8 @@ type PreferenceScope = "user" | "device";
 export type WebPushCapabilityAction =
   | { kind: "enable"; origin?: "composer" }
   | { kind: "disable" | "test" }
+  /** Settings reads the defaults and this device's overrides when there is no subscription. */
+  | { kind: "load-local" }
   | {
       kind: "set";
       scope: PreferenceScope;
@@ -160,16 +169,36 @@ async function registerPushSubscription(
   return { state: "registered", subscription };
 }
 
+/**
+ * Without a push subscription, the account defaults and this paired device's own overrides,
+ * which govern its live notifications; null where the Gateway or this page cannot serve them.
+ */
+async function getLocalNotificationPreferences(
+  client: WebPushClient,
+): Promise<WebPushPreferencesResult | null> {
+  if (!hasDeviceNotificationsWithoutSubscription() || !client.canReadPreferences()) {
+    return null;
+  }
+  try {
+    return await client.request<WebPushPreferencesResult>("push.web.preferences.get", {});
+  } catch {
+    return null;
+  }
+}
+
 async function resolveWebPushCapabilityPatch(
   client: WebPushClient,
   result: WebPushReconcileResult,
+  wantsLocalPreferences: () => boolean = () => false,
 ): Promise<WebPushCapabilityPatch> {
   return {
     subscription: result.state,
     preferences:
       result.state === "registered" && client.canReadPreferences()
         ? await getWebPushPreferences(client, result.subscription)
-        : null,
+        : result.state === "missing" && wantsLocalPreferences()
+          ? await getLocalNotificationPreferences(client)
+          : null,
     error: result.state === "vapid-mismatch" ? result.error : null,
   };
 }
@@ -178,6 +207,7 @@ async function reconcileWebPushCapability(
   client: WebPushClient,
   canManage: boolean,
   publish: (patch: WebPushCapabilityPatch) => void,
+  wantsLocalPreferences: () => boolean,
 ): Promise<WebPushCapabilityPatch> {
   // WebKit can suspend enabled ID pages on a passive PushManager read before permission.
   const subscription =
@@ -201,7 +231,7 @@ async function reconcileWebPushCapability(
         await resolveGatewayVapidPublicKey(client),
       )
     : ({ state: "missing" } as const);
-  return await resolveWebPushCapabilityPatch(client, result);
+  return await resolveWebPushCapabilityPatch(client, result, wantsLocalPreferences);
 }
 
 export function createWebPushCapabilityRuntime(params: {
@@ -217,6 +247,10 @@ export function createWebPushCapabilityRuntime(params: {
   let pendingRead: PromiseWithResolvers<void> | undefined;
   let scope = Promise.withResolvers<void>();
   let agentSelections: WebPushCapabilityPatch["agentSelections"];
+  // Settings asks for this device's own overrides; other screens never read them at connect.
+  let localPreferencesWanted = false;
+  let reconciling = false;
+  let lastSubscription: WebPushSubscriptionState | undefined;
   const retire = () => {
     pendingRead?.resolve();
     pendingRead = undefined;
@@ -227,6 +261,7 @@ export function createWebPushCapabilityRuntime(params: {
     const current = () => pendingRead === completion;
     const publish = (patch: WebPushCapabilityPatch) => {
       if (current()) {
+        lastSubscription = patch.subscription ?? lastSubscription;
         params.publish(patch);
       }
     };
@@ -235,12 +270,17 @@ export function createWebPushCapabilityRuntime(params: {
       if (!current()) {
         return Promise.resolve();
       }
+      reconciling = true;
       return reconcileWebPushCapability(
         webPushClient(params.gateway, client),
         readWebPushAccess(params.gateway.snapshot).canManage,
         publish,
+        () => localPreferencesWanted,
       )
         .then(publish)
+        .finally(() => {
+          reconciling = false;
+        })
         .then(completion.resolve, completion.reject);
     };
     // The receipt describes admitted work even while the bootstrap queue holds it.
@@ -307,6 +347,17 @@ export function createWebPushCapabilityRuntime(params: {
     },
     run(action) {
       const client = params.gateway.snapshot.client;
+      if (action.kind === "load-local") {
+        if (!localPreferencesWanted) {
+          localPreferencesWanted = true;
+          // A reconcile in flight reads them as it settles; a settled one without a
+          // subscription reads again, which then costs only that one read.
+          if (client && !disposed && !reconciling && lastSubscription === "missing") {
+            reconcile(client);
+          }
+        }
+        return Promise.resolve();
+      }
       if (!client || disposed) {
         return Promise.resolve();
       }
@@ -490,15 +541,28 @@ async function runWebPushCapabilityAction(
       );
     case "disable":
       await unsubscribeFromWebPush(client);
-      return { subscription: "missing", preferences: null };
+      return {
+        subscription: "missing",
+        preferences: await getLocalNotificationPreferences(client),
+      };
     case "test":
       await client.request("push.web.test", {});
+      return {};
+    case "load-local":
+      // The runtime handles this as a request for its next reconcile; nothing to run here.
       return {};
     case "set": {
       client.assertCanManage();
       const subscription = await getExistingSubscription();
       if (!subscription) {
-        throw new UserFacingError(t("notificationErrors.enableFirst"));
+        if (!hasDeviceNotificationsWithoutSubscription()) {
+          throw new UserFacingError(t("notificationErrors.enableFirst"));
+        }
+        await client.request("push.web.preferences.set", {
+          scope: action.scope,
+          preferences: action.preferences,
+        });
+        return { preferences: await getLocalNotificationPreferences(client) };
       }
       await client.request("push.web.preferences.set", {
         endpoint: subscription.endpoint,

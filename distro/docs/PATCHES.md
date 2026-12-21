@@ -11,12 +11,12 @@ The tables below are generated from the patch files and from `retired` in `nucle
 | Carried since | Upstream              | Branch                                     | Subject                                                                             |
 | ------------- | --------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------- |
 | 2026-10-18    | ours                  | `fix/boundary-dts-timeout-knob`            | let a slow host raise the boundary dts timeout                                      |
-| 2026-10-18    | #162144               | `fix/catalog-startup-phase-trace`          | name the startup phase that overruns the catalog deadline                           |
+| 2026-10-18    | #162144               | `fix/catalog-startup-phase-trace-pin`      | name the startup phase that overruns the catalog deadline                           |
 | 2026-10-18    | ours                  | `fix/distro-not-upstream-source`           | the fork tooling tree is not scanned as upstream source                             |
-| 2026-10-18    | #150246               | `fix/e2e-built-runtime-typed`              | run the retry-after e2e against the built runtime                                   |
-| 2026-10-18    | #163964               | `fix/image-draft-snapshot`                 | image drafts survive a temporary file disappearing                                  |
-| 2026-10-18    | #161344               | `fix/lobster-llm-adapter-current`          | Lobster runs native LLM stages in embedded workflows                                |
-| 2026-10-18    | #148581               | `fix/openai-nano-platform-route`           | gpt-5.4-nano no longer rejects keys as incompatible                                 |
+| 2026-10-18    | #150246               | `fix/e2e-built-runtime-typed-pin`          | run the retry-after e2e against the built runtime                                   |
+| 2026-10-18    | #163964               | `fix/image-draft-snapshot-pin`             | image drafts survive a temporary file disappearing                                  |
+| 2026-10-18    | #161344               | `fix/lobster-llm-adapter-pin`              | Lobster runs native LLM stages in embedded workflows                                |
+| 2026-10-18    | #148581               | `fix/openai-nano-platform-route-pin`       | gpt-5.4-nano no longer rejects keys as incompatible                                 |
 | 2026-10-18    | ours                  | `nucleo/docker-build-step-cache`           | keep build-all's step cache across image builds                                     |
 | 2026-10-18    | ours                  | `nucleo/product-name`                      | show Núcleo as the product name people see                                          |
 | 2026-10-18    | #155959               | `nucleo/sqlite-snapshot-staging-reuse`     | reuse one staging directory across snapshot retries                                 |
@@ -37,11 +37,15 @@ The tables below are generated from the patch files and from `retired` in `nucle
 | 2026-12-08    | ours                  | `perf/chat-history-window`                 | keep a fixed three-page history window while scrolling a long chat                  |
 | 2026-12-15    | fork #198             | `fix/197-cached-chat-first-bubble`         | find a known chat route in the saved roster before the handshake                    |
 | 2026-12-15    | fork #208             | `fix/busy-refusal-logs`                    | log every busy refusal with the path, pool and limit that refused it                |
-| 2026-12-15    | ours, fork issue #211 | `nucleo/agent-db-growth`                   | release startup-migration backups beyond the newest verified ones                   |
-| 2026-12-15    | ours, fork issue #213 | `nucleo/device-identity-single-connection` | refuse a second live node that shares a device identity                             |
-| 2026-12-15    | ours, fork issue #212 | `nucleo/local-turn-claim-release`          | release a local turn claim whose run is gone                                        |
+| 2026-12-15    | #226770               | `nucleo/agent-db-growth`                   | release startup-migration backups beyond the newest verified ones                   |
+| 2026-12-15    | #226772               | `nucleo/device-identity-single-connection` | refuse a second live node that shares a device identity                             |
+| 2026-12-15    | #226771               | `nucleo/local-turn-claim-release`          | release a local turn claim whose run is gone                                        |
 | 2026-12-15    | ours                  | `nucleo/release-notes-changed-patches`     | name only the patches a dev release added, updated or removed                       |
 | 2026-12-17    | #225696               | `perf/plugin-capture-identity-admission`   | admit unchanged plugin captures by identity and copy each plugin once at startup    |
+| 2026-12-20    | ours, fork issue #233 | `fix/233-stop-timeout`                     | size the shutdown from a stop timeout the container's creator declares              |
+| 2026-12-20    | ours, fork issue #175 | `fix/headless-browser-prewarm-pin`         | skip the browser prewarm when the server option disables Control UI                 |
+| 2026-12-21    | ours, fork issue #231 | `nucleo/local-attention-notifications`     | notify a desktop window that cannot hold a push subscription                        |
+| 2026-12-21    | ours, fork issue #231 | `nucleo/native-attention-push`             | notify a phone app that is closed through native push                               |
 | 2026-12-21    | ours, fork issue #197 | `perf/197-146-first-bubble`                | draw the first chat bubble sooner and keep each route's boot bundle to its own code |
 
 ## Retired when the pin moved to v2026.12.12
@@ -96,9 +100,10 @@ A retired patch is an entry in `retired` in `nucleo.json` (branch, subject, the 
 ## How a patch is carried
 
 1. Write it on a topic branch cut from the pinned release tag, never from upstream `main`. `sync` reports `authored_off_pin`, and 0 is the healthy number.
-2. If it fixes upstream, open it upstream as an issue and a pull request from a topic branch against their `main`, and backport it onto the pin on its own branch here.
+2. If it fixes upstream, open it upstream as an issue and a pull request from a topic branch against their `main`, and backport it onto the pin on its own branch here. The patch branch is never the upstream pull request's head: that head is rebased onto upstream `main`, and `sync` replays everything between the pin and the patch branch, so a patch branch based on `main` would replay thousands of upstream commits.
 3. Add its file under `distro/patches/` with its pull request, the feature or fix it exists for, and the tests that prove it, so its status is a lookup rather than a memory. Run `node scripts/patches-doc.mjs --write` and `node scripts/validate-manifest.mjs` from `distro/`.
 4. Run the chain. A patch is accepted on its feature or fix, never on its diff being present.
+5. A change to a carried patch lands on `main` by pull request, and the same change then fast-forwards the patch branch. Never open a pull request into a `nucleo/` patch branch: its gate treats the pull request's base as the whole distro, so it gates the pin plus that one patch and fails on what the other carried patches fix.
 
 ## Carried and left to upstream
 

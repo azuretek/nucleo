@@ -71,6 +71,8 @@ const EVENT_SCOPE_GUARDS: Record<string, string[]> = {
   "config.changed": [READ_SCOPE],
   "agent.identity.changed": [READ_SCOPE],
   "users.prefs.changed": [SESSION_READ_SCOPE],
+  // Sent only to a connection its destination already authorized for that one intent.
+  "attention.notify": [],
   "mentions.changed": [SESSION_READ_SCOPE],
   "mentions.failed": [SESSION_READ_SCOPE],
   "skills.changed": [READ_SCOPE],

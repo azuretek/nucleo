@@ -78,6 +78,8 @@ const EXCLUDED_SCHEMA_EXPORTS = [
   "PluginJsonValueSchema",
   "PrincipalRefV1Schema",
   "ProjectRecentRepositorySchema",
+  "PushNativeRegisterParamsSchema",
+  "PushNativeUnregisterParamsSchema",
   "QuestionRequestedEventSchema",
   "RuntimeTargetIssueSchema",
   "SecretInputSchema",

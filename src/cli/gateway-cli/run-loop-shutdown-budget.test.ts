@@ -208,3 +208,39 @@ describe("Gateway stop deadline follows the launchd stop that is actually runnin
     },
   );
 });
+
+describe("a stop timeout the container's creator declares", () => {
+  it("sizes a 30 second budget from OPENCLAW_STOP_TIMEOUT_MS without asking systemd", async () => {
+    process.env.OPENCLAW_STOP_TIMEOUT_MS = "30000";
+    process.env.INVOCATION_ID = "own";
+    const budget = await resolveBudget();
+    budget.log("startup");
+    expect(info).toHaveBeenCalledWith(
+      "shutdown budget at startup: drain=15000ms shutdown=25000ms reserve=10000ms exitMargin=5000ms; source=OPENCLAW_STOP_TIMEOUT_MS=30000ms",
+    );
+    expect(budget).toMatchObject({ timeoutMs: 25_000, reserveMs: 10_000, nativeStopBudget: true });
+    expect(execSystem).not.toHaveBeenCalled();
+    expect(execUser).not.toHaveBeenCalled();
+  });
+
+  it("ignores a value that is not a whole number of milliseconds, says so, and reads systemd as before", async () => {
+    process.env.OPENCLAW_STOP_TIMEOUT_MS = "30s";
+    process.env.OPENCLAW_SUPERVISOR_MODE = "external";
+    process.env.INVOCATION_ID = "own";
+    const budget = await resolveBudget();
+    expect(budget.timeoutMs).toBe(85_000);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('OPENCLAW_STOP_TIMEOUT_MS="30s" is not a whole number'),
+    );
+  });
+
+  it("ignores a value too short to drain in", async () => {
+    process.env.OPENCLAW_STOP_TIMEOUT_MS = "500";
+    readFile.mockResolvedValue(
+      "0::/user.slice/user-1000.slice/user@1000.service/app.slice/terminal.scope\n",
+    );
+    const budget = await resolveBudget(null);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("under 1000ms"));
+    expect(budget.nativeStopBudget).toBe(false);
+  });
+});

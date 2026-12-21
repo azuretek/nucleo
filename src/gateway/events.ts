@@ -92,6 +92,7 @@ export const GATEWAY_EVENTS = [
   "device.pair.setup.completed",
   "device.pair.setup.deliveryUncertain",
   "users.prefs.changed",
+  "attention.notify",
   "skills.changed",
   "plugins.changed",
   "plugins.install.progress",

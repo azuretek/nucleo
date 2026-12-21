@@ -40,6 +40,18 @@
   overflow-wrap: anywhere;
 }
 
+.updates-facts__running {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-1);
+}
+
+.updates-facts__upstream {
+  color: var(--muted);
+  font-size: var(--control-ui-text-xs);
+}
+
 .updates-facts__version {
   display: inline-flex;
   gap: var(--space-2);

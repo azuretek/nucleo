@@ -75,7 +75,9 @@ export const ROUTE_FIRST_SCREEN_CALLS: Readonly<Record<RouteId, RouteFirstScreen
   dashboard: SESSION,
   // Drawn from the shell's session roster, so its first screen is not held behind it.
   dashboards: [...SHELL, ...SHELL_BACKGROUND],
-  custodian: [...SHELL, "health"],
+  // The companion reads its saved transcript once its setup state is known, which a warm
+  // load can know before the screen is drawn.
+  custodian: [...SHELL, "health", "openclaw.chat.history"],
   "new-session": [
     ...SHELL,
     "talk.catalog",
@@ -100,7 +102,8 @@ export const ROUTE_FIRST_SCREEN_CALLS: Readonly<Record<RouteId, RouteFirstScreen
   lobsterdex: SHELL,
   device: SHELL,
   "device-permissions": SHELL,
-  notifications: CONFIG_FORM,
+  // Without a push subscription the page reads this device's own notification overrides.
+  notifications: [...CONFIG_FORM, "push.web.preferences.get"],
   security: CONFIG_FORM,
   secrets: SHELL,
   advanced: CONFIG_FORM,
@@ -125,7 +128,9 @@ export const ROUTE_FIRST_SCREEN_CALLS: Readonly<Record<RouteId, RouteFirstScreen
   sessions: [...SHELL, "sessions.list"],
   systems: [...SHELL, "environments.list", "system.info", "node.list"],
   usage: [...SHELL, "sessions.usage", "usage.status"],
-  debug: [...SHELL, "diagnostics.lanes", "status", "health", "last-heartbeat"],
+  // Diagnostics read the selected agent's models, so a load that knows the agent before that
+  // read (a warm roster) sends models.list with it; without one the page skips the read.
+  debug: [...SHELL, "models.list", "diagnostics.lanes", "status", "health", "last-heartbeat"],
   logs: [...SHELL, "logs.tail"],
   "skill-workshop": [...SHELL, "plugins.list"],
   skills: [...SHELL, "skills.library.list", "skills.status", "skills.search"],

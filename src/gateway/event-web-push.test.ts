@@ -362,11 +362,24 @@ describe("event Web Push classification", () => {
   });
 
   it.each([
-    { detail: "identified", label: "Deployment review", expected: "Deployment review" },
-    { detail: "detailed", label: "Deployment review", expected: "Deployment review" },
+    {
+      detail: "identified",
+      label: "Deployment review",
+      expected: "research replied · Deployment review",
+    },
+    {
+      detail: "detailed",
+      label: "Deployment review",
+      expected: "research replied · Deployment review",
+    },
     { detail: "private", label: "Deployment review", expected: null },
-    { detail: "identified", label: undefined, expected: "research" },
-    { detail: "identified", label: "x".repeat(81), expected: "x".repeat(80) },
+    // An unnamed session is titled by its generated title, never by content or its key.
+    { detail: "identified", label: undefined, expected: "research replied · Generated title" },
+    {
+      detail: "identified",
+      label: "x".repeat(81),
+      expected: `research replied · ${"x".repeat(80)}`,
+    },
   ] as const)(
     "uses only authorized explicit completion labels ($detail, $label)",
     async ({ detail, label, expected }) => {
@@ -390,7 +403,7 @@ describe("event Web Push classification", () => {
       await expectPayload(
         expected === null
           ? { title: "Agent finished", body: "An agent completed its response." }
-          : { title: expected, body: "Finished its response." },
+          : { title: expected, body: "Done. Open to read the reply." },
       );
       if (detail === "private") {
         expect(mocks.readCapabilityEntry).not.toHaveBeenCalled();
@@ -416,7 +429,7 @@ describe("event Web Push classification", () => {
         { sessionKey: "agent:research:thread.1" },
         { agentId: "research", sessionKeys },
       );
-      await expectPayload({ title: "research", body: "Finished its response." });
+      await expectPayload({ title: "research replied", body: "Done. Open to read the reply." });
       expect(mocks.readCapabilityEntry).not.toHaveBeenCalled();
     },
   );
@@ -472,8 +485,8 @@ describe("event Web Push classification", () => {
       await vi.waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(2));
       expectSend({
         payload: expect.objectContaining({
-          title: "Deployment review",
-          body: "Finished its response.",
+          title: "main replied · Deployment review",
+          body: "Done. Open to read the reply.",
         }),
       });
       expectSend({
@@ -485,8 +498,8 @@ describe("event Web Push classification", () => {
       await vi.waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(4));
       expectSend({
         payload: expect.objectContaining({
-          title: "Renamed session",
-          body: "Finished its response.",
+          title: "main replied · Renamed session",
+          body: "Done. Open to read the reply.",
         }),
       });
       seedRow(query, {
@@ -499,7 +512,7 @@ describe("event Web Push classification", () => {
       );
       finishAgent(delivery, { runId: "run-3" }, scope);
       await vi.waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(6));
-      expect(mocks.send.mock.calls[4]?.[0].payload.title).toBe("main");
+      expect(mocks.send.mock.calls[4]?.[0].payload.title).toBe("main replied");
     });
   });
 
@@ -538,7 +551,7 @@ describe("event Web Push classification", () => {
       setCompletionSession();
       mocks.readCapabilityEntry.mockReturnValue(metadata);
       finishAgent(undefined, {}, { agentId: "research", sessionKeys: ["agent:research:thread.1"] });
-      await expectPayload({ title: "research", body: "Finished its response." });
+      await expectPayload({ title: "research replied", body: "Done. Open to read the reply." });
     },
   );
 
@@ -625,7 +638,8 @@ describe("event Web Push classification", () => {
         sessionKey: "agent:research:thread.1",
         message: REPLY,
       },
-      "chat/research/thread%2E1",
+      // An agent reply opens its session at the reply its run wrote.
+      "chat/research/thread%2E1?run=routed-run",
     ],
     [
       "cron",
