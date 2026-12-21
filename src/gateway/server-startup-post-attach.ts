@@ -62,6 +62,8 @@ export async function startGatewayPostAttachRuntime(params: {
   getClientConnIds: (filter?: (client: GatewayClient) => boolean) => ReadonlySet<string>;
   broadcastPluginEvent?: import("./server-broadcast-types.js").GatewayPluginEventBroadcastFn;
   controlUiRootLifecycle?: GatewayControlUiRootLifecycle;
+  /** The server's explicit Control UI option; unset defers to config. */
+  controlUiEnabled?: boolean;
   gatewayPluginConfigAtStart: OpenClawConfig;
   activationSourceConfig: OpenClawConfig;
   pluginManifestRecords: readonly PluginManifestRecord[];

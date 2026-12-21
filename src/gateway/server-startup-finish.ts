@@ -275,6 +275,7 @@ export async function finishGatewayStartup(params: {
           getClientConnIds: gatewayRequestContext.getClientConnIds!,
           broadcastPluginEvent,
           controlUiRootLifecycle,
+          controlUiEnabled: opts.controlUiEnabled,
           gatewayPluginConfigAtStart,
           activationSourceConfig: startupActivationSourceConfig,
           pluginManifestRecords,
