@@ -161,7 +161,7 @@ export function releaseGoneLocalPlacementTurnClaims(runtime: {
   const context = captureOpenClawStateWorkerContext({ path: runtime.path });
   const owner = placementAuthorityOwnerFor(context.admission.identity);
   let released = 0;
-  for (const sessionId of [...owner.localClaimSessions]) {
+  for (const sessionId of owner.localClaimSessions) {
     if (releaseGoneLocalClaim(runtime, context, owner, sessionId)) {
       released += 1;
     }
