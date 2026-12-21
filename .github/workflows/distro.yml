@@ -184,8 +184,10 @@ jobs:
         uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
           path: ${{ steps.node-compile.outputs.dir }}
-          key: node-compile-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
-          restore-keys: node-compile-${{ hashFiles('pnpm-lock.yaml') }}-
+          # Per part, as the caches below: the parts compile different modules, and with one shared
+          # key the first part to finish stored its cache and every other part's save was refused.
+          key: node-compile-${{ strategy.job-index }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          restore-keys: node-compile-${{ strategy.job-index }}-${{ hashFiles('pnpm-lock.yaml') }}-
       # tsx compiles each TypeScript file a test loads outside Vite (worker threads, and plugins
       # loaded through the plugin loader) and keeps the output under the OS temp directory,
       # which a hosted runner discards, so every run compiled the whole gateway again.

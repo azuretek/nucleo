@@ -52,7 +52,11 @@ test("every tests part restores the compile caches its runs write", () => {
   assert.ok(locate, "no step locates the Node compile cache");
   assert.ok(locate.run.includes('echo "NODE_COMPILE_CACHE=$dir" >> "$GITHUB_ENV"'));
   assert.equal(testsJob.env?.NODE_COMPILE_CACHE, undefined);
-  assert.ok(restoreOf("${{ steps.node-compile.outputs.dir }}"), "Node compile cache not restored");
+  const compile = restoreOf("${{ steps.node-compile.outputs.dir }}");
+  assert.ok(compile, "Node compile cache not restored");
+  // Each part compiles different modules, and a key shared by parallel parts is stored by one.
+  assert.match(compile.with.key, /\$\{\{ strategy\.job-index \}\}/);
+  assert.equal(compile.with["restore-keys"], compile.with.key.replace("${{ github.sha }}", ""));
   assert.ok(restoreOf("${{ steps.tsx-cache.outputs.dir }}"), "tsx transform cache not restored");
 });
 
