@@ -1,5 +1,5 @@
 {
-  "branch": "fix/lobster-llm-adapter-current",
+  "branch": "fix/lobster-llm-adapter-pin",
   "carriedSince": "2026-10-18",
   "pr": 161344,
   "prRepo": "upstream",

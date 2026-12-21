@@ -11,12 +11,12 @@ The tables below are generated from the patch files and from `retired` in `nucle
 | Carried since | Upstream              | Branch                                     | Subject                                                                             |
 | ------------- | --------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------- |
 | 2026-10-18    | ours                  | `fix/boundary-dts-timeout-knob`            | let a slow host raise the boundary dts timeout                                      |
-| 2026-10-18    | #162144               | `fix/catalog-startup-phase-trace`          | name the startup phase that overruns the catalog deadline                           |
+| 2026-10-18    | #162144               | `fix/catalog-startup-phase-trace-pin`      | name the startup phase that overruns the catalog deadline                           |
 | 2026-10-18    | ours                  | `fix/distro-not-upstream-source`           | the fork tooling tree is not scanned as upstream source                             |
 | 2026-10-18    | #150246               | `fix/e2e-built-runtime-typed`              | run the retry-after e2e against the built runtime                                   |
-| 2026-10-18    | #163964               | `fix/image-draft-snapshot`                 | image drafts survive a temporary file disappearing                                  |
-| 2026-10-18    | #161344               | `fix/lobster-llm-adapter-current`          | Lobster runs native LLM stages in embedded workflows                                |
-| 2026-10-18    | #148581               | `fix/openai-nano-platform-route`           | gpt-5.4-nano no longer rejects keys as incompatible                                 |
+| 2026-10-18    | #163964               | `fix/image-draft-snapshot-pin`             | image drafts survive a temporary file disappearing                                  |
+| 2026-10-18    | #161344               | `fix/lobster-llm-adapter-pin`              | Lobster runs native LLM stages in embedded workflows                                |
+| 2026-10-18    | #148581               | `fix/openai-nano-platform-route-pin`       | gpt-5.4-nano no longer rejects keys as incompatible                                 |
 | 2026-10-18    | ours                  | `nucleo/docker-build-step-cache`           | keep build-all's step cache across image builds                                     |
 | 2026-10-18    | ours                  | `nucleo/product-name`                      | show Núcleo as the product name people see                                          |
 | 2026-10-18    | #155959               | `nucleo/sqlite-snapshot-staging-reuse`     | reuse one staging directory across snapshot retries                                 |
@@ -97,7 +97,7 @@ A retired patch is an entry in `retired` in `nucleo.json` (branch, subject, the 
 ## How a patch is carried
 
 1. Write it on a topic branch cut from the pinned release tag, never from upstream `main`. `sync` reports `authored_off_pin`, and 0 is the healthy number.
-2. If it fixes upstream, open it upstream as an issue and a pull request from a topic branch against their `main`, and backport it onto the pin on its own branch here.
+2. If it fixes upstream, open it upstream as an issue and a pull request from a topic branch against their `main`, and backport it onto the pin on its own branch here. The patch branch is never the upstream pull request's head: that head is rebased onto upstream `main`, and `sync` replays everything between the pin and the patch branch, so a patch branch based on `main` would replay thousands of upstream commits.
 3. Add its file under `distro/patches/` with its pull request, the feature or fix it exists for, and the tests that prove it, so its status is a lookup rather than a memory. Run `node scripts/patches-doc.mjs --write` and `node scripts/validate-manifest.mjs` from `distro/`.
 4. Run the chain. A patch is accepted on its feature or fix, never on its diff being present.
 
