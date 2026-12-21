@@ -42,6 +42,7 @@ The tables below are generated from the patch files and from `retired` in `nucle
 | 2026-12-15    | ours, fork issue #212 | `nucleo/local-turn-claim-release`          | release a local turn claim whose run is gone                                        |
 | 2026-12-15    | ours                  | `nucleo/release-notes-changed-patches`     | name only the patches a dev release added, updated or removed                       |
 | 2026-12-17    | #225696               | `perf/plugin-capture-identity-admission`   | admit unchanged plugin captures by identity and copy each plugin once at startup    |
+| 2026-12-21    | ours, fork issue #197 | `perf/197-146-first-bubble`                | draw the first chat bubble sooner and keep each route's boot bundle to its own code |
 
 ## Retired when the pin moved to v2026.12.12
 
