@@ -1,8 +1,14 @@
 import type { RouterState } from "@openclaw/uirouter";
-import { isSessionRouteId } from "../app-route-paths.ts";
+import { isSessionRouteId, type RouteId } from "../app-route-paths.ts";
 import type { ConnectionBootstrapCoordinator } from "./connection-bootstrap.ts";
 import type { ControlUiReadinessOutlet } from "./control-ui-readiness.ts";
-import { ROUTES_DRAWN_FROM_SHELL_READS } from "./route-first-screen-calls.ts";
+
+/**
+ * Routes whose first screen is drawn from the shell's own background reads. Holding
+ * those reads would hold the screen itself, so these routes are not held. It lives here,
+ * not beside the route call table, so the table stays out of the startup bundle.
+ */
+export const ROUTES_DRAWN_FROM_SHELL_READS: ReadonlySet<string> = new Set<RouteId>(["dashboards"]);
 
 /** Bounds how long a slow first screen can hold the shell's background reads. */
 export const FIRST_SCREEN_BACKGROUND_DEADLINE_MS = 4_000;
