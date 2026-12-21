@@ -213,6 +213,59 @@ it("releases older backups automatically under Doctor's own custody", async () =
   });
 });
 
+it("finishes releasing an older backup after its disposal was interrupted", async () => {
+  await withState(async (state) => {
+    const [oldest, middle, newest] = await startupMigrations(state, ["passed", "passed", "passed"]);
+    await closeOpenClawAgentDatabasesAsync(state.stateDir);
+    await closeOpenClawStateDatabaseAsync();
+    // Retirement records the pending disposal before it claims the file; stop right there.
+    const interrupted = await retireSessionSqliteRecovery({
+      env: state.env,
+      preview: await inspectSessionSqliteRecovery({ cfg: {}, env: state.env }),
+      readConfig: async () => ({}),
+      confirm: async () => true,
+      onProgress: (progress) => {
+        if (progress.phase === "claiming") {
+          throw new Error("interrupted");
+        }
+      },
+    });
+    expect(interrupted.artifacts.find((item) => item.path === oldest)).toMatchObject({
+      outcome: "failed",
+      detail: expect.stringContaining("interrupted"),
+    });
+    const states = listSessionSqliteMigrationManifestPaths(state.env).flatMap((manifestPath) =>
+      readSessionSqliteMigrationManifest(manifestPath)!.targets.flatMap((target) =>
+        target.completedMoves
+          .filter((move) => move.archivePath === oldest)
+          .map((move) => move.artifact?.disposal.state),
+      ),
+    );
+    expect(states).toEqual(["pending-disposal"]);
+    const preview = await inspectSessionSqliteRecovery({ cfg: {}, env: state.env });
+    expect(preview.artifacts.find((item) => item.path === oldest)).toMatchObject({
+      outcome: "candidate",
+      reason: "superseded-by-newer-verified-backup",
+    });
+    const released = await withDoctorSqliteMaintenanceLock({
+      env: state.env,
+      operation: "fixture release",
+      run: (authority) =>
+        releaseSupersededDoctorMigrationBackups({
+          cfg: {},
+          env: state.env,
+          authority,
+          log: () => {},
+        }),
+    });
+    expect(released).toBe(1);
+    expect(existing([oldest!, middle!, newest!])).toEqual([false, true, true]);
+    expect(
+      fs.readdirSync(path.dirname(oldest!)).filter((name) => name.startsWith(".cleanup-")),
+    ).toEqual([]);
+  });
+});
+
 it("accepts a non-negative whole keepMigrationBackups and rejects anything else", () => {
   const validate = (keepMigrationBackups: unknown) =>
     validateConfigObjectRaw({ session: { maintenance: { keepMigrationBackups } } }).ok;
