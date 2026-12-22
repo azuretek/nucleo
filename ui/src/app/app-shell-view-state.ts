@@ -277,7 +277,6 @@ export function readShellView(host: ShellViewHost) {
         : APP_ROUTE_IDS.filter((routeId) => routeId !== "templates"),
     sessionKey: sessionRoute ? (host.routeState.renderedSessionKey ?? "") : host.activeSessionKey,
     connected: gatewayConnected,
-    communityInviteAllowed: host.shellNavigation.communityInviteAllowed,
     connectionStatus,
     footerControlsOverlap: host.shellLayout.footerControlsOverlap,
     storedOutboxes: host.storedOutboxes,

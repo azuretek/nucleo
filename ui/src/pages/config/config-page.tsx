@@ -17,6 +17,7 @@ import { SettingsWorkspace } from "../../components/solid/settings-workspace.tsx
 import { registerRouteSubtitlesEnglish } from "../../i18n/locales/en-route-subtitles.ts";
 import { configSettingSection } from "../../lib/config-setting-id.ts";
 import { formatUiError } from "../../lib/format-error.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
 import { t } from "../../lib/reactive/i18n.ts";
 import { createConfigPage } from "./config-page-state.ts";
@@ -81,25 +82,23 @@ function renderConfigPageSubtitle(pageId: ConfigPageId) {
     case "appearance":
       return (
         <>
-          {t("configView.appearance.intro")}{" "}
-          <LearnMoreLink url="https://docs.openclaw.ai/web/control-ui" />
+          {t("configView.appearance.intro")} <LearnMoreLink url={nucleoDocsUrl("web/control-ui")} />
         </>
       );
     case "mcp":
       return (
         <>
-          {t("subtitles.mcp")} <LearnMoreLink url="https://docs.openclaw.ai/tools/mcp" />
+          {t("subtitles.mcp")} <LearnMoreLink url={nucleoDocsUrl("tools/mcp")} />
         </>
       );
     case "security":
       return (
         <>
-          {t("subtitles.security")}{" "}
-          <LearnMoreLink url="https://docs.openclaw.ai/gateway/security" />
+          {t("subtitles.security")} <LearnMoreLink url={nucleoDocsUrl("gateway/security")} />
         </>
       );
     case "talk":
-      return <LearnMoreLink url="https://docs.openclaw.ai/nodes/talk" />;
+      return <LearnMoreLink url={nucleoDocsUrl("nodes/talk")} />;
     default:
       return subtitleForRoute(pageId);
   }

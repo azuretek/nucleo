@@ -127,11 +127,11 @@ const enProfile = {
         "Ask your administrator to supply co-author details through your sign-in proxy, or use supported GitHub sign-in.",
       ownerGitCoauthorDescription:
         "Requires GitHub-backed sign-in through Cloudflare Access or Tailscale Serve.",
-      prAttribution: "Add OpenClaw attribution to pull requests",
+      prAttribution: "Add Núcleo attribution to pull requests",
       prAttributionShort: "Appends this link to new pull requests:",
       prAttributionDescription:
         "Appends this link to new pull requests. Off by default and separate from Git co-author credit. Does not add work-session links.",
-      prAttributionLink: "🦞 Made with OpenClaw",
+      prAttributionLink: "Made with Núcleo",
       avatarErrors: {
         invalid: "Couldn’t process that image. Try another image.",
         sourceTooLarge: "Choose an image that is 10 MB or smaller.",

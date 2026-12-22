@@ -81,30 +81,30 @@ The tables below are generated from the patch files and from `retired` in `nucle
 
 ## A patch file
 
-`distro/patches/<branch>.json`, where each `/` in the branch is `__` in the file name (`nucleo/product-name` is `nucleo__product-name.json`). A branch may not contain `__`, so the name always maps back to exactly one branch.
+`distro/patches/<branch>.json`, where each `/` in the `branch` field is `__` in the file name (`nucleo/product-name` is `nucleo__product-name.json`). A name may not contain `__`, so the file always maps back to exactly one patch.
 
-| Key            | Required             | Meaning                                                                                              |
-| -------------- | -------------------- | ---------------------------------------------------------------------------------------------------- |
-| `branch`       | yes                  | the patch branch on this repository, and the patch's identity                                        |
-| `carriedSince` | yes                  | the date the patch was first carried, `YYYY-MM-DD`; it orders the replay, ties broken by branch name |
-| `pr`           | yes                  | the pull request number, or `null` while there is none                                               |
-| `prRepo`       | whenever `pr` is set | `"upstream"` (openclaw/openclaw) or `"fork"` (this repository)                                       |
-| `issue`        | no                   | the issue on this repository that states the problem, for a patch with no pull request yet           |
-| `runner`       | no                   | `"repo"` runs its tests through the repository's own runner instead of bare Vitest                   |
-| `subject`      | yes                  | one line saying what the patch does                                                                  |
-| `featureOrFix` | yes                  | the behaviour the patch exists for, which its tests prove                                            |
-| `tests`        | yes                  | the test files that prove it; empty only when a build step's `covers` names the branch               |
+| Key            | Required             | Meaning                                                                                       |
+| -------------- | -------------------- | --------------------------------------------------------------------------------------------- |
+| `branch`       | yes                  | the patch's name and identity; a name, not a ref, since every patch is carried on `main`      |
+| `carriedSince` | yes                  | the date the patch was first carried, `YYYY-MM-DD`; it orders the tables, ties broken by name |
+| `pr`           | yes                  | the pull request number, or `null` while there is none                                        |
+| `prRepo`       | whenever `pr` is set | `"upstream"` (openclaw/openclaw) or `"fork"` (this repository)                                |
+| `issue`        | no                   | the issue on this repository that states the problem, for a patch with no pull request yet    |
+| `runner`       | no                   | `"repo"` runs its tests through the repository's own runner instead of bare Vitest            |
+| `subject`      | yes                  | one line saying what the patch does                                                           |
+| `featureOrFix` | yes                  | the behaviour the patch exists for, which its tests prove                                     |
+| `tests`        | yes                  | the test files that prove it; empty only when a build step's `covers` names the patch         |
 
-A retired patch is an entry in `retired` in `nucleo.json` (branch, subject, the pin it left on, and why), not a file: it is a decision about a branch, kept beside the manifest so the release that drops the patch can say why. A branch carried again is removed from `retired`.
+A retired patch is an entry in `retired` in `nucleo.json` (its name, subject, the pin it left on, and why), not a file: it is a decision about a patch, kept beside the manifest so the release that drops it can say why. A patch carried again is removed from `retired`.
 
 ## How a patch is carried
 
-1. Write it on a topic branch cut from the pinned release tag, never from upstream `main`. `sync` reports `authored_off_pin`, and 0 is the healthy number.
-2. If it fixes upstream, open it upstream as an issue and a pull request from a topic branch against their `main`, and backport it onto the pin on its own branch here. The patch branch is never the upstream pull request's head: that head is rebased onto upstream `main`, and `sync` replays everything between the pin and the patch branch, so a patch branch based on `main` would replay thousands of upstream commits.
-3. Add its file under `distro/patches/` with its pull request, the feature or fix it exists for, and the tests that prove it, so its status is a lookup rather than a memory. Run `node scripts/patches-doc.mjs --write` and `node scripts/validate-manifest.mjs` from `distro/`.
-4. Run the chain. A patch is accepted on its feature or fix, never on its diff being present.
-5. A change to a carried patch lands on `main` by pull request, and the same change then fast-forwards the patch branch. Never open a pull request into a `nucleo/` patch branch: its gate treats the pull request's base as the whole distro, so it gates the pin plus that one patch and fails on what the other carried patches fix.
+1. Write it on a topic branch cut from `main`, which is the pinned release plus everything we carry, and land it as a pull request to `main`. That is the only place a patch lives.
+2. Add its file under `distro/patches/` in the same pull request, with the feature or fix it exists for and the tests that prove it, so its status is a lookup rather than a memory. Run `node scripts/patches-doc.mjs --write` and `node scripts/validate-manifest.mjs` from `distro/`.
+3. If it fixes upstream, fix it here first, then open it upstream as an issue and a pull request from a topic branch against their `main`, and record that pull request in the patch file (`pr`, `prRepo: "upstream"`). A change the upstream pull request picks up later, from a review, a lint or a check, lands here first too.
+4. The gate accepts a patch on its feature or fix, by its tests, never on its diff being present.
+5. A later change to a carried patch is another pull request to `main`. There is no patch branch to keep in step.
 
 ## Carried and left to upstream
 
-`sync` writes a decision line for every commit it replays. A commit is skipped when replaying it produces an empty change, which means upstream already has it, and a conflict is resolved in our favour only where upstream's copy does not already contain the change.
+A re-pin merges the new upstream release into `main`. Where it conflicts with a patch, the maintainer resolves it upstream-first: when upstream already solves the problem, take upstream's code and retire the patch in the same pull request; otherwise keep our fix. The gate's patch tests then show which patches still hold on the new release.

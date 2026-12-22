@@ -131,7 +131,7 @@ suite.define(() => {
       const popup = await popupPromise;
       await popup.waitForLoadState();
       const url = new URL(popup.url());
-      expect(url.origin + url.pathname).toBe("https://github.com/openclaw/openclaw/issues/new");
+      expect(url.origin + url.pathname).toBe("https://github.com/azuretek/nucleo/issues/new");
       expect(Object.fromEntries(url.searchParams)).toEqual({
         template: "feature_request.yml",
         title: "[Feature]: Control UI: ",

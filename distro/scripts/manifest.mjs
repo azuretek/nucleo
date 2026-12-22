@@ -8,15 +8,21 @@
 // Layout, beside nucleo.json:
 //   patches/<branch>.json   one carried patch; "/" in the branch is "__" in the file name
 //
-// Order is the order the patches are replayed in: by `carriedSince` (the date the patch was first
-// carried, YYYY-MM-DD), then by branch name, so the order is a property of the files and never of
-// how a directory happens to list them.
+// Order is by `carriedSince` (the date the patch was first carried, YYYY-MM-DD), then by name, so the
+// order is a property of the files and never of how a directory happens to list them. The name lives in
+// the `branch` field and is a name, not a ref: every patch is carried on main.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 export const PATCH_DIR = "patches";
 
-/** The file a branch's patch lives in. Reversible because a branch may not contain "__". */
+// The branch a re-pin merges an upstream release on, and the pull request it lands from. One owner,
+// because the re-pin command, the pipeline and the driver all name it.
+export function repinBranchName(tag) {
+  return "nucleo/repin-" + tag;
+}
+
+/** The file a patch lives in, named for its `branch` field. Reversible because a name may not contain "__". */
 export function patchFileName(branch) {
   return branch.replaceAll("/", "__") + ".json";
 }
@@ -29,7 +35,7 @@ export function branchFromFileName(name) {
   return name.slice(0, -".json".length).replaceAll("__", "/");
 }
 
-/** Replay order: oldest carried first, then by branch name. */
+/** Carried order: oldest carried first, then by name. Docs and release notes list patches this way. */
 export function comparePatches(a, b) {
   const byDate = String(a.carriedSince).localeCompare(String(b.carriedSince));
   if (byDate !== 0) {
@@ -38,12 +44,12 @@ export function comparePatches(a, b) {
   return a.branch < b.branch ? -1 : a.branch > b.branch ? 1 : 0;
 }
 
-/** A copy of `patches` in replay order. */
+/** A copy of `patches` in carried order. */
 export function orderPatches(patches) {
   return patches.toSorted(comparePatches);
 }
 
-/** Every patch file in `dir`, parsed, with the file name it came from, in replay order. */
+/** Every patch file in `dir`, parsed, with the file name it came from, in carried order. */
 export function readPatchFiles(dir) {
   if (!existsSync(dir)) {
     return [];

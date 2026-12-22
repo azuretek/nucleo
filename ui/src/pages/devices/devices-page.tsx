@@ -35,6 +35,7 @@ import {
   type DevicesPageDataState as DevicesState,
 } from "../../lib/nodes/page-operations.ts";
 import { createPageRequest } from "../../lib/page-request.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
 import { projectRuntimeConfig } from "../../lib/reactive/domain-capabilities.ts";
 import { useGatewayPage, type GatewayPageChange } from "../../lib/reactive/gateway-page.ts";
@@ -735,8 +736,7 @@ export function DevicesPage(props: { routeData?: DevicesRouteData }) {
         title={titleForRoute("devices", t)}
         subtitle={
           <>
-            {subtitleForRoute("devices", t)}{" "}
-            <LearnMoreLink url={"https://docs.openclaw.ai/nodes"} />
+            {subtitleForRoute("devices", t)} <LearnMoreLink url={nucleoDocsUrl("nodes")} />
           </>
         }
       />

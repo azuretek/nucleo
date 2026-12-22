@@ -45,10 +45,11 @@ import { registerRouteSubtitlesEnglish } from "../../i18n/locales/en-route-subti
 import "../../components/solid/viewer-facepile.tsx";
 import { buildExternalLinkRel, EXTERNAL_LINK_TARGET } from "../../lib/external-link.ts";
 import { formatUiError } from "../../lib/format-error.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { projectApplicationConfig } from "../../lib/reactive/application.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
-import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
 import "../../styles/profile.css";
+import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
 import { projectOwner } from "../../lib/reactive/projection.ts";
 import { createScrollPosition } from "../../lib/reactive/scroll-state.ts";
 import { uploadsEnabled } from "../../lib/uploads.ts";
@@ -68,7 +69,7 @@ registerRouteSubtitlesEnglish();
 registerEnglishCatalog(registerModelAccountsEnglish);
 registerEnglishCatalog(registerProfileEnglish);
 
-const PROFILE_DOCS_URL = "https://docs.openclaw.ai/concepts/user-model";
+const PROFILE_DOCS_URL = nucleoDocsUrl("concepts/user-model");
 
 function accessSummary(scopes: readonly string[] | null) {
   if (scopes === null) {

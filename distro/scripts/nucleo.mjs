@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 // Núcleo: assemble, verify, gate, build and publish our OpenClaw distribution.
 // Read docs/distro.md first. Every shared value comes from nucleo.json, never from here.
 //
-//   nucleo.mjs sync [--dry-run] | verify | gate | build [--dry-run] | publish [--dry-run] | status
+//   nucleo.mjs repin [--tag <tag>] [--dry-run] | verify | gate | build [--dry-run] | publish [--dry-run] | status
 import {
   readFileSync,
   mkdirSync,
@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { nextDevBuildNumber, tagNamesFromLsRemote } from "./build-number.mjs";
 import { lintCommands } from "./gate-parts.mjs";
 import { failureReport, failureSummary, workflowCommands } from "./gate-report.mjs";
-import { loadManifest, patchesAtCommit } from "./manifest.mjs";
+import { loadManifest, patchesAtCommit, repinBranchName } from "./manifest.mjs";
 import { patchSection, previousReleaseTag } from "./release-notes.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -71,10 +71,10 @@ function logPath(kind) {
   return join(MANIFEST.logs, `${stamp}-${kind}.log`);
 }
 
-const NEEDS_HISTORY = new Set(["sync", "verify"]);
+const NEEDS_HISTORY = new Set(["repin", "verify"]);
 
-// A shallow checkout is fatal for assembly and fine for a build: sync and verify replay the
-// patch series and need ancestry, while gate and build want one tree. So the refusal is scoped
+// A shallow checkout is fatal for a re-pin and fine for a build: repin merges an upstream release and
+// verify reads ancestry back to the pin, while gate and build want one tree. So the refusal is scoped
 // to the commands that need history, which is what lets the build host carry a shallow tree.
 function assertUsable() {
   if (!existsSync(join(MANIFEST.checkout, ".git")))
@@ -83,38 +83,24 @@ function assertUsable() {
     const shallow = gitTry(["rev-parse", "--is-shallow-repository"]);
     if (shallow.out === "true") {
       throw new Error(
-        `checkout is SHALLOW: ${CMD} replays a patch series and needs ancestry. ` +
+        `checkout is SHALLOW: ${CMD} merges an upstream release and needs ancestry. ` +
           "Run it on the assembly host, or: git fetch --unshallow",
       );
     }
   }
 }
-// Does upstream's copy of a file already contain the lines our commit adds to it?
-function upstreamHasChange(commit, file) {
-  const diff = gitTry(["show", "--format=", "--unified=0", commit, "--", file]);
-  if (!diff.ok || !diff.out) return false;
-  const added = diff.out
-    .split("\n")
-    .filter((l) => l.startsWith("+") && !l.startsWith("+++"))
-    .map((l) => l.slice(1));
-  if (!added.length) return false;
-  const theirs = gitTry(["show", `${MANIFEST.pinnedTag}:${file}`]);
-  if (!theirs.ok || !theirs.out) return false;
-  return added.every((line) => theirs.out.includes(line));
-}
-
-function duplicateTopLevelDeclarations() {
+function duplicateTopLevelDeclarations(ref) {
   // ★ The bundler was the first thing to notice a duplicated block, an hour and a full
   // build later. This notices it at the moment it is created, so the failure is named
   // where it happens instead of at a build step that cannot explain it.
-  const files = gitTry(["diff", "--name-only", MANIFEST.pinnedTag + ".." + MANIFEST.distroBranch])
+  const files = gitTry(["diff", "--name-only", MANIFEST.pinnedCommit + ".." + ref])
     .out.split("\n")
     .filter(function (f) {
       return f.slice(-3) === ".ts";
     });
   const hits = [];
   for (const f of files) {
-    const text = gitTry(["show", MANIFEST.distroBranch + ":" + f]).out;
+    const text = gitTry(["show", ref + ":" + f]).out;
     const seen = {};
     let inTemplate = false;
     for (const line of text.split("\n")) {
@@ -150,451 +136,148 @@ function duplicateTopLevelDeclarations() {
   return hits;
 }
 
-// The assembly cuts a WORK branch, named for the pin it was built from, and never writes to the
-// landing branch itself. main is our distro and only ever moves forward: a new upstream release
-// descends from the old one, so landing our re-adapted fixes on it is a merge, not a rewrite.
-function workBranchName() {
-  return (MANIFEST.workBranch || MANIFEST.distroBranch).replace(
-    "<pin>",
-    MANIFEST.pinnedTag.replace(/^v/, ""),
-  );
-}
-// Lines the carried patches' own commits delete from a pin-owned file, minus any a patch adds back.
-function pinOwnedShrinks(owned) {
-  const removed = new Set();
-  const added = new Set();
-  for (const p of MANIFEST.patches) {
-    const ref = MANIFEST.fork.remote + "/" + p.branch;
-    const base = gitTry(["merge-base", MANIFEST.pinnedCommit, ref]);
-    if (!base.ok) continue;
-    const log = gitTry([
-      "log",
-      "--no-merges",
-      "--format=",
-      "-p",
-      "-U0",
-      base.out + ".." + ref,
-      "--",
-      owned,
-    ]);
-    for (const line of log.out.split("\n")) {
-      if (line.startsWith("---") || line.startsWith("+++")) continue;
-      if (line.startsWith("-")) removed.add(line.slice(1));
-      else if (line.startsWith("+")) added.add(line.slice(1));
-    }
-  }
-  for (const line of added) removed.delete(line);
-  removed.delete("");
-  return removed;
+// ★ A re-pin MERGES the new upstream release into main, on its own branch, and lands as a pull request
+// like every other change. main is the one source of truth: the fork has several maintainers, every one
+// of them changes it by a pull request to main, and the per-patch branches the commit replay needed were
+// the part nobody could keep in step. Measured 2026-12-21: a replay of the 34 carried patches landed 5,
+// because 9 branches had been deleted, renamed or never pushed and the other 20, cut from the 12.12
+// re-pin merge, dragged upstream's 9.x release commits in behind them (azuretek/nucleo#255).
+// The merge resolves what it can. A conflict is left in progress for a maintainer, who resolves it
+// upstream-first and retires a patch upstream has absorbed in the same pull request.
+function argValue(name) {
+  const i = ARGS.indexOf(name);
+  return i >= 0 ? ARGS[i + 1] : undefined;
 }
 
-function sync() {
-  let resolvedHunks = 0;
-  let adaptCount = 0;
+// The pin lives in the manifest inside the checkout, so the re-pin branch carries its own pin change.
+function writePin(tag, commit) {
+  const path = join(MANIFEST.checkout, "distro", "nucleo.json");
+  if (!existsSync(path)) throw new Error("no manifest at " + path);
+  let text = readFileSync(path, "utf8");
+  for (const [key, value] of [
+    ["pinnedTag", tag],
+    ["pinnedCommit", commit],
+  ]) {
+    const re = new RegExp('("' + key + '":\\s*)"[^"]*"');
+    if ((text.match(new RegExp(re.source, "g")) || []).length !== 1)
+      throw new Error("expected exactly one " + key + " in " + path);
+    text = text.replace(re, "$1" + JSON.stringify(value));
+  }
+  writeFileSync(path, text);
+  return path;
+}
+
+function repin() {
   assertUsable();
-  log("pin: " + MANIFEST.pinnedTag + " -> distro branch " + MANIFEST.distroBranch);
+  const tag = argValue("--tag") || MANIFEST.pinnedTag;
+  const branch = repinBranchName(tag);
+  const main = MANIFEST.fork.remote + "/" + MANIFEST.distroBranch;
+  log("re-pin: merge upstream " + tag + " into " + main + " on " + branch);
   if (DRY) {
-    log("dry run: would fetch tags, cut the branch, and replay the patches");
+    log("dry run: would fetch " + tag + ", cut " + branch + " from " + main + " and merge the tag");
     return;
   }
-  git(["fetch", MANIFEST.upstream.remote, "--tags", "--quiet"]);
-  git(["fetch", MANIFEST.fork.remote, "--tags", "--quiet"]);
-  const tag = gitTry(["rev-parse", MANIFEST.pinnedTag + "^{commit}"]);
-  if (!tag.ok)
-    throw new Error(
-      "pinned tag " + MANIFEST.pinnedTag + " is not present. Fetch it before syncing.",
+  git(["fetch", "--quiet", MANIFEST.fork.remote, MANIFEST.distroBranch]);
+  git(["fetch", "--quiet", "--no-tags", MANIFEST.upstream.remote, "tag", tag]);
+  const tagCommit = gitTry(["rev-parse", tag + "^{commit}"]);
+  if (!tagCommit.ok) throw new Error("upstream tag " + tag + " is not present after fetching it");
+  if (gitTry(["merge-base", "--is-ancestor", tagCommit.out, main]).ok) {
+    log(
+      main + " already contains " + tag + " (" + tagCommit.out.slice(0, 12) + "): nothing to merge",
     );
-  log("base commit: " + tag.out.slice(0, 12));
-  // ★ Capture the branch tip we are about to rebuild from, because our own paths can only come from it.
-  const priorTip = gitTry(["rev-parse", MANIFEST.fork.remote + "/" + MANIFEST.distroBranch]);
-  git(["checkout", "-q", "-B", MANIFEST.distroBranch, MANIFEST.pinnedTag]);
-
-  // ★ Replay COMMIT BY COMMIT rather than applying one pre-computed diff per branch.
-  // A branch diff was authored against a different upstream revision and simply refuses to
-  // apply to the pin (measured: 12 of 12). Cherry-picking merges each change in context, so
-  // off-pin code is adapted by the merge instead of rejected.
-  const file = logPath("sync");
-  appendFileSync(file, "sync " + new Date().toISOString() + " base=" + tag.out + "\n");
-  let applied = 0,
-    resolvedUpstream = 0,
-    resolvedOurs = 0,
-    failed = 0,
-    skippedDupes = 0,
-    offPin = 0;
-  const appliedPatchIds = new Set();
-
-  for (const p of MANIFEST.patches) {
-    const ref = MANIFEST.fork.remote + "/" + p.branch;
-    // ★ The base is the merge base with the PIN, not with upstream/main. A rebased patch descends from
-    // the pin, so measuring from upstream/main swallows the pin own history: every patch then reports
-    // dozens of commits left to upstream and the landing check refuses an assembly that is correct.
-    const base = gitTry(["merge-base", MANIFEST.pinnedCommit, ref]);
-    if (!base.ok) {
-      log("  " + p.branch + ": NO MERGE BASE, skipped");
-      failed++;
-      continue;
-    }
-    if (!gitTry(["merge-base", "--is-ancestor", base.out, MANIFEST.pinnedTag]).ok) {
-      offPin++;
-      appendFileSync(file, "authored-off-pin " + p.branch + "\n");
-    }
-    const commits = gitTry(["rev-list", "--reverse", base.out + ".." + ref])
-      .out.split("\n")
-      .filter(Boolean);
-    for (const c of commits) {
-      const pid =
-        spawnSync("sh", ["-c", "git show " + c + " | git patch-id --stable"], {
-          cwd: MANIFEST.checkout,
-          encoding: "utf8",
-        })
-          .stdout.trim()
-          .split(/\s+/)[0] || "";
-      if (pid && appliedPatchIds.has(pid)) {
-        skippedDupes++;
-        appendFileSync(file, "duplicate-change-skipped " + p.branch + " " + c.slice(0, 12) + "\n");
-        continue;
-      }
-      const picked = gitTry(["cherry-pick", c]);
-      if (picked.ok) {
-        applied++;
-        if (pid) appliedPatchIds.add(pid);
-        continue;
-      }
-      const unmerged = gitTry(["diff", "--name-only", "--diff-filter=U"])
-        .out.split("\n")
-        .filter(Boolean);
-      if (!unmerged.length) {
-        const dirty = gitTry(["status", "--porcelain"]).out.trim();
-        if (dirty === "") {
-          gitTry(["cherry-pick", "--skip"]);
-          resolvedUpstream++;
-          if (pid) appliedPatchIds.add(pid);
-          appendFileSync(file, "upstream-already-has-it " + p.branch + " " + c.slice(0, 12) + "\n");
-          continue;
-        }
-        appendFileSync(
-          file,
-          "FAILED-non-content " +
-            p.branch +
-            " " +
-            c.slice(0, 12) +
-            "\n" +
-            picked.out +
-            "\n" +
-            picked.err +
-            "\n",
-        );
-        gitTry(["cherry-pick", "--abort"]);
-        failed++;
-        break;
-      }
-      for (const f of unmerged) {
-        // Resolve at HUNK level, not file level. Taking --theirs for a file takes OUR WHOLE VERSION of
-        // it, and our versions were authored well before the pin, so that silently drops upstream's
-        // later edits to the same file: added SAFETY comments, line-cap and suppression fixes. Three
-        // ratchets caught exactly that. So merge our change into the file as it stands, using git's own
-        // stage entries for the three sides, and fall back to the older file-level choice only when the
-        // hunks genuinely cannot be combined.
-        const stageBase = gitTry(["show", ":1:" + f]);
-        const stageOurs = gitTry(["show", ":2:" + f]);
-        const stageTheirs = gitTry(["show", ":3:" + f]);
-        let hunkMerged = false;
-        // ★ Upstream-first comes BEFORE the hunk merge, and the order matters: if upstream copy already
-        // carries what our commit adds, merging our side in duplicates it. A tree built that way declared
-        // checkGatewayWsBrowserOrigin twice and the line-cap guard could not parse the file at all. So:
-        // upstream already has it, take upstream; otherwise merge our change into the file as it stands.
-        if (!upstreamHasChange(c, f) && stageBase.ok && stageOurs.ok && stageTheirs.ok) {
-          writeFileSync("/tmp/nucleo-base", stageBase.out);
-          writeFileSync("/tmp/nucleo-ours", stageOurs.out);
-          writeFileSync("/tmp/nucleo-theirs", stageTheirs.out);
-          const m = spawnSync(
-            "git",
-            [
-              "merge-file",
-              "-p",
-              "--theirs",
-              "/tmp/nucleo-ours",
-              "/tmp/nucleo-base",
-              "/tmp/nucleo-theirs",
-            ],
-            { cwd: MANIFEST.checkout, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-          );
-          if (m.status === 0 && typeof m.stdout === "string") {
-            writeFileSync(join(MANIFEST.checkout, f), m.stdout);
-            gitTry(["add", "--", f]);
-            resolvedHunks++;
-            hunkMerged = true;
-            appendFileSync(file, "hunk-merge " + p.branch + " " + c.slice(0, 12) + " " + f + "\n");
-          }
-        }
-        if (hunkMerged) continue;
-        if (upstreamHasChange(c, f)) {
-          gitTry(["checkout", "--ours", "--", f]);
-          gitTry(["add", "--", f]);
-          resolvedUpstream++;
-          appendFileSync(file, "upstream-wins " + p.branch + " " + c.slice(0, 12) + " " + f + "\n");
-        } else {
-          gitTry(["checkout", "--theirs", "--", f]);
-          gitTry(["add", "--", f]);
-          resolvedOurs++;
-          appendFileSync(file, "our-fix-wins " + p.branch + " " + c.slice(0, 12) + " " + f + "\n");
-        }
-      }
-      const cont = spawnSync("git", ["-c", "core.editor=true", "cherry-pick", "--continue"], {
-        cwd: MANIFEST.checkout,
-        encoding: "utf8",
-      });
-      if (cont.status !== 0) {
-        appendFileSync(file, "STUCK " + p.branch + " " + c.slice(0, 12) + "\n");
-        gitTry(["cherry-pick", "--abort"]);
-        failed++;
-        break;
-      }
-      applied++;
-      if (pid) appliedPatchIds.add(pid);
-    }
-    log("  " + p.branch + ": done");
+    return;
   }
-
-  const dupes = duplicateTopLevelDeclarations();
-  for (const d of dupes) appendFileSync(file, "DUPLICATE-DECLARATION " + d + "\n");
-  const head = sha(MANIFEST.distroBranch);
-  // ★ Our own paths live only on this branch, never in the pin, so the reset above would drop
-  // them: the tooling that runs this assembly lives here, and so does the one workflow the fork
-  // keeps. Take each from the branch tip captured above and record the carry. This is the mirror
-  // of the pin-owned adaptation below, with the ownership reversed.
-  let carriedCount = 0;
-  if (priorTip.ok && priorTip.out) {
-    for (const own of MANIFEST.forkOwnedPaths || []) {
-      const taken = gitTry(["checkout", priorTip.out, "--", own]);
-      if (!taken.ok) {
-        appendFileSync(file, "carry-miss " + own + "\n");
-        continue;
-      }
-      const changed = spawnSync("git", ["diff", "--cached", "--quiet", "--", own], {
-        cwd: MANIFEST.checkout,
-      });
-      if (changed.status !== 0) {
-        spawnSync(
-          "git",
-          ["-c", "core.editor=true", "commit", "-q", "-m", "carry: keep our own path " + own],
-          { cwd: MANIFEST.checkout, encoding: "utf8" },
-        );
-        appendFileSync(file, "carry " + own + "\n");
-        carriedCount += 1;
-      }
-    }
-  }
-  // ★ Ledgers and baselines belong to upstream, not to a patch. When a patch carries an older copy
-  // of one, that copy wins the file and every entry upstream added since our base disappears, so a
-  // ratchet reads a stale allowance and reports failures against code that is fine: ten files came
-  // back that way on 2026-10-06 while the code was never at fault. So these files are taken from the
-  // pin once the replay is done, and the change is recorded as an adaptation commit.
-  for (const owned of MANIFEST.pinOwnedFiles || []) {
-    gitTry(["checkout", MANIFEST.pinnedTag, "--", owned]);
-    // A patch that removes an allowance from a baseline, because its fix made the entry stale, is
-    // tightening it, and the ratchet then fails on the pin copy's stale entry ("0 < 1"). So the
-    // lines our patches' own commits delete from this file are removed from the pin copy too.
-    // Only deletions are carried: an addition would loosen a ratchet, and that stays upstream's.
-    const shrink = pinOwnedShrinks(owned);
-    if (shrink.size) {
-      const path = join(MANIFEST.checkout, owned);
-      const kept = readFileSync(path, "utf8")
-        .split("\n")
-        .filter((line) => !shrink.has(line));
-      writeFileSync(path, kept.join("\n"));
-      gitTry(["add", "--", owned]);
-    }
-    const staged = spawnSync("git", ["diff", "--cached", "--quiet", "--", owned], {
-      cwd: MANIFEST.checkout,
-    });
-    if (staged.status !== 0) {
-      spawnSync(
-        "git",
-        ["-c", "core.editor=true", "commit", "-q", "-m", "adapt: take upstream copy of " + owned],
-        { cwd: MANIFEST.checkout, encoding: "utf8" },
-      );
-      appendFileSync(file, "adaptation pin-owned " + owned + "\n");
-      adaptCount++;
-    }
-  }
+  if (gitTry(["status", "--porcelain", "--untracked-files=no"]).out)
+    throw new Error("the checkout has uncommitted changes, and a re-pin needs a clean tree");
+  git(["checkout", "-q", "-B", branch, main]);
+  const file = logPath("repin");
   appendFileSync(
     file,
-    "applied=" +
-      applied +
-      " upstream_wins=" +
-      resolvedUpstream +
-      " hunk_merges=" +
-      resolvedHunks +
-      " adaptations=" +
-      adaptCount +
-      " carried=" +
-      carriedCount +
-      " our_fix_wins=" +
-      resolvedOurs +
-      " duplicate_changes_skipped=" +
-      skippedDupes +
-      " authored_off_pin=" +
-      offPin +
-      " duplicate_declarations=" +
-      dupes.length +
-      " failed=" +
-      failed +
-      "\n",
+    "repin " + new Date().toISOString() + " " + tag + " onto " + sha(main) + "\n",
   );
-  log(
-    "distro " +
-      MANIFEST.distroBranch +
-      " at " +
-      head +
-      "; applied=" +
-      applied +
-      " failed=" +
-      failed,
-  );
-  log(
-    "upstream_wins=" +
-      resolvedUpstream +
-      " our_fix_wins=" +
-      resolvedOurs +
-      " duplicate_changes_skipped=" +
-      skippedDupes,
-  );
-  log(
-    "authored_off_pin=" + offPin + " of " + MANIFEST.patches.length + " (0 is the healthy number)",
-  );
-  log("duplicate_declarations=" + dupes.length);
+  const merged = gitTry([
+    "merge",
+    "--no-ff",
+    "--no-edit",
+    "-m",
+    "chore(distro): merge upstream " + tag + " into main",
+    tagCommit.out,
+  ]);
+  if (!merged.ok) {
+    const conflicted = gitTry(["diff", "--name-only", "--diff-filter=U"])
+      .out.split("\n")
+      .filter(Boolean);
+    for (const f of conflicted) appendFileSync(file, "conflict " + f + "\n");
+    log(conflicted.length + " file(s) conflict; the merge is left in progress on " + branch + ":");
+    for (const f of conflicted) log("  " + f);
+    log(
+      "Resolve each one upstream-first: where upstream already solves what a patch fixes, take upstream and " +
+        "retire that patch's file in distro/patches. Then commit, set pinnedTag and pinnedCommit in " +
+        "distro/nucleo.json to " +
+        tag +
+        " " +
+        tagCommit.out +
+        ", run nucleo.mjs verify, push " +
+        branch +
+        " and open a pull request.",
+    );
+    log("log: " + file);
+    process.exitCode = 3;
+    return;
+  }
+  if (tag !== MANIFEST.pinnedTag || tagCommit.out !== MANIFEST.pinnedCommit) {
+    const path = writePin(tag, tagCommit.out);
+    git(["add", "--", path]);
+    git(["commit", "-q", "-m", "chore(distro): pin " + tag]);
+  }
+  appendFileSync(file, "merged " + sha("HEAD") + "\n");
+  log("merged " + tag + " cleanly: " + branch + " at " + sha("HEAD") + "; next: nucleo.mjs verify");
   log("log: " + file);
-  if (dupes.length) {
-    log("REFUSING: a carried change was applied twice; see DUPLICATE-DECLARATION in the log.");
-    process.exitCode = 1;
-  }
-  if (failed) {
-    log("REFUSING: " + failed + " patch(es) did not land.");
-    process.exitCode = 1;
-  }
-  if (!applied) {
-    log("REFUSING: nothing was applied at all.");
-    process.exitCode = 1;
-  }
 }
 
+// ★ verify checks the tree a re-pin pull request would merge, before anything is pushed. Behaviour,
+// not the diff, decides whether a patch landed: the gate runs each patch's own tests, so this checks
+// what has to hold for those tests to mean anything. The branch contains the pin and carries something
+// beyond it, no merge is left half done, every test a patch names exists, and no declaration was
+// duplicated, which is what a hand-resolved conflict can leave behind.
 function verify() {
-  // ★ Ancestry is the wrong test here, and it took a measurement to see it: a replay
-  // CHERRY-PICKS, which writes new commits, so an original commit is never an ancestor
-  // of the distro branch. Identity has to be by patch content, which is what patch-id
-  // gives. We also do not demand presence for a commit the policy SKIPPED, because a
-  // skip means upstream solved that issue its own way.
   assertUsable();
-  const target = MANIFEST.distroBranch;
-  const patchId = (sha) => {
-    const r = spawnSync("sh", ["-c", `git show ${sha} | git patch-id --stable`], {
-      cwd: MANIFEST.checkout,
-      encoding: "utf8",
-    });
-    return (r.stdout || "").trim().split(/\s+/)[0] || "";
-  };
-  const carried = new Set(
-    gitTry(["rev-list", `${MANIFEST.pinnedTag}..${target}`])
-      .out.split("\n")
-      .filter(Boolean)
-      .map(patchId)
-      .filter(Boolean),
+  const head = git(["rev-parse", "HEAD"]);
+  const failures = [];
+  if (!gitTry(["merge-base", "--is-ancestor", MANIFEST.pinnedCommit, head]).ok)
+    failures.push(
+      "HEAD does not contain the pin " + MANIFEST.pinnedTag + " " + MANIFEST.pinnedCommit,
+    );
+  const carried = Number(
+    gitTry(["rev-list", "--count", MANIFEST.pinnedCommit + ".." + head]).out || 0,
   );
-  let ok = 0,
-    partial = 0,
-    bad = 0,
-    carriedTotal = 0,
-    skippedTotal = 0,
-    superseded = 0;
+  // ★ A distro that carries NOTHING is not a valid distro, and an earlier check passed on one.
+  if (!carried) failures.push("HEAD carries nothing beyond the pin");
+  if (gitTry(["rev-parse", "-q", "--verify", "MERGE_HEAD"]).ok)
+    failures.push("a merge is still in progress");
+  let present = 0;
   for (const p of MANIFEST.patches) {
-    const ref = `${MANIFEST.fork.remote}/${p.branch}`;
-    const base = gitTry(["merge-base", MANIFEST.pinnedCommit, ref]);
-    const commits = base.ok
-      ? gitTry(["rev-list", `${base.out}..${ref}`])
-          .out.split("\n")
-          .filter(Boolean)
-      : [];
-    if (!commits.length) {
-      log(`  ??   ${p.branch}: no commits found`);
-      bad++;
-      continue;
-    }
-    let mine = 0,
-      theirs = 0,
-      absent = 0;
-    for (const c of commits) {
-      if (!carried.has(patchId(c))) {
-        theirs++;
-        continue;
-      } // policy left it to upstream
-      mine++;
-      const files = gitTry(["show", "--format=", "--name-only", c]).out.split("\n").filter(Boolean);
-      for (const f of files) {
-        const d = gitTry(["show", "--format=", "--unified=0", c, "--", f]);
-        if (!d.ok || !d.out) continue;
-        const added = d.out
-          .split("\n")
-          .filter((l) => l.startsWith("+") && !l.startsWith("+++"))
-          .map((l) => l.slice(1))
-          .filter(Boolean);
-        if (!added.length) continue;
-        const inTree = gitTry(["show", `${target}:${f}`]);
-        if (!inTree.ok) {
-          absent += added.length;
-          continue;
-        }
-        const missing = added.filter((line) => !inTree.out.includes(line)).length;
-        if (!missing) continue;
-        // ★ A line our commit added can be missing because upstream OWN version of the file won the
-        // conflict resolution, which is the policy: upstream-first. That is a recorded outcome, not a
-        // failure. The test that tells the two apart is whether the file in the tree is identical to
-        // the pin's version of it: if it is, our change to that file was superseded rather than lost.
-        // A missing line is accounted when upstream RELEASE already carries that same line: the
-        // feature or fix is present whoever supplied it, which is the whole point of upstream-first. A
-        // line that is in neither the tree nor the release is genuinely lost, and that is a failure.
-        const pinFile = gitTry(["show", `${MANIFEST.pinnedTag}:${f}`]);
-        const alreadyUpstream = pinFile.ok
-          ? added.filter((line) => !inTree.out.includes(line) && pinFile.out.includes(line)).length
-          : 0;
-        superseded += alreadyUpstream;
-        absent += missing - alreadyUpstream;
-      }
-    }
-    carriedTotal += mine;
-    skippedTotal += theirs;
-    // ★ Line presence cannot decide whether a patch is carried: our added line can be absent because
-    // the policy preferred upstream in that hunk, which is upstream-first working as designed. What
-    // decides is the BEHAVIOUR, so a patch whose lines did not all land is accepted when it names the
-    // feature or fix and its tests, and is a hard failure when it names none. That is the same acceptance
-    // criterion the manifest carries for every patch.
-    const featureOrFix = Array.isArray(p.tests) && p.tests.length ? p.featureOrFix : "";
-    if (absent === 0) {
-      log(`  ok      ${p.branch} (${mine} carried, ${theirs} left to upstream)`);
-      ok++;
-    } else if (featureOrFix) {
-      log(
-        `  partial ${p.branch}: ${absent} added line(s) not in the tree, upstream preferred there; acceptance is the feature or fix: ${featureOrFix}`,
-      );
-      partial++;
-    } else {
-      log(
-        `  FAIL    ${p.branch}: ${absent} added line(s) absent from a CARRIED patch and it names no feature or fix`,
-      );
-      bad++;
-    }
+    const missing = (p.tests || []).filter((t) => !gitTry(["cat-file", "-e", head + ":" + t]).ok);
+    if (missing.length) failures.push(p.branch + ": test file(s) absent: " + missing.join(", "));
+    else present++;
   }
+  for (const d of duplicateTopLevelDeclarations(head)) failures.push("duplicate declaration " + d);
+  for (const f of failures) log("  FAIL " + f);
   log(
-    `verify: ok=${ok} partial=${partial} failed=${bad} carried_patches=${carriedTotal} left_to_upstream=${skippedTotal} superseded_lines=${superseded}`,
+    "verify: " +
+      sha(head) +
+      " carries " +
+      carried +
+      " commit(s) beyond " +
+      MANIFEST.pinnedTag +
+      "; patches with every test present=" +
+      present +
+      "/" +
+      MANIFEST.patches.length +
+      " failures=" +
+      failures.length,
   );
-  // ★ A distro that carries NOTHING is not a valid distro, and this check passed on one:
-  // it printed ok=12 on a branch sitting at the tag with zero patches carried. A check
-  // that cannot fail is not a check.
-  if (carriedTotal === 0) {
-    log("REFUSING: the distro branch carries no patches at all.");
-    process.exitCode = 1;
-  }
-  if (bad) process.exitCode = 1;
+  if (failures.length) process.exitCode = 1;
 }
 
 // A gate that runs pnpm outside CI enforces the lint line limits that upstream treats as
@@ -1091,7 +774,7 @@ function releaseDev() {
   }
 }
 const RUN = {
-  sync,
+  repin,
   verify,
   gate,
   build,
@@ -1101,12 +784,12 @@ const RUN = {
   "build-number": buildNumber,
 };
 const USAGE =
-  "usage: nucleo.mjs sync [--dry-run] | verify | gate | build [--dry-run] | publish [--dry-run] [--release] | status | release-dev [--dry-run] | build-number";
+  "usage: nucleo.mjs repin [--tag <tag>] [--dry-run] | verify | gate | build [--dry-run] | publish [--dry-run] [--release] | status | release-dev [--dry-run] | build-number";
 // An unknown argument is a refusal, never ignored: `gate --help` once ran a full gate on a host that
 // must never run one.
 const FLAGS = {
   gate: ["lint", "tests"],
-  sync: ["--dry-run"],
+  repin: ["--dry-run", "--tag"],
   build: ["--dry-run"],
   publish: ["--dry-run", "--release"],
   "release-dev": ["--dry-run"],
@@ -1120,7 +803,10 @@ if (!RUN[CMD]) {
   log(USAGE);
   process.exit(2);
 }
-const stray = ARGS.slice(1).filter((a) => !(FLAGS[CMD] || []).includes(a));
+// A flag that takes a value (--tag) carries it as the next argument.
+const stray = ARGS.slice(1).filter(
+  (a, i, all) => !(FLAGS[CMD] || []).includes(a) && !(i > 0 && all[i - 1] === "--tag"),
+);
 if (stray.length) {
   log(`unknown argument for ${CMD}: ${stray.join(" ")}`);
   log(USAGE);

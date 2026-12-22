@@ -10,10 +10,11 @@ import {
 import { AgentScopeControl } from "../../components/agent-scope-control.tsx";
 import { HubPageHeader } from "../../components/solid/hub-page-header.tsx";
 import { SettingsWorkspace } from "../../components/solid/settings-workspace.tsx";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
 import { projectAgents } from "../../lib/reactive/domain-capabilities.ts";
-import { i18nRevision } from "../../lib/reactive/i18n.ts";
 import "../../styles/settings.css";
+import { i18nRevision } from "../../lib/reactive/i18n.ts";
 import type { SessionsRouteData } from "./route.ts";
 import { sessionHubTabs, type SessionHubTab } from "./session-hub-tabs.ts";
 import { SessionManagementMenu } from "./session-menu.tsx";
@@ -59,7 +60,7 @@ export function SessionsPageContent(props: { page: SessionsPageOwner }) {
       <HubPageHeader<SessionHubTab>
         active="sessions"
         tabs={sessionHubTabs("sessions", (tab) => context.navigate(tab))}
-        docsUrl="https://docs.openclaw.ai/concepts/session"
+        docsUrl={nucleoDocsUrl("concepts/session")}
         class="sessions-hub-header"
         actions={
           <AgentScopeControl

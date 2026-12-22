@@ -17,10 +17,11 @@ import { SettingsPage } from "../../components/solid/settings-ui.tsx";
 import { SettingsWorkspace } from "../../components/solid/settings-workspace.tsx";
 import { registerDashboardsEnglish } from "../../i18n/locales/en-dashboards.ts";
 import { formatUiError } from "../../lib/format-error.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { t } from "../../lib/reactive/i18n.ts";
 import { createLayoutMeasurement } from "../../lib/reactive/layout-measurement.ts";
-import { resolveSessionDisplayName } from "../../lib/session-display.ts";
 import "../../styles/dashboards.css";
+import { resolveSessionDisplayName } from "../../lib/session-display.ts";
 import { DashboardDisplayMenu } from "./dashboard-display-menu.tsx";
 import {
   DashboardEntry,
@@ -712,7 +713,7 @@ export function DashboardsView(props: {
       <HubPageHeader
         active="dashboards"
         wide
-        docsUrl="https://docs.openclaw.ai/web/dashboards"
+        docsUrl={nucleoDocsUrl("web/dashboards")}
         class="dashboards-header"
         actions={
           <Show when={props.data?.result?.sessions.length ? props.data : undefined}>

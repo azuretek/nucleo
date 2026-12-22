@@ -8,11 +8,12 @@ import { CopyButton } from "../../components/solid/copy-button.tsx";
 import { SettingsDisclosure } from "../../components/solid/settings-disclosure.tsx";
 import { SettingsPage } from "../../components/solid/settings-ui.tsx";
 import { registerMcpManagementEnglish } from "../../i18n/locales/en-mcp-management.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
 
 registerEnglishCatalog(registerMcpManagementEnglish);
 
-const MCP_DOCS_URL = "https://docs.openclaw.ai/tools/mcp";
+const MCP_DOCS_URL = nucleoDocsUrl("tools/mcp");
 
 const OPERATOR_COMMANDS = [
   "openclaw mcp status --verbose",

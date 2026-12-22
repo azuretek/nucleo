@@ -17,6 +17,7 @@ import {
   type ChannelRead,
 } from "../../lib/channels/index.ts";
 import { formatUiError } from "../../lib/format-error.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
 import type { AgentsPageView } from "./agents-page-state.ts";
 import { renderAgentContextSection } from "./panels-overview.tsx";
@@ -205,7 +206,7 @@ export function AgentChannels(
                     {summary().configured === 0 ? (
                       <a
                         class="settings-row__value"
-                        href="https://docs.openclaw.ai/channels"
+                        href={nucleoDocsUrl("channels")}
                         target="_blank"
                         rel="noopener"
                       >

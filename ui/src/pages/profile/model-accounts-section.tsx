@@ -14,6 +14,7 @@ import {
 } from "../../components/solid/settings-ui.tsx";
 import { WizardStepControls } from "../../components/wizard-step-controls.tsx";
 import { registerModelAccountsEnglish } from "../../i18n/locales/en-model-accounts.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
 import {
   ModelProviderIcon,
@@ -566,7 +567,9 @@ export function ModelAccountsSection(props: StateProps & { inventory: JSX.Elemen
                   >
                     {t("profilePage.modelAccounts.connectionSettings")}
                   </button>
-                  <LearnMoreLink url="https://docs.openclaw.ai/concepts/multi-user#per-person-model-accounts" />
+                  <LearnMoreLink
+                    url={nucleoDocsUrl("concepts/multi-user#per-person-model-accounts")}
+                  />
                 </>
               }
             />

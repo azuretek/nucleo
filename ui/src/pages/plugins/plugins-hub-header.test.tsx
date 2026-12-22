@@ -85,7 +85,7 @@ it("keeps Plugins hub tabs and actions live in the shared hub header", () => {
   expect(view.getByRole("heading", { level: 1 }).textContent).toBe("Skills");
   expect(view.getByRole("tab", { name: "Skills" }).getAttribute("aria-selected")).toBe("true");
   expect(view.getByRole("link", { name: "Learn more" }).getAttribute("href")).toBe(
-    "https://docs.openclaw.ai/tools/skills",
+    "https://github.com/azuretek/nucleo/blob/main/docs/tools/skills.md",
   );
 });
 

@@ -219,7 +219,7 @@ suite.define(() => {
   });
 
   it.each([
-    fallbackCase("settings/about", "https://docs.openclaw.ai"),
+    fallbackCase("settings/about", "https://github.com/azuretek/nucleo/blob/main/docs/index.md"),
     fallbackCase("chat", url),
     fallbackCase("chat", pullUrl, true),
     fallbackCase("chat", pullUrl, true, "focus"),

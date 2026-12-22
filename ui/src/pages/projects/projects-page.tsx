@@ -24,6 +24,7 @@ import { normalizeAgentLabel, resolveAgentTextAvatar } from "../../lib/agents/di
 import { resolveAgentAvatarUrl } from "../../lib/avatar.ts";
 import { resolveEditableSnapshotConfig } from "../../lib/config/config-state-model.ts";
 import { shortenHomePath } from "../../lib/path-display.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { projectAgentRowContext } from "../../lib/reactive/agent-row-context.ts";
 import { projectCallbackOwner } from "../../lib/reactive/callback-owner.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
@@ -33,11 +34,11 @@ import { t } from "../../lib/reactive/i18n.ts";
 import { createMediaQuery } from "../../lib/reactive/platform.ts";
 import { PlaceBrowser } from "../new-session/place-browser.tsx";
 import { sessionHubTabs, type SessionHubTab } from "../sessions/session-hub-tabs.ts";
-import { SessionSkeletonRows } from "../sessions/session-skeleton-rows.tsx";
 import "../../styles/settings.css";
 import "../../styles/hub-tabs.css";
 import "../../styles/new-session.css";
 import "../../styles/sessions.css";
+import { SessionSkeletonRows } from "../sessions/session-skeleton-rows.tsx";
 import {
   readConfiguredRoles,
   roleProjectAccess,
@@ -47,8 +48,7 @@ import {
 import { ProjectsModel } from "./projects-model.ts";
 
 const PHONE_LAYOUT_QUERY = "(max-width: 640px)";
-const PROJECTS_DOCS_URL =
-  "https://docs.openclaw.ai/web/control-ui/sessions-and-sidebar#projects-tab";
+const PROJECTS_DOCS_URL = nucleoDocsUrl("web/control-ui/sessions-and-sidebar");
 
 export const projectsRouteView = {
   renderSolid: () => (

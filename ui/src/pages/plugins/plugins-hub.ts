@@ -1,4 +1,5 @@
 import { isNativeEmbedHost } from "../../app/native-web-chrome.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 
 export type PluginsHubTab = "plugins" | "skills" | "skill-workshop" | "templates";
 
@@ -24,8 +25,8 @@ export function pluginsHubPanel(tab: PluginsHubTab) {
 }
 
 export const PLUGINS_HUB_DOCS_URLS: Record<PluginsHubTab, string> = {
-  plugins: "https://docs.openclaw.ai/plugins/manage-plugins",
-  skills: "https://docs.openclaw.ai/tools/skills",
-  "skill-workshop": "https://docs.openclaw.ai/tools/skill-workshop",
-  templates: "https://docs.openclaw.ai/concepts/agents-and-templates",
+  plugins: nucleoDocsUrl("plugins/manage-plugins"),
+  skills: nucleoDocsUrl("tools/skills"),
+  "skill-workshop": nucleoDocsUrl("tools/skill-workshop"),
+  templates: nucleoDocsUrl("concepts/agents-and-templates"),
 };

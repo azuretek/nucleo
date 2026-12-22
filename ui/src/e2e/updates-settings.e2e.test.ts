@@ -107,7 +107,7 @@ suite.define(() => {
         const troubleshoot = page.getByRole("link", { name: "Troubleshoot updates", exact: true });
         expect(await troubleshoot.isVisible()).toBe(true);
         expect(await troubleshoot.getAttribute("href")).toBe(
-          "https://docs.openclaw.ai/install/update-troubleshooting",
+          "https://github.com/azuretek/nucleo/blob/main/docs/install/update-troubleshooting.md",
         );
       },
     );
@@ -386,7 +386,7 @@ suite.define(() => {
         const body =
           "# OpenClaw update failure report\n\nFailed phase: build\nNo private logs are included.";
         const title = "Update failure: build-failed";
-        const fallbackUrl = `https://github.com/openclaw/openclaw/issues/new?${new URLSearchParams({ body, title })}`;
+        const fallbackUrl = `https://github.com/azuretek/nucleo/issues/new?${new URLSearchParams({ body, title })}`;
         const config = { update: { auto: { enabled: false }, channel: "stable" } };
         const gateway = await installMockGateway(page, {
           authMethod: "trusted-proxy",

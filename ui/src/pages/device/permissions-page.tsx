@@ -16,6 +16,7 @@ import {
 } from "../../components/solid/settings-ui.tsx";
 import { SettingsWorkspace } from "../../components/solid/settings-workspace.tsx";
 import { registerSettingsEnglish } from "../../i18n/locales/en-settings.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { projectNativeDeviceSettings } from "../../lib/reactive/application-native.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
 import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
@@ -207,7 +208,7 @@ export function DevicePermissionsPage() {
                 : "configPage.deviceSettings.permissionsIntroIos",
             )}{" "}
             <LearnMoreLink
-              url={`https://docs.openclaw.ai/platforms/${snapshot()?.device.platform ?? "macos"}`}
+              url={nucleoDocsUrl(`platforms/${snapshot()?.device.platform ?? "macos"}`)}
             />
           </>
         }

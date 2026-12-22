@@ -289,7 +289,7 @@ describe("update report live authority boundary", () => {
           throw new Error("Missing browser handoff");
         }
         const url = new URL(submitted.payload.fallbackUrl);
-        expect(url.origin + url.pathname).toBe("https://github.com/openclaw/openclaw/issues/new");
+        expect(url.origin + url.pathname).toBe("https://github.com/azuretek/nucleo/issues/new");
         expect(url.searchParams.get("body")).toBe(preview.body);
         expect(url.searchParams.get("title")).toBe(preview.title);
       }

@@ -15,12 +15,11 @@ export const PUBLIC_SESSION_COPY = {
   refreshFailed: "Could not refresh · Retrying automatically",
   revoked: "This conversation is no longer publicly available.",
   imageOmitted: "[Image omitted]",
-  madeWith: "Made with OpenClaw",
+  madeWith: "Made with Núcleo",
   pitchTitle: "Your assistant, on your devices, in your chats.",
   pitchBody:
     "OpenClaw is an open-source AI assistant that runs on your own computer and meets you in the channels you already use: Discord, iMessage, Slack, Teams, Telegram, WhatsApp, and 20+ more. State, memory, and credentials stay on your hardware, and models are plugins you can swap without changing anything else. No paid tier, no hosted service, no token: MIT-licensed and stewarded by the independent OpenClaw Foundation.",
   getStarted: "Get started",
-  whyOpenClaw: "Why OpenClaw",
   sharedConversation: "Shared conversation",
   toolOne: "Ran {count} tool",
   toolOther: "Ran {count} tools",

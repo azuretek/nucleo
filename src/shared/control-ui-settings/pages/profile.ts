@@ -14,7 +14,7 @@ export const PROFILE_SETTINGS = defineSettingsPage({
     "profile.github.shared": { label: "Shared agent account" },
     "profile.github.agents.*": { label: "Agent GitHub accounts" },
     "profile.gitCoauthor": { label: "Git co-author credit" },
-    "profile.prAttribution": { label: "Add OpenClaw attribution to pull requests" },
+    "profile.prAttribution": { label: "Add Núcleo attribution to pull requests" },
     "profile.adminAccess": { label: "Admin access" },
     "profile.accessDetails": { label: "Show details" },
     "profile.usageStatistics": { label: "Usage statistics" },

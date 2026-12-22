@@ -696,7 +696,7 @@ suite.define(() => {
       await view.getByRole("heading", { name: "No meetings yet." }).waitFor();
       expect(
         await view.getByRole("link", { name: "Set up meeting transcripts" }).getAttribute("href"),
-      ).toBe("https://docs.openclaw.ai/cli/transcripts");
+      ).toBe("https://github.com/azuretek/nucleo/blob/main/docs/cli/transcripts.md");
       await gateway.setMethodResponse("transcripts.list", {
         __mockError: { code: "UNAVAILABLE", message: "Meetings temporarily unavailable" },
       });

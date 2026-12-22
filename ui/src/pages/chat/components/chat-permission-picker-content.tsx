@@ -4,6 +4,7 @@ import { Icon } from "../../../components/solid/icon.tsx";
 import type { MenuItem } from "../../../components/solid/menu.tsx";
 import { registerPermissionPickerEnglish } from "../../../i18n/locales/en-permission-picker.ts";
 import { buildExternalLinkRel, EXTERNAL_LINK_TARGET } from "../../../lib/external-link.ts";
+import { nucleoDocsUrl } from "../../../lib/product-links.ts";
 import { registerEnglishCatalog, t } from "../../../lib/reactive/i18n.ts";
 import { listen } from "../../../lib/reactive/listener.ts";
 import {
@@ -14,7 +15,7 @@ import {
 
 registerEnglishCatalog(registerPermissionPickerEnglish);
 
-const PERMISSION_MODES_DOCS_URL = "https://docs.openclaw.ai/gateway/permission-modes";
+const PERMISSION_MODES_DOCS_URL = nucleoDocsUrl("gateway/permission-modes");
 const DEFAULT_PERMISSION_VALUE = "default";
 const PERMISSION_OPTIONS = [null, "read-only", "guarded", "workspace", "full"] as const;
 

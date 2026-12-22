@@ -29,7 +29,7 @@ export function upstreamCell(p) {
   return p.issue ? "ours, fork issue #" + p.issue : "ours";
 }
 
-/** The generated part of PATCHES.md: carried patches in replay order, then retired ones by pin. */
+/** The generated part of PATCHES.md: carried patches in carried order, then retired ones by pin. */
 export function renderGenerated({ patches, retired }) {
   const lines = [BEGIN, "", "## Carried", ""];
   lines.push(

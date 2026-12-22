@@ -37,6 +37,7 @@ import { resolveEditableSnapshotConfig } from "../../lib/config/config-state-mod
 import { formatUiError, UserFacingError } from "../../lib/format-error.ts";
 import type { GatewayConnectionScope } from "../../lib/gateway-connection-lifecycle.ts";
 import { canCallGatewayMethod } from "../../lib/gateway-methods.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
 import { projectRuntimeConfig } from "../../lib/reactive/domain-capabilities.ts";
 import { useGatewayPage } from "../../lib/reactive/gateway-page.ts";
@@ -54,8 +55,8 @@ import {
 import { CloudWorkerMachinePool } from "./cloud-worker-machine-pool.tsx";
 import { readCloudWorkerRepositories } from "./cloud-worker-repositories-config.ts";
 import { CloudWorkerRepositoryList } from "./cloud-worker-repository-list.tsx";
-import { CloudWorkerSnapshotPolicy } from "./cloud-worker-snapshot-policy.tsx";
 import "./cloud-worker-environments.css";
+import { CloudWorkerSnapshotPolicy } from "./cloud-worker-snapshot-policy.tsx";
 import {
   CloudWorkerBuildRow,
   CloudWorkerEnvironmentSheet,
@@ -632,7 +633,7 @@ export function CloudWorkerEnvironments(props: { machines: () => JSX.Element }) 
                   message={
                     <>
                       {t("cloudWorkersPage.environments.empty")}{" "}
-                      <DocsLink url="https://docs.openclaw.ai/gateway/cloud-workers">
+                      <DocsLink url={nucleoDocsUrl("gateway/cloud-workers")}>
                         {t("cloudWorkersPage.environments.docs")}
                       </DocsLink>
                     </>

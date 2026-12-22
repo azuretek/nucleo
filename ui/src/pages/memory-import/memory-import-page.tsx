@@ -14,6 +14,7 @@ import { listSelectableAgents } from "../../lib/agents/display.ts";
 import { formatUiError } from "../../lib/format-error.ts";
 import { isGatewayMethodAdvertised } from "../../lib/gateway-methods.ts";
 import { createPageRequest } from "../../lib/page-request.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { projectAgentSelection, projectGateway } from "../../lib/reactive/application.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
 import { projectAgents } from "../../lib/reactive/domain-capabilities.ts";
@@ -33,7 +34,7 @@ import { MemoryImport } from "./view.tsx";
 registerRouteSubtitlesEnglish();
 
 const SESSION_BACKFILL_BATCH_DAYS = 14;
-const MEMORY_IMPORT_DOCS_URL = "https://docs.openclaw.ai/install/migrating";
+const MEMORY_IMPORT_DOCS_URL = nucleoDocsUrl("install/migrating");
 
 function showMemoryWriteError(
   operation: "import" | "apply" | "rollback",

@@ -15,7 +15,6 @@ export const agentChip = {
   help: "Help",
   getHelp: "Get support",
   getApps: "Get the apps",
-  discord: "Discord community",
   viewChangelog: "View changelog",
 };
 

@@ -18,14 +18,15 @@ import { registerRouteSubtitlesEnglish } from "../../i18n/locales/en-route-subti
 import { registerSettingsEnglish } from "../../i18n/locales/en-settings.ts";
 import { formatTimeMs } from "../../lib/format.ts";
 import { canonicalModelAuthProviderId } from "../../lib/model-auth.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
 import {
   ModelProviderIcon,
   useProviderDisplayLabel,
 } from "../../lib/reactive/provider-presentation.tsx";
 import { createSettingsTargetId } from "../../lib/reactive/settings-target-arrival.ts";
-import type { JSX } from "../../types/solid-elements.js";
 import "../../styles/model-providers.css";
+import type { JSX } from "../../types/solid-elements.js";
 import { MODEL_SETTINGS_TARGET_IDS } from "../config/route-data.ts";
 import type { ModelProviderRowMessage } from "./config-mutation.ts";
 import { DefaultModels } from "./default-models-view.tsx";
@@ -421,7 +422,7 @@ export function renderModelProvidersPageShell(props: {
         subtitle={
           <>
             {t("subtitles.modelProviders")}{" "}
-            <LearnMoreLink url={"https://docs.openclaw.ai/concepts/model-providers"} />
+            <LearnMoreLink url={nucleoDocsUrl("concepts/model-providers")} />
           </>
         }
       />
