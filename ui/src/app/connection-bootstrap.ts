@@ -13,6 +13,8 @@ const MAX_CONNECTION_BOOTSTRAP_CONCURRENCY = 2;
 export const CHROME_IDLE_GRACE_MS = 150;
 /** Marked at the first idle time a held first load counts, where the grace starts to run. */
 export const CHROME_IDLE_START_MARK = "openclaw:first-load-chrome-idle";
+/** Marked when the held chrome is released, with the idle time counted until then. */
+export const CHROME_RELEASE_MARK = "openclaw:first-load-chrome-release";
 /** Where idle callbacks are unavailable, a timer slice that fires on time found the thread free. */
 const IDLE_SLICE_MS = 16;
 
@@ -102,6 +104,7 @@ export function createConnectionBootstrapCoordinator() {
       return;
     }
     chromeHeld = false;
+    performance.mark(CHROME_RELEASE_MARK, { detail: { idleMs, historyInHand } });
     stopIdleAccounting();
     for (const waiter of chromeWaiters) {
       waiter();

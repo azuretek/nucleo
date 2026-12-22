@@ -622,7 +622,7 @@ export async function loadSessionPage(
   }
   if ("kind" in result && result.kind !== "session") {
     // A route without a session has no transcript to draw first.
-    context.connectionBootstrap.releaseChrome();
+    context.connectionBootstrap?.releaseChrome();
   }
   // Handing the loading frame over now would move an open composition and end it uncommitted.
   await whenBootComposerSettled(signal);

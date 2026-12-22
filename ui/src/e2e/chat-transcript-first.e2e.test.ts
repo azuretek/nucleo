@@ -1,5 +1,9 @@
 import { expect, it } from "vitest";
-import { CHROME_IDLE_GRACE_MS, CHROME_IDLE_START_MARK } from "../app/connection-bootstrap.ts";
+import {
+  CHROME_IDLE_GRACE_MS,
+  CHROME_IDLE_START_MARK,
+  CHROME_RELEASE_MARK,
+} from "../app/connection-bootstrap.ts";
 import { controlUiSessionUrl, installMockGateway } from "../test-helpers/control-ui-e2e.ts";
 import { createControlUiE2eSuite } from "./control-ui-e2e-suite.test-support.ts";
 
@@ -11,8 +15,13 @@ const realHeader = ".chat-pane__responsive-header";
 /** The header's heavier controls, which follow the transcript on a first load. */
 const headerControls = ".chat-header-session-menu__trigger, .chat-details-toggle";
 const realComposer = ".agent-chat__composer-combobox textarea";
-/** Measured 70-108 ms from release to the sidebar's first paint at 1x CPU; set with margin. */
-const SIDEBAR_MOUNT_BUDGET_MS = 150;
+/**
+ * From the hold's release to the sidebar's first paint: 70-108 ms at 1x on the test VM, about
+ * 400 ms on CI hardware. Generous, because this measures the machine, not the hold.
+ */
+const SIDEBAR_MOUNT_BUDGET_MS = 2_000;
+/** An idle callback grants at most 50 ms, so one callback can carry the count past the grace. */
+const IDLE_CALLBACK_MAX_MS = 50;
 
 function openedChat(page: Parameters<typeof installMockGateway>[0], heldMethods: string[]) {
   return installMockGateway(page, {
@@ -239,14 +248,23 @@ suite.define(() => {
         if (wait === "history") {
           await page.locator(realHeader).waitFor({ state: "attached" });
         }
-        await page.waitForTimeout(CHROME_IDLE_GRACE_MS + SIDEBAR_MOUNT_BUDGET_MS + 100);
-        const { frames, start } = (await page.evaluate(
-          (mark) => ({
-            frames: Reflect.get(window, "__networkWaitFrames"),
-            // The product marks the first idle time it counts toward the grace.
-            start: performance.getEntriesByName(mark)[0]?.startTime,
-          }),
-          CHROME_IDLE_START_MARK,
+        await page.waitForTimeout(CHROME_IDLE_GRACE_MS + 500);
+        const { frames, start, release } = (await page.evaluate(
+          ([idleMark, releaseMark]) => {
+            const released = performance.getEntriesByName(releaseMark)[0] as
+              | PerformanceMark
+              | undefined;
+            return {
+              frames: Reflect.get(window, "__networkWaitFrames"),
+              // The product marks the first idle time it counts toward the grace, and its release.
+              start: performance.getEntriesByName(idleMark)[0]?.startTime,
+              release: released && {
+                t: released.startTime,
+                ...(released.detail as { idleMs: number; historyInHand: boolean }),
+              },
+            };
+          },
+          [CHROME_IDLE_START_MARK, CHROME_RELEASE_MARK] as const,
         )) as {
           frames: {
             t: number;
@@ -258,14 +276,22 @@ suite.define(() => {
             bubble: boolean;
           }[];
           start: number;
+          release: { t: number; idleMs: number; historyInHand: boolean } | undefined;
         };
         expect(typeof start).toBe("number");
-        // Nothing usable waits beyond the grace of idle time. Mounting the released sidebar then
-        // costs about 70-110 ms at 1x CPU (six runs: 70-108 ms from release to first paint), so
-        // the budget for it is set with margin.
-        const ready = start + CHROME_IDLE_GRACE_MS + SIDEBAR_MOUNT_BUDGET_MS;
+        // The hold releases on the grace of idle time while waiting on the network, with no
+        // transcript data in hand. The grace counts idle time, not wall time, so the release is
+        // checked against the product's own accounting: at most one idle callback past the grace.
+        expect(release).toMatchObject({ historyInHand: false });
+        expect(release!.t).toBeGreaterThanOrEqual(start);
+        expect(release!.idleMs).toBeGreaterThanOrEqual(CHROME_IDLE_GRACE_MS);
+        expect(release!.idleMs).toBeLessThanOrEqual(CHROME_IDLE_GRACE_MS + IDLE_CALLBACK_MAX_MS);
+        // Then the released sidebar mounts. That cost depends on the machine: 70-108 ms at 1x on
+        // the test VM and about 400 ms past the grace on CI, so its budget is generous.
         const sidebar = frames.find((frame) => frame.sidebar);
-        expect(sidebar?.t).toBeLessThanOrEqual(ready);
+        expect(sidebar).toBeDefined();
+        expect(sidebar!.t - release!.t).toBeLessThanOrEqual(SIDEBAR_MOUNT_BUDGET_MS);
+        const ready = release!.t + SIDEBAR_MOUNT_BUDGET_MS;
         const after = frames.filter((frame) => frame.t >= ready);
         expect(after.some((frame) => frame.bubble)).toBe(false);
         if (wait === "connect") {
