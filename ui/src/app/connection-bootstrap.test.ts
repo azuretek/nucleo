@@ -189,14 +189,14 @@ describe("sidebar hold", () => {
     const client = {};
     const owner = {};
     const released = vi.fn();
-    coordinator.holdSidebar();
-    coordinator.onSidebarRelease(released);
+    coordinator.holdChrome();
+    coordinator.onChromeRelease(released);
     coordinator.synchronize({ client: null, connected: false });
     coordinator.synchronize({ client, connected: true });
     coordinator.setForegroundRoute("agent:main:opened");
     coordinator.setForegroundPane(owner, { sessionKey: "agent:main:opened", client, ready: false });
     expect(released).not.toHaveBeenCalled();
-    expect(coordinator.sidebarHeld).toBe(true);
+    expect(coordinator.chromeHeld).toBe(true);
     coordinator.setForegroundPane(owner, { sessionKey: "agent:main:opened", client, ready: true });
     // A committed history whose rows are not laid out yet keeps the hold.
     await new Promise((resolve) => {
@@ -208,15 +208,65 @@ describe("sidebar hold", () => {
     // Released only after the frame that paints the drawn rows.
     expect(released).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(released).toHaveBeenCalledOnce());
-    expect(coordinator.sidebarHeld).toBe(false);
+    expect(coordinator.chromeHeld).toBe(false);
+  });
+
+  it("keeps the held chrome when the opened chat's history arrived before its pane", async () => {
+    const coordinator = createConnectionBootstrapCoordinator();
+    const client = {};
+    const owner = {};
+    const released = vi.fn();
+    coordinator.holdChrome();
+    coordinator.onChromeRelease(released);
+    coordinator.synchronize({ client, connected: true });
+    coordinator.setForegroundRoute("agent:main:opened");
+    coordinator.setForegroundPane(owner, {
+      sessionKey: "agent:main:opened",
+      client,
+      ready: true,
+    });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
+    expect(released).not.toHaveBeenCalled();
+    coordinator.transcriptDrawn();
+    await vi.waitFor(() => expect(released).toHaveBeenCalledOnce());
+  });
+
+  it("releases the held chrome when no transcript has the first screen's priority", () => {
+    const coordinator = createConnectionBootstrapCoordinator();
+    coordinator.holdChrome();
+    coordinator.setForegroundRoute(undefined);
+    expect(coordinator.chromeHeld).toBe(true);
+    coordinator.setForegroundRoute(null);
+    expect(coordinator.chromeHeld).toBe(false);
+  });
+
+  it("counts only the foreground pane's drawn transcript", async () => {
+    const coordinator = createConnectionBootstrapCoordinator();
+    const client = {};
+    const owner = {};
+    const released = vi.fn();
+    coordinator.holdChrome();
+    coordinator.onChromeRelease(released);
+    coordinator.synchronize({ client, connected: true });
+    coordinator.setForegroundRoute("agent:main:opened");
+    coordinator.setForegroundPane(owner, { sessionKey: "agent:main:opened", client, ready: true });
+    coordinator.transcriptDrawn({});
+    await new Promise((resolve) => {
+      setTimeout(resolve, 30);
+    });
+    expect(released).not.toHaveBeenCalled();
+    coordinator.transcriptDrawn(owner);
+    await vi.waitFor(() => expect(released).toHaveBeenCalledOnce());
   });
 
   it("lets the sidebar render at once when nothing holds it, without a release callback", () => {
     const coordinator = createConnectionBootstrapCoordinator();
     const released = vi.fn();
-    coordinator.onSidebarRelease(released);
-    coordinator.releaseSidebar();
-    expect(coordinator.sidebarHeld).toBe(false);
+    coordinator.onChromeRelease(released);
+    coordinator.releaseChrome();
+    expect(coordinator.chromeHeld).toBe(false);
     expect(released).not.toHaveBeenCalled();
   });
 });

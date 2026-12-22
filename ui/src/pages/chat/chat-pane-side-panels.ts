@@ -602,6 +602,11 @@ export abstract class ChatPaneSidePanels extends ChatPaneStateOwner {
     return isSidebarSlotVisible(this.presentSidebarLayout(layout), slot);
   }
 
+  /** Whether the pane presents its conversation, rather than only its dashboard or panels. */
+  get conversationShown(): boolean {
+    return this.state ? this.isSlotShown(this.state.sidebarLayout, "conversation") : true;
+  }
+
   protected requestBackgroundPanel(
     slot: "subagents" | "processes" | "context",
     intent: "open" | "close" | "toggle",

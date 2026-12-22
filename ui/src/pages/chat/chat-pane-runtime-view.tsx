@@ -48,6 +48,7 @@ import { createComposerQuestions } from "./components/chat-composer-questions.ts
 import { ChatLazyBoundary } from "./components/chat-lazy-boundary.tsx";
 import { installChatComposerPickerDismissal } from "./components/chat-picker-overlay.ts";
 import { sessionWorkspaceForHost } from "./components/chat-session-workspace-state.ts";
+import { createComposingLatch } from "./first-load-composer.ts";
 import { activeQueuedMessageEdit, subscribeQueuedMessageEdit } from "./queued-message-edit.ts";
 import { notifyRenderLifecycleForTest } from "./render-lifecycle.ts";
 import { readChatSessionSnapshot } from "./session-message-cache.ts";
@@ -196,9 +197,17 @@ export function createChatPaneView(runtime: ChatPaneRuntime) {
     runtime.chatState.commitRender();
     if (runtime.ownsRouteComposer && runtime.transcript.isPositionSettled) {
       finishBootFrame("transcript");
-      if (runtime.foregroundTranscriptReady) {
-        runtime.context.connectionBootstrap.transcriptDrawn();
-      }
+    }
+    // A ready transcript is drawn once its rows are laid out; one with no messages, or a pane
+    // presenting its dashboard instead, has none to wait for. Rows are not the test: they
+    // arrive after the committed history.
+    if (
+      runtime.foregroundTranscriptReady &&
+      (runtime.transcript.isPositionSettled ||
+        runtime.state?.chatMessages.length === 0 ||
+        !runtime.conversationShown)
+    ) {
+      runtime.context?.connectionBootstrap.transcriptDrawn(runtime);
     }
     if (runtime.presented && runtime.presentation.documentVisible) {
       notifyRenderLifecycleForTest(runtime.element, "commit");
@@ -440,9 +449,10 @@ export function createChatPaneView(runtime: ChatPaneRuntime) {
           }
         });
       });
+      const constructedPassed = createComposingLatch(constructed);
       return (
         <Show
-          when={constructed()}
+          when={constructedPassed()}
           fallback={<LoadingState route composer={runtime.ownsRouteComposer} />}
         >
           <MountedPane />
@@ -532,15 +542,24 @@ export function createChatPaneView(runtime: ChatPaneRuntime) {
       }
     }
 
+    const mountedPassed = createComposingLatch(mounted);
     return (
-      <Show when={mounted()} fallback={<LoadingState route composer={runtime.ownsRouteComposer} />}>
+      <Show
+        when={mountedPassed()}
+        fallback={<LoadingState route composer={runtime.ownsRouteComposer} />}
+      >
         <PreparedFrame />
       </Show>
     );
   }
 
+  // Each loading stage keeps the boot composer in place while it holds an open composition.
+  const readyPassed = createComposingLatch(ready);
   return (
-    <Show when={ready()} fallback={<LoadingState route composer={runtime.ownsRouteComposer} />}>
+    <Show
+      when={readyPassed()}
+      fallback={<LoadingState route composer={runtime.ownsRouteComposer} />}
+    >
       <PreparedPane />
     </Show>
   );

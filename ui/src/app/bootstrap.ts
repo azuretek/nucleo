@@ -59,6 +59,7 @@ import type { MountedApplicationShell } from "./context-types.ts";
 import type { ApplicationNavigationOptions, ApplicationContext } from "./context.ts";
 import { createScopeUpgradeCapability } from "./device-scope-upgrade.ts";
 import type { EarlyApplicationGateway } from "./early-gateway.ts";
+import { holdChromeForOpenedChat } from "./first-load-chrome.ts";
 import { startGatewayPageActivation } from "./gateway-page-activation.ts";
 import { startGatewayPresenceActivity } from "./gateway-presence-activity.ts";
 import { createApplicationGateway } from "./gateway-store.ts";
@@ -84,7 +85,6 @@ import {
   resolveGatewayCredentialsForUrlEdit,
 } from "./settings.ts";
 import { createSidebarAttentionStore } from "./sidebar-attention-store.ts";
-import { holdSidebarForOpenedChat } from "./sidebar-first-render.ts";
 import { createStartupLifecycle, type StartupStep } from "./startup-lifecycle.ts";
 import { bindUpdateConfigWriteInterlock } from "./update-config-interlock.ts";
 import { bindUpdateToast } from "./update-toast.ts";
@@ -144,15 +144,20 @@ export function bootstrapApplication(
     isDocumentGateway() ? getGatewayAuth() : {},
   );
   const connectionBootstrap = createConnectionBootstrapCoordinator();
-  holdSidebarForOpenedChat(
-    connectionBootstrap,
-    gateway,
-    routeIdFromPath(applicationLocation.pathname, basePath),
-  );
   const chatSubmissions = createChatSubmissions();
   const router = createApplicationRouter();
   const bootRecord = initial.bootRecord;
   let warmBoot = bootRecord !== null;
+  // A warm boot reveals its saved sidebar, transcript and Details together; only a cold
+  // first load draws the opened transcript before its chrome.
+  if (!warmBoot) {
+    holdChromeForOpenedChat(
+      connectionBootstrap,
+      gateway,
+      router,
+      routeIdFromPath(applicationLocation.pathname, basePath),
+    );
+  }
   const warmBootConnectionRevision = gateway.connectionRevision;
   initial.prewarmChatSnapshot();
   if (startsApplicationRouter && !firstRunDefaultLanding) {

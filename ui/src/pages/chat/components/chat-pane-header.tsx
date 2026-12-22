@@ -1,5 +1,6 @@
 import { Show, createMemo, lazy, merge, onSettled, type Element } from "solid-js";
 import { isIncognitoSessionKey } from "../../../../../src/shared/incognito-session-key.js";
+import { createFirstLoadChromeGate } from "../../../app/first-load-chrome.ts";
 import { beginNativeWindowDrag } from "../../../app/native-window-drag.ts";
 import { canRetryGatewayStatus } from "../../../components/gateway-status.ts";
 import { PersonAvatarLink } from "../../../components/person-activity-link-solid.tsx";
@@ -10,11 +11,12 @@ import { ShortcutHint } from "../../../components/solid/kbd.tsx";
 import { MobileNavToggle } from "../../../components/solid/mobile-nav-toggle.tsx";
 import { renderSessionOwnerChip } from "../../../components/solid/session-presentation.tsx";
 import { StrokeIcon } from "../../../components/solid/stroke-icon.tsx";
-import { registerChatSessionEnglish } from "../../../i18n/locales/en-chat-session.ts";
 import "../../../components/tooltip.ts";
+import { registerChatSessionEnglish } from "../../../i18n/locales/en-chat-session.ts";
 import { sessionParticipantIdentityKey } from "../../../lib/chat/sender-label.ts";
 import { redactLoginFailureError } from "../../../lib/connection-hints.ts";
 import { KEYBOARD_SHORTCUT_COMBOS } from "../../../lib/keyboard-shortcut-contract.ts";
+import { useOptionalApplication } from "../../../lib/reactive/context.ts";
 import { elementRef } from "../../../lib/reactive/element-ref.ts";
 import { registerEnglishCatalog, t } from "../../../lib/reactive/i18n.ts";
 import { HoverMarquee } from "../../../lib/solid/hover-marquee.tsx";
@@ -71,6 +73,9 @@ function DetailsGlyph() {
 }
 
 export function ChatPaneHeader(props: ChatPaneHeaderProps) {
+  // A chat link's first load draws the transcript first: the header itself renders at once,
+  // with its title in place, and its heavier controls follow the transcript.
+  const chromeReady = createFirstLoadChromeGate(useOptionalApplication()?.connectionBootstrap);
   // Pane activation must not replace the pointer target before its click.
   const detailsGlyph = <DetailsGlyph />;
   // One retained picker follows Dashboard between its side and main surfaces.
@@ -108,7 +113,7 @@ export function ChatPaneHeader(props: ChatPaneHeaderProps) {
         : undefined;
     });
     return (
-      <Show when={props.detailsControl !== undefined}>
+      <Show when={props.detailsControl !== undefined && chromeReady()}>
         <ChatDetails
           {...props.detailsControl!}
           chat={chat()}
@@ -151,6 +156,7 @@ function ChatPaneHeaderChrome(
   },
 ) {
   const mobile = () => props.mobileChrome.active;
+  const chromeReady = createFirstLoadChromeGate(useOptionalApplication()?.connectionBootstrap);
   let deviceStatus: HTMLSpanElement | undefined;
   const headerPeople = () =>
     projectSessionPeople(
@@ -331,7 +337,7 @@ function ChatPaneHeaderChrome(
         )}
       </Show>
       <div class="chat-pane__header-trailing">
-        <Show when={props.panelActionDestinations?.main}>
+        <Show when={chromeReady() && props.panelActionDestinations?.main}>
           <ChatPanelHeaderActions
             {...props.panelDefinitions?.find(
               (definition) =>

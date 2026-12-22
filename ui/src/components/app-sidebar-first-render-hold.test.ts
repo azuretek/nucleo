@@ -15,7 +15,7 @@ describe("sidebar held for the opened chat", () => {
     const gateway = createGatewayHarness({} as GatewayBrowserClient);
     const sessions = createSessionsHarness("main", ["agent:main:main"]);
     const context = createContext(gateway.gateway, sessions.sessions);
-    context.connectionBootstrap.holdSidebar();
+    context.connectionBootstrap.holdChrome();
     const mounted = mountSidebarContext(context);
     const host = await vi.waitFor(() => {
       const element = document.querySelector<HTMLElement>("openclaw-app-sidebar");
@@ -25,7 +25,7 @@ describe("sidebar held for the opened chat", () => {
     expect(getAppSidebarOwner(host)).toBeUndefined();
     expect(host.querySelector("aside.sidebar")).toBeNull();
 
-    context.connectionBootstrap.releaseSidebar();
+    context.connectionBootstrap.releaseChrome();
     const { sidebar } = await mounted;
     expect(sidebar.hostElement).toBe(host);
     expect(getAppSidebarOwner(host)).toBeDefined();
