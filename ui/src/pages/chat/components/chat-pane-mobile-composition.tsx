@@ -12,6 +12,7 @@ import {
   type Component,
 } from "solid-js";
 import { isIncognitoSessionKey } from "../../../../../src/shared/incognito-session-key.js";
+import { createFirstLoadChromeGate } from "../../../app/first-load-chrome.ts";
 import {
   isStaleChunkImportError,
   retryStaleChunkReloadWhenReachable,
@@ -21,6 +22,7 @@ import { LazyViewError } from "../../../components/solid/lazy-view-error.tsx";
 import { closeMenusWithin } from "../../../components/solid/menu.tsx";
 import { PanelLoadingSkeleton } from "../../../components/solid/panel-loading-skeleton.tsx";
 import { registerChatSessionEnglish } from "../../../i18n/locales/en-chat-session.ts";
+import { useOptionalApplication } from "../../../lib/reactive/context.ts";
 import { elementRef } from "../../../lib/reactive/element-ref.ts";
 import { registerEnglishCatalog, t } from "../../../lib/reactive/i18n.ts";
 import { createMediaQuery } from "../../../lib/reactive/platform.ts";
@@ -121,6 +123,8 @@ export function ChatPaneMobileComposition(props: {
   const activePageRender = createMemo(() => host()?.destination.page?.render);
   const mobile = () => Boolean(props.header.mergedChrome && host());
   const compactActions = createMediaQuery("(max-width: 349px)");
+  // The session menu follows the transcript on a chat link's first load.
+  const chromeReady = createFirstLoadChromeGate(useOptionalApplication()?.connectionBootstrap);
   const panePresented = usePanePresentation(() => props.header.presented);
   const presented = () => mobile() && panePresented();
   let chromeRoot: HTMLDivElement | undefined;
@@ -384,11 +388,12 @@ export function ChatPaneMobileComposition(props: {
   const sessionMenu = (
     <Show
       when={
-        mobile() ||
-        props.header.sessionMenuAction ||
-        (!props.header.actionsDisabled &&
-          (props.header.onClosePane ||
-            (!props.header.mergedChrome && props.header.onOpenSplitView)))
+        chromeReady() &&
+        (mobile() ||
+          props.header.sessionMenuAction ||
+          (!props.header.actionsDisabled &&
+            (props.header.onClosePane ||
+              (!props.header.mergedChrome && props.header.onOpenSplitView))))
       }
     >
       <span>

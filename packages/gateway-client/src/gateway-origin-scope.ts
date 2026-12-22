@@ -1,4 +1,21 @@
+// Reactive readers ask for the same scope many times while a screen renders; the result depends
+// only on the input, the search flag and the page location, so each is parsed once.
+const scopes = new Map<string, string>();
+
 function normalizeGatewayScope(gatewayUrl: string, includeSearch: boolean): string {
+  const key = `${includeSearch ? 1 : 0}${(globalThis as { location?: { href: string } }).location?.href} ${gatewayUrl}`;
+  let scope = scopes.get(key);
+  if (scope === undefined) {
+    scope = parseGatewayScope(gatewayUrl, includeSearch);
+    if (scopes.size > 63) {
+      scopes.clear();
+    }
+    scopes.set(key, scope);
+  }
+  return scope;
+}
+
+function parseGatewayScope(gatewayUrl: string, includeSearch: boolean): string {
   const trimmed = gatewayUrl.trim();
   if (!trimmed) {
     return "default";

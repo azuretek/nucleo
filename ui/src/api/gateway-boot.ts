@@ -14,6 +14,15 @@ const MAX_BOOT_EVENTS = 256;
 const MAX_BOOT_BYTES = 2 * 1024 * 1024;
 const MAX_BOOT_WAIT_MS = 10_000;
 const boots = new WeakMap<GatewayBrowserClient, EarlyGateway>();
+type SubscriptionRuntime =
+  typeof import("../lib/sessions/session-message-subscriptions.runtime.ts");
+const providedRuntime = Promise.withResolvers<SubscriptionRuntime>();
+
+/**
+ * The application graph registers the subscription runtime as it evaluates. A dynamic import of
+ * it settles only with that whole graph, seconds later on a slow device, so take whichever is first.
+ */
+export const provideSessionMessageSubscriptionRuntime = providedRuntime.resolve;
 
 /** One transport retains delivery until its application and foreground consumer exist. */
 export class EarlyGateway {
@@ -24,6 +33,8 @@ export class EarlyGateway {
   private bytes = 0;
   private active = true;
   private draining = false;
+  private taking = false;
+  private released = false;
   private subscription: Promise<GatewaySessionMessageSubscription> | undefined;
   private subscriptionRuntime:
     | typeof import("../lib/sessions/session-message-subscriptions.runtime.ts")
@@ -104,7 +115,7 @@ export class EarlyGateway {
       onGap: (info) => this.owner?.onGap?.(info),
       onRequestTiming: (timing) => this.owner?.onRequestTiming?.(timing),
     });
-    this.timeout = setTimeout(() => this.fallback(), MAX_BOOT_WAIT_MS);
+    this.timeout = setTimeout(() => this.expire(), MAX_BOOT_WAIT_MS);
     boots.set(this.client, this);
     this.client.start();
   }
@@ -123,7 +134,10 @@ export class EarlyGateway {
     ) {
       return;
     }
-    this.subscription = import("../lib/sessions/session-message-subscriptions.runtime.ts")
+    this.subscription = Promise.race([
+      providedRuntime.promise,
+      import("../lib/sessions/session-message-subscriptions.runtime.ts"),
+    ])
       .then((runtime) => {
         // Loading code must not admit history for a retired hello or recovery scope.
         if (
@@ -146,6 +160,9 @@ export class EarlyGateway {
       })
       .then((subscription) => {
         if (!this.active || !this.retain(subscription)) {
+          if (this.released) {
+            void this.releaseLease(subscription);
+          }
           throw new Error("Early Gateway retired");
         }
         return subscription;
@@ -222,6 +239,7 @@ export class EarlyGateway {
       return null;
     }
     const historyMatches = JSON.stringify(options.initialHistory) === JSON.stringify(this.history);
+    this.taking = true;
     try {
       const subscription = await pending;
       const runtime = this.subscriptionRuntime;
@@ -253,8 +271,39 @@ export class EarlyGateway {
       }
       return subscription;
     } finally {
+      this.taking = false;
       this.drain();
     }
+  }
+
+  /**
+   * The hold ends after MAX_BOOT_WAIT_MS. Only a connection that is not live is replaced: an
+   * adopted connection with a hello outlasting a slow foreground mount keeps its socket, releases
+   * the early transcript lease so the pane subscribes on it, and delivers what it held.
+   */
+  private expire() {
+    if (!this.active || this.taking) {
+      return;
+    }
+    if (!this.owner || !this.client.connected || !this.client.hello) {
+      this.fallback();
+      return;
+    }
+    this.released = true;
+    const pending = this.subscription;
+    this.subscription = undefined;
+    void pending?.then(
+      (subscription) => this.releaseLease(subscription),
+      () => undefined,
+    );
+    this.drain();
+  }
+
+  private releaseLease(subscription: GatewaySessionMessageSubscription): Promise<void> {
+    return (
+      this.subscriptionRuntime?.releaseGatewaySessionMessageSubscription(subscription) ??
+      Promise.resolve()
+    ).catch(() => undefined);
   }
 
   private drain() {

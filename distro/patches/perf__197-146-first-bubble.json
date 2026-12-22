@@ -1,0 +1,26 @@
+{
+  "branch": "perf/197-146-first-bubble",
+  "carriedSince": "2026-12-21",
+  "pr": 254,
+  "prRepo": "fork",
+  "issue": 197,
+  "runner": "repo",
+  "subject": "draw the first chat bubble sooner and keep each route's boot bundle to its own code",
+  "featureOrFix": "the early Gateway connection subscribes the opened chat as soon as its durable hello arrives, taking the subscription runtime the application graph registers instead of waiting for a dynamic import that settles only with the whole graph; an adopted, connected early connection that outlasts the boot hold releases its early lease and delivers what it held instead of being force-reconnected, while one that is not adopted, not connected or has no hello is still retired; gateway scopes and concrete theme colors are resolved once while the first screen renders; the shared session cache no longer imports the history window, so New Session no longer boots the chat bundle; history retries, the history status copy and the route call table stay out of the bundles every route loads; on a chat link's first load the transcript draws before the sidebar and the header's heavier controls, which wait only while the transcript data is in hand (bounded by idle time and 15 s), and an IME composition in the boot composer is never moved mid-composition; the cached chat census is restored and asserts a cold first bubble under 3 s at 4x CPU",
+  "tests": [
+    "ui/src/api/gateway-boot.node.test.ts",
+    "ui/src/api/gateway-boot.runtime-registration.node.test.ts",
+    "packages/gateway-client/src/gateway-origin-scope.test.ts",
+    "ui/src/lib/theme-color.test.ts",
+    "ui/src/app/first-screen-bootstrap.test.ts",
+    "ui/src/pages/chat/chat-history-retry.test.ts",
+    "ui/src/pages/chat/chat-sync-status.test.ts",
+    "ui/src/e2e/chat-first-bubble-warm.real-gateway.e2e.test.ts",
+    "ui/src/app/connection-bootstrap.test.ts",
+    "ui/src/app/first-load-chrome.test.ts",
+    "ui/src/components/app-sidebar-first-render-hold.test.ts",
+    "ui/src/e2e/cache-first-loading.e2e.test.ts",
+    "ui/src/pages/chat/first-load-composer.test.ts",
+    "ui/src/e2e/chat-transcript-first.e2e.test.ts"
+  ]
+}

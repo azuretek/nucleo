@@ -26,6 +26,7 @@ import {
   resolveUiConfiguredMainKey,
 } from "../../lib/sessions/session-key.ts";
 import { subscribeToSharedRequest } from "../../lib/shared-request-subscription.ts";
+import { whenBootComposerSettled } from "./first-load-composer.ts";
 import { PendingSessionCreate } from "./pending-session-create-lazy.ts";
 import { sessionRouteHints } from "./route-draft.ts";
 import { loadCatalogShareRouteFromLocation } from "./route-loader-catalog-share.ts";
@@ -619,6 +620,13 @@ export async function loadSessionPage(
       signal.throwIfAborted();
     }
   }
+  if ("kind" in result && result.kind !== "session") {
+    // A route without a session has no transcript to draw first.
+    context.connectionBootstrap?.releaseChrome();
+  }
+  // Handing the loading frame over now would move an open composition and end it uncommitted.
+  await whenBootComposerSettled(signal);
+  signal.throwIfAborted();
   return result;
 }
 

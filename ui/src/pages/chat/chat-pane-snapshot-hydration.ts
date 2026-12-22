@@ -2,6 +2,7 @@ import { areUiSessionKeysEquivalent } from "../../lib/sessions/session-key.ts";
 import { mergeStoredChatSessionSnapshot } from "./chat-board-snapshot.ts";
 import { projectChatFields } from "./chat-field-projection.ts";
 import { chatHistoryRequests, type InitialChatSnapshotHydration } from "./chat-history-state.ts";
+import { clearChatHistoryWindow } from "./chat-history-window.ts";
 import { ChatPaneReplyNavigation } from "./chat-pane-reply-navigation.ts";
 import {
   applyChatCacheSnapshot,
@@ -45,6 +46,8 @@ export abstract class ChatPaneSnapshotHydration extends ChatPaneReplyNavigation 
       }
       const cached = mergeStoredChatSessionSnapshot(cache, state, target, storedSnapshot);
       if (!requests.acceptedHistory && cached) {
+        // A snapshot is one contiguous transcript ending at the live end.
+        clearChatHistoryWindow(state);
         applyChatCacheSnapshot(state, cached);
         cacheChatSessionSnapshot(cache, state, target, { ...cached, messages: state.chatMessages });
         this.syncSessionReactions();

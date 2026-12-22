@@ -25,6 +25,7 @@ import { registerChatDetailsEnglish } from "../../ui/src/i18n/locales/en-chat-de
 import { registerChatDictationEnglish } from "../../ui/src/i18n/locales/en-chat-dictation.ts";
 import { registerChatGoalsOptionalEnglish } from "../../ui/src/i18n/locales/en-chat-goals-optional.ts";
 import { registerChatGoalsEnglish } from "../../ui/src/i18n/locales/en-chat-goals.ts";
+import { registerChatHistoryStatusEnglish } from "../../ui/src/i18n/locales/en-chat-history-status.ts";
 import { registerChatMediaEnglish } from "../../ui/src/i18n/locales/en-chat-media.ts";
 import { registerChatMentionInviteEnglish } from "../../ui/src/i18n/locales/en-chat-mention-invite.ts";
 import { registerChatMessageMetadataEnglish } from "../../ui/src/i18n/locales/en-chat-message-metadata.ts";
@@ -177,6 +178,7 @@ const sourceFiles = [
   "en-chat-details.ts",
   "en-chat-goals.ts",
   "en-chat-goals-optional.ts",
+  "en-chat-history-status.ts",
   "en-chat-mention-invite.ts",
   "en-chat-message-metadata.ts",
   "en-chat-move-to-project.ts",
@@ -686,6 +688,7 @@ export function loadControlUiSourceCatalog(): TranslationMap {
         sidebar,
         clawhub: registerPluginManagementEnglish.catalog.chat.clawhub,
         ...registerChatSessionEnglish.catalog.chat,
+        ...registerChatHistoryStatusEnglish.catalog.chat,
         ...registerChatSessionOptionalEnglish.catalog.chat,
         ...registerSessionNavigationEnglish.catalog.chat,
         sidePanel: mergeControlUiTranslationMaps(

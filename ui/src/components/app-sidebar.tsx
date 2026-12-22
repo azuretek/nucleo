@@ -14,6 +14,7 @@ import {
 import { sidebarViewForPage } from "../app-navigation.ts";
 import { pluginTabKey, pluginTabRefFromSearch } from "../app-route-paths.ts";
 import { selectShellRouteState } from "../app/app-host-route-state.ts";
+import { createFirstLoadChromeGate } from "../app/first-load-chrome.ts";
 import { projectApplicationConfig } from "../lib/reactive/application.ts";
 import { useApplication, useOptionalApplication } from "../lib/reactive/context.ts";
 import { i18nRevision } from "../lib/reactive/i18n.ts";
@@ -84,6 +85,23 @@ function AppSidebarContent(
   host: HTMLElement & AppSidebarProps,
 ): JSX.Element {
   host.style.display = "contents";
+  const context = useApplication();
+  // A chat route's first load draws the opened transcript before the sidebar: its owner,
+  // session data and view are not built or connected until the hold is released.
+  const chromeReady = createFirstLoadChromeGate(context.connectionBootstrap);
+  return (
+    <Show when={chromeReady()}>
+      <AppSidebarMounted sidebar={props} host={host} />
+    </Show>
+  );
+}
+
+function AppSidebarMounted(mount: {
+  sidebar: AppSidebarProps;
+  host: HTMLElement & AppSidebarProps;
+}): JSX.Element {
+  const props = mount.sidebar;
+  const host = mount.host;
   const context = useApplication();
   const owner = sidebarOwners.get(host) ?? new AppSidebarOwner(context, host);
   sidebarOwners.set(host, owner);

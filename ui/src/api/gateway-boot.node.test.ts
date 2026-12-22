@@ -275,6 +275,48 @@ it.each(["route", "timeout", "overflow"])(
   },
 );
 
+it("keeps an adopted live connection when the foreground pane takes longer than the boot hold", async () => {
+  const connection = await handshake();
+  const { socket } = connection;
+  const subscribe = await acceptHello(connection);
+  socket.emitMessage({
+    type: "res",
+    id: subscribe.id,
+    ok: true,
+    payload: { key, initialHistory: { ok: true, payload: { messages: ["snapshot"] } } },
+  });
+  socket.emitMessage({ type: "event", event: "boot-proof", payload: 1, seq: 1 });
+  await vi.advanceTimersByTimeAsync(0);
+  const delivery: unknown[] = [];
+  const onClose = vi.fn();
+  expect(
+    boot.adopt({ ...options, onClose, onEvent: (event) => delivery.push(event.payload) }),
+  ).toBe(boot.client);
+  await vi.advanceTimersByTimeAsync(0);
+  // A slow device mounts the chat pane after the hold: the hold ends, the connection stays.
+  await vi.advanceTimersByTimeAsync(10_000);
+  socket.emitMessage({ type: "event", event: "boot-proof", payload: 2, seq: 2 });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(delivery).toEqual([1, 2]);
+  expect(onClose).not.toHaveBeenCalled();
+  expect(socket.readyState).toBe(1);
+  expect(wsInstances).toHaveLength(1);
+  // The early lease is released, so the pane opens its own subscription on this connection.
+  await vi.waitFor(() =>
+    expect(socket.sent.map((value) => JSON.parse(value).method)).toContain(
+      "sessions.messages.unsubscribe",
+    ),
+  );
+  expect(takeEarlyGatewaySubscription(boot.client, key, { initialHistory })).toBeUndefined();
+});
+
+it("still retires an adopted connection that never completed its handshake within the boot hold", async () => {
+  const { socket } = await handshake();
+  expect(boot.adopt(options)).toBe(boot.client);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(socket.readyState).toBe(3);
+});
+
 it("hands rejected authentication to the login owner without repeating connect", async () => {
   const { socket, connect } = await handshake();
   socket.emitMessage({
