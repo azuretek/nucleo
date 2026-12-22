@@ -85,6 +85,27 @@ function AppSidebarContent(
 ): JSX.Element {
   host.style.display = "contents";
   const context = useApplication();
+  // A chat route's first load draws the opened transcript before the sidebar: its owner,
+  // session data and view are not built or connected until the hold is released.
+  const held = projectSource(context.connectionBootstrap, {
+    read: (coordinator) => coordinator.sidebarHeld,
+    subscribe: (coordinator, notify) => coordinator.onSidebarRelease(notify),
+    equality: (previous, next) => previous === next,
+  });
+  return (
+    <Show when={!held.read()}>
+      <AppSidebarMounted sidebar={props} host={host} />
+    </Show>
+  );
+}
+
+function AppSidebarMounted(mount: {
+  sidebar: AppSidebarProps;
+  host: HTMLElement & AppSidebarProps;
+}): JSX.Element {
+  const props = mount.sidebar;
+  const host = mount.host;
+  const context = useApplication();
   const owner = sidebarOwners.get(host) ?? new AppSidebarOwner(context, host);
   sidebarOwners.set(host, owner);
   owner.bindContext(context);

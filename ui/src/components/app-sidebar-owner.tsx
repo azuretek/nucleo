@@ -5,7 +5,6 @@ import { isSessionRouteId } from "../app-route-paths.ts";
 import { finishBootFrame } from "../app/boot-composer.ts";
 import type { NativeGatewaysSnapshot } from "../app/native-gateways.runtime.ts";
 import { beginNativeWindowDragFromTopInset } from "../app/native-window-drag.ts";
-import { projectSource } from "../lib/reactive/projection.ts";
 import {
   buildCatalogSessionKey,
   catalogSessionKeyFromSearch,
@@ -679,14 +678,8 @@ export class AppSidebarOwner extends AppSidebarSessionNavigationElement implemen
         </aside>
       );
     };
-    // A chat route's first load draws the opened transcript before the sidebar.
-    const held = projectSource(this.context.connectionBootstrap, {
-      read: (coordinator) => coordinator.sidebarHeld,
-      subscribe: (coordinator, notify) => coordinator.onSidebarRelease(notify),
-      equality: (previous, next) => previous === next,
-    });
     return (
-      <Show when={!snapshot.pending() && !held.read()}>
+      <Show when={!snapshot.pending()}>
         <SidebarFrame />
       </Show>
     );
