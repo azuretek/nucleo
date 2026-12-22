@@ -23,9 +23,9 @@ import {
 import {
   NUCLEO_RELEASES_URL,
   NUCLEO_REPO_URL,
+  nucleoDocsUrl,
   OFFICIAL_SUPPORT_URL,
 } from "../../lib/product-links.ts";
-import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { formatDateTimeMs } from "../../lib/reactive/format.ts";
 import { t } from "../../lib/reactive/i18n.ts";
 import "../../styles/about.css";

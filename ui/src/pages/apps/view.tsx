@@ -10,9 +10,9 @@ import "../../styles/apps.css";
 import {
   CHELA_RELEASES_URL,
   CHELA_REPO_URL,
+  nucleoDocsUrl,
   OFFICIAL_SUPPORT_URL,
 } from "../../lib/product-links.ts";
-import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
 
 registerEnglishCatalog(registerAppsEnglish);

@@ -1,8 +1,9 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { PR_ATTRIBUTION_FOOTER } from "../../../packages/gateway-protocol/src/schema/user-profile-constants.ts";
+import { listDirectoryTreeStrictSync } from "../../../src/infra/directory-walk.js";
 import {
   NUCLEO_DOCS_INDEX_PAGES,
   NUCLEO_REPO_URL,
@@ -19,7 +20,9 @@ const OPENCLAW_LINK =
   /https?:\/\/((?:[a-z0-9-]+\.)*openclaw\.ai)\b|github\.com\/openclaw\/|x\.com\/openclaw\b/giu;
 
 function sourceFiles(dir: string): string[] {
-  return readdirSync(dir, { recursive: true, encoding: "utf8" })
+  return listDirectoryTreeStrictSync(dir)
+    .filter((entry) => entry.dirent.isFile())
+    .map((entry) => entry.relativePath)
     .filter((file) => /\.(ts|tsx)$/u.test(file))
     .filter(
       (file) => !/(\.test\.|\.test-support\.|(^|\/)e2e\/|test-helpers\/|\.generated)/u.test(file),
@@ -85,7 +88,8 @@ describe("Núcleo links", () => {
   });
 
   it("knows every docs section that is a folder", () => {
-    const folders = readdirSync(DOCS, { recursive: true, encoding: "utf8" })
+    const folders = listDirectoryTreeStrictSync(DOCS)
+      .map((entry) => entry.relativePath)
       .filter((file) => file.endsWith(`${path.sep}index.md`))
       .map((file) => file.slice(0, -"/index.md".length).split(path.sep).join("/"))
       .toSorted();

@@ -3,10 +3,10 @@ import { buildExternalLinkRel, EXTERNAL_LINK_TARGET } from "../lib/external-link
 import { openExternalUrlSafe } from "../lib/open-external-url.ts";
 import {
   NUCLEO_RELEASES_URL,
+  nucleoDocsUrl,
   OFFICIAL_SUPPORT_URL,
   SUGGEST_FEATURE_URL,
 } from "../lib/product-links.ts";
-import { nucleoDocsUrl } from "../lib/product-links.ts";
 import { t } from "../lib/reactive/i18n.ts";
 import { renderSidebarMenuAction } from "./app-sidebar-dropdown.tsx";
 import type { IconName } from "./icon-data.ts";
