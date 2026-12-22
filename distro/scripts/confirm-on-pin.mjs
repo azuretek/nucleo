@@ -10,7 +10,7 @@
 // FAIL  their code does not satisfy our test -> the patch still has work to do
 // SKIP  our test cannot run there (it needs code only our patch adds) -> inconclusive
 //
-// Usage: node scripts/confirm-on-pin.mjs <checkout> [branch]
+// Usage: node scripts/confirm-on-pin.mjs <checkout> [patch]   (the patch's name, its "branch" field)
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -33,7 +33,8 @@ function findManifest(checkoutArg) {
 const checkout = process.argv[2];
 const only = process.argv[3] || null;
 const manifest = loadManifest(findManifest(checkout));
-const BR = manifest.fork.remote;
+// Our tests come from main, which carries every patch: there is no per-patch branch to read them from.
+const OURS = manifest.fork.remote + "/" + manifest.distroBranch;
 function git(args) {
   const r = spawnSync("git", args, { cwd: checkout, encoding: "utf8", maxBuffer: 1 << 30 });
   return r;
@@ -48,7 +49,7 @@ for (const p of patches) {
   const files = p.tests || [];
   let placed = [];
   for (const f of files) {
-    const co = git(["checkout", BR + "/" + p.branch, "--", f]);
+    const co = git(["checkout", OURS, "--", f]);
     if (co.status === 0) placed.push(f);
   }
   if (!placed.length) {

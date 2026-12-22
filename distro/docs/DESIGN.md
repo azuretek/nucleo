@@ -35,9 +35,9 @@ Two measurements shaped this.
 
 First, the wholesale stack is not the way. Applying all twelve to the pin took the feature or fixs satisfied from 11 down to 7, so the stack as a whole regresses five of them. Patches therefore go back one at a time, each gated on its own.
 
-The acceptance criterion is the BEHAVIOUR, never the diff. The replay resolves each conflict in upstream favour, so a line a patch added can be absent from the assembled tree because upstream solved that problem its own way, which is the policy working rather than a patch lost. Each patch therefore names the feature or fix it exists for and the tests that encode it. A patch whose lines did not all land is reported as **partial** and must name that feature or fix; a patch that names none is refused. Line presence cannot decide this on its own, and the measurement says so: our added lines are by definition not in the release we started from, so a check that only compares lines can neither pass nor fail with meaning.
+The acceptance criterion is the BEHAVIOUR, never the diff. A re-pin resolves each conflict upstream-first, so a line a patch added can be absent from the merged tree because upstream solved that problem its own way, which is the policy working rather than a patch lost. Each patch therefore names the feature or fix it exists for and the tests that encode it, and the gate runs those tests; a patch that names none is refused. Line presence cannot decide this on its own: our added lines are by definition not in the release we started from, so a check that only compares lines can neither pass nor fail with meaning.
 
-Second, an improvement written against main cannot be applied to a release. On the first set, 12 of 12 branches were based on main, sitting 862 to 2942 commits past the pin. Replaying them collided, and a three-way apply could report success while changing nothing. scripts/port.mjs now names every adaptation point before a build runs, which on that set was 74 points across 51 files.
+Second, how the patches are kept has to survive several maintainers. The first design replayed each patch's commits from its own pin-based branch onto every new pin. Every maintainer changed the fork by a pull request to `main` instead, so the branches drifted, and on 2026-12-21 a replay landed 5 of 34 patches: 9 branches had been deleted, renamed or never pushed, and the other 20, cut from a re-pin merge, dragged upstream's older release commits in behind them. So `main` is the one source of truth, every change reaches it as a pull request, and a re-pin is a pull request that merges the new release into it (#255).
 
 ## Prior art: how other distributions carry patches
 
@@ -53,19 +53,19 @@ Three things are near-universal in that practice, and this repository depends on
 - **Provenance in the patch itself.** Debian DEP-3 header carries Description, Origin, Bug, Forwarded and
   Applied-Upstream so that "is this patch still needed?" is answerable without asking a person. Here the
   manifest plays that role: branch, subject, feature or fix and tests.
-- **Upstream-first.** Debian and Fedora both treat a patch as something to forward and then delete. The replay
-  resolves conflicts the same way, preferring upstream where upstream already made the change, and records the
-  count rather than deciding quietly.
+- **Upstream-first.** Debian and Fedora both treat a patch as something to forward and then delete. A re-pin
+  resolves its conflicts the same way, preferring upstream where upstream already made the change, and retires
+  the patch upstream absorbed in the same pull request rather than deciding quietly.
 - **A known cost at each upstream bump.** Distributions rebase the series by hand, fixing rejects or dropping a
-  patch upstream absorbed. This repository replays commits instead, because a commit carries its parent and so
-  a real merge base, which a bare diff does not.
+  patch upstream absorbed. This repository merges the new release into `main` instead, because a merge sees
+  every change we carry at once, with a real merge base, and its conflicts land in one reviewed pull request.
 
 Two habits in that practice are worth naming because they are easy to break:
 
 - **A patch is a minimal diff, not a replacement.** Carrying a whole file to change one line is a replacement
   patch, and it is discouraged precisely because it silently reverts upstream own later edits to that same
-  file. That is what pinOwnedFiles exists to prevent for ledgers and baselines: take upstream copy and change
-  the input, never fork the file.
+  file. For ledgers and baselines upstream owns, take upstream's copy and change the input, never fork the
+  file; a re-pin merge then keeps upstream's later edits to it.
 - **A patch is accepted on the feature or fix it exists for, not on its diff being present.** Most distributions
   leave that question to the whole-package suite, so a patch that silently stopped doing its job surfaces
   later. Here every patch names the feature or fix and the tests that encode it, which is stricter, and which is
@@ -81,7 +81,7 @@ The container builds from the checkout on disk rather than cloning inside the im
 
 ## Hosts
 
-The pool holds the authoritative checkout and runs the assembly, because replaying a patch series needs ancestry. The test host runs the gate, the image build, docker cache and disposable worktrees, and nothing authoritative lives on it. This is why the manifest refuses a shallow checkout for assembly and allows one for a build: a build needs one commit tree, not its ancestry.
+The pool holds the authoritative checkout and runs a re-pin, because a merge needs ancestry. The test host runs the gate, the image build, docker cache and disposable worktrees, and nothing authoritative lives on it. This is why the manifest refuses a shallow checkout for a re-pin and allows one for a build: a build needs one commit tree, not its ancestry.
 
 ## Deployment
 
@@ -92,5 +92,5 @@ A roll replaces a running service, so it is deliberate, it waits for the maintai
 - We do not track main for the distribution.
 - We do not release unless every gate on that commit is green.
 - We do not publish on a schedule; a release happens when something that shipped changed.
-- We do not keep unreviewed fixes on the distro branch, because that is what makes the next assembly unreplayable.
+- We do not change the distro branch except by a reviewed, gated pull request, a re-pin included.
 - We do not silently repoint a tag that a service is running.

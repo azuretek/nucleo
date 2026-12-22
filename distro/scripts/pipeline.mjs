@@ -7,17 +7,19 @@
 // changed, and a record that can be read back afterwards. This is that discipline at the scale of our
 // own machines, and it replaces shell chains living in scratch, which cannot be diffed or rolled back.
 //
-//   node scripts/pipeline.mjs run [--from <stage>] [--only a,b] [--dry-run] [--reuse]
+//   node scripts/pipeline.mjs run [--tag <tag>] [--from <stage>] [--only a,b] [--dry-run] [--reuse]
 //   node scripts/pipeline.mjs status
 //
-// Stages in order: assemble, verify, handoff, gate, build, publish.
+// Stages in order: assemble, verify, handoff, gate, build, publish. assemble merges an upstream release
+// into main on a re-pin branch, verify checks it, and handoff pushes that branch for its pull request;
+// main itself only ever moves by a merged pull request.
 // A stage that fails stops the run. Nothing downstream of a failure executes.
 
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadManifest } from "./manifest.mjs";
+import { loadManifest, repinBranchName } from "./manifest.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
@@ -55,6 +57,8 @@ const val = (n) => {
   return i >= 0 ? argv[i + 1] : undefined;
 };
 const ASSEMBLY = val("--assembly") ?? "";
+const TAG = val("--tag") ?? MANIFEST.pinnedTag;
+const REPIN_BRANCH = repinBranchName(TAG);
 const dry = has("--dry-run");
 
 function shell(command, cwd) {
@@ -71,27 +75,36 @@ function git(args) {
 }
 
 const STAGES = [
-  { name: "assemble", where: "assembly", cmd: "node " + NUCLEO + " sync" },
+  { name: "assemble", where: "assembly", cmd: "node " + NUCLEO + " repin --tag " + TAG },
   { name: "verify", where: "assembly", cmd: "node " + NUCLEO + " verify" },
   {
+    // A new branch, never a force push: main moves only by a merged pull request.
     name: "handoff",
     where: "assembly",
-    cmd: "git -C " + MANIFEST.checkout + " push --force-with-lease origin " + MANIFEST.distroBranch,
+    cmd:
+      "git -C " +
+      MANIFEST.checkout +
+      " push " +
+      MANIFEST.fork.remote +
+      " " +
+      REPIN_BRANCH +
+      ":refs/heads/" +
+      REPIN_BRANCH,
   },
   { name: "gate", where: "machine", cmd: "node " + NUCLEO + " gate" },
   { name: "build", where: "machine", cmd: "node " + NUCLEO + " build" },
   { name: "publish", where: "machine", cmd: "node " + NUCLEO + " publish" },
 ];
 
+// A run's inputs are the pin and the main it merged onto. Every change reaches main as a pull request,
+// so main's commit is the whole of what we carry; there is no per-patch branch to read.
 function inputs() {
   return {
     pin: MANIFEST.pinnedCommit,
-    distro: git(["rev-parse", MANIFEST.distroBranch]),
-    patches: MANIFEST.patches
-      .map((p) => p.branch + "@" + git(["rev-parse", MANIFEST.fork.remote + "/" + p.branch]))
-      .join(" "),
+    distro: git(["rev-parse", MANIFEST.fork.remote + "/" + MANIFEST.distroBranch]),
   };
 }
+const sameInputs = (a, b) => Boolean(a && a.pin === b.pin && a.distro === b.distro);
 
 function latest() {
   if (!existsSync(RUNS)) return null;
@@ -125,10 +138,7 @@ function status() {
         s.status +
         (s.seconds === undefined ? "" : "  " + s.seconds + "s"),
     );
-  const same =
-    last.record.inputs &&
-    last.record.inputs.patches === now.patches &&
-    last.record.inputs.pin === now.pin;
+  const same = sameInputs(last.record.inputs, now);
   console.log(
     "inputs " +
       (same
@@ -137,17 +147,11 @@ function status() {
   );
 }
 
-// Machine-readable form for the driver. A green run covers the COMMIT, not the
-// inputs: a patch branch can advance while the distro branch still points at the
-// tree that run built, so the driver has to ask this before calling it done.
+// Machine-readable form: whether the last run already merged this pin onto this main.
 function statusJson() {
   const now = inputs();
   const last = latest();
-  const inputsUnchanged = Boolean(
-    last?.record.inputs &&
-    last.record.inputs.patches === now.patches &&
-    last.record.inputs.pin === now.pin,
-  );
+  const inputsUnchanged = sameInputs(last?.record.inputs, now);
   console.log(
     JSON.stringify({
       pin: now.pin,
@@ -171,12 +175,7 @@ function pipeline() {
   const now = inputs();
   if (has("--reuse")) {
     const last = latest();
-    if (
-      last &&
-      last.record.result === "green" &&
-      last.record.inputs?.patches === now.patches &&
-      last.record.inputs?.pin === now.pin
-    ) {
+    if (last && last.record.result === "green" && sameInputs(last.record.inputs, now)) {
       console.log(
         "reusing the candidate recorded in " + last.record.id + ": the inputs are unchanged",
       );
@@ -242,7 +241,8 @@ function pipeline() {
   }
   record.result = "green";
   record.finishedAt = new Date().toISOString();
-  record.distroAfter = git(["rev-parse", MANIFEST.distroBranch]);
+  record.repinBranch = REPIN_BRANCH;
+  record.repinHead = git(["rev-parse", "--verify", "-q", REPIN_BRANCH]);
   writeFileSync(recordPath, JSON.stringify(record, null, 2) + "\n");
   console.log("run " + id + " green. record: " + recordPath);
 }
@@ -253,7 +253,7 @@ else if (CMD === "status") {
   else status();
 } else {
   console.error(
-    "usage: pipeline.mjs run [--from s] [--only a,b] [--dry-run] [--reuse] [--assembly <prefix>] | status",
+    "usage: pipeline.mjs run [--tag <tag>] [--from s] [--only a,b] [--dry-run] [--reuse] [--assembly <prefix>] | status",
   );
   process.exit(2);
 }

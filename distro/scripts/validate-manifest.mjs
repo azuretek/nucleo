@@ -64,7 +64,7 @@ need(
 );
 need(
   m.refuseShallowClone === true,
-  "refuseShallowClone must be true: a shallow clone cannot replay a patch series",
+  "refuseShallowClone must be true: a re-pin merges an upstream release and needs history",
 );
 need(
   m.image?.tagScheme === undefined,
@@ -124,7 +124,8 @@ for (const f of readdirSync(join(dirname(fileURLToPath(import.meta.url))))) {
   );
 }
 
-// ★ A patch's identity is its branch, so the file is named after it and nothing else numbers it.
+// ★ A patch's identity is its name, kept in the `branch` field, so the file is named after it and nothing
+// else numbers it. It is a name, not a ref: every patch lives on main, and no per-patch branch is read.
 // `pr` is required, null when the patch has no pull request yet, and `prRepo` says whose it is.
 const PATCH_KEYS = new Set([
   "branch",
@@ -137,7 +138,7 @@ const PATCH_KEYS = new Set([
   "featureOrFix",
   "tests",
 ]);
-// A real calendar day written YYYY-MM-DD, so the replay order is the order of the dates.
+// A real calendar day written YYYY-MM-DD, so the listed order is the order of the dates.
 const isDay = (value) => {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const time = Date.parse(value + "T00:00:00Z");
@@ -156,7 +157,7 @@ for (const p of patchFiles) {
       `${at}: branch must use letters, digits, . _ - and / without "__", so its file name maps back to it`,
     );
     need(p.file === patchFileName(p.branch), `${at}: must be named ${patchFileName(p.branch)}`);
-    if (seenBranches.has(p.branch)) problems.push(`duplicate patch branch: ${p.branch}`);
+    if (seenBranches.has(p.branch)) problems.push(`duplicate patch name: ${p.branch}`);
     seenBranches.add(p.branch);
   }
   need(

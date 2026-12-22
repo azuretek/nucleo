@@ -34,11 +34,11 @@ A dev build is the prerelease channel. `latest` follows the newest release and n
 
 ## The pin moves when upstream releases
 
-The pin is an upstream release tag, and it moves when upstream publishes a release, never when their main moves. A pin bump is a version event: the pin change and the patch adaptation land together, because the whole series is written against the pin.
+The pin is an upstream release tag, and it moves when upstream publishes a release, never when their main moves. A pin bump is a version event: the pin change, any conflict resolution and any patch it retires land together, in one re-pin pull request.
 
 ### At a pin bump
 
-**Nothing is done to the topic branches.** `sync` replays their commits onto the new pin and resolves by policy, which is the same path every assembly already takes. A patch whose replay reports adaptation points is rebased onto the new pin then, and only then, so the cost is paid where it is real instead of rebasing twelve branches on a schedule and carrying the conflicts anyway.
+**A re-pin merges the new release into `main` in one pull request** ([UPGRADE.md](UPGRADE.md)). The merge sees every patch we carry at once, a conflict is resolved upstream-first where it is real, and the gate's patch tests show which patches still hold, so the cost is paid once per release, where it is real.
 
 ## The image proves its own version
 
