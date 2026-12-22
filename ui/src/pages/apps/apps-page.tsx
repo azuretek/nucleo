@@ -1,6 +1,4 @@
-import { asOptionalRecord } from "@openclaw/normalization-core/record-coerce";
 import { createMemo, Errored, lazy, Loading, Show } from "solid-js";
-import { isNativeWebChromeHost } from "../../app/native-web-chrome.ts";
 import { hasOperatorAdminAccess } from "../../app/operator-access.ts";
 import type { McpAppOpenDetail } from "../../components/mcp-app-launch.ts";
 import { McpAppView } from "../../components/mcp-app-view-lazy.ts";
@@ -10,10 +8,10 @@ import { registerMcpAppEnglish } from "../../i18n/locales/en-mcp-app.ts";
 import { formatUiError } from "../../lib/format-error.ts";
 import { createMcpAppCatalog } from "../../lib/mcp-app-catalog.ts";
 import { mcpAppRouteFromSearch, resolveMcpAppRouteServer } from "../../lib/mcp-app-route.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { projectAgentSelection, projectGateway } from "../../lib/reactive/application.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
 import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
-import { buildMacGatewayLaunchUrl } from "./gateway-launch.ts";
 import { Apps } from "./view.tsx";
 
 registerEnglishCatalog(registerMcpAppEnglish);
@@ -98,24 +96,16 @@ export function AppsPage(props: { appSearch?: string }) {
   const canPairDevice = () =>
     gateway.read().snapshot.phase === "connected" &&
     hasOperatorAdminAccess(gateway.read().snapshot.hello?.auth ?? null);
-  const macGatewayLaunchUrl = () =>
-    gateway.read().snapshot.phase === "connected" && !isNativeWebChromeHost()
-      ? buildMacGatewayLaunchUrl(
-          gateway.read().connection.gatewayUrl,
-          asOptionalRecord(gateway.read().snapshot.hello?.snapshot)?.controlUiIdentityUrl,
-        )
-      : null;
   return (
     <openclaw-apps-page class={{ "mcp-app-workspace": Boolean(appRoute()) }}>
       <Show
         when={appRoute()}
         fallback={
           <>
-            <HubPageHeader active="apps" docsUrl="https://docs.openclaw.ai/platforms" />
+            <HubPageHeader active="apps" docsUrl={nucleoDocsUrl("platforms")} />
             <SettingsWorkspace>
               <Apps
                 onNavigate={(route) => context.navigate(route)}
-                macGatewayLaunchUrl={macGatewayLaunchUrl()}
                 onPairDevice={
                   canPairDevice() ? () => void context.overlays.openDevicePairSetup() : undefined
                 }

@@ -6,6 +6,7 @@ import { Icon } from "../../components/solid/icon.tsx";
 import { MenuHeading } from "../../components/solid/menu-heading.tsx";
 import { StrokeIcon } from "../../components/solid/stroke-icon.tsx";
 import { prettifyPlatform } from "../../lib/platform-label.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { t } from "../../lib/reactive/i18n.ts";
 import { nativeListener } from "../../lib/solid-native-listener.ts";
 import { SessionMenuItem, CloudProfileMenuItems } from "./cloud-target-view.tsx";
@@ -372,7 +373,7 @@ export function WherePickerContent(props: Omit<WhereChipProps, "ref">) {
             <a
               class="session-menu__item new-session-page__environment-option"
               ref={setupRef}
-              href="https://docs.openclaw.ai/plugins/agentsapi"
+              href={nucleoDocsUrl("plugins/agentsapi")}
               target="_blank"
               rel="noreferrer"
               aria-description={t("newSession.hostedSetupHint")}

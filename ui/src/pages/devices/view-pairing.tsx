@@ -17,16 +17,18 @@ import type {
 import { buildExternalLinkRel, EXTERNAL_LINK_TARGET } from "../../lib/external-link.ts";
 import { formatUiError } from "../../lib/format-error.ts";
 import { formatCountdown } from "../../lib/format.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
 import { showToast } from "../../lib/toast.ts";
 
 registerEnglishCatalog(registerDevicesEnglish);
 registerEnglishCatalog(registerDevicePairSecureAccessEnglish);
 
-const MOBILE_PAIRING_DOCS_URL =
-  "https://docs.openclaw.ai/channels/pairing#pair-from-the-control-ui-recommended";
-const NODE_PAIRING_DOCS_URL = "https://docs.openclaw.ai/gateway/pairing#one-paste-node-pairing";
-const TAILSCALE_DOCS_URL = "https://docs.openclaw.ai/gateway/tailscale";
+const MOBILE_PAIRING_DOCS_URL = nucleoDocsUrl(
+  "channels/pairing#pair-from-the-control-ui-recommended",
+);
+const NODE_PAIRING_DOCS_URL = nucleoDocsUrl("gateway/pairing#one-paste-node-pairing");
+const TAILSCALE_DOCS_URL = nucleoDocsUrl("gateway/tailscale");
 const TAILSCALE_SERVE_COMMAND = "openclaw config set gateway.tailscale.mode serve";
 const LAN_BIND_COMMAND = "openclaw config set gateway.bind lan";
 const LOOPBACK_BIND_COMMAND = "openclaw config set gateway.bind loopback";

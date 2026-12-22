@@ -3,11 +3,16 @@ import { For, Show } from "solid-js";
 import type { RouteId } from "../../app-route-paths.ts";
 import { inferControlUiPublicAssetPath } from "../../app/public-assets.ts";
 import { NativeChromeSetup } from "../../components/native-chrome-setup.tsx";
-import { BrandIcon, Icon } from "../../components/solid/icon.tsx";
+import { Icon } from "../../components/solid/icon.tsx";
 import { registerAppsEnglish } from "../../i18n/locales/en-apps.ts";
 import { buildExternalLinkRel, EXTERNAL_LINK_TARGET } from "../../lib/external-link.ts";
 import "../../styles/apps.css";
-import { COMMUNITY_DISCORD_URL, OFFICIAL_SUPPORT_URL } from "../../lib/product-links.ts";
+import {
+  CHELA_RELEASES_URL,
+  CHELA_REPO_URL,
+  OFFICIAL_SUPPORT_URL,
+} from "../../lib/product-links.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
 
 registerEnglishCatalog(registerAppsEnglish);
@@ -22,19 +27,8 @@ function filledIcon(path: string, fillRule?: "evenodd") {
 
 // Apps-only platform marks; apps.css fills .icon--filled and strokes the other glyphs.
 const appsBrandIcons = {
-  watch: () => (
-    <svg viewBox="0 0 24 24">
-      <circle cx="12" cy="12" r="6" />
-      <polyline points="12 10 12 12 13 13" />
-      <path d="m16.13 7.66-.81-4.05a2 2 0 0 0-2-1.61h-2.68a2 2 0 0 0-2 1.61l-.78 4.05" />
-      <path d="m7.88 16.36.8 4a2 2 0 0 0 2 1.61h2.72a2 2 0 0 0 2-1.61l.81-4.05" />
-    </svg>
-  ),
   apple: filledIcon(
     "M17.05 12.54c-.03-2.62 2.14-3.88 2.24-3.94-1.22-1.79-3.12-2.03-3.8-2.06-1.61-.16-3.15.95-3.97.95-.82 0-2.08-.93-3.42-.9-1.76.03-3.38 1.02-4.29 2.6-1.83 3.17-.47 7.87 1.31 10.44.87 1.26 1.91 2.67 3.27 2.62 1.31-.05 1.81-.85 3.4-.85 1.58 0 2.03.85 3.42.82 1.41-.02 2.31-1.28 3.17-2.55.99-1.46 1.4-2.87 1.42-2.94-.03-.02-2.73-1.05-2.75-4.19Zm-2.6-7.68c.72-.88 1.21-2.09 1.08-3.3-1.04.04-2.3.69-3.05 1.56-.67.78-1.26 2.02-1.1 3.2 1.16.09 2.34-.59 3.07-1.46Z",
-  ),
-  android: filledIcon(
-    "M17.52 15.05a.98.98 0 1 1 .01-1.96.98.98 0 0 1-.01 1.96m-11.04 0a.98.98 0 1 1 .01-1.96.98.98 0 0 1-.01 1.96m11.39-5.89 1.96-3.39a.4.4 0 0 0-.15-.55.4.4 0 0 0-.55.15l-1.98 3.43A12.03 12.03 0 0 0 12 7.75c-1.85 0-3.6.42-5.15 1.05L4.87 5.37a.4.4 0 0 0-.55-.15.4.4 0 0 0-.15.55l1.96 3.39C2.75 11 .48 14.42.14 18.4h23.72c-.34-3.98-2.61-7.4-5.99-9.24",
   ),
   windows: filledIcon(
     "M3 5.55 10.29 4.5v7.02H3V5.55Zm0 12.9 7.29 1.05v-6.93H3v5.88Zm8.09 1.16L21 21v-8.43h-9.91v7.04Zm0-15.22v7.13H21V3l-9.91 1.39Z",
@@ -50,7 +44,6 @@ const appsBrandIcons = {
 
 type AppsProps = {
   onNavigate: (routeId: RouteId) => void;
-  macGatewayLaunchUrl?: string | null;
   /** Opens the device-pairing dialog; absent when the operator cannot pair. */
   onPairDevice?: () => void;
 };
@@ -80,9 +73,7 @@ const externalCta = (href: string, labelKey: string): AppCardCta => ({
   href,
   labelKey,
 });
-const docsCta = (path: string) =>
-  externalCta(`https://docs.openclaw.ai${path}`, "appsPage.ctaDocs");
-
+// Chela is the Núcleo client on every platform it ships for; there is no native app beyond it.
 const APP_SECTIONS: readonly AppSection[] = [
   {
     id: "mobile",
@@ -93,48 +84,7 @@ const APP_SECTIONS: readonly AppSection[] = [
         gradient: ["#38bdf8", "#1d4ed8"],
         icon: appsBrandIcons.apple,
         copyKey: "appsPage.cards.ios",
-        ctas: [
-          externalCta(
-            "https://apps.apple.com/app/openclaw-ai-that-does-things/id6780396132",
-            "appsPage.ctaAppStore",
-          ),
-          docsCta("/platforms/ios"),
-        ],
-      },
-      {
-        id: "android",
-        gradient: ["#34d399", "#047857"],
-        icon: appsBrandIcons.android,
-        copyKey: "appsPage.cards.android",
-        ctas: [
-          externalCta(
-            "https://play.google.com/store/apps/details?id=ai.openclaw.app",
-            "appsPage.ctaPlayStore",
-          ),
-          docsCta("/platforms/android"),
-        ],
-      },
-    ],
-  },
-  {
-    id: "watch",
-    labelKey: "appsPage.sectionWatch",
-    cards: [
-      {
-        id: "apple-watch",
-        gradient: ["#f472b6", "#be185d"],
-        icon: appsBrandIcons.watch,
-        copyKey: "appsPage.cards.appleWatch",
-        badge: "appsPage.badgeBundledIos",
-        ctas: [docsCta("/platforms/ios")],
-      },
-      {
-        id: "wear-os",
-        gradient: ["#22d3ee", "#0e7490"],
-        icon: appsBrandIcons.watch,
-        copyKey: "appsPage.cards.wearOs",
-        badge: "appsPage.badgeBundledAndroid",
-        ctas: [docsCta("/platforms/android")],
+        ctas: [externalCta(CHELA_REPO_URL, "appsPage.ctaGetChela")],
       },
     ],
   },
@@ -147,33 +97,21 @@ const APP_SECTIONS: readonly AppSection[] = [
         gradient: ["#a855f7", "#6b21a8"],
         icon: appsBrandIcons.apple,
         copyKey: "appsPage.cards.macos",
-        ctas: [
-          externalCta("https://github.com/openclaw/openclaw/releases", "appsPage.ctaDownload"),
-          docsCta("/platforms/macos"),
-        ],
+        ctas: [externalCta(CHELA_RELEASES_URL, "appsPage.ctaDownload")],
       },
       {
         id: "windows",
         gradient: ["#818cf8", "#4338ca"],
         icon: appsBrandIcons.windows,
         copyKey: "appsPage.cards.windows",
-        ctas: [
-          externalCta(
-            "https://github.com/openclaw/openclaw-windows-node/releases/latest",
-            "appsPage.ctaDownload",
-          ),
-          docsCta("/platforms/windows"),
-        ],
+        ctas: [externalCta(CHELA_RELEASES_URL, "appsPage.ctaDownload")],
       },
       {
         id: "linux",
         gradient: ["#fbbf24", "#b45309"],
         icon: appsBrandIcons.linux,
         copyKey: "appsPage.cards.linux",
-        ctas: [
-          externalCta("https://github.com/openclaw/openclaw/releases", "appsPage.ctaDownload"),
-          docsCta("/platforms/linux"),
-        ],
+        ctas: [externalCta(CHELA_RELEASES_URL, "appsPage.ctaDownload")],
       },
     ],
   },
@@ -191,7 +129,7 @@ const APP_SECTIONS: readonly AppSection[] = [
             "https://chromewebstore.google.com/detail/openclaw/kcdjddhmeafeomebliikmbpblkmkfoig",
             "appsPage.ctaChromeWebStore",
           ),
-          externalCta("https://docs.openclaw.ai/tools/chrome-extension", "appsPage.ctaSetupGuide"),
+          externalCta(nucleoDocsUrl("tools/chrome-extension"), "appsPage.ctaSetupGuide"),
         ],
       },
       {
@@ -216,12 +154,7 @@ const COMMUNITY_LINKS: ReadonlyArray<{ href: string; icon: () => JSX.Element; la
       labelKey: "appsPage.linkSupport",
     },
     {
-      href: COMMUNITY_DISCORD_URL,
-      icon: () => <BrandIcon name="discord" />,
-      labelKey: "appsPage.linkDiscord",
-    },
-    {
-      href: "https://docs.openclaw.ai",
+      href: nucleoDocsUrl(),
       icon: () => <Icon name="book" />,
       labelKey: "appsPage.linkDocs",
     },
@@ -257,8 +190,6 @@ function CardCta(props: {
 }
 
 function AppCardView(props: { card: AppCard; options: AppsProps }) {
-  const macGatewayLaunchUrl = () =>
-    props.card.id === "macos" ? props.options.macGatewayLaunchUrl : null;
   // A card whose only action is its docs link has nothing to lead with.
   const docsOnly = () =>
     props.card.ctas.length === 1 && props.card.ctas[0]?.labelKey === "appsPage.ctaDocs";
@@ -294,18 +225,11 @@ function AppCardView(props: { card: AppCard; options: AppsProps }) {
         </div>
         <p class="apps-card__desc">{t(`${props.card.copyKey}.desc`)}</p>
         <div class="apps-card__ctas">
-          <Show when={macGatewayLaunchUrl()}>
-            {(url) => (
-              <a class="btn btn--sm primary apps-card__cta" href={url()}>
-                {t("appsPage.ctaOpenMac")}
-              </a>
-            )}
-          </Show>
           <For each={props.card.ctas}>
             {(cta, index) => (
               <CardCta
                 cta={cta}
-                primary={index() === 0 && !macGatewayLaunchUrl() && !docsOnly()}
+                primary={index() === 0 && !docsOnly()}
                 onNavigate={props.options.onNavigate}
               />
             )}

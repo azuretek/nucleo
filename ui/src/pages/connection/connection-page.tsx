@@ -4,6 +4,7 @@ import { subtitleForRoute, titleForRoute } from "../../app-navigation.ts";
 import { LearnMoreLink, SettingsPageHeader } from "../../components/solid/settings-ui.tsx";
 import { SettingsWorkspace } from "../../components/solid/settings-workspace.tsx";
 import { registerRouteSubtitlesEnglish } from "../../i18n/locales/en-route-subtitles.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
 import { useGatewayPage } from "../../lib/reactive/gateway-page.ts";
 import { t } from "../../lib/reactive/i18n.ts";
@@ -14,7 +15,7 @@ import { ConnectionView } from "./view.tsx";
 
 registerRouteSubtitlesEnglish();
 
-const CONNECTION_DOCS_URL = "https://docs.openclaw.ai/gateway/remote";
+const CONNECTION_DOCS_URL = nucleoDocsUrl("gateway/remote");
 
 export function ConnectionPage() {
   const context = useApplication();

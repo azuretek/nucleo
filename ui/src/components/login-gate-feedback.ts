@@ -13,6 +13,7 @@ import {
 } from "../lib/connection-hints.ts";
 import { formatGatewayHost } from "../lib/gateway-host.ts";
 import { classifyGatewaySecret } from "../lib/gateway-secret-shape.ts";
+import { nucleoDocsUrl } from "../lib/product-links.ts";
 import { t } from "../lib/reactive/i18n.ts";
 
 // Keep lazy sign-in tied to the emitted code without pulling in the socket transport.
@@ -149,7 +150,7 @@ function buildFeedback(
     refreshAction?: { label: string };
   },
 ): LoginFailureFeedback {
-  const docsHref = params.docsHref ?? "https://docs.openclaw.ai/web/dashboard";
+  const docsHref = params.docsHref ?? nucleoDocsUrl("web/dashboard");
   const rawError = redactLoginFailureError(error);
   const translate = (key: string) => t(`${copy}.${key}`, params.stepParams);
   return {
@@ -205,7 +206,7 @@ export function resolveLoginFailureFeedback(
           ? "staleTitle"
           : "legacyTitle",
       stepKeys: [],
-      docsHref: "https://docs.openclaw.ai/web/control-ui/connect-and-pair",
+      docsHref: nucleoDocsUrl("web/control-ui/connect-and-pair"),
     });
   }
 
@@ -221,7 +222,7 @@ export function resolveLoginFailureFeedback(
           commands: ["openclaw dashboard --json --browser-only"],
         },
       ],
-      docsHref: "https://docs.openclaw.ai/cli/dashboard",
+      docsHref: nucleoDocsUrl("cli/dashboard"),
     });
   }
 
@@ -230,7 +231,7 @@ export function resolveLoginFailureFeedback(
       kind: "profile-unavailable",
       tone: "pending",
       stepKeys: ["stepRetry", "stepAdmin"],
-      docsHref: "https://docs.openclaw.ai/concepts/user-model#gateway-profile-and-github-credit",
+      docsHref: nucleoDocsUrl("concepts/user-model#gateway-profile-and-github-credit"),
     });
   }
 
@@ -238,7 +239,7 @@ export function resolveLoginFailureFeedback(
     return buildFeedback(rawError, "login.failure.verifiedUserRequired", {
       kind: "verified-user-required",
       stepKeys: ["stepIdentity", "stepSharedSecret"],
-      docsHref: "https://docs.openclaw.ai/gateway/operator-scopes",
+      docsHref: nucleoDocsUrl("gateway/operator-scopes"),
     });
   }
 
@@ -248,7 +249,7 @@ export function resolveLoginFailureFeedback(
       tone: "warn",
       stepKeys: ["stepAdmin", "stepReconnect"],
       detailKeys: ["stepFindProfile"],
-      docsHref: "https://docs.openclaw.ai/gateway/operator-scopes#named-operator-roles",
+      docsHref: nucleoDocsUrl("gateway/operator-scopes#named-operator-roles"),
     });
   }
 
@@ -260,7 +261,7 @@ export function resolveLoginFailureFeedback(
       summaryKey: "serverUpdatedRefresh",
       refreshAction: { label: t("login.failure.protocol.refresh") },
       stepKeys: [],
-      docsHref: "https://docs.openclaw.ai/web/control-ui",
+      docsHref: nucleoDocsUrl("web/control-ui"),
     });
   }
 
@@ -275,7 +276,7 @@ export function resolveLoginFailureFeedback(
       titleKey: declined ? "declinedTitle" : "expiredTitle",
       summaryKey: declined ? "declinedSummary" : "expiredSummary",
       stepKeys: [],
-      docsHref: "https://docs.openclaw.ai/web/control-ui/connect-and-pair",
+      docsHref: nucleoDocsUrl("web/control-ui/connect-and-pair"),
     });
   }
 
@@ -286,7 +287,7 @@ export function resolveLoginFailureFeedback(
     return buildFeedback(rawError, "login.failure.pairing", {
       kind: "pairing-required",
       tone: "pending",
-      docsHref: "https://docs.openclaw.ai/web/control-ui#device-pairing-first-connection",
+      docsHref: nucleoDocsUrl("web/control-ui/connect-and-pair#device-pairing-first-connection"),
       titleKey: copy.titleKey,
       summaryKey: copy.summaryKey,
       // `approve --latest` only previews the newest pending request and prints the
@@ -318,7 +319,7 @@ export function resolveLoginFailureFeedback(
     return buildFeedback(rawError, "login.failure.browserBlocked", {
       kind: "insecure-context",
       placement: "form",
-      docsHref: "https://docs.openclaw.ai/web/control-ui/connect-and-pair#insecure-http",
+      docsHref: nucleoDocsUrl("web/control-ui/connect-and-pair#insecure-http"),
       stepKeys: [],
     });
   }
@@ -326,7 +327,7 @@ export function resolveLoginFailureFeedback(
   if (shouldShowInsecureContextHint(rawError, lastErrorCode)) {
     return buildFeedback(rawError, "login.failure.insecure", {
       kind: "insecure-context",
-      docsHref: "https://docs.openclaw.ai/web/control-ui#insecure-http",
+      docsHref: nucleoDocsUrl("web/control-ui/connect-and-pair#insecure-http"),
       stepKeys: ["stepHttps", "stepAvoidDisable"],
     });
   }
@@ -337,8 +338,9 @@ export function resolveLoginFailureFeedback(
   ) {
     return buildFeedback(rawError, "login.failure.origin", {
       kind: "origin-not-allowed",
-      docsHref:
-        "https://docs.openclaw.ai/web/control-ui/development#debugging%2Ftesting%3A-dev-server-%2B-remote-gateway",
+      docsHref: nucleoDocsUrl(
+        "web/control-ui/development#debuggingtesting-dev-server--remote-gateway",
+      ),
       stepKeys: [],
       detailKeys: ["stepAllowedOrigins", "stepFullOrigin", "stepRestart"],
     });
@@ -350,8 +352,9 @@ export function resolveLoginFailureFeedback(
   ) {
     return buildFeedback(rawError, "login.failure.protocol", {
       kind: "protocol-mismatch",
-      docsHref:
-        "https://docs.openclaw.ai/web/control-ui/development#debugging%2Ftesting%3A-dev-server-%2B-remote-gateway",
+      docsHref: nucleoDocsUrl(
+        "web/control-ui/development#debuggingtesting-dev-server--remote-gateway",
+      ),
       refreshAction: { label: t("login.failure.protocol.refresh") },
       stepKeys: [
         { key: "stepDashboard", commands: ["openclaw dashboard"] },
@@ -368,7 +371,7 @@ export function resolveLoginFailureFeedback(
       kind: "trusted-proxy",
       stepKeys: ["stepSignIn", "stepNoToken"],
       detailKeys: ["stepHeaders"],
-      docsHref: "https://docs.openclaw.ai/gateway/trusted-proxy-auth",
+      docsHref: nucleoDocsUrl("gateway/trusted-proxy-auth"),
     });
   }
   if (authHintKind === "required" || authHintKind === "failed") {

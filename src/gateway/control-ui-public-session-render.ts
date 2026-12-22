@@ -8,6 +8,7 @@ import {
   DEVICE_AUTH_STORAGE_KEY_PREFIX,
 } from "../shared/control-ui-storage.js";
 import { escapeHtml } from "../shared/html-escape.js";
+import { NUCLEO_REPO_URL, nucleoDocsUrl } from "../shared/nucleo-links.js";
 import { openClawMascotStyles, renderOpenClawMascot } from "../shared/openclaw-mascot.js";
 import { openClawWordmarkSvg, openClawWordmarkTextSvg } from "../shared/openclaw-wordmark.js";
 import { PUBLIC_SESSION_COPY } from "../shared/public-session-copy.js";
@@ -21,6 +22,8 @@ import {
   projectPublicSessionItems,
   publicSessionLinkHref,
 } from "./control-ui-public-session-project.js";
+
+const NUCLEO_GETTING_STARTED_URL = nucleoDocsUrl("start/getting-started");
 
 type CopyKey = keyof typeof PUBLIC_SESSION_COPY;
 function copyText(key: CopyKey, count?: number): string {
@@ -309,7 +312,7 @@ function renderGhostFrame(heading?: string): string {
   return `<div class="app-frame" aria-hidden="true"><div class="app-rail"><i class="rail-ghost rail-ghost-large"></i><i class="rail-ghost"></i><i class="rail-ghost"></i><i class="rail-ghost"></i><i class="rail-ghost"></i><span class="rail-spacer"></span><i class="rail-ghost"></i><i class="rail-ghost"></i><i class="rail-ghost rail-ghost-avatar"></i></div><div class="app-list"><div class="list-header">${SIDEBAR_WORDMARK}</div><div class="list-rows"><i class="ghost-bar" style="width:56px;height:8px"></i>${current}${ghostRows([148, 112, 170])}<i class="ghost-bar" style="width:72px;height:8px"></i>${ghostRows([130, 160, 96, 142, 118])}<i class="ghost-bar" style="width:48px;height:8px"></i>${ghostRows([150, 108, 136, 124])}</div></div></div>`;
 }
 
-const PUBLIC_SESSION_PITCH_HTML = `<section class="colophon" aria-labelledby="openclaw-pitch"><span class="made-mark" aria-hidden="true">${LOBSTER_MARK}</span><div class="made-text"><span>${copyMarkup("madeWith")}</span><h2 id="openclaw-pitch">${copyMarkup("pitchTitle")}</h2></div><div class="made-actions"><a class="button primary" href="https://docs.openclaw.ai/start/getting-started" rel="noreferrer noopener">${copyMarkup("getStarted")}</a><a class="reader-link" href="https://docs.openclaw.ai/start/why-openclaw" rel="noreferrer noopener">${copyMarkup("whyOpenClaw")}</a></div></section>`;
+const PUBLIC_SESSION_PITCH_HTML = `<section class="colophon" aria-labelledby="openclaw-pitch"><div class="made-text"><span>${copyMarkup("madeWith")}</span><h2 id="openclaw-pitch">${copyMarkup("pitchTitle")}</h2></div><div class="made-actions"><a class="button primary" href="${NUCLEO_GETTING_STARTED_URL}" rel="noreferrer noopener">${copyMarkup("getStarted")}</a></div></section>`;
 
 // Self-contained styles use the public page's light/dark tokens and Gateway-hosted fonts.
 // The shared frame leaves the access-check content and unavailable anatomy intact.
@@ -550,14 +553,14 @@ ${PUBLIC_SESSION_READER_STYLES}
 ${
   params.unavailable
     ? `${renderGhostFrame()}<div class="page">
-<header class="topbar"><a class="brand" href="https://openclaw.ai" rel="noreferrer noopener">${openClawWordmarkSvg}${openClawWordmarkTextSvg}</a></header>
+<header class="topbar"><a class="brand" href="${NUCLEO_REPO_URL}" rel="noreferrer noopener">${openClawWordmarkSvg}${openClawWordmarkTextSvg}</a></header>
 <header class="article-head"><div class="entry-state" role="status">${renderOpenClawMascot("openclaw-mascot-shell")}
 ${entryPending ? `<div class="entry-status"><h1>${copyMarkup("loadingConversation")}</h1><p class="intro">${copyMarkup("checkingAccess")}</p></div>` : ""}
 <div class="entry-result"><h1 dir="auto">${copyMarkup("unavailableTitle")}</h1><p class="intro">${copyMarkup("unavailable")}</p></div>
 <div class="entry-actions">${entryPending ? `<button class="button primary" type="button" data-public-reload>${copyMarkup("reload")}</button>` : ""}${entryLink}</div></div></header>
 ${truncated ? '<aside class="notice">' + copyMarkup("omittedHistory") + "</aside>" : ""}${navigation}${navigation}</div>`
     : `${renderGhostFrame(heading)}
-<header class="reader-topbar"><a class="brand" href="https://openclaw.ai" rel="noreferrer noopener">${openClawWordmarkSvg}</a><div class="reader-title"><b data-public-title dir="auto">${heading}</b>${badge}${state}</div><div class="reader-actions"><a class="reader-link reader-why" href="https://docs.openclaw.ai/start/why-openclaw" rel="noreferrer noopener">${copyMarkup("whyOpenClaw")}</a>${entryLink}<a class="button primary" href="https://docs.openclaw.ai/start/getting-started" rel="noreferrer noopener">${copyMarkup("getStarted")}</a></div></header>
+<header class="reader-topbar"><a class="brand" href="${NUCLEO_REPO_URL}" rel="noreferrer noopener">${openClawWordmarkSvg}</a><div class="reader-title"><b data-public-title dir="auto">${heading}</b>${badge}${state}</div><div class="reader-actions">${entryLink}<a class="button primary" href="${NUCLEO_GETTING_STARTED_URL}" rel="noreferrer noopener">${copyMarkup("getStarted")}</a></div></header>
 <div class="reader-main"><div class="page"><header class="article-head"><h1 dir="auto">${heading}</h1>${state}${badge}</header>
 ${truncated ? '<aside class="notice">' + copyMarkup("omittedHistory") + "</aside>" : ""}${navigation}
 <section class="transcript" ${copyLabel("conversation")}>${rows.length ? rows.join("\n") : `<p class="empty">${copyMarkup(isLatest ? "emptyLive" : "emptyPage")}</p>`}</section>

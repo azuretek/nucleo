@@ -837,7 +837,7 @@ describe("renderUpdates", () => {
               status === "fallback"
                 ? {
                     status,
-                    fallbackUrl: "https://github.com/openclaw/openclaw/issues/new?title=update",
+                    fallbackUrl: "https://github.com/azuretek/nucleo/issues/new?title=update",
                     message: "gh is not authenticated",
                   }
                 : { status, message: "GitHub issue submission may have completed." },

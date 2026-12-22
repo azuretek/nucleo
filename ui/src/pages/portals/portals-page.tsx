@@ -30,6 +30,7 @@ import {
   portalPinKey,
   portalSidebarEntry,
 } from "../../lib/portals/portal-directory.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
 import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
 import { listen } from "../../lib/reactive/listener.ts";
@@ -671,7 +672,7 @@ export function PortalContent(props: { model: PortalsModel; mobile?: boolean }) 
                   wide={Boolean(headerPortal())}
                   title={headerPortal()?.title}
                   subtitle={headerSubtitle()}
-                  docsUrl={headerPortal() ? undefined : "https://docs.openclaw.ai/gateway/portals"}
+                  docsUrl={headerPortal() ? undefined : nucleoDocsUrl("gateway/portals")}
                 />
               </Show>
               <PortalReadiness model={props.model} readReady={readReady}>

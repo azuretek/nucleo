@@ -20,12 +20,17 @@ import {
   type ClientIdentity,
   type NucleoIdentity,
 } from "../../lib/product-identity.ts";
-import { COMMUNITY_DISCORD_URL, OFFICIAL_SUPPORT_URL } from "../../lib/product-links.ts";
+import {
+  NUCLEO_RELEASES_URL,
+  NUCLEO_REPO_URL,
+  OFFICIAL_SUPPORT_URL,
+} from "../../lib/product-links.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { formatDateTimeMs } from "../../lib/reactive/format.ts";
 import { t } from "../../lib/reactive/i18n.ts";
-import { themeBrandingProjection } from "../../lib/reactive/theme-branding.ts";
 import "../../styles/about.css";
 import "../../styles/settings.css";
+import { themeBrandingProjection } from "../../lib/reactive/theme-branding.ts";
 
 registerAboutEnglish();
 
@@ -52,6 +57,7 @@ type AboutLink = { href: string; labelKey: string } & (
   | { kind: "icon"; name: IconName }
   | { kind: "brand"; name: BrandIconName }
 );
+// Núcleo's own resources only; nothing here sends anyone to OpenClaw.
 const ABOUT_LINKS: readonly AboutLink[] = [
   {
     href: OFFICIAL_SUPPORT_URL,
@@ -59,43 +65,14 @@ const ABOUT_LINKS: readonly AboutLink[] = [
     name: "messageSquare",
     labelKey: "aboutPage.linkSupport",
   },
-  { href: "https://docs.openclaw.ai", kind: "icon", name: "book", labelKey: "aboutPage.linkDocs" },
+  { href: nucleoDocsUrl(), kind: "icon", name: "book", labelKey: "aboutPage.linkDocs" },
   {
-    href: "https://docs.openclaw.ai/releases",
+    href: NUCLEO_RELEASES_URL,
     kind: "icon",
     name: "scrollText",
     labelKey: "aboutPage.linkChangelog",
   },
-  { href: "https://openclaw.ai", kind: "icon", name: "globe", labelKey: "aboutPage.linkWebsite" },
-  {
-    href: "https://github.com/openclaw/openclaw",
-    kind: "brand",
-    name: "github",
-    labelKey: "aboutPage.linkGitHub",
-  },
-  {
-    href: COMMUNITY_DISCORD_URL,
-    kind: "brand",
-    name: "discord",
-    labelKey: "aboutPage.linkDiscord",
-  },
-  { href: "https://x.com/openclaw", kind: "brand", name: "x", labelKey: "aboutPage.linkX" },
-];
-
-// Ours first. The OpenClaw links below stay, because it is the release Núcleo runs.
-const NUCLEO_LINKS: readonly AboutLink[] = [
-  {
-    href: "https://github.com/azuretek/nucleo",
-    kind: "brand",
-    name: "github",
-    labelKey: "aboutPage.linkNucleoGitHub",
-  },
-  {
-    href: "https://github.com/azuretek/nucleo/releases",
-    kind: "icon",
-    name: "scrollText",
-    labelKey: "aboutPage.linkNucleoReleases",
-  },
+  { href: NUCLEO_REPO_URL, kind: "brand", name: "github", labelKey: "aboutPage.linkGitHub" },
 ];
 
 /** The rows in display order: the client, our web app, our gateway, then the OpenClaw release. */
@@ -302,11 +279,6 @@ export function AboutView(props: AboutProps) {
           {(row) => <BuildRow title={row.title} label={row.label} build={row.build} />}
         </For>
       </SettingsGroup>
-      <nav aria-label={t("aboutPage.ourLinksLabel")}>
-        <SettingsGroup>
-          <For each={NUCLEO_LINKS}>{(link) => <AboutLinkRow link={link} />}</For>
-        </SettingsGroup>
-      </nav>
       <Show when={branding.read().communityLinks}>
         <nav aria-label={t("aboutPage.linksLabel")}>
           <SettingsGroup>

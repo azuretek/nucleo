@@ -65,7 +65,7 @@ function render(
 
 beforeEach(() => i18n.setLocale("en"));
 
-it("names Núcleo in a browser, our links ahead of OpenClaw's, and keeps the license", () => {
+it("names Núcleo in a browser, links only to Núcleo, and keeps the license", () => {
   const { container, query, props, update } = render({ clawdWaving: true });
   const identity = query(".about-identity");
   expect(identity?.querySelector(".about-identity__name")?.textContent).toBe("Núcleo");
@@ -84,15 +84,10 @@ it("names Núcleo in a browser, our links ahead of OpenClaw's, and keeps the lic
     container.querySelectorAll<HTMLAnchorElement>("nav a.settings-row--nav"),
   );
   expect(links.map((link) => link.getAttribute("href"))).toEqual([
-    "https://github.com/azuretek/nucleo",
+    "https://github.com/azuretek/nucleo/issues/new/choose",
+    "https://github.com/azuretek/nucleo/blob/main/docs/index.md",
     "https://github.com/azuretek/nucleo/releases",
-    "https://community.openclaw.ai/",
-    "https://docs.openclaw.ai",
-    "https://docs.openclaw.ai/releases",
-    "https://openclaw.ai",
-    "https://github.com/openclaw/openclaw",
-    "https://openclaw.ai/discord?from=openclaw-app-community",
-    "https://x.com/openclaw",
+    "https://github.com/azuretek/nucleo",
   ]);
   for (const link of links) {
     expect(link.getAttribute("target")).toBe("_blank");

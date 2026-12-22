@@ -567,13 +567,6 @@ const startupEnglish = {
     retry: "Retry",
     stylesFailed: "Styles failed to load, so the page may look broken.",
   },
-  communityInvite: {
-    title: "Pull up a chair.",
-    body: "There’s a place for you in the AI future. Join the Community on Discord.",
-    joinDiscord: "Join Discord",
-    dismissForever: "Dismiss and don't show again",
-    dismissFailed: "Invitation dismissed, but your preference couldn't be saved.",
-  },
   updates: {
     campaign: {
       countdown: "Updating in {time}",

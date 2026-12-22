@@ -1,3 +1,4 @@
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 export function channelDocsUrl(channelId: string): string {
-  return `https://docs.openclaw.ai/channels/${encodeURIComponent(channelId)}`;
+  return nucleoDocsUrl(`channels/${encodeURIComponent(channelId)}`);
 }

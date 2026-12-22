@@ -133,7 +133,7 @@ it.each([
   },
 );
 
-const prAttributionLabel = "Add OpenClaw attribution to pull requests";
+const prAttributionLabel = "Add Núcleo attribution to pull requests";
 function attributionToggle(page: ParentNode) {
   return [...page.querySelectorAll<HTMLInputElement>('input[role="switch"]')].find((input) => {
     // Setting IDs contain dots, so name the label by attribute rather than as a CSS ID.

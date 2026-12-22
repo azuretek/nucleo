@@ -21,6 +21,7 @@ import {
 } from "../../lib/config/config-state-model.ts";
 import { formatUiError } from "../../lib/format-error.ts";
 import { GatewayPageBinding, type GatewayPageChange } from "../../lib/gateway-page-binding.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { projectGateway } from "../../lib/reactive/application.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
 import { projectChannels, projectRuntimeConfig } from "../../lib/reactive/domain-capabilities.ts";
@@ -54,7 +55,7 @@ import { createChannelSetup } from "./wizard-setup.ts";
 registerRouteSubtitlesEnglish();
 
 const CHANNEL_PAIRING_POLL_INTERVAL_MS = 30_000;
-const CHANNELS_DOCS_URL = "https://docs.openclaw.ai/channels";
+const CHANNELS_DOCS_URL = nucleoDocsUrl("channels");
 
 export function ChannelsPage() {
   const context = useApplication();

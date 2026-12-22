@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 /** Prepares and submits bounded issue content to openclaw/openclaw. */
 import { createHash } from "node:crypto";
+import { NUCLEO_REPO_SLUG, NUCLEO_REPO_URL } from "../shared/nucleo-links.js";
 import { truncateUtf8Prefix } from "../utils/utf8-truncate.js";
 
 export type PreparedGithubIssue = ReturnType<typeof prepareGithubIssue>;
@@ -56,8 +57,9 @@ export type GithubIssueSubmitHooks = GithubIssueReconcileHooks & {
   beforeIssueCreate?: () => Promise<() => undefined> | (() => undefined);
 };
 
-const GITHUB_REPOSITORY = "github.com/openclaw/openclaw";
-const GITHUB_REPOSITORY_ISSUES_API = "repos/openclaw/openclaw/issues";
+// Reports go to Núcleo, whose users file them; never to OpenClaw's tracker.
+const GITHUB_REPOSITORY = `github.com/${NUCLEO_REPO_SLUG}`;
+const GITHUB_REPOSITORY_ISSUES_API = `repos/${NUCLEO_REPO_SLUG}/issues`;
 const GITHUB_ISSUE_CREATE_TIMEOUT_MS = 30_000;
 const GITHUB_OUTPUT_MAX_BYTES = 1024 * 1024;
 const GITHUB_ISSUE_BODY_MAX_BYTES = 20_000;
@@ -82,7 +84,7 @@ function prepareGithubIssueBrowserFallback(
   body: string,
 ): GithubIssueBrowserFallback {
   const query = new URLSearchParams({ body, title });
-  const url = `https://github.com/openclaw/openclaw/issues/new?${query.toString()}`;
+  const url = `${NUCLEO_REPO_URL}/issues/new?${query.toString()}`;
   if (Buffer.byteLength(url, "utf8") > GITHUB_PREFILL_URL_MAX_BYTES) {
     return { reason: "url-too-long", status: "unavailable" };
   }

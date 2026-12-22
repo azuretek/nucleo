@@ -160,7 +160,7 @@ describe("login gate failure recovery", () => {
     expectText(element, "failure-steps").toMatch(/trusted proxy or Tailscale/iu);
     expectText(element, "failure-steps").toMatch(/shared Gateway token or password/iu);
     expect(part(element, "failure-docs").getAttribute("href")).toBe(
-      "https://docs.openclaw.ai/gateway/operator-scopes",
+      "https://github.com/azuretek/nucleo/blob/main/docs/gateway/operator-scopes.md",
     );
   });
 
@@ -177,7 +177,7 @@ describe("login gate failure recovery", () => {
     expect(failure.querySelectorAll(".login-gate__failure-steps code")).toHaveLength(0);
     expect(steps).toContain("Open OpenClaw through the sign-in proxy");
     expect(part(failure, "failure-docs").getAttribute("href")).toBe(
-      "https://docs.openclaw.ai/gateway/trusted-proxy-auth",
+      "https://github.com/azuretek/nucleo/blob/main/docs/gateway/trusted-proxy-auth.md",
     );
     const details = failure.querySelector<HTMLDetailsElement>(".login-gate__failure-detail");
     expect(details?.open).toBe(false);
@@ -212,7 +212,7 @@ describe("login gate failure recovery", () => {
     expect(details?.textContent).toContain("users.setRole");
     expectText(failure, "failure-steps").not.toMatch(/users.list|users.setRole/u);
     expect(part(failure, "failure-docs").getAttribute("href")).toBe(
-      "https://docs.openclaw.ai/gateway/operator-scopes#named-operator-roles",
+      "https://github.com/azuretek/nucleo/blob/main/docs/gateway/operator-scopes.md#named-operator-roles",
     );
     expect(failure.textContent).not.toMatch(/openclaw gateway run|Gateway unreachable/u);
     expectText(failure, "failure-steps").toContain(

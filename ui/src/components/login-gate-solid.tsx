@@ -25,6 +25,7 @@ import { formatGatewayHost } from "../lib/gateway-host.ts";
 import "../lib/toast-host.tsx";
 import { classifyGatewaySecret } from "../lib/gateway-secret-shape.ts";
 import { clearCompositionEnd, isComposingKeyboardEvent, recordCompositionEnd } from "../lib/ime.ts";
+import { nucleoDocsUrl } from "../lib/product-links.ts";
 import { registerEnglishCatalog, t } from "../lib/reactive/i18n.ts";
 import { listen } from "../lib/reactive/listener.ts";
 import { useVisiblePoll } from "../lib/reactive/visible-poll.ts";
@@ -39,8 +40,8 @@ import {
 import { ConnectCommand } from "./solid/connect-command.tsx";
 import { Icon, type IconName } from "./solid/icon.tsx";
 import { LazyViewError } from "./solid/lazy-view-error.tsx";
-import { ThemeBrandIcon } from "./theme-brand-icon.tsx";
 import "./tooltip.ts";
+import { ThemeBrandIcon } from "./theme-brand-icon.tsx";
 
 registerEnglishCatalog(registerLoginEnglish);
 
@@ -420,7 +421,7 @@ function FormBody(props: ViewProps & { feedback: LoginFailureFeedback | null }) 
           <div class="login-gate__docs">
             <a
               class="session-link"
-              href="https://docs.openclaw.ai/web/dashboard"
+              href={nucleoDocsUrl("web/dashboard")}
               target={EXTERNAL_LINK_TARGET}
               rel={buildExternalLinkRel()}
             >

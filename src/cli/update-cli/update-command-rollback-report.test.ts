@@ -194,7 +194,7 @@ describe("interactive report actions", () => {
     Object.assign(f.prepared, {
       browserFallback: {
         status: "available",
-        url: "https://github.com/openclaw/openclaw/issues/new",
+        url: "https://github.com/azuretek/nucleo/issues/new",
       },
     });
     mocks.select.mockImplementation(async () => actions.shift() ?? "dismiss");
@@ -212,7 +212,7 @@ describe("interactive report actions", () => {
   });
   it.each([
     { status: "pending" },
-    { status: "fallback", fallbackUrl: "https://github.com/openclaw/openclaw/issues/new" },
+    { status: "fallback", fallbackUrl: "https://github.com/azuretek/nucleo/issues/new" },
   ] as const)("renders $status guidance without unsolicited browser navigation", async (result) => {
     const run = action();
     const message = "Report outcome details";

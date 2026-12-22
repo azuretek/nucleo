@@ -205,7 +205,9 @@ describe("Cloud environments", () => {
           await waitText(() => page, "No cloud devices yet");
           expect(page.textContent).not.toContain("Loading");
           expect(
-            page.querySelector('a[href="https://docs.openclaw.ai/gateway/cloud-workers"]'),
+            page.querySelector(
+              'a[href="https://github.com/azuretek/nucleo/blob/main/docs/gateway/cloud-workers.md"]',
+            ),
           ).not.toBeNull();
         }
         expect(page.textContent).toContain("Advanced");

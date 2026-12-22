@@ -33,6 +33,7 @@ import {
 import { registerSettingsEnglish } from "../../i18n/locales/en-settings.ts";
 import { formatUiError } from "../../lib/format-error.ts";
 import { formatByteSize, formatDateTimeMs } from "../../lib/format.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
 import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
 import { liveValue } from "../../lib/reactive/live-value.ts";
@@ -503,9 +504,7 @@ export function SessionStorageSettings(props: SettingsProps) {
             </>
           </SettingsSection>
           <p class="settings-page__intro">{t("configView.sessionStorage.backupHint")}</p>
-          <LearnMoreLink
-            url={"https://docs.openclaw.ai/gateway/config-agents/sessions#cold-storage"}
-          />
+          <LearnMoreLink url={nucleoDocsUrl("gateway/config-agents/sessions#cold-storage")} />
           <BackupsSettings />
         </div>
       </SettingsPage>

@@ -304,7 +304,8 @@ suite.define(() => {
         expect(dialogBox?.width).toBeLessThanOrEqual(390);
         await captureUiProof(page, "01-mobile-access-selection.png");
 
-        const helpDocumentUrl = "https://docs.openclaw.ai/channels/pairing";
+        const helpDocumentUrl =
+          "https://github.com/azuretek/nucleo/blob/main/docs/channels/pairing.md";
         const helpUrl = `${helpDocumentUrl}#pair-from-the-control-ui-recommended`;
         // This mocked scenario owns navigation, not docs-site availability. Context
         // routing also covers the popup's first request, which page routing misses.
