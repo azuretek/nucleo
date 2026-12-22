@@ -196,6 +196,9 @@ export function createChatPaneView(runtime: ChatPaneRuntime) {
     runtime.chatState.commitRender();
     if (runtime.ownsRouteComposer && runtime.transcript.isPositionSettled) {
       finishBootFrame("transcript");
+      if (runtime.foregroundTranscriptReady) {
+        runtime.context.connectionBootstrap.transcriptDrawn();
+      }
     }
     if (runtime.presented && runtime.presentation.documentVisible) {
       notifyRenderLifecycleForTest(runtime.element, "commit");

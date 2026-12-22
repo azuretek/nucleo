@@ -184,7 +184,7 @@ describe("connection bootstrap coordinator", () => {
 });
 
 describe("sidebar hold", () => {
-  it("holds the sidebar until the opened chat's transcript is ready and painted", async () => {
+  it("holds the sidebar until the opened chat's transcript is drawn and painted", async () => {
     const coordinator = createConnectionBootstrapCoordinator();
     const client = {};
     const owner = {};
@@ -198,8 +198,14 @@ describe("sidebar hold", () => {
     expect(released).not.toHaveBeenCalled();
     expect(coordinator.sidebarHeld).toBe(true);
     coordinator.setForegroundPane(owner, { sessionKey: "agent:main:opened", client, ready: true });
-    coordinator.setForegroundPane(owner, { sessionKey: "agent:main:opened", client, ready: true });
-    // Released only after the frame that paints the transcript.
+    // A committed history whose rows are not laid out yet keeps the hold.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 20);
+    });
+    expect(released).not.toHaveBeenCalled();
+    coordinator.transcriptDrawn();
+    coordinator.transcriptDrawn();
+    // Released only after the frame that paints the drawn rows.
     expect(released).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(released).toHaveBeenCalledOnce());
     expect(coordinator.sidebarHeld).toBe(false);

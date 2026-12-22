@@ -142,6 +142,16 @@ export function createConnectionBootstrapCoordinator() {
     releaseSidebar(this: void) {
       releaseSidebar();
     },
+    /**
+     * The route's pane has drawn its ready transcript. Ready alone means the history is
+     * committed, which can be seconds before its rows are laid out on a slow device; the
+     * sidebar follows the paint of the drawn rows.
+     */
+    transcriptDrawn(this: void) {
+      if (sidebarHeld) {
+        afterPaint(releaseSidebar);
+      }
+    },
     get sidebarHeld() {
       return sidebarHeld;
     },
@@ -163,11 +173,6 @@ export function createConnectionBootstrapCoordinator() {
     ) {
       if (state && (foregroundRoute === undefined || state.sessionKey === foregroundRoute)) {
         foregroundPane = { owner, ...state };
-        if (state.ready && sidebarHeld) {
-          // Ready means committed; release after the transcript paints so the sidebar's
-          // render does not land between the commit and the first bubble.
-          afterPaint(releaseSidebar);
-        }
       } else if (!state && foregroundPane?.owner === owner) {
         foregroundPane = undefined;
       }

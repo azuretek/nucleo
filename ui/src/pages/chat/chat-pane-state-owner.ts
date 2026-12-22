@@ -307,6 +307,13 @@ export abstract class ChatPaneStateOwner {
     const phase = getChatHistoryLoadState(this.state).phase;
     return phase === "committed" || phase === "failed";
   }
+  /** Ready for the foreground: established history stays authoritative during live-event reconciliation. */
+  get foregroundTranscriptReady(): boolean {
+    return Boolean(
+      this.state &&
+      (this.transcriptReady || getAcceptedChatHistorySession(this.state) !== undefined),
+    );
+  }
   protected readonly synchronizeForegroundTranscript = () => {
     this.context?.connectionBootstrap.setForegroundPane(
       this,
@@ -318,8 +325,7 @@ export abstract class ChatPaneStateOwner {
         ? {
             sessionKey: resolveChatSnapshotKey(this.state, { sessionKey: this.state.sessionKey }),
             client: this.state.client,
-            // Established history stays authoritative during live-event reconciliation.
-            ready: this.transcriptReady || getAcceptedChatHistorySession(this.state) !== undefined,
+            ready: this.foregroundTranscriptReady,
           }
         : null,
     );
