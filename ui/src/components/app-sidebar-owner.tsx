@@ -53,7 +53,6 @@ import { GatewaySidebarSkeleton } from "./solid/gateway-connection-view.tsx";
 import { GatewayStatus } from "./solid/gateway-status.tsx";
 import { Icon } from "./solid/icon.tsx";
 import { PanelRefreshStatus } from "./solid/panel-refresh-status.tsx";
-import { SidebarCommunityInvite } from "./solid/sidebar-community-invite.tsx";
 
 const SidebarAgentRoster = lazy(() => import("./sidebar-agent-roster.tsx"), {
   export: "SidebarAgentRoster",
@@ -660,18 +659,6 @@ export class AppSidebarOwner extends AppSidebarSessionNavigationElement implemen
                   </div>
                 </openclaw-tooltip>
               </div>
-            </Show>
-            <Show
-              when={
-                this.context.theme.branding.communityLinks &&
-                this.context.config.current.communityInvite &&
-                this.communityInviteAllowed
-              }
-            >
-              <SidebarCommunityInvite
-                mode={this.context.theme.resolvedMode}
-                onDismiss={() => this.navigationViewElements.get(this.navigationView)?.focus()}
-              />
             </Show>
           </div>
           {menus}

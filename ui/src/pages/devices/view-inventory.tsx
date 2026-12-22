@@ -29,6 +29,7 @@ import {
 } from "../../lib/nodes/inventory.ts";
 import type { InventoryRemovalRequest } from "../../lib/nodes/page-operations.ts";
 import { prettifyPlatform } from "../../lib/platform-label.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { t, registerEnglishCatalog } from "../../lib/reactive/i18n.ts";
 import { accessPageHref } from "../access/access-location.ts";
 import { CapabilityList } from "./capability-list.tsx";
@@ -215,18 +216,17 @@ function backgroundStopRecovery(clientId: string | undefined) {
     case GATEWAY_CLIENT_IDS.NODE_HOST:
       return {
         instructions: t("devices.inventory.backgroundStopUpdateCli"),
-        docsUrl:
-          "https://docs.openclaw.ai/install/updating/automatic-updates#headless-node-updates",
+        docsUrl: nucleoDocsUrl("install/updating/automatic-updates#headless-node-updates"),
       };
     case GATEWAY_CLIENT_IDS.MACOS_APP:
       return {
         instructions: t("devices.inventory.backgroundStopUpdateMac"),
-        docsUrl: "https://docs.openclaw.ai/platforms/macos#updates",
+        docsUrl: nucleoDocsUrl("platforms/macos#updates"),
       };
     default:
       return {
         instructions: t("devices.inventory.backgroundStopUpdateOther"),
-        docsUrl: "https://docs.openclaw.ai/install/updating",
+        docsUrl: nucleoDocsUrl("install/updating"),
       };
   }
 }

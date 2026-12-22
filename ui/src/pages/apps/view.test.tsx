@@ -3,28 +3,20 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { i18n } from "../../i18n/index.ts";
 import { mountSolid } from "../../test-helpers/mount-solid.ts";
-import { buildMacGatewayLaunchUrl } from "./gateway-launch.ts";
 import { Apps } from "./view.tsx";
 
+// Chela for the phone and the desktop, the Chrome extension and ClawHub, then Núcleo's own support
+// and docs. No store listing, download or community link goes to OpenClaw.
 const EXPECTED_EXTERNAL_HREFS = [
-  "https://apps.apple.com/app/openclaw-ai-that-does-things/id6780396132",
-  "https://docs.openclaw.ai/platforms/ios",
-  "https://play.google.com/store/apps/details?id=ai.openclaw.app",
-  ...["android", "ios", "android"].map((os) => `https://docs.openclaw.ai/platforms/${os}`),
-  "https://github.com/openclaw/openclaw/releases",
-  "https://docs.openclaw.ai/platforms/macos",
-  "https://github.com/openclaw/openclaw-windows-node/releases/latest",
-  "https://docs.openclaw.ai/platforms/windows",
-  "https://github.com/openclaw/openclaw/releases",
-  "https://docs.openclaw.ai/platforms/linux",
+  "https://github.com/azuretek/chela",
+  "https://github.com/azuretek/chela/releases",
+  "https://github.com/azuretek/chela/releases",
+  "https://github.com/azuretek/chela/releases",
   "https://chromewebstore.google.com/detail/openclaw/kcdjddhmeafeomebliikmbpblkmkfoig",
-  "https://docs.openclaw.ai/tools/chrome-extension",
-  ...[
-    "clawhub.ai",
-    "community.openclaw.ai/",
-    "openclaw.ai/discord?from=openclaw-app-community",
-    "docs.openclaw.ai",
-  ].map((host) => `https://${host}`),
+  "https://github.com/azuretek/nucleo/blob/main/docs/tools/chrome-extension.md",
+  "https://clawhub.ai",
+  "https://github.com/azuretek/nucleo/issues/new/choose",
+  "https://github.com/azuretek/nucleo/blob/main/docs/index.md",
 ];
 
 beforeEach(() => i18n.setLocale("en"));
@@ -44,6 +36,29 @@ it("renders every external link in order with safe target and rel", () => {
   }
 });
 
+it("offers Chela on every desktop, and no app Núcleo does not ship", () => {
+  const container = renderIntoContainer();
+  const titles = [...container.querySelectorAll(".apps-card__title")].map(
+    (title) => title.textContent,
+  );
+  expect(titles).toEqual([
+    "iPhone",
+    "macOS",
+    "Windows",
+    "Linux",
+    "Chrome extension",
+    "Plugins and ClawHub",
+  ]);
+  for (const name of ["macOS", "Windows", "Linux"]) {
+    const card = [...container.querySelectorAll(".apps-card")].find(
+      (candidate) => candidate.querySelector("h3")?.textContent === name,
+    );
+    expect(card?.querySelector("a")?.textContent?.trim()).toBe("Download Chela");
+  }
+  expect(container.textContent).not.toMatch(/Discord|App Store|Google Play|Wear OS|Apple Watch/u);
+  expect(container.querySelector("a[href^='openclaw:']")).toBeNull();
+});
+
 it("navigates to the in-app Plugins hub from the plugins card", () => {
   const onNavigate = vi.fn();
   const container = renderIntoContainer({ onNavigate });
@@ -51,22 +66,6 @@ it("navigates to the in-app Plugins hub from the plugins card", () => {
   expect(buttons).toMatchObject([{ textContent: expect.stringContaining("Open plugins") }]);
   buttons[0]?.click();
   expect(onNavigate).toHaveBeenCalledExactlyOnceWith("plugins");
-});
-
-it("opens the connected Gateway in the Mac app without losing the download option", () => {
-  const container = renderIntoContainer({
-    macGatewayLaunchUrl: buildMacGatewayLaunchUrl("wss://research.example:8443/assistant"),
-  });
-  const launch = container.querySelector<HTMLAnchorElement>("a[href^='openclaw:']");
-  expect(launch?.textContent?.trim()).toBe("Open in Mac app");
-  expect(launch?.href).toBe(
-    "openclaw://gateway/add?url=https%3A%2F%2Fresearch.example%3A8443%2Fassistant",
-  );
-  expect(launch?.getAttribute("target")).toBeNull();
-  const card = launch?.closest(".apps-card");
-  expect(card?.querySelector("h3")?.textContent).toBe("macOS");
-  const download = card?.querySelector("a[href='https://github.com/openclaw/openclaw/releases']");
-  expect(download?.textContent?.trim()).toBe("Download");
 });
 
 it("offers device pairing from the phone section only when permitted", () => {
@@ -82,7 +81,7 @@ it("offers device pairing from the phone section only when permitted", () => {
 it("renders decorative lazy card art with a per-theme variant for every card", () => {
   const images = Array.from(renderIntoContainer().querySelectorAll(".apps-card__art img"));
   expect(images.map((image) => ["alt", "loading"].map((name) => image.getAttribute(name)))).toEqual(
-    Array.from({ length: 18 }, () => ["", "lazy"]),
+    Array.from({ length: 12 }, () => ["", "lazy"]),
   );
   const sources = (theme: string) =>
     images
@@ -90,7 +89,7 @@ it("renders decorative lazy card art with a per-theme variant for every card", (
       .map((image) => image.getAttribute("src"));
   const lightSrcs = sources("light");
   expect(lightSrcs).toEqual(
-    Array.from({ length: 9 }, () => expect.stringMatching(/^\/app-art\/[a-z-]+\.webp$/)),
+    Array.from({ length: 6 }, () => expect.stringMatching(/^\/app-art\/[a-z-]+\.webp$/)),
   );
   expect(sources("dark")).toEqual(lightSrcs.map((src) => src?.replace(/\.webp$/, "-dark.webp")));
 });

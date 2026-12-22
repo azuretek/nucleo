@@ -2,7 +2,8 @@ import { currentThemeBranding } from "../app/theme-branding.ts";
 import { buildExternalLinkRel, EXTERNAL_LINK_TARGET } from "../lib/external-link.ts";
 import { openExternalUrlSafe } from "../lib/open-external-url.ts";
 import {
-  COMMUNITY_DISCORD_URL,
+  NUCLEO_RELEASES_URL,
+  nucleoDocsUrl,
   OFFICIAL_SUPPORT_URL,
   SUGGEST_FEATURE_URL,
 } from "../lib/product-links.ts";
@@ -11,23 +12,21 @@ import { renderSidebarMenuAction } from "./app-sidebar-dropdown.tsx";
 import type { IconName } from "./icon-data.ts";
 import type { MenuItem } from "./solid/menu.tsx";
 
-// External rows of the footer identity menu. Docs-first: public docs pages over
-// raw GitHub, matching the ClawSweeper docs-link policy for user-facing copy.
+// External rows of the footer identity menu: Núcleo's docs, support, feature form and releases.
 const IDENTITY_MENU_LINKS: ReadonlyArray<{
   href: string;
   icon: IconName;
   labelKey: string;
 }> = [
-  { href: "https://docs.openclaw.ai", icon: "book", labelKey: "common.docs" },
+  { href: nucleoDocsUrl(), icon: "book", labelKey: "common.docs" },
   {
     href: OFFICIAL_SUPPORT_URL,
     icon: "messageSquare",
     labelKey: "agentChip.getHelp",
   },
-  { href: COMMUNITY_DISCORD_URL, icon: "users", labelKey: "agentChip.discord" },
   { href: SUGGEST_FEATURE_URL, icon: "messageSquarePlus", labelKey: "common.suggestFeature" },
   {
-    href: "https://docs.openclaw.ai/releases",
+    href: NUCLEO_RELEASES_URL,
     icon: "scrollText",
     labelKey: "agentChip.viewChangelog",
   },

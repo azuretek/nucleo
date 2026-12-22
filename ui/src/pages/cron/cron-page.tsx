@@ -7,6 +7,7 @@ import { AutomationsFilter } from "../../components/app-sidebar-automations-filt
 import { createCronInventory } from "../../components/app-sidebar-automations.tsx";
 import { HubPageHeader } from "../../components/solid/hub-page-header.tsx";
 import { SettingsWorkspace } from "../../components/solid/settings-workspace.tsx";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { profileDirectory } from "../../lib/profile-directory.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
 import { i18nRevision } from "../../lib/reactive/i18n.ts";
@@ -86,7 +87,7 @@ export function CronPageContent(props: { page: ReturnType<typeof createCronPage>
       <Show when={listsJobs}>
         <HubPageHeader
           active="cron"
-          docsUrl="https://docs.openclaw.ai/automation/cron-jobs"
+          docsUrl={nucleoDocsUrl("automation/cron-jobs")}
           actions={
             <>
               <AgentScopeControl

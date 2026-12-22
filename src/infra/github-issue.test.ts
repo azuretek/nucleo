@@ -18,7 +18,7 @@ vi.mock("node:child_process", async () => {
 
 const authSuccess = cliResult({ started: true, status: 0 });
 const unknownOutcome = { reason: "creation-outcome-unknown", status: "outcome-unknown" };
-const issueUrl = (id: number) => `https://github.com/openclaw/openclaw/issues/${id}`;
+const issueUrl = (id: number) => `https://github.com/azuretek/nucleo/issues/${id}`;
 const created = (id: number) => ({ status: "created", url: issueUrl(id) });
 const issue = prepareGithubIssue({ body: "sanitized report", title: "Support report" });
 
@@ -112,8 +112,8 @@ it("reconciles a persisted attempt without creating another issue", async () => 
 const rejected = "HTTP/1.1 200 Connection established\r\n\r\nHTTP/2.0 403 Forbidden\r\n\r\n{}";
 const malformedUrls = [
   "javascript:alert(1)",
-  "https://github.com.evil.example/openclaw/openclaw/issues/123",
-  "https://github.com/openclaw/openclaw/issues/123?token=secret",
+  "https://github.com.evil.example/azuretek/nucleo/issues/123",
+  "https://github.com/azuretek/nucleo/issues/123?token=secret",
 ];
 it.each([
   ["HTTP rejection", cliOutput(rejected, 1), undefined, fallback("transport-unavailable")],

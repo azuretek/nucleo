@@ -29,6 +29,7 @@ import { SettingsWorkspace } from "../../components/solid/settings-workspace.tsx
 import { registerAppsEnglish } from "../../i18n/locales/en-apps.ts";
 import { registerSettingsEnglish } from "../../i18n/locales/en-settings.ts";
 import { formatUiError } from "../../lib/format-error.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { projectNativeDeviceSettings } from "../../lib/reactive/application-native.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
 import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
@@ -38,8 +39,8 @@ import {
   retainCookieSyncEdits,
   settleCookieSyncEdit,
 } from "./cookie-sync-edits.ts";
-import { LaunchAtLoginSetting } from "./launch-at-login-setting.tsx";
 import "./device.css";
+import { LaunchAtLoginSetting } from "./launch-at-login-setting.tsx";
 
 registerEnglishCatalog(registerAppsEnglish);
 registerEnglishCatalog(registerSettingsEnglish);
@@ -258,7 +259,7 @@ export function DevicePage() {
                   >
                     {t("appsPage.ctaChromeWebStore")}
                   </a>
-                  <LearnMoreLink url="https://docs.openclaw.ai/tools/chrome-extension" />
+                  <LearnMoreLink url={nucleoDocsUrl("tools/chrome-extension")} />
                 </div>
               </div>
             }
@@ -661,7 +662,7 @@ export function DevicePage() {
                 : "configPage.deviceSettings.introIos",
             )}{" "}
             <LearnMoreLink
-              url={`https://docs.openclaw.ai/platforms/${snapshot()?.device.platform ?? "macos"}`}
+              url={nucleoDocsUrl(`platforms/${snapshot()?.device.platform ?? "macos"}`)}
             />
           </>
         }

@@ -18,6 +18,7 @@ import { registerPluginManagementEnglish } from "../../i18n/locales/en-plugin-ma
 import { registerRouteSubtitlesEnglish } from "../../i18n/locales/en-route-subtitles.ts";
 import { registerSettingsEnglish } from "../../i18n/locales/en-settings.ts";
 import type { PluginCatalogItem } from "../../lib/plugins/index.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { t, registerEnglishCatalog } from "../../lib/reactive/i18n.ts";
 import { memoryAddonPresentations } from "./memory-addon-presentation.ts";
 import {
@@ -174,7 +175,7 @@ type MemoryViewProps = {
 
 const MEMORY_PANEL_ID = "memory-settings-panel";
 
-const MEMORY_DOCS_URL = "https://docs.openclaw.ai/concepts/memory";
+const MEMORY_DOCS_URL = nucleoDocsUrl("concepts/memory");
 
 const MEMORY_ENGINE_OFF = "";
 

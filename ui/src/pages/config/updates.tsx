@@ -42,6 +42,7 @@ import { registerUpdateActionsEnglish } from "../../i18n/locales/en-update-actio
 import { formatUiError } from "../../lib/format-error.ts";
 import { formatTimeAgo } from "../../lib/format.ts";
 import { nucleoLabel, UPSTREAM_NAME } from "../../lib/product-identity.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { getLocale, registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
 import { DeviceUpdates } from "./updates-device.tsx";
 import { UpdatesSchedule } from "./updates-schedule.tsx";
@@ -67,7 +68,7 @@ import {
 registerEnglishCatalog(registerUpdateActionsEnglish);
 registerEnglishCatalog(registerSettingsEnglish);
 
-const EARLIER_VERSION_DOCS = "https://docs.openclaw.ai/install/updating/rollback-and-recovery";
+const EARLIER_VERSION_DOCS = nucleoDocsUrl("install/updating/rollback-and-recovery");
 
 function useCommand<T>(
   props: UpdatesViewProps,
@@ -1021,7 +1022,7 @@ function GatewayUpdates(props: UpdatesViewProps & { full: boolean; historyHref: 
               <Icon name="externalLink" />
             </a>
             <a
-              href="https://docs.openclaw.ai/install/update-troubleshooting"
+              href={nucleoDocsUrl("install/update-troubleshooting")}
               target="_blank"
               rel="noreferrer"
             >

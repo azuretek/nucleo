@@ -9,6 +9,7 @@ import { HubPageHeader } from "../../components/solid/hub-page-header.tsx";
 import { Icon } from "../../components/solid/icon.tsx";
 import { PanelRefreshStatus as PanelRefreshStatusView } from "../../components/solid/panel-refresh-status.tsx";
 import { SettingsWorkspace } from "../../components/solid/settings-workspace.tsx";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { projectAgentSelection } from "../../lib/reactive/application.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
 import { projectAgents } from "../../lib/reactive/domain-capabilities.ts";
@@ -45,7 +46,7 @@ export function UsagePageShell(props: {
     <>
       <HubPageHeader
         active="usage"
-        docsUrl="https://docs.openclaw.ai/concepts/usage-tracking"
+        docsUrl={nucleoDocsUrl("concepts/usage-tracking")}
         actions={
           phone() ? (
             <FloatingHeaderActions fallback={props.phoneActions}>

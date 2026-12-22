@@ -48,7 +48,7 @@ vi.mock("../infra/github-issue.js", () => ({
     ...input,
     browserFallback: {
       status: "available",
-      url: "https://github.com/openclaw/openclaw/issues/new?title=run-1",
+      url: "https://github.com/azuretek/nucleo/issues/new?title=run-1",
     },
     marker: `openclaw-report:${"a".repeat(64)}`,
   }),
@@ -146,7 +146,7 @@ function recovery(body = "sanitized body") {
 }
 
 const fallbackUrl =
-  "https://github.com/openclaw/openclaw/issues/new?title=run-1&body=private-report-text";
+  "https://github.com/azuretek/nucleo/issues/new?title=run-1&body=private-report-text";
 
 function expectClaimReleased() {
   expect(mocks.clearSessionSqliteMigrationGithubIssueClaim).toHaveBeenCalledWith(
@@ -353,7 +353,7 @@ describe("doctorCommand", () => {
       body: supportIssue.body,
       browserFallback: {
         status: "available",
-        url: "https://github.com/openclaw/openclaw/issues/new?title=run-1",
+        url: "https://github.com/azuretek/nucleo/issues/new?title=run-1",
       },
       marker: `openclaw-report:${"a".repeat(64)}`,
       title: supportIssue.title,

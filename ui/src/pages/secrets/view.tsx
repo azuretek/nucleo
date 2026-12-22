@@ -16,10 +16,11 @@ import {
   SettingsStatus,
   SettingsUnavailable,
 } from "../../components/solid/settings-ui.tsx";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { formatRelativeTimestamp } from "../../lib/reactive/format.ts";
 import { getLocale, t } from "../../lib/reactive/i18n.ts";
-import type { SecretsStoreState } from "../../lib/secrets-store/index.ts";
 import "../../styles/secrets-store.css";
+import type { SecretsStoreState } from "../../lib/secrets-store/index.ts";
 import type { JSX as SolidJSX } from "../../types/solid-elements.d.ts";
 import type { SecretsPageState } from "./state.ts";
 
@@ -35,7 +36,7 @@ type SecretsStoreViewProps = {
   bulkInvalidNames: readonly string[];
 };
 
-const DOCS_URL = "https://docs.openclaw.ai/gateway/secrets#shared-secret-store";
+const DOCS_URL = nucleoDocsUrl("gateway/secrets");
 
 function TextAreaField(props: {
   view: SecretsStoreViewProps;

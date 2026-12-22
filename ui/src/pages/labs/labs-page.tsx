@@ -26,6 +26,7 @@ import {
   currentConfigObject,
   resolveEditableSnapshotConfig,
 } from "../../lib/config/config-state-model.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
 import { projectRuntimeConfig } from "../../lib/reactive/domain-capabilities.ts";
 import { useGatewayPage } from "../../lib/reactive/gateway-page.ts";
@@ -300,7 +301,7 @@ export function LabsPage() {
         subtitle={
           <>
             {t("subtitles.labs")}{" "}
-            <LearnMoreLink url="https://docs.openclaw.ai/concepts/experimental-features" />
+            <LearnMoreLink url={nucleoDocsUrl("concepts/experimental-features")} />
           </>
         }
       />

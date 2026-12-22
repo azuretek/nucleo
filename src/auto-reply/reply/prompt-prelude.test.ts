@@ -535,7 +535,7 @@ it.each([
       }),
     );
     expect(prompt.includes("PR attribution")).toBe(enabled);
-    expect(prompt.includes("🦞 Made with [OpenClaw](https://openclaw.ai)")).toBe(enabled);
+    expect(prompt.includes("Made with [Núcleo](https://github.com/azuretek/nucleo)")).toBe(enabled);
     // Scope wording is the shell-workflow contract, not proof of model compliance.
     if (enabled) {
       expect(prompt).toContain("this request from this verified requester only");

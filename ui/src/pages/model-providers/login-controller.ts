@@ -9,6 +9,7 @@ import { invalidateModelAuthStatusRequests } from "../../lib/model-auth-request-
 import { canonicalModelAuthProviderId, loadModelAuthStatus } from "../../lib/model-auth.ts";
 import { ModelCatalogReader } from "../../lib/model-catalog-reader.ts";
 import { readAgentModelCatalog } from "../../lib/model-catalog-store.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
 import { projectSource } from "../../lib/reactive/projection.ts";
 import type { ModelSetupWizardCompletion } from "../model-setup/wizard-runner.ts";
@@ -26,8 +27,8 @@ import {
   type LoginProvider,
 } from "./login-providers.ts";
 import { createLoginSignIn } from "./login-sign-in.ts";
-import { createModelProviderStartChat } from "./login-start-chat.ts";
 import "../../styles/model-providers.css";
+import { createModelProviderStartChat } from "./login-start-chat.ts";
 registerEnglishCatalog(registerSettingsEnglish);
 
 export function createModelProviderLogin(options: {
@@ -380,7 +381,7 @@ export function createModelProviderLogin(options: {
     const accounts = provider ? providerAccounts(provider, authStatus) : [];
     const docsUrl =
       provider?.choices.find((choice) => choice.docsUrl)?.docsUrl ??
-      "https://docs.openclaw.ai/concepts/model-providers";
+      nucleoDocsUrl("concepts/model-providers");
     const missing = selection().missing;
     const recovery =
       missing && accounts.some((card) => card.id === missing.provider) ? missing : null;

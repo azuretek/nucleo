@@ -708,7 +708,7 @@ describe("Report action from the authoritative update ledger", () => {
     const respond = await submit(previewDigest, authority);
     expectPartialReply(respond, {
       status: "fallback",
-      fallbackUrl: expect.stringContaining("github.com/openclaw/openclaw/issues/new"),
+      fallbackUrl: expect.stringContaining("github.com/azuretek/nucleo/issues/new"),
     });
     await expectNoReport();
   });

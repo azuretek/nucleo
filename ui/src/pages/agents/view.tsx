@@ -39,6 +39,7 @@ import { resolveAgentSettingsReadFailure } from "../../lib/agents/settings-acces
 import { currentConfigObject } from "../../lib/config/config-state-model.ts";
 import { formatUiError } from "../../lib/format-error.ts";
 import { handleNavigationClick } from "../../lib/navigation-click.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
 import { createMediaQuery } from "../../lib/reactive/platform.ts";
 import { AgentsPageMenu } from "./agents-page-menu.tsx";
@@ -54,7 +55,7 @@ registerEnglishCatalog(registerPluginManagementEnglish);
 
 // Matches the phone rules in agents.css, where New agent and Refresh move into the menu.
 const PHONE_WIDTH_QUERY = "(max-width: 640px)";
-const AGENTS_DOCS_URL = "https://docs.openclaw.ai/concepts/multi-agent";
+const AGENTS_DOCS_URL = nucleoDocsUrl("concepts/multi-agent");
 const AgentMemoryPanel = lazy(() => import("./memory/memory-panel.tsx"), {
   export: "AgentMemoryPanel",
 });

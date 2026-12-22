@@ -251,7 +251,7 @@ describe("public session document", () => {
     );
     expect(reader.querySelectorAll(`a[href="${entryUrl}"]`)).toHaveLength(1);
     expect(reader.querySelector(".reader-topbar .brand")?.getAttribute("href")).toBe(
-      "https://openclaw.ai",
+      "https://github.com/azuretek/nucleo",
     );
     expect(
       fragment([], { title: "Conversation unavailable", unavailable: true }).querySelector(

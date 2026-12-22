@@ -21,6 +21,7 @@ import { formatUiError } from "../../lib/format-error.ts";
 import { formatCompactMs, formatRelativeTimestamp } from "../../lib/format.ts";
 import { handleNavigationClick } from "../../lib/navigation-click.ts";
 import { pathDisplayName } from "../../lib/path-display.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { focusProgrammatically } from "../../lib/programmatic-focus.ts";
 import { projectCallbackOwner } from "../../lib/reactive/callback-owner.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
@@ -38,14 +39,14 @@ import {
 } from "../../lib/sessions/session-key.ts";
 import { showToast } from "../../lib/toast.ts";
 import { sessionHubTabs, type SessionHubTab } from "../sessions/session-hub-tabs.ts";
-import { SessionSkeletonRows } from "../sessions/session-skeleton-rows.tsx";
 import "../../styles/settings.css";
 import "../../styles/hub-tabs.css";
 import "../../styles/sessions.css";
+import { SessionSkeletonRows } from "../sessions/session-skeleton-rows.tsx";
 import { WorktreeReferenceChoice } from "./reference-choice.tsx";
 import { cleanupReason, WorktreesModel } from "./worktrees-model.ts";
 
-const WORKTREES_DOCS_URL = "https://docs.openclaw.ai/concepts/managed-worktrees";
+const WORKTREES_DOCS_URL = nucleoDocsUrl("concepts/managed-worktrees");
 
 type Worktree = WorktreesModel["records"][number];
 

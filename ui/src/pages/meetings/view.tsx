@@ -25,6 +25,7 @@ import { formatDurationCompact } from "../../lib/format-duration.ts";
 import { formatUiError } from "../../lib/format-error.ts";
 import { isArchiveAccessDeniedError } from "../../lib/gateway-errors.ts";
 import { handleNavigationClick } from "../../lib/navigation-click.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { t, registerEnglishCatalog } from "../../lib/reactive/i18n.ts";
 import { liveValue } from "../../lib/reactive/live-value.ts";
 import { createMediaQuery } from "../../lib/reactive/platform.ts";
@@ -278,7 +279,7 @@ function Library(props: TranscriptsViewProps) {
                   </h2>
                   <p>{t("transcripts.emptyHint")}</p>
                   <a
-                    href="https://docs.openclaw.ai/cli/transcripts"
+                    href={nucleoDocsUrl("cli/transcripts")}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
@@ -612,7 +613,7 @@ export function TranscriptsView(props: TranscriptsViewProps) {
     <section class="transcripts-workspace">
       <HubPageHeader
         active="meetings"
-        docsUrl="https://docs.openclaw.ai/cli/transcripts"
+        docsUrl={nucleoDocsUrl("cli/transcripts")}
         actions={
           phone() ? (
             <FloatingHeaderActions fallback={pageMenu()}>{pageMenu()}</FloatingHeaderActions>

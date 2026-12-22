@@ -17,6 +17,7 @@ import { registerActivityEnglish } from "../../i18n/locales/en-activity.ts";
 import { canCallGatewayMethod } from "../../lib/gateway-methods.ts";
 import { createPresenceActivityLifecycle } from "../../lib/presence-activity-lifecycle.ts";
 import { projectPresencePayload } from "../../lib/presence-users.ts";
+import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { t, registerEnglishCatalog } from "../../lib/reactive/i18n.ts";
 import {
   isUiGlobalScopeConfigured,
@@ -27,8 +28,8 @@ import type { ActivityPageState } from "./activity-page-state.ts";
 import { renderCurrentWork as CurrentWork } from "./current-work-view.tsx";
 import { renderRunInspector as RunInspector } from "./run-inspector-view.tsx";
 import { ACTIVITY_SUMMARY_ENSURE_METHOD } from "./session-activity-owner.ts";
-import { renderSessionActivityView as SessionActivityView } from "./session-activity-view.tsx";
 import "../../styles/activity.css";
+import { renderSessionActivityView as SessionActivityView } from "./session-activity-view.tsx";
 
 registerEnglishCatalog(registerActivityEnglish);
 
@@ -79,7 +80,7 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
       <HubPageHeader
         active="activity"
         wide
-        docsUrl="https://docs.openclaw.ai/web/control-ui/settings#activity-tab"
+        docsUrl={nucleoDocsUrl("web/control-ui/settings#activity-tab")}
       />
       <SettingsWorkspace fillHeight>
         <Show when={route()?.mode !== "run"}>

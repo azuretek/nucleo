@@ -176,7 +176,7 @@ describe("Gateway GitHub publication attribution", () => {
       });
       expect(content.pullRequestBody()).toBe(
         `Review evidence.\n\nRequested by ${literal} via OpenClaw\n\n## Worked on by\n\n- @alice\n\n<!-- openclaw-publication:participant-publication -->` +
-          (branding ? "\n\n🦞 Made with [OpenClaw](https://openclaw.ai)" : "") +
+          (branding ? "\n\nMade with [Núcleo](https://github.com/azuretek/nucleo)" : "") +
           "\n\n---\n[View the OpenClaw team session](https://team.example/chat/main/dashboard/publication)",
       );
       expect(content.commitMessage).not.toContain("Requested by");
