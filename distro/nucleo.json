@@ -73,10 +73,6 @@
   "gatesNote": "Each name is a pnpm script in the pinned repo, except 'tests', which runs distro/scripts/patch-tests.mjs: every carried patch's own tests, from its upstream PR. Upstream's full suite is not re-run here, because upstream already runs it before every release; we test what our patches change. 'typecheck' does not exist upstream (ERR_PNPM_NO_SCRIPT made a false red), so the aggregate check is 'check'.",
   "_pathsNote": "This committed manifest is the only copy. Host values (checkout, logs, alert script) live in nucleo.local.json beside it, which is gitignored; these values are shape, not any host paths.",
   "pinnedCommit": "7ee53dbe2ecd10dd503a769da5d1395b4fa25e36",
-  "pinOwnedFiles": [
-    "config/assertion-safety-baseline.txt"
-  ],
-  "workBranch": "distro/<pin>",
   "devBuildNumber": "one more than the highest v<version>-dev.<n> tag on the fork, and a commit that already carries a dev tag keeps its number; scripts/build-number.mjs owns the rule, and CI computes it once per run and passes it on as NUCLEO_BUILD_NUMBER",
   "current": "0.0.0",
   "forkOwnedPaths": [

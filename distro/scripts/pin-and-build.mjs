@@ -1,15 +1,13 @@
 #!/usr/bin/env node
-// Drives the Núcleo chain so the distro branch is always covered by a green build, with no one
-// driving the stages by hand: assemble, verify, then hand over. The push to the distro branch starts
-// distro.yml on GitHub, which runs the gate, builds the image and publishes the dev pre-release.
+// The Núcleo re-pin driver. main is the one source of truth and only moves by a merged pull request,
+// so by default this reports: whether main is covered by a green distro.yml push run (which gated it,
+// built the image and published it), and whether upstream has a newer release. A red main is fixed
+// by a pull request, so it is alerted, never reassembled.
 //
-// The stages belong to pipeline.mjs and this only decides WHEN and on WHICH HOST, so the stage logic,
-// the timeouts and the run records keep one owner.
-//
-// ★ It runs whenever the distro branch is NOT covered by a green distro.yml run on GitHub, which is
-// the plain statement of what a distro needs. A newer upstream release is reported, never applied:
-// the design lands the pin change and the patch adaptation together, and that adaptation is a
-// judgement rather than a step.
+// With --repin <tag> it does one re-pin: pipeline.mjs merges the tag into main on a re-pin branch
+// (assemble) and checks it (verify), then this pushes that branch with Actions switched off (handoff)
+// and opens its pull request. A merge that conflicts stops at assemble and is left for a maintainer.
+// A newer upstream release is still reported, never applied on its own: a re-pin is asked for.
 //
 // Dry by default; --apply runs it. One run at a time: a lock refuses a second, because two long git
 // operations in one worktree race and corrupt the index.
@@ -24,6 +22,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { repinBranchName } from "./manifest.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TOOLING = join(HERE, "..");
@@ -33,6 +32,13 @@ const LOCAL = join(TOOLING, "nucleo.local.json");
 if (existsSync(LOCAL)) Object.assign(MANIFEST, JSON.parse(readFileSync(LOCAL, "utf8")));
 
 const APPLY = process.argv.includes("--apply");
+const REPIN_AT = process.argv.indexOf("--repin");
+const REPIN_TAG = REPIN_AT >= 0 ? process.argv[REPIN_AT + 1] : "";
+if (REPIN_AT >= 0 && !/^v\d{4}\.\d+\.\d+$/.test(REPIN_TAG || "")) {
+  console.log("--repin needs an upstream release tag, such as v2026.12.12");
+  process.exit(2);
+}
+const REPIN_BRANCH = REPIN_TAG ? repinBranchName(REPIN_TAG) : "";
 // The alert lane is one script with no model in it, and its path comes from the host-local manifest
 // override, never from this file: a path with a user name in it is a household identifier in a
 // public repo, and the publish scan refuses it, correctly.
@@ -135,18 +141,6 @@ function githubCoverage(sha) {
   if (live) return { state: "building", url: live.url };
   return { state: runs.length ? "red" : "none", url: runs[0]?.url };
 }
-// The push starts the run a moment later, so this waits on the run appearing, the deadline only the
-// failsafe, and names it so the result can be followed there.
-function runForHandoff(sha, waitMs) {
-  const deadline = Date.now() + waitMs;
-  let cov = githubCoverage(sha);
-  while (cov.state === "none" && Date.now() < deadline) {
-    run("sleep", ["10"], { timeout: 20000 });
-    cov = githubCoverage(sha);
-  }
-  return cov;
-}
-
 function newestUpstreamPin() {
   const r = git(["ls-remote", "--tags", MANIFEST.upstream.remote], { timeout: 120000 });
   if (r.status !== 0) return undefined;
@@ -167,8 +161,8 @@ function newestUpstreamPin() {
 }
 
 const STEPS = [
-  ["assembly", ["run", "--only", "assemble,verify"], 5400000],
-  ["handoff", ["run", "--only", "handoff"], 900000],
+  ["assembly", ["run", "--only", "assemble,verify", "--tag", REPIN_TAG], 5400000],
+  ["handoff", ["run", "--only", "handoff", "--tag", REPIN_TAG], 900000],
 ];
 
 function alert(subject, body) {
@@ -186,8 +180,7 @@ function alert(subject, body) {
 // disables by id every workflow that is not ours before switching Actions back on. A workflow that
 // first appears in a new pin therefore never gets a run, and nothing upstream ships has to change.
 const REPO_SLUG = MANIFEST.fork.repo;
-// The commit the handoff pushed, which is what GitHub gates and builds. The result names this, never
-// the branch tip at the end of the run, because a merge during the run would move the tip.
+// The commit the handoff pushed, which is what the re-pin pull request gates.
 let HANDED_OFF = "";
 const OUR_WORKFLOW = ".github/workflows/distro.yml";
 const gh = (args, timeout = 120000) => run("gh", args, { timeout });
@@ -251,33 +244,12 @@ function disableStrays(expected, waitMs) {
 }
 function handoffQuietly(args, timeoutMs) {
   const expected = (
-    git(["ls-tree", "--name-only", MANIFEST.distroBranch, ".github/workflows/"]).stdout || ""
+    git(["ls-tree", "--name-only", REPIN_BRANCH, ".github/workflows/"]).stdout || ""
   )
     .split("\n")
     .filter((p) => /\.ya?ml$/.test(p)).length;
-  // The way back: the remote tip this handoff replaces is archived and read back before anything
-  // is pushed over it, so every handoff can be undone.
-  git(FETCH_MAIN);
-  const prior = (
-    git(["rev-parse", "refs/remotes/" + MANIFEST.fork.remote + "/" + MANIFEST.distroBranch])
-      .stdout || ""
-  ).trim();
-  if (prior) {
-    const archive = "archive/" + MANIFEST.distroBranch + "-" + prior.slice(0, 12);
-    git(["push", "-q", MANIFEST.fork.remote, prior + ":refs/heads/" + archive], {
-      timeout: 120000,
-    });
-    const back = (
-      git(["ls-remote", MANIFEST.fork.remote, "refs/heads/" + archive], { timeout: 60000 })
-        .stdout || ""
-    )
-      .split("\t")[0]
-      .trim();
-    if (back !== prior) {
-      return { status: 1, stdout: "", stderr: "could not confirm the archive branch " + archive };
-    }
-    say("  way back: " + archive);
-  }
+  // Nothing is overwritten: the handoff pushes a new re-pin branch, and main moves only by its pull
+  // request, so the way back is closing that pull request and deleting the branch.
   setActions(false);
   let r;
   try {
@@ -287,7 +259,7 @@ function handoffQuietly(args, timeoutMs) {
     setActions(true);
   }
   if (r.status !== 0) return r;
-  HANDED_OFF = (git(["rev-parse", MANIFEST.distroBranch]).stdout || "").trim();
+  HANDED_OFF = (git(["rev-parse", REPIN_BRANCH]).stdout || "").trim();
   say("  disabled after Actions came back: " + disableStrays(expected, 180000));
   const left = activeStrays();
   if (left.length) {
@@ -322,9 +294,6 @@ function main() {
   try {
     mkdirSync(LOG_DIR, { recursive: true });
     git(FETCH_MAIN);
-    // Coverage is about main, but the inputs check below reads every patch
-    // branch, so their remote-tracking refs have to be current too.
-    git(["fetch", "--quiet", MANIFEST.fork.remote]);
     const head = (
       git(["rev-parse", "refs/remotes/" + MANIFEST.fork.remote + "/" + MANIFEST.distroBranch])
         .stdout || ""
@@ -340,95 +309,93 @@ function main() {
       process.exitCode = 1;
       return;
     }
-    // ★ A green run covers the COMMIT, not the inputs. A patch branch can advance
-    // while main still points at the tree that run built, and measured on
-    // 2026-10-19 the driver kept saying "nothing to do" for a carried fix that had
-    // never been assembled. A missing record counts as changed, because assembling
-    // is the safe direction.
-    let inputsUnchanged = false;
-    const status = run("node", [PIPELINE, "status", "--json"], { cwd: REPO, timeout: 60000 });
-    try {
-      inputsUnchanged = JSON.parse((status.stdout || "").trim()).inputsUnchanged === true;
-    } catch {
-      inputsUnchanged = false;
-    }
     const newer = newestUpstreamPin();
     say(
-      "distro " +
+      "main " +
         head.slice(0, 12) +
         " pin " +
         MANIFEST.pinnedTag +
         (newer && newer !== MANIFEST.pinnedTag ? " (newer upstream release: " + newer + ")" : ""),
     );
-    if (cov.state === "building") {
-      say("GitHub is building it: " + cov.url + "; nothing to do");
-      return;
-    }
-    if (cov.state === "green" && inputsUnchanged) {
-      say("covered by a green build: " + cov.url + "; nothing to do");
-      event("chain COVERED " + head);
-      if (newer && newer !== MANIFEST.pinnedTag)
-        say(
-          "a pin bump to " +
-            newer +
-            " is still due: it lands with its patch adaptation, so it is reported rather than applied",
-        );
-      appendFileSync(
-        join(LOG_DIR, "pin-and-build.log"),
-        stamp() + " current " + head + " run " + cov.url + "\n",
-      );
-      return;
-    }
-    if (cov.state === "green") {
+    if (cov.state === "green") say("covered by a green build: " + cov.url);
+    else if (cov.state === "building") say("GitHub is building it: " + cov.url);
+    else {
+      const what =
+        cov.state === "red" ? "its distro.yml run failed: " + cov.url : "no distro.yml run yet";
       say(
-        "the green run for " +
-          head.slice(0, 12) +
-          " predates the current patch inputs: running the chain for a new candidate",
+        "main is not covered by a green build (" +
+          what +
+          "); a red main is fixed by a pull request",
       );
-    } else {
-      say(
-        "not covered by a green build" +
-          (cov.state === "red" ? " (its run failed: " + cov.url + ")" : "") +
-          ": running the chain",
-      );
+      if (cov.state === "red") alert("nucleo main is red", head + " " + cov.url);
+      event("main NOT COVERED " + head + " " + cov.state);
     }
+    if (newer && newer !== MANIFEST.pinnedTag && !REPIN_TAG)
+      say(
+        "a re-pin onto " +
+          newer +
+          " is due: pin-and-build.mjs --repin " +
+          newer +
+          " --apply opens it",
+      );
+    appendFileSync(
+      join(LOG_DIR, "pin-and-build.log"),
+      stamp() + " main " + head + " " + cov.state + (cov.url ? " " + cov.url : "") + "\n",
+    );
+    if (!REPIN_TAG) return;
     if (!APPLY) {
       for (const [where, args] of STEPS) say("  would run " + where + ": " + args.join(" "));
+      say("  would open a pull request from " + REPIN_BRANCH + " into " + MANIFEST.distroBranch);
       say("dry run: pass --apply to run it");
       return;
     }
-    appendFileSync(join(LOG_DIR, "pin-and-build.log"), stamp() + " chain for " + head + "\n");
-    event("chain start " + head);
+    event("repin start " + REPIN_TAG + " onto " + head);
     for (const [where, args, timeoutMs] of STEPS) {
       event("stage " + where + " start");
       const r = runStep(where, args, timeoutMs);
       event("stage " + where + " rc=" + r.status);
       if (r.status !== 0) {
-        say("RED at " + where + ": " + args.join(" "));
         const tail = ((r.stdout || "") + (r.stderr || "") + (r.error ? String(r.error) : ""))
           .trim()
           .split("\n")
           .slice(-14)
           .join("\n");
+        say("RED at " + where + ": " + args.join(" "));
         say(tail);
-        alert("nucleo chain red at " + where, tail);
-        event("chain RED at " + where);
-        appendFileSync(join(LOG_DIR, "pin-and-build.log"), stamp() + " RED " + where + "\n");
+        alert("nucleo re-pin onto " + REPIN_TAG + " stopped at " + where, tail);
+        event("repin RED at " + where);
         process.exitCode = 1;
         return;
       }
     }
-    // The gate, the image and the release are GitHub's from here, so the driver's part ends at the
-    // push, and it names the run that carries the rest.
-    const handed = HANDED_OFF || head;
-    const next = runForHandoff(handed, 180000);
+    const pr = gh([
+      "pr",
+      "create",
+      "--repo",
+      REPO_SLUG,
+      "--base",
+      MANIFEST.distroBranch,
+      "--head",
+      REPIN_BRANCH,
+      "--title",
+      "chore(distro): re-pin onto " + REPIN_TAG,
+      "--body",
+      "Merges upstream " +
+        REPIN_TAG +
+        " into " +
+        MANIFEST.distroBranch +
+        " (" +
+        (HANDED_OFF || "").slice(0, 12) +
+        "). The merge applied cleanly and nucleo.mjs verify passed; the gate's patch tests decide the rest.",
+    ]);
+    const url = (pr.stdout || "").trim();
     say(
-      "handed off " +
-        handed.slice(0, 12) +
-        (next.url ? ": GitHub run " + next.url : ": no GitHub run appeared yet"),
+      pr.status === 0
+        ? "opened " + url
+        : "could not open the pull request: " + (pr.stderr || "").trim(),
     );
-    event("chain HANDED " + handed + " " + (next.url || "-"));
-    appendFileSync(join(LOG_DIR, "pin-and-build.log"), stamp() + " handed " + handed + "\n");
+    event("repin HANDED " + REPIN_TAG + " " + (HANDED_OFF || "-") + " " + (url || "-"));
+    if (pr.status !== 0) process.exitCode = 1;
   } finally {
     releaseLock();
   }

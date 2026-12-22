@@ -19,13 +19,13 @@ A pull request body carries three things: the problem, the change, and the evide
 
 ## Patches
 
-1. **Cut the branch from the pinned release tag**, never from upstream `main`. A branch written against unreleased code cannot apply to a release. `sync` reports `authored_off_pin`, and 0 is the healthy number.
+1. **Cut the branch from our `main` and land it as a pull request to `main`**, never from upstream `main`. Our `main` is the pinned release plus everything we carry, so a branch cut from it is written against exactly the code that ships, and `main` is the only place a patch lives. A re-pin merges the next upstream release into `main` the same way, as one pull request (`distro/docs/UPGRADE.md`).
 2. **Fix it here first.** The patch lands in our tree and ships once it passes the gate. We never wait on upstream.
 3. **Then send upstream a version written against their `main`**, when upstream would want it: an issue and a pull request from a topic branch, filed on openclaw/openclaw and never against this fork. Upstream `main` is usually well past our pin, so this is often a separate port of the same change.
-4. **Add its file to `distro/patches/`**, named after the branch, with its pull request (`null` while there is none) and whose it is, the date it is first carried, the behaviour it exists for, and the tests that prove it. `distro/docs/PATCHES.md` describes the file.
+4. **Add its file to `distro/patches/`** in the same pull request, named for the patch, with its pull request (`null` while there is none) and whose it is, the date it is first carried, the behaviour it exists for, and the tests that prove it. `distro/docs/PATCHES.md` describes the file.
 5. **A patch is accepted on its behaviour, never on its diff being present.** Its tests fail without the change and pass with it, and the gate runs them on every build.
 
-A fix leaves the series once the release we pin includes it. Performance work and changes upstream does not want stay on purpose.
+A fix is retired once the release we pin includes it, in the re-pin pull request that brings that release in. Performance work and changes upstream does not want stay on purpose.
 
 **Renaming is a patch too.** What people see from outside the code (the command, the image, the visible product name) becomes Núcleo through a patch. Code internals, configuration keys and environment variables keep their OpenClaw names, so upstream merges stay clean.
 

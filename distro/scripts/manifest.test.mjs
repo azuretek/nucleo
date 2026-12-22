@@ -31,7 +31,7 @@ test("a branch and its patch file name map to each other", () => {
   assert.equal(branchFromFileName("README.md"), null);
 });
 
-test("patches replay oldest carried first, then by branch", () => {
+test("patches are ordered oldest carried first, then by name", () => {
   fixture((root) => {
     const dir = path.join(root, "patches");
     fs.mkdirSync(dir);
