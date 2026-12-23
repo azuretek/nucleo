@@ -772,7 +772,7 @@ export function createWebFetchTool(options?: {
               }
               throw new Error(
                 "Web fetch can't read this document without a service that extracts its text. " +
-                  "Learn more: https://docs.openclaw.ai/tools/web-fetch#firecrawl-fallback",
+                  "Learn more: https://docs.azuretek.com/tools/web-fetch#firecrawl-fallback",
               );
             }
 

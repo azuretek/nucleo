@@ -40,7 +40,7 @@ export function createParallelFreeWebSearchProvider(): WebSearchProviderPlugin {
     envVars: [],
     placeholder: "(no key needed)",
     signupUrl: "https://parallel.ai",
-    docsUrl: "https://docs.openclaw.ai/tools/parallel-search",
+    docsUrl: "https://docs.azuretek.com/tools/parallel-search",
     credentialPath: "",
     ...createWebSearchProviderContractFields({
       credentialPath: "",

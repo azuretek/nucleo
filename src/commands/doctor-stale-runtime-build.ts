@@ -34,7 +34,7 @@ export async function collectStaleRuntimeBuildFindings(
           path: root,
           details: isolation,
           fixHint:
-            "See https://docs.openclaw.ai/cli/update for build-account provisioning. The sealed release remains usable.",
+            "See https://docs.azuretek.com/cli/update for build-account provisioning. The sealed release remains usable.",
         },
       ]
     : [];
@@ -59,7 +59,7 @@ export async function collectStaleRuntimeBuildFindings(
       checkId: STALE_RUNTIME_BUILD_CHECK_ID,
       severity: "warning",
       category: "fix-now",
-      docsUrl: "https://docs.openclaw.ai/install/updating",
+      docsUrl: "https://docs.azuretek.com/install/updating",
       message: `Running build came from commit ${builtCommit.slice(0, 7)}, but the checkout is at ${checkoutCommit.slice(0, 7)}; the loaded runtime is older than its source.`,
       path: root,
       fixHint:

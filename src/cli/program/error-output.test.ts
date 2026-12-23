@@ -208,7 +208,7 @@ describe("formatCliParseErrorOutput", () => {
     expect(error).toMatchObject({
       message: 'Núcleo does not know the command "pairng".',
       humanOutput:
-        'Núcleo does not know the command "pairng".\nDid you mean this?\n  openclaw pairing\n  openclaw pair\nTry: openclaw --help\nPlugin command? openclaw plugins list\nDocs: https://docs.openclaw.ai/cli\n',
+        'Núcleo does not know the command "pairng".\nDid you mean this?\n  openclaw pairing\n  openclaw pair\nTry: openclaw --help\nPlugin command? openclaw plugins list\nDocs: https://docs.azuretek.com/cli\n',
     });
   });
 
@@ -228,7 +228,7 @@ describe("formatCliParseErrorOutput", () => {
       "unknown command 'list'",
       "webhooks list",
       ["webhooks"],
-      'Núcleo webhooks has no command "list".\nTry: openclaw webhooks --help\nDocs: https://docs.openclaw.ai/cli\n',
+      'Núcleo webhooks has no command "list".\nTry: openclaw webhooks --help\nDocs: https://docs.azuretek.com/cli\n',
     ],
     [
       "unknown option '--wat'",
@@ -255,7 +255,7 @@ describe("formatCliParseErrorOutput", () => {
     expect(error).toMatchObject({ code: "commander.unknownCommand", exitCode: 1 });
     expect(stdout).toBe("");
     expect(output).toBe(
-      'Núcleo sessions has no command "lst".\nDid you mean this?\n  openclaw sessions list\nTry: openclaw sessions --help\nDocs: https://docs.openclaw.ai/cli\n',
+      'Núcleo sessions has no command "lst".\nDid you mean this?\n  openclaw sessions list\nTry: openclaw sessions --help\nDocs: https://docs.azuretek.com/cli\n',
     );
   });
 

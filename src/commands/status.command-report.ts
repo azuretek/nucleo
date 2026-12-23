@@ -221,7 +221,7 @@ export async function buildStatusCommandReportLines(
       `  Session selected: ${selected}`,
       reasonLine,
       clearLine,
-      "  Docs: https://docs.openclaw.ai/concepts/models#selection-source-and-fallback-strictness",
+      "  Docs: https://docs.azuretek.com/concepts/models#selection-source-and-fallback-strictness",
     );
   }
   if (mismatches.length > 3) {
@@ -338,9 +338,9 @@ export async function buildStatusCommandReportLines(
   const usageLines = params.usageLines;
   const updateHint = formatUpdateAvailableHint(params.surface.update);
   const footerLines = [
-    "FAQ: https://docs.openclaw.ai/faq",
-    "Troubleshooting: https://docs.openclaw.ai/troubleshooting",
-    "Support: https://community.openclaw.ai/",
+    "FAQ: https://docs.azuretek.com/faq",
+    "Troubleshooting: https://docs.azuretek.com/troubleshooting",
+    "Support: https://github.com/azuretek/nucleo/issues/new/choose",
     ...(updateHint ? ["", theme.warn(updateHint)] : []),
     "Next steps:",
     `  Need to share?      ${formatCliCommand("openclaw status --all")}`,

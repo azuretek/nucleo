@@ -2,10 +2,9 @@
 // the Chela client's downloads. Links go to Núcleo, never to OpenClaw; a resource Núcleo does not have
 // (a website, Discord, X) has no constant here, so nothing can link to it.
 //
-// The docs are the fork's own `docs/` folder, read on GitHub. A docs page path is the same path the
-// published OpenClaw docs used (`gateway/remote`, `channels`), so `docsUrl` maps it onto the file:
-// `<page>.md`, or `<page>/index.md` for a section that is a folder. ui/src/lib/nucleo-links.test.ts
-// proves every page and anchor the Control UI links to exists in `docs/`.
+// Docs links go to Núcleo's docs website, which renders this repo's docs/ with the same page paths
+// (gateway/remote, channels). ui/src/lib/nucleo-links.test.ts proves every page and anchor the Control UI
+// links to exists in docs/.
 
 /** `owner/name`, for the GitHub API and `gh`. */
 export const NUCLEO_REPO_SLUG = "azuretek/nucleo";
@@ -19,7 +18,8 @@ export const NUCLEO_SUGGEST_FEATURE_URL = `${NUCLEO_REPO_URL}/issues/new?templat
 export const CHELA_REPO_URL = "https://github.com/azuretek/chela";
 export const CHELA_RELEASES_URL = `${CHELA_REPO_URL}/releases`;
 
-const NUCLEO_DOCS_BASE = `${NUCLEO_REPO_URL}/blob/main/docs`;
+/** Núcleo's docs website, built from this repo's docs/ by azuretek/nucleo-docs; page paths match docs/. */
+export const NUCLEO_DOCS_ORIGIN = "https://docs.azuretek.com";
 
 /** Sections that are folders with an `index.md`; held equal to `docs/` by the links test. */
 export const NUCLEO_DOCS_INDEX_PAGES: ReadonlySet<string> = new Set([
@@ -46,10 +46,5 @@ export function nucleoDocsUrl(page = ""): string {
   const hashAt = page.indexOf("#");
   const path = (hashAt === -1 ? page : page.slice(0, hashAt)).replace(/^\/+|\/+$/g, "");
   const hash = hashAt === -1 ? "" : page.slice(hashAt);
-  const file = !path
-    ? "index.md"
-    : NUCLEO_DOCS_INDEX_PAGES.has(path)
-      ? `${path}/index.md`
-      : `${path}.md`;
-  return `${NUCLEO_DOCS_BASE}/${file}${hash}`;
+  return `${NUCLEO_DOCS_ORIGIN}/${path}${hash}`;
 }

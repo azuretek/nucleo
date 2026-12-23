@@ -28,7 +28,7 @@ export const gmailGogCheck: HealthCheck = {
         severity: "warning",
         category: "fix-now",
         path: "hooks.gmail",
-        docsUrl: "https://docs.openclaw.ai/automation/cron-jobs/gmail",
+        docsUrl: "https://docs.azuretek.com/automation/cron-jobs/gmail",
         message: !inspection.executable
           ? "Gmail is configured, but gog could not be found on PATH."
           : inspection.support === "unsupported"

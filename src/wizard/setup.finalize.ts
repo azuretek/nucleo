@@ -485,8 +485,8 @@ export async function finalizeSetupWizard(
         prompter.note(
           [
             t("common.docs"),
-            "https://docs.openclaw.ai/gateway/health",
-            "https://docs.openclaw.ai/gateway/troubleshooting",
+            "https://docs.azuretek.com/gateway/health",
+            "https://docs.azuretek.com/gateway/troubleshooting",
           ].join("\n"),
           t("wizard.finalize.healthCheckHelp"),
         );
@@ -835,7 +835,7 @@ export async function finalizeSetupWizard(
           `  ${formatCliCommand("openclaw configure --section web")}`,
           "",
           t("wizard.finalize.webSearchGetKey", {
-            url: terminalText`${entry?.signupUrl ?? "https://docs.openclaw.ai/tools/web"}`,
+            url: terminalText`${entry?.signupUrl ?? "https://docs.azuretek.com/tools/web"}`,
           }),
         ];
       } else {

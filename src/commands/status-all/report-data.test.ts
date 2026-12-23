@@ -452,6 +452,6 @@ describe("statusAllCommand report data", () => {
     expect(output.indexOf("Diagnosis (read-only)")).toBeLessThan(
       output.indexOf("Gateway connection details:"),
     );
-    expect(output).toContain("Support: https://community.openclaw.ai/");
+    expect(output).toContain("Support: https://github.com/azuretek/nucleo/issues/new/choose");
   });
 });

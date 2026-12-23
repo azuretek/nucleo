@@ -129,7 +129,7 @@ function isPackageActivationHelperBuild(record: PackageActivationRecord): boolea
 }
 
 const REINSTALL_NEXT_STEP =
-  "reinstall openclaw with your package manager (https://docs.openclaw.ai/install/updating/update-methods#alternative-manual-npm-pnpm-or-bun), then run openclaw update, which retires the superseded operation";
+  "reinstall openclaw with your package manager (https://docs.azuretek.com/install/updating/update-methods#alternative-manual-npm-pnpm-or-bun), then run openclaw update, which retires the superseded operation";
 
 /**
  * Says how resuming a killed publication ends, or nothing when this update must

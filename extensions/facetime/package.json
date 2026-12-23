@@ -4,7 +4,7 @@
   "description": "Experimental FaceTime realtime voice carrier for OpenClaw agents",
   "license": "MIT",
   "author": "OpenClaw contributors",
-  "homepage": "https://docs.openclaw.ai/plugins/facetime",
+  "homepage": "https://docs.azuretek.com/plugins/facetime",
   "bugs": {
     "url": "https://github.com/openclaw/openclaw/issues"
   },

@@ -27,7 +27,7 @@ type DdgSafeSearch = "strict" | "moderate" | "off";
 const require = createRequire(import.meta.url);
 const PLUGIN_VERSION = readPluginPackageVersion({ require });
 // Identify the plugin rather than impersonating a browser; challenges can still occur.
-const DDG_USER_AGENT = `openclaw-duckduckgo/${PLUGIN_VERSION} (+https://docs.openclaw.ai)`;
+const DDG_USER_AGENT = `openclaw-duckduckgo/${PLUGIN_VERSION} (+https://docs.azuretek.com)`;
 
 const DDG_HTML_ENDPOINT = "https://html.duckduckgo.com/html";
 const DEFAULT_TIMEOUT_SECONDS = 20;

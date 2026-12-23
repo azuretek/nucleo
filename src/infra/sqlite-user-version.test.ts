@@ -61,7 +61,7 @@ it.each(["runtime", "doctor-maintenance"] as const)("handles %s writers", (kind)
     const error = createNewerSqliteSchemaVersionError("db", "/tmp/db", 12, 11, writer, kind);
 
     expect(error.name).toBe("SqliteSchemaVersionError");
-    expect(error.message).toContain("https://docs.openclaw.ai/reference/database-schemas");
+    expect(error.message).toContain("https://docs.azuretek.com/reference/database-schemas");
     expect(error.message).toMatch(/uses newer schema version 12; this build supports 11/);
     expect(error.message).toContain(`OpenClaw ${VERSION} (aaaaaaa) installed at `);
     expect(error.message).toContain("supports schema 12 or newer");

@@ -182,7 +182,7 @@ async function createConversation() {
     },
     gateway: { url: "ws://127.0.0.1:18789", source: "test", reachable: false },
     references: {
-      docsUrl: "https://docs.openclaw.ai",
+      docsUrl: "https://docs.azuretek.com",
       sourceUrl: "https://github.com/openclaw/openclaw",
     },
   };

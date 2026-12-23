@@ -399,7 +399,7 @@ describe("firecrawl tools", () => {
         success: true,
         data: scrapeData(`# body\n${"x".repeat(2_000)}`),
       });
-      const url = "https://docs.openclaw.ai";
+      const url = "https://docs.azuretek.com";
       const input = { url, ...scrapeOptions };
       const result =
         entry === "facade"

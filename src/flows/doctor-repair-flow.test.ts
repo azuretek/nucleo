@@ -105,7 +105,7 @@ describe("runDoctorHealthRepairs", () => {
             category: "fix-now",
             message: "Doctor could not complete unresolved split check: inspection unavailable",
             fixHint: expect.stringContaining("rerun openclaw doctor"),
-            docsUrl: "https://docs.openclaw.ai/cli/doctor/running#understanding-findings",
+            docsUrl: "https://docs.azuretek.com/cli/doctor/running#understanding-findings",
           },
         ]);
         expect(result.warnings).toEqual([`${unresolvedId} detect failed: inspection unavailable`]);

@@ -52,7 +52,7 @@ export async function assertUpdateRecoveryDirectoryAdmission(
   const family = (await fs.readdir(parent)).find((name) => name.startsWith(".openclaw-restore-"));
   if (family) {
     throw new InterruptedStateRestoreError(
-      `Interrupted shared-database publication left ${path.join(parent, family)}, which may hold the only copy of the original state database; update commands stay read-only. Keep that directory and see https://docs.openclaw.ai/cli/update/repair-and-recovery#interrupted-state-restore.`,
+      `Interrupted shared-database publication left ${path.join(parent, family)}, which may hold the only copy of the original state database; update commands stay read-only. Keep that directory and see https://docs.azuretek.com/cli/update/repair-and-recovery#interrupted-state-restore.`,
     );
   }
   return true;

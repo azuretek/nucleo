@@ -21,7 +21,7 @@ const response = {
   schema: {},
   uiHints: {
     "channels.sms.fromNumber": {
-      docsUrl: "https://docs.openclaw.ai/channels/sms",
+      docsUrl: "https://docs.azuretek.com/channels/sms",
       presentation: "phone-number",
     },
   },
@@ -41,7 +41,7 @@ describe("ConfigSchemaLookupResultSchema", () => {
       validateConfigSchemaLookupResult({
         path: "gateway",
         schema: { type: "object" },
-        hint: { docsUrl: "https://docs.openclaw.ai/gateway", inheritedDefault: true },
+        hint: { docsUrl: "https://docs.azuretek.com/gateway", inheritedDefault: true },
         children: [],
       }),
     ).toBe(true);

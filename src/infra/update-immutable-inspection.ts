@@ -61,7 +61,7 @@ export async function inspectImmutableUpdateCoverage(params: {
   const currentBuild = await readBuiltRuntimeIsolation(record.descriptor.current.path);
   if (currentBuild) {
     result.warnings.push(
-      `Current generation was built by the operator${currentBuild.account ? ` ${currentBuild.account} (uid ${currentBuild.uid}, gid ${currentBuild.gid})` : ""} without an isolated build account (builtBy: operator; isolation: none). See https://docs.openclaw.ai/cli/update for build-account provisioning.`,
+      `Current generation was built by the operator${currentBuild.account ? ` ${currentBuild.account} (uid ${currentBuild.uid}, gid ${currentBuild.gid})` : ""} without an isolated build account (builtBy: operator; isolation: none). See https://docs.azuretek.com/cli/update for build-account provisioning.`,
     );
   }
   const selected = record.prepared;
@@ -75,7 +75,7 @@ export async function inspectImmutableUpdateCoverage(params: {
       const preparedBuild = await readBuiltRuntimeIsolation(selected.path);
       if (preparedBuild) {
         result.warnings.push(
-          `Prepared generation was built by the operator${preparedBuild.account ? ` ${preparedBuild.account} (uid ${preparedBuild.uid}, gid ${preparedBuild.gid})` : ""} without an isolated build account (builtBy: operator; isolation: none). See https://docs.openclaw.ai/cli/update for build-account provisioning.`,
+          `Prepared generation was built by the operator${preparedBuild.account ? ` ${preparedBuild.account} (uid ${preparedBuild.uid}, gid ${preparedBuild.gid})` : ""} without an isolated build account (builtBy: operator; isolation: none). See https://docs.azuretek.com/cli/update for build-account provisioning.`,
         );
       }
       const contracts = await readImmutableSchemaContracts(record);

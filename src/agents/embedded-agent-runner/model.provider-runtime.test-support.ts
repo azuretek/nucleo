@@ -302,7 +302,7 @@ export function createProviderRuntimeTestMock(options: ProviderRuntimeTestMockOp
       params.provider === "ollama"
         ? "Ollama requires authentication to be registered as a provider. " +
           'Set OLLAMA_API_KEY="ollama-local" (any value works) or run "openclaw configure". ' +
-          "See: https://docs.openclaw.ai/providers/ollama"
+          "See: https://docs.azuretek.com/providers/ollama"
         : undefined,
     runProviderDynamicModel: (params: ProviderContext<Omit<DynamicModelContext, "provider">>) =>
       handledDynamicProviders.has(params.provider)

@@ -42,7 +42,7 @@ function invalidBaseUrlPayload() {
   return {
     error: "invalid_base_url",
     message: "plugins.entries.parallel.config.webSearch.baseUrl must be a valid http(s) URL.",
-    docs: "https://docs.openclaw.ai/tools/parallel-search",
+    docs: "https://docs.azuretek.com/tools/parallel-search",
   };
 }
 
@@ -67,7 +67,7 @@ export async function executeParallelWebSearchProviderTool(
       error: "missing_parallel_api_key",
       message:
         "web_search (parallel) needs a Parallel API key. Set PARALLEL_API_KEY in the Gateway environment, or configure plugins.entries.parallel.config.webSearch.apiKey.",
-      docs: "https://docs.openclaw.ai/tools/parallel-search",
+      docs: "https://docs.azuretek.com/tools/parallel-search",
     };
   }
   let endpoint = `${PARALLEL_BASE_URL}${PARALLEL_SEARCH_PATHNAME}`;
