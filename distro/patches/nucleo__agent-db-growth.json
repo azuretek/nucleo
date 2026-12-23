@@ -1,7 +1,7 @@
 {
   "branch": "nucleo/agent-db-growth",
   "carriedSince": "2026-12-15",
-  "pr": 226770,
+  "pr": 229660,
   "prRepo": "upstream",
   "issue": 211,
   "runner": "repo",
