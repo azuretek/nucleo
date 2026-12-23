@@ -346,6 +346,19 @@ jobs:
           printf '%s\n' "$version" | grep -q "Núcleo"
           printf '%s\n' "$version" | grep -q -- "-dev.$NUCLEO_BUILD_NUMBER"
           printf '%s\n' "$version" | grep -q -- "OpenClaw $pin"
+      # A gateway built to stop within 30 seconds must also keep the turn a stop cuts short
+      # (azuretek/nucleo#233): this stops the pushed image mid-turn under a 30 second stop
+      # timeout, checks it exits on its own with the turn marked for resume, and that the turn
+      # resumes on the next start, before the release is published.
+      - name: stop the pushed image mid-turn and check the turn resumes
+        timeout-minutes: 10
+        env:
+          NUCLEO_IMAGE_REGISTRY: ghcr.io/${{ github.repository_owner }}
+          NUCLEO_BUILD_NUMBER: ${{ needs.build.outputs.build }}
+        run: |
+          image=$(node distro/scripts/nucleo.mjs build --dry-run | sed -n 's/^image \([^ ]*\) from .*/\1/p' | tail -1)
+          test -n "$image" || { echo "could not resolve the built image tag" >&2; exit 1; }
+          node distro/scripts/stop-resume-check.mjs "$image"
       - name: publish the dev pre-release, keeping the newest ten
         env:
           GH_TOKEN: ${{ github.token }}
