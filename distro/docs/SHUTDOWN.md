@@ -34,4 +34,4 @@ A `source=Gateway stop policy=330000ms` line in a container means the gateway co
 
 A turn still running when the drain ends does not finish in that process. Its session is kept in the gateway's state, and the turn continues when the gateway starts again. Work that must not be interrupted belongs in something that does not run inside the gateway.
 
-Making every in-flight turn reliably checkpoint and resume within the drain is tracked in azuretek/nucleo#233.
+At the stop the gateway marks each running turn for resume within a fraction of a second, then cancels it; on the next start each marked turn continues once ([restart recovery](../../docs/gateway/restart-recovery.md#automatic-resume)). The release workflow proves this on every build before it publishes: `distro/scripts/stop-resume-check.mjs IMAGE` starts the image with a 30 second stop timeout, holds a model reply open, stops the container, and checks that it exits on its own with the turn marked, and that the turn resumes after a restart.
