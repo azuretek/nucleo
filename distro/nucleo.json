@@ -249,6 +249,12 @@
       "subject": "take the restart authorization before the stored intent read",
       "retiredOn": "v2026.12.12",
       "reason": "12.12 already takes the restart authorization when the signal arrives (run-loop-signals.ts)"
+    },
+    {
+      "branch": "nucleo/local-turn-claim-release",
+      "subject": "release a local turn claim whose run is gone",
+      "retiredOn": "v2026.12.12",
+      "reason": "the run-registry check cannot prove a holder gone: placement admission releases the run's queued lease before invoking the task, so a live turn between that release and its runtime registration looked gone and a second turn could run beside it (openclaw/openclaw#226771 review, #266); a stuck claim is recovered by hand until a release path can prove settlement"
     }
   ]
 }
