@@ -290,7 +290,7 @@ it("prints channel metadata and sorted unknown-channel choices", async () => {
     "Slack app messaging.",
     "Configured: yes",
     "Installed: yes",
-    "https://docs.openclaw.ai/channels/slack",
+    "https://docs.azuretek.com/channels/slack",
     "open channel wizard for slack",
   ]) {
     expect(lines.join("\n")).toContain(text);

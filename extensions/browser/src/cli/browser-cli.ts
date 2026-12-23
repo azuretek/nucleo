@@ -201,7 +201,7 @@ export function registerBrowserCli(
           true,
         )}\n\n${theme.muted("Docs:")} ${formatDocsLink(
           "/cli/browser",
-          "docs.openclaw.ai/cli/browser",
+          "docs.azuretek.com/cli/browser",
         )}\n`,
     )
     .action(() => {

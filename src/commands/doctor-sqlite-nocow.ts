@@ -522,7 +522,7 @@ export async function repairDoctorSqliteNoCow(params: {
         result.warnings.push(`NOCOW staging cleanup failed: ${String(cleanupError)}`);
       }
       result.warnings.push(
-        `SQLite NOCOW repair skipped for ${directory}: ${String(error)}. Originals remain in place or in ${backup ?? "their original directory"}. Required: GNU mv with --exchange/--no-copy, fuser (psmisc), getfacl/setfacl (acl). See https://docs.openclaw.ai/reference/database-schemas/integrity-and-recovery#btrfs-and-nocow.`,
+        `SQLite NOCOW repair skipped for ${directory}: ${String(error)}. Originals remain in place or in ${backup ?? "their original directory"}. Required: GNU mv with --exchange/--no-copy, fuser (psmisc), getfacl/setfacl (acl). See https://docs.azuretek.com/reference/database-schemas/integrity-and-recovery#btrfs-and-nocow.`,
       );
     } finally {
       if (rewritten.size > 0) {

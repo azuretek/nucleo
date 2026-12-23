@@ -38,7 +38,7 @@ export const memberRolesCheck: HealthCheck = {
         requirement,
         message,
         fixHint,
-        docsUrl: "https://docs.openclaw.ai/gateway/operator-scopes#openclaw-id-member-roles",
+        docsUrl: "https://docs.azuretek.com/gateway/operator-scopes#openclaw-id-member-roles",
         ...(target ? { target } : {}),
       });
     };
@@ -131,7 +131,7 @@ export const memberRolesCheck: HealthCheck = {
         warn(
           "sandbox-unavailable",
           `Sandbox required for ${users.join(", ")}, but the configured ${engine} backend is unavailable; their runs will fail.`,
-          `Make the configured ${engine} sandbox backend available. Required exec and file tools do not fall back to the host; see https://docs.openclaw.ai/gateway/sandboxing.`,
+          `Make the configured ${engine} sandbox backend available. Required exec and file tools do not fall back to the host; see https://docs.azuretek.com/gateway/sandboxing.`,
           role,
         );
       } else {
@@ -139,8 +139,8 @@ export const memberRolesCheck: HealthCheck = {
           "sandbox-image-missing",
           `Sandbox required for ${users.join(", ")}, but the sandbox image ${result.image} is missing; their runs will fail.`,
           result.doctorBuilds
-            ? `Accept Doctor's sandbox image build (openclaw doctor --fix); see https://docs.openclaw.ai/gateway/sandboxing.`
-            : `Build or pull ${result.image} with ${engine}; see https://docs.openclaw.ai/gateway/sandboxing.`,
+            ? `Accept Doctor's sandbox image build (openclaw doctor --fix); see https://docs.azuretek.com/gateway/sandboxing.`
+            : `Build or pull ${result.image} with ${engine}; see https://docs.azuretek.com/gateway/sandboxing.`,
           role,
         );
       }

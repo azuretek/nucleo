@@ -523,7 +523,7 @@ it("repairs credential fields while deferring an occupied JSON alias destination
       expect.objectContaining({
         category: "fix-now",
         fixHint: expect.stringContaining("preserve both"),
-        docsUrl: "https://docs.openclaw.ai/cli/doctor/running#auth-migration-recovery",
+        docsUrl: "https://docs.azuretek.com/cli/doctor/running#auth-migration-recovery",
       }),
     );
   });

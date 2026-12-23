@@ -17,7 +17,7 @@ export function buildDocumentationSection(params: {
       ? "`session_status` with `capabilities=true`"
       : undefined,
     webRetrieval
-      ? "the docs index https://docs.openclaw.ai/llms.txt"
+      ? "the docs index https://docs.azuretek.com/llms.txt"
       : docsPath
         ? "the local docs"
         : undefined,
@@ -25,10 +25,10 @@ export function buildDocumentationSection(params: {
   return [
     "## Documentation",
     docsPath
-      ? `Docs: ${docsPath} (mirror: https://docs.openclaw.ai)`
-      : "Docs: https://docs.openclaw.ai",
+      ? `Docs: ${docsPath} (mirror: https://docs.azuretek.com)`
+      : "Docs: https://docs.azuretek.com",
     sourcePath ? `Source: ${sourcePath}` : "Source: https://github.com/openclaw/openclaw",
-    "Support: https://community.openclaw.ai/ (docs, Discord chat, GitHub bugs, and security reports are separate).",
+    "Support: https://github.com/azuretek/nucleo/issues/new/choose (Núcleo's issue forms: bugs, docs problems and feature requests).",
     docsPath
       ? `OpenClaw behavior: docs first${params.readToolName ? ` (\`${params.readToolName}\`/local search)` : ""}; AGENTS/workspace/memory != product truth.${sourcePath ? " Inspect source if silent/stale." : ""}`
       : docsUnavailable

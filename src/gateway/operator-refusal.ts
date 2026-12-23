@@ -124,7 +124,7 @@ const refusalCauses = {
   "automation-edit-chat-unrecorded": {
     why: "This automation isn’t linked to a chat for editing.",
     nextStep:
-      "To change its instructions or tools, open it on the Automations page and choose Edit. You can still pause, resume, reschedule or remove it here, or create a new automation in this chat. [Learn more](https://docs.openclaw.ai/automation/cron-jobs/troubleshooting#editing-an-automation-from-chat).",
+      "To change its instructions or tools, open it on the Automations page and choose Edit. You can still pause, resume, reschedule or remove it here, or create a new automation in this chat. [Learn more](https://docs.azuretek.com/automation/cron-jobs/troubleshooting#editing-an-automation-from-chat).",
   },
   "automation-owner-catalog-unavailable": {
     why: "The automation's human owner could not be checked because the profile catalog is not ready.",

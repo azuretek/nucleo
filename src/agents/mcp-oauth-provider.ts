@@ -174,8 +174,7 @@ export async function createMcpOAuthClientProvider(params: {
       const scope = normalizeOptionalString(config.scope);
       return {
         client_name: "OpenClaw MCP",
-        client_uri: "https://openclaw.ai",
-        logo_uri: "https://openclaw.ai/apple-touch-icon.png",
+        client_uri: "https://github.com/azuretek/nucleo",
         redirect_uris: [redirectUrl],
         grant_types: ["authorization_code", "refresh_token"],
         response_types: ["code"],

@@ -65,7 +65,7 @@ describe("system agent channel reads", () => {
     const { runtime, lines } = createSystemAgentTestRuntime();
 
     await executeSystemAgentOperation({ kind: "channel-info", channel: "slack" }, runtime);
-    expect(lines.join("\n")).toContain("Docs: https://docs.openclaw.ai/channels/slack");
+    expect(lines.join("\n")).toContain("Docs: https://docs.azuretek.com/channels/slack");
 
     lines.length = 0;
     await executeSystemAgentOperation({ kind: "channel-list" }, runtime);
@@ -80,6 +80,6 @@ describe("system agent channel reads", () => {
     const { runtime, lines } = createSystemAgentTestRuntime();
 
     await executeSystemAgentOperation({ kind: "channel-info", channel: "slack" }, runtime);
-    expect(lines.join("\n")).toContain("Docs: https://docs.openclaw.ai/channels/slack");
+    expect(lines.join("\n")).toContain("Docs: https://docs.azuretek.com/channels/slack");
   });
 });

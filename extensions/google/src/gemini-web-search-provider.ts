@@ -55,7 +55,7 @@ export function createGeminiWebSearchProvider(): WebSearchProviderPlugin {
     authProviderId: "google",
     placeholder: "AIza...",
     signupUrl: "https://aistudio.google.com/apikey",
-    docsUrl: "https://docs.openclaw.ai/tools/web",
+    docsUrl: "https://docs.azuretek.com/tools/web",
     autoDetectOrder: 20,
     credentialPath: GEMINI_CREDENTIAL_PATH,
     ...contractFields,

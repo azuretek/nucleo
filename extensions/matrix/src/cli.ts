@@ -37,7 +37,7 @@ export function registerMatrixCli(params: { program: Command }): void {
   const root = params.program
     .command("matrix")
     .description("Matrix channel utilities")
-    .addHelpText("after", () => "\nDocs: https://docs.openclaw.ai/channels/matrix\n");
+    .addHelpText("after", () => "\nDocs: https://docs.azuretek.com/channels/matrix\n");
 
   registerMatrixAccountCommands(root);
   const profile = root.command("profile").description("Manage Matrix bot profile");

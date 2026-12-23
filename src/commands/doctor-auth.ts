@@ -110,7 +110,7 @@ export async function collectCopilotAmbientTokenFindings(
         message: "GitHub Copilot is no longer enabled by GH_TOKEN/GITHUB_TOKEN.",
         fixHint:
           "To use Copilot, run openclaw models auth login --provider github-copilot or set COPILOT_GITHUB_TOKEN. No action needed if you do not use Copilot.",
-        docsUrl: "https://docs.openclaw.ai/providers/github-copilot",
+        docsUrl: "https://docs.azuretek.com/providers/github-copilot",
       },
     ];
   }
@@ -149,7 +149,7 @@ export async function collectSharedAuthStoreFindings(
       message: "Shared auth profiles still live in the main agent database.",
       fixHint:
         "Run openclaw doctor --fix to move them into shared SQLite state and make the main agent deletable.",
-      docsUrl: "https://docs.openclaw.ai/concepts/oauth",
+      docsUrl: "https://docs.azuretek.com/concepts/oauth",
     },
   ];
 }
@@ -253,7 +253,7 @@ export async function collectLegacyCodexProviderOverrideFindings(
       path: `models.providers.${LEGACY_CODEX_PROVIDER_ID}`,
       target: LEGACY_CODEX_PROVIDER_ID,
       fixHint: buildCodexProviderOverrideWarning(providerOverride),
-      docsUrl: "https://docs.openclaw.ai/providers/openai",
+      docsUrl: "https://docs.azuretek.com/providers/openai",
     },
   ];
 }
@@ -440,7 +440,7 @@ async function collectAuthProfileTargetFindings(params: {
       target: profileId,
       requirement: "missing_ordered_profile",
       fixHint: `Inspect available accounts with openclaw models auth list${params.target.agentId ? ` --agent ${quoteCliArg(params.target.agentId)}` : ""} --provider ${quoteCliArg(provider)}. Restore the missing credential or explicitly change the saved account order.`,
-      docsUrl: "https://docs.openclaw.ai/concepts/oauth",
+      docsUrl: "https://docs.azuretek.com/concepts/oauth",
     });
   }
   for (const cooldown of await collectAuthProfileCooldowns(params.store)) {
@@ -452,7 +452,7 @@ async function collectAuthProfileTargetFindings(params: {
       path,
       target: cooldown.profileId,
       fixHint: cooldown.hint,
-      docsUrl: "https://docs.openclaw.ai/concepts/oauth",
+      docsUrl: "https://docs.azuretek.com/concepts/oauth",
     });
   }
   for (const issue of params.summary.profiles) {
@@ -476,7 +476,7 @@ async function collectAuthProfileTargetFindings(params: {
       fixHint: healthIssue
         ? await resolveAuthIssueHint(issue, params.cfg, params.store)
         : undefined,
-      docsUrl: "https://docs.openclaw.ai/concepts/oauth",
+      docsUrl: "https://docs.azuretek.com/concepts/oauth",
     });
   }
   return findings;

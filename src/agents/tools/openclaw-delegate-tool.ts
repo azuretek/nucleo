@@ -184,7 +184,7 @@ export function createOpenClawDelegateToolsForRun(
     }
     if (restriction) {
       throw new DelegatedChangeApprovalRequiredError(
-        `Automatic OpenClaw changes are unavailable. ${restriction} Setting tools.openclaw.autoApproveChanges to true cannot override containment or inherited limits. Request exact approval for an otherwise permitted change. After an operator changes the source restrictions, start a new run. See https://docs.openclaw.ai/gateway/permission-modes#delegated-setup-and-repair.`,
+        `Automatic OpenClaw changes are unavailable. ${restriction} Setting tools.openclaw.autoApproveChanges to true cannot override containment or inherited limits. Request exact approval for an otherwise permitted change. After an operator changes the source restrictions, start a new run. See https://docs.azuretek.com/gateway/permission-modes#delegated-setup-and-repair.`,
       );
     }
     // Explicit admin-authorized Full Access is an independent delegation grant.

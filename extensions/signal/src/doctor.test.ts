@@ -38,7 +38,7 @@ describe("signal doctor managed daemon environment note", () => {
     expect(note).toContain("channels.signal:");
     expect(note).toContain("NODE_EXTRA_CA_CERTS, https_proxy");
     expect(note).toContain("JAVA_TOOL_OPTIONS");
-    expect(note).toContain("https://docs.openclaw.ai/channels/signal#managed-daemon-environment");
+    expect(note).toContain("https://docs.azuretek.com/channels/signal#managed-daemon-environment");
     expect(note).not.toContain("synthetic-");
     expect(note).not.toContain("OPENCLAW_GATEWAY_TOKEN");
     expect(note).not.toContain("OPENAI_API_KEY");

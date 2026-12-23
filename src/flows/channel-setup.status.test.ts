@@ -316,7 +316,7 @@ it("sanitizes channel metadata before primer notes", async () => {
       "Approve with: openclaw pairing approve <channel> <code>",
       'Open/public DMs require dmPolicy="open" plus allowFrom=["*"].',
       'For multi-user DMs, isolate sessions with: openclaw config set session.dmScope "per-channel-peer" (or "per-account-channel-peer" for multi-account channels).',
-      "Docs: https://docs.openclaw.ai/channels/pairing",
+      "Docs: https://docs.azuretek.com/channels/pairing",
       "",
       "bad\\nid: Blurb\\nline",
     ].join("\n"),
@@ -344,7 +344,7 @@ it("sanitizes channel metadata before selection notes", () => {
     selectionDocsPrefix: "Docs\\nPrefix",
     selectionExtras: ["Extra\\nOne"],
   });
-  expect(docsLink?.("/channels/zalo", "Docs")).toBe("https://docs.openclaw.ai/channels/zalo");
+  expect(docsLink?.("/channels/zalo", "Docs")).toBe("https://docs.azuretek.com/channels/zalo");
   expect(lines).toEqual(["Zalo\\nBot — Setup\\nhelp"]);
 });
 

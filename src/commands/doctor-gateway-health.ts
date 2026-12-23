@@ -134,7 +134,7 @@ function gatewayCrashFinding(crashes: readonly GatewayCrashRecord[]): HealthFind
           path: "gateway",
           fixHint:
             "Inspect `openclaw gateway status` and Gateway or supervisor logs for the recorded exits. A healthy successor does not erase a previous crash.",
-          docsUrl: "https://docs.openclaw.ai/gateway/restart-recovery#unexpected-exits",
+          docsUrl: "https://docs.azuretek.com/gateway/restart-recovery#unexpected-exits",
         },
       ]
     : [];
@@ -195,7 +195,7 @@ export async function collectGatewayHealthFindings(
           category: "historical",
           fixHint:
             "No action needed if the current Gateway is healthy. This records the previous installation replacement.",
-          docsUrl: "https://docs.openclaw.ai/cli/doctor/recovery",
+          docsUrl: "https://docs.azuretek.com/cli/doctor/recovery",
           path: "gateway.mode",
         },
       ]
@@ -400,7 +400,7 @@ export async function checkGatewayHealth(params: {
         category,
         message: `${title}: ${message}`,
         fixHint,
-        docsUrl: "https://docs.openclaw.ai/cli/doctor/checks#gateway-and-service-repairs",
+        docsUrl: "https://docs.azuretek.com/cli/doctor/checks#gateway-and-service-repairs",
       });
     } else {
       note(message, title);

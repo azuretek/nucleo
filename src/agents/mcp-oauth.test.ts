@@ -305,8 +305,7 @@ describe("MCP OAuth provider", () => {
       expect(fixture.registrations).toEqual([
         {
           client_name: "OpenClaw MCP",
-          client_uri: "https://openclaw.ai",
-          logo_uri: "https://openclaw.ai/apple-touch-icon.png",
+          client_uri: "https://github.com/azuretek/nucleo",
           redirect_uris: ["http://127.0.0.1:18790/oauth/mcp/callback"],
           grant_types: ["authorization_code", "refresh_token"],
           response_types: ["code"],

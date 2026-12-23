@@ -10,7 +10,7 @@ it("routes official support separately from self-service, social, bug, and secur
 
   expect(prompt).toContain("Docs: /tmp/openclaw/docs");
   const support = prompt.split("\n").find((line) => line.startsWith("Support:"));
-  expect(support).toContain("https://community.openclaw.ai/");
+  expect(support).toContain("https://github.com/azuretek/nucleo/issues/new/choose");
   for (const route of ["docs", "Discord chat", "GitHub bugs", "security reports"]) {
     expect(support).toContain(route);
   }

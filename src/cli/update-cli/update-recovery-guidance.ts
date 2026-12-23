@@ -138,7 +138,7 @@ export function resolveUpdateResultNextAction(params: {
       step.failureFacts?.some((fact) => fact.code === "host-owned-plugin-link"),
     );
     const retentionGuidance = hostLinkFailure
-      ? `A dependency link reaches OpenClaw-owned files that cannot be safely retained. Keep source files and backups; inspect the link in the local error and follow https://docs.openclaw.ai/cli/update#runtime-retention-failures. Do not skip runtime retention. After repairing the link, retry the update.`
+      ? `A dependency link reaches OpenClaw-owned files that cannot be safely retained. Keep source files and backups; inspect the link in the local error and follow https://docs.azuretek.com/cli/update#runtime-retention-failures. Do not skip runtime retention. After repairing the link, retry the update.`
       : undefined;
     const reason =
       result.recovery?.serviceRestartSafe === false ? result.recovery.reason : undefined;

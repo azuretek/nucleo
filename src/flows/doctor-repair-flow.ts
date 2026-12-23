@@ -67,7 +67,7 @@ export async function runDoctorHealthRepairs(
         message: `Doctor could not complete ${check.description}: ${cause}`,
         fixHint:
           "Inspect the reported cause and correct the failed prerequisite, then rerun openclaw doctor. This check has not established its health.",
-        docsUrl: "https://docs.openclaw.ai/cli/doctor/running#understanding-findings",
+        docsUrl: "https://docs.azuretek.com/cli/doctor/running#understanding-findings",
       };
       outcome.findings.push(inspectionFailure);
       outcome.remainingFindings.push(inspectionFailure);

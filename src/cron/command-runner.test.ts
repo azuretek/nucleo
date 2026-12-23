@@ -239,7 +239,7 @@ linuxTest("requires a whole-tree owner before starting a declared backup", async
       diagnostics: { summary: result.error },
     });
     expect(result.error).toContain(
-      "https://docs.openclaw.ai/platforms/linux#cli-and-ssh-alternative",
+      "https://docs.azuretek.com/platforms/linux#cli-and-ssh-alternative",
     );
     expect(readLifecycleWriteCustody()).toEqual([]);
   });

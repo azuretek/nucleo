@@ -103,7 +103,7 @@ export async function dispatchTrustedPluginGatewayMethod<T>(
     throw new Error(
       `Gateway requests are only available to bundled or trusted official plugins. ${
         pluginId ? `Plugin "${pluginId}" is neither.` : "This call carries no plugin identity."
-      } See https://docs.openclaw.ai/plugins/sdk-runtime#api-runtime-gateway`,
+      } See https://docs.azuretek.com/plugins/sdk-runtime#api-runtime-gateway`,
     );
   }
   if (

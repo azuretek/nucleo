@@ -104,7 +104,7 @@ it.each([
   [{}, { ui_lang: "en" }, "invalid_ui_lang"],
 ] as const)("rejects invalid search: %j %j", async (config, args, error) => {
   const result = await createBraveTool(config).execute({ query: "invalid search", ...args });
-  expect(result).toMatchObject({ error, docs: "https://docs.openclaw.ai/tools/web" });
+  expect(result).toMatchObject({ error, docs: "https://docs.azuretek.com/tools/web" });
   expect(mockFetch).not.toHaveBeenCalled();
 });
 

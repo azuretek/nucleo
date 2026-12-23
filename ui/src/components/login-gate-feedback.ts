@@ -287,7 +287,7 @@ export function resolveLoginFailureFeedback(
     return buildFeedback(rawError, "login.failure.pairing", {
       kind: "pairing-required",
       tone: "pending",
-      docsHref: nucleoDocsUrl("web/control-ui/connect-and-pair#device-pairing-first-connection"),
+      docsHref: nucleoDocsUrl("web/control-ui/connect-and-pair#device-pairing-(first-connection)"),
       titleKey: copy.titleKey,
       summaryKey: copy.summaryKey,
       // `approve --latest` only previews the newest pending request and prints the
@@ -339,7 +339,7 @@ export function resolveLoginFailureFeedback(
     return buildFeedback(rawError, "login.failure.origin", {
       kind: "origin-not-allowed",
       docsHref: nucleoDocsUrl(
-        "web/control-ui/development#debuggingtesting-dev-server--remote-gateway",
+        "web/control-ui/development#debugging%2Ftesting%3A-dev-server-%2B-remote-gateway",
       ),
       stepKeys: [],
       detailKeys: ["stepAllowedOrigins", "stepFullOrigin", "stepRestart"],
@@ -353,7 +353,7 @@ export function resolveLoginFailureFeedback(
     return buildFeedback(rawError, "login.failure.protocol", {
       kind: "protocol-mismatch",
       docsHref: nucleoDocsUrl(
-        "web/control-ui/development#debuggingtesting-dev-server--remote-gateway",
+        "web/control-ui/development#debugging%2Ftesting%3A-dev-server-%2B-remote-gateway",
       ),
       refreshAction: { label: t("login.failure.protocol.refresh") },
       stepKeys: [

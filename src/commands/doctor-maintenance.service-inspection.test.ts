@@ -192,7 +192,7 @@ it.each([
     "OPENCLAW_SERVICE_REPAIR_POLICY=external",
     "skips native maintenance inspection and service mutations",
     "Gateway/state coordinators and agent-database lease checks",
-    "https://docs.openclaw.ai/gateway#existing-system-launchdaemons",
+    "https://docs.azuretek.com/gateway#existing-system-launchdaemons",
   ]) {
     expect.soft(output).toContain(hint);
   }

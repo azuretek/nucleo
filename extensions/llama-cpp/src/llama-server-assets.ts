@@ -3,7 +3,7 @@ import type { ArchiveExtractLimits } from "openclaw/plugin-sdk/archive";
 import { resolveLlamaCppDataDir } from "./defaults.js";
 
 export const CUSTOM_LLAMA_SERVER_GUIDE =
-  "https://docs.openclaw.ai/plugins/llama-cpp#use-your-own-llama-server-build";
+  "https://docs.azuretek.com/plugins/llama-cpp#use-your-own-llama-server-build";
 
 // The binary build named by the upstream v1.1.0 stable release.
 export const LLAMA_SERVER_RELEASE = "b12774";

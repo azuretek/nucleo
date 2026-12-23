@@ -60,7 +60,7 @@ export async function collectBrowserReadinessFindings(
     message: string,
     category: NonNullable<HealthFinding["category"]>,
     fixHint: string,
-    docsUrl = "https://docs.openclaw.ai/tools/browser/troubleshooting",
+    docsUrl = "https://docs.azuretek.com/tools/browser/troubleshooting",
     severity: HealthFinding["severity"] = "warning",
   ) => {
     findings.push({
@@ -84,7 +84,7 @@ export async function collectBrowserReadinessFindings(
       "Legacy Browser Relay Authentication is enabled (browser.extensionRelay.allowLegacyAuth=true).",
       "recommended",
       "Update paired extensions and external CDP clients to Browser Relay Authentication v2, then set browser.extensionRelay.allowLegacyAuth=false.",
-      "https://docs.openclaw.ai/tools/browser/setup",
+      "https://docs.azuretek.com/tools/browser/setup",
     );
   }
   // General Doctor also runs unattended inside the Gateway. Profile discovery can
@@ -94,7 +94,7 @@ export async function collectBrowserReadinessFindings(
       "Chrome extension native bootstrap was not inspected; registration status is unavailable in Doctor.",
       "recommended",
       `If extension attach does not work, run ${formatCliCommand("openclaw browser extension status --json")}; this may request browser profile access. Run ${formatCliCommand("openclaw browser extension install")} if repair is needed. No action needed if attach works.`,
-      "https://docs.openclaw.ai/tools/browser/setup",
+      "https://docs.azuretek.com/tools/browser/setup",
       "info",
     );
   }
@@ -185,7 +185,7 @@ export async function collectBrowserReadinessFindings(
       lines.join("\n"),
       "fix-now",
       "Run the Gateway as a non-root user where possible. Provide a desktop session or set browser.headless=true for managed launch; in a trusted root container, explicitly configure browser.noSandbox=true if required.",
-      "https://docs.openclaw.ai/tools/browser-linux-troubleshooting",
+      "https://docs.azuretek.com/tools/browser-linux-troubleshooting",
     );
   }
 
@@ -257,7 +257,7 @@ export async function collectBrowserReadinessFindings(
     lines.join("\n"),
     category,
     `Use Chromium ${CHROME_MCP_MIN_MAJOR}+ on the Gateway or node host, enable remote debugging (${REMOTE_DEBUGGING_PAGES}), and accept the first attach consent.${category === "recommended" ? " No action needed if existing-session attach already works." : ""}`,
-    "https://docs.openclaw.ai/tools/browser/existing-session",
+    "https://docs.azuretek.com/tools/browser/existing-session",
     severity,
   );
   return findings;

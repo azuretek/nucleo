@@ -33,7 +33,7 @@ vi.mock("./plugins-update-command.js", () => ({
 
 const hook = makeHookStatusEntry({
   emoji: "💾",
-  homepage: "https://docs.openclaw.ai/automation/hooks#session-memory",
+  homepage: "https://docs.azuretek.com/automation/hooks#session-memory",
 });
 function withHook(overrides: Partial<HookStatusEntry> = {}): HookStatusReport {
   return {

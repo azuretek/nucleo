@@ -48,7 +48,7 @@ function createSkillWorkshopToolPolicyCheck(
       const policyFindings: HealthFinding[] = diagnostics.map((diagnostic) => ({
         checkId: SKILL_WORKSHOP_TOOL_POLICY_CHECK_ID,
         category: "fix-now",
-        docsUrl: "https://docs.openclaw.ai/tools/skill-workshop",
+        docsUrl: "https://docs.azuretek.com/tools/skill-workshop",
         severity: "warning",
         message: diagnostic.detail,
         path: diagnostic.source,
