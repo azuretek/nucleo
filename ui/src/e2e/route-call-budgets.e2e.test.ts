@@ -35,7 +35,17 @@ const censusResponses = {
   "transcripts.list": { sessions: [], nextCursor: null },
 };
 
-type FirstScreenCensus = { routeId: string; drawnAt: number; calls: RouteCallRecord[] };
+/** The moment the routed outlet first looked drawn, ignoring the connect splash, and the calls sent by then. */
+type OutletDrawn = { at: number; calls: number };
+type FirstScreenCensus = {
+  routeId: string;
+  drawnAt: number;
+  calls: RouteCallRecord[];
+  // The app's own hold looks only inside the outlet, while the census also waits for the connect
+  // splash to leave the document. When a warm load fails, this names whether the extra calls landed in
+  // that gap (#260).
+  outletDrawn: OutletDrawn | null;
+};
 
 /**
  * Records the Gateway calls sent before the first screen is drawn. A screen is
@@ -47,6 +57,7 @@ function recordFirstScreen(): void {
   const census = window as typeof window & { routeFirstScreen?: FirstScreenCensus };
   const placeholder =
     ".skeleton, .loading-skeleton, .lazy-view-state--loading, [aria-busy='true'], .connect-splash";
+  let outletDrawn: OutletDrawn | null = null;
   const drawnRoute = (): string | null => {
     const snapshot = window.openclawControlUi?.snapshot();
     // The router state is read synchronously; routeReady settles a task later and would
@@ -69,9 +80,15 @@ function recordFirstScreen(): void {
     if (
       !outlet ||
       outlet.getElementsByTagName("*").length < 3 ||
-      document.querySelector(".connect-splash") ||
       outlet.querySelector(placeholder)
     ) {
+      return null;
+    }
+    outletDrawn ??= {
+      at: performance.now(),
+      calls: (window as MockGatewayWindow).openclawControlUiE2eGateway?.requests.length ?? 0,
+    };
+    if (document.querySelector(".connect-splash")) {
       return null;
     }
     return routeId;
@@ -92,6 +109,7 @@ function recordFirstScreen(): void {
       calls: (gateway?.requests ?? []).map(({ method, params }) =>
         method === "connect" ? { method } : { method, params },
       ),
+      outletDrawn,
     };
   };
   // The drawing commit is a DOM change: observe it before anything the release
@@ -142,6 +160,26 @@ async function readFirstScreen(page: Page): Promise<FirstScreenCensus> {
   return census;
 }
 
+/** Names the calls sent after the outlet looked drawn but while the connect splash was still up. */
+function splashGap(load: string, census: FirstScreenCensus): string {
+  const outlet = census.outletDrawn;
+  if (!outlet || outlet.calls >= census.calls.length) {
+    return "";
+  }
+  const late = census.calls.slice(outlet.calls).map(({ method }) => method);
+  return (
+    "; " +
+    load +
+    ": " +
+    late.join(", ") +
+    " sent after the outlet drew (" +
+    Math.round(outlet.at) +
+    " ms) while the connect splash stayed up until " +
+    Math.round(census.drawnAt) +
+    " ms"
+  );
+}
+
 function routeUrl(routeId: RouteId): string {
   return routeId === "chat" || routeId === "dashboard"
     ? controlUiSessionUrl(suite.server.baseUrl, sessionKey, routeId)
@@ -155,6 +193,8 @@ function summarize(census: FirstScreenCensus) {
     calls: census.calls.length,
     methods: census.calls.map(({ method }) => method),
     recorded: census.calls,
+    outletDrawnMs: census.outletDrawn ? Math.round(census.outletDrawn.at) : null,
+    callsWhenOutletDrawn: census.outletDrawn?.calls ?? null,
   };
 }
 
@@ -211,7 +251,10 @@ suite.define(() => {
               cold: routeCallBudgetViolations(declared, cold.calls, knownRepeats),
               warm: routeCallBudgetViolations(declared, warm.calls, knownRepeats),
             },
-            routeId + " first screen made undeclared or repeated Gateway calls",
+            routeId +
+              " first screen made undeclared or repeated Gateway calls" +
+              splashGap("cold", cold) +
+              splashGap("warm", warm),
           ).toEqual({
             cold: { undeclared: [], duplicates: [] },
             warm: { undeclared: [], duplicates: [] },
