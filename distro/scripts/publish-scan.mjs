@@ -49,6 +49,22 @@ try {
   });
   for (const line of (gi.stdout || "").split("\n")) if (line.trim()) ignored.add(line.trim());
 } catch {}
+// ★ A file .gitattributes marks linguist-vendored is third-party content (GitHub's convention):
+// upstream's text in it is not ours to rewrite, so it is checked for household identifiers
+// only, never for voice or attribution. distro/docs-site vendors the docs site builder.
+const vendored = new Set();
+try {
+  const rels = files.map((f) => relative(ROOT, f)).filter((r) => !ignored.has(r));
+  const ca = spawnSync("git", ["check-attr", "linguist-vendored", "--stdin"], {
+    input: rels.join("\n"),
+    encoding: "utf8",
+  });
+  for (const line of (ca.stdout || "").split("\n")) {
+    const m = /^(.*): linguist-vendored: set$/.exec(line);
+    if (m) vendored.add(m[1]);
+  }
+} catch {}
+const IDENTIFIERS_ONLY = new Set(["host-path", "tailnet-or-lan-ip"]);
 for (const f of files) {
   const rel = relative(ROOT, f);
   if (rel === SELF || rel === ".git") continue;
@@ -64,7 +80,9 @@ for (const f of files) {
   // headers are the pinned tree's own text, so this check would fail on upstream's em
   // dashes, which we cannot fix without diverging from the pin. For a patch we test only
   // the lines we author, meaning the added ones.
+  const isVendored = vendored.has(rel);
   for (const { name, re } of BANNED) {
+    if (isVendored && !IDENTIFIERS_ONLY.has(name)) continue;
     text.split("\n").forEach((line, i) => {
       if (isPatch && !(line.startsWith("+") && !line.startsWith("+++"))) return;
       if (re.test(line)) {
@@ -74,5 +92,5 @@ for (const f of files) {
     });
   }
 }
-console.log(`publish-scan: files=${files.length} hits=${hits}`);
+console.log(`publish-scan: files=${files.length} vendored=${vendored.size} hits=${hits}`);
 process.exit(hits ? 1 : 0);
