@@ -1,3 +1,4 @@
+import { OPENCLAW_SOURCE_URL } from "./docs-path.js";
 export function buildDocumentationSection(params: {
   docsPath?: string;
   sourcePath?: string;
@@ -27,7 +28,7 @@ export function buildDocumentationSection(params: {
     docsPath
       ? `Docs: ${docsPath} (mirror: https://docs.azuretek.com)`
       : "Docs: https://docs.azuretek.com",
-    sourcePath ? `Source: ${sourcePath}` : "Source: https://github.com/openclaw/openclaw",
+    sourcePath ? `Source: ${sourcePath}` : `Source: ${OPENCLAW_SOURCE_URL}`,
     "Support: https://github.com/azuretek/nucleo/issues/new/choose (Núcleo's issue forms: bugs, docs problems and feature requests).",
     docsPath
       ? `OpenClaw behavior: docs first${params.readToolName ? ` (\`${params.readToolName}\`/local search)` : ""}; AGENTS/workspace/memory != product truth.${sourcePath ? " Inspect source if silent/stale." : ""}`

@@ -135,7 +135,7 @@ describe("Núcleo links", () => {
 
 // Gateway, CLI, plugin and package text a person reads. The three exceptions are services, not links:
 // the hosted docs search the CLI queries, the doctor's network probe host, and the QA lab's fixtures.
-const SERVER_ROOTS = ["src", "extensions", "packages"];
+const SERVER_ROOTS = ["src", "extensions", "packages", "scripts/lib"];
 const SERVER_EXCEPTIONS = [
   /^src\/cli\/docs-cli\.ts$/u,
   /^src\/commands\/doctor-web-fetch-proxy\.ts$/u,
@@ -169,6 +169,19 @@ function serverFiles(): string[] {
 }
 
 describe("Núcleo links outside the Control UI", () => {
+  it("links the Control UI's boot page to Núcleo", () => {
+    const page = readFileSync(path.join(REPO, "ui/index.html"), "utf8");
+    expect(page.match(SERVER_OPENCLAW_LINK)).toBeNull();
+  });
+
+  it("names Núcleo's source in the agent's instructions when no checkout is found", () => {
+    const prompt = readFileSync(
+      path.join(REPO, "src/agents/system-prompt-documentation.ts"),
+      "utf8",
+    );
+    expect(prompt).not.toMatch(/github\.com\/openclaw\/openclaw/u);
+  });
+
   it("sends nobody to OpenClaw's docs, forum, showcase or socials from gateway, CLI or plugin text", () => {
     const offenders: string[] = [];
     const files = serverFiles();
