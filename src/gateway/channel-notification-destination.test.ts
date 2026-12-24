@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { CHANNEL_NOTIFICATION_PREFERENCES_KEY } from "../infra/notification-channel-preferences.js";
 import { WEB_PUSH_USER_PREFERENCES_KEY } from "../infra/push-web-preferences.js";
+import { resolveAssistantIdentity } from "./assistant-identity.js";
 import { createChannelNotificationDestination } from "./channel-notification-destination.js";
 import { readChannelNotificationUnreachableReason } from "./channel-notification-reachability.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
@@ -181,13 +182,19 @@ async function deliver(
       }) as never,
   });
   destination.deliver(intent);
-  // Delivery runs detached; every dependency is a resolved mock, so a few turns settle it.
+  // Delivery runs detached. Its dependencies are resolved mocks, except the agent's workspace
+  // identity file, which a named recipient reads through a worker, so a few short turns settle it.
   for (let turn = 0; turn < 20; turn += 1) {
     await new Promise<void>((resolve) => {
-      setTimeout(resolve, 0);
+      setTimeout(resolve, 5);
     });
   }
 }
+
+// The first agent identity read starts its worker pool; start it before any test times a delivery.
+beforeAll(async () => {
+  await resolveAssistantIdentity({ cfg: {} as OpenClawConfig, agentId: "research" });
+});
 
 describe("channel notification destination", () => {
   beforeEach(() => {

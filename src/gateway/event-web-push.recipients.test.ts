@@ -161,7 +161,7 @@ it("uses one summary for detailed browsers and the identified copy for others", 
   expect(summarize).toHaveBeenCalledTimes(1);
   expect(sent).toEqual(
     expect.arrayContaining([
-      { body: "Done. Open to read the reply.", devices: ["laptop"] },
+      { body: "Reply ready", devices: ["laptop"] },
       {
         body: "Fixed the login redirect. Nothing is needed from you.",
         devices: ["phone", "tablet"],
@@ -182,21 +182,19 @@ it("checks pairing again after summary generation and sends only to current brow
     paired.filter(({ deviceId }: { deviceId: string }) => deviceId !== "phone"),
   );
   summary.resolve("Private conversation summary.");
-  expect(await delivery).toEqual([{ body: "Done. Open to read the reply.", devices: ["laptop"] }]);
+  expect(await delivery).toEqual([{ body: "Reply ready", devices: ["laptop"] }]);
 });
 
 it("does not summarize without a detailed browser, and falls back when none arrives", async () => {
   setBrowsers(browser("laptop", "identified"));
   const unused = vi.fn(async () => "unused");
-  expect(await finish(unused)).toEqual([
-    { body: "Done. Open to read the reply.", devices: ["laptop"] },
-  ]);
+  expect(await finish(unused)).toEqual([{ body: "Reply ready", devices: ["laptop"] }]);
   expect(unused).not.toHaveBeenCalled();
 
   mocks.send.mockClear();
   setBrowsers(browser("phone", "detailed"));
   expect(await finish(async () => undefined)).toEqual([
-    { body: "Done. Open to read the reply.", devices: ["phone"] },
+    { body: "Reply ready", devices: ["phone"] },
   ]);
 });
 

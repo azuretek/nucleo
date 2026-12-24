@@ -13,6 +13,7 @@ import { resolveStateDir } from "../config/paths.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { readResponseWithLimit } from "./http-body.js";
 import { createAsyncLock, readJsonIfExists, writeJson } from "./json-files.js";
+import { truncateGraphemes } from "./notification-text.js";
 
 export const NATIVE_PUSH_PLATFORMS = ["ios", "android"] as const;
 export type NativePushPlatform = (typeof NATIVE_PUSH_PLATFORMS)[number];
@@ -32,6 +33,7 @@ const TICKET_MAX = 128;
 /** The relay refuses sealed bytes past 3000 base64url characters; plaintext stays well under. */
 export const NATIVE_PUSH_SEALED_MAX = 3000;
 const TITLE_MAX = 160;
+const SUBTITLE_MAX = 80;
 const BODY_MAX = 600;
 
 /** One paired device's registration. The key is a secret shared only with that phone. */
@@ -46,11 +48,17 @@ export type NativePushRegistration = {
   registeredAtMs: number;
 };
 
-/** What a phone opens and shows: plain copy, and the Control UI path a tap opens. */
+/**
+ * What a phone opens and shows: plain copy, and the Control UI path a tap opens. `subtitle` is
+ * optional and was added within version 1, so an app that does not read it still shows the
+ * title and body.
+ */
 export type NativePushNotice = {
   v: 1;
   category: string;
   title: string;
+  /** The agent, when it is not the Gateway's default agent; iOS shows it under the title. */
+  subtitle?: string;
   body: string;
   tag: string;
   path: string;
@@ -84,21 +92,14 @@ export function resolveNativePushRelayUrl(cfg: OpenClawConfig): string | null {
   }
 }
 
-const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
-/** At most `max` user-perceived characters, ending in an ellipsis when cut. */
-export function truncateNoticeText(text: string, max: number): string {
-  const parts = Array.from(graphemes.segment(text), ({ segment }) => segment);
-  return parts.length > max ? `${parts.slice(0, max - 1).join("")}\u2026` : text;
-}
-
 /** The notice a phone shows, bounded so the sealed form always fits the relay's limit. */
 export function nativePushNotice(params: Omit<NativePushNotice, "v">): NativePushNotice {
   return {
     v: 1,
     category: params.category,
-    title: truncateNoticeText(params.title, TITLE_MAX),
-    body: truncateNoticeText(params.body, BODY_MAX),
+    title: truncateGraphemes(params.title, TITLE_MAX),
+    ...(params.subtitle ? { subtitle: truncateGraphemes(params.subtitle, SUBTITLE_MAX) } : {}),
+    body: truncateGraphemes(params.body, BODY_MAX),
     tag: params.tag,
     path: params.path,
     ...(params.sessionKey ? { sessionKey: params.sessionKey } : {}),

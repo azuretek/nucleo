@@ -12,6 +12,7 @@ import type {
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { createCronExecutionId } from "../cron/run-id.js";
 import { sanitizeExecApprovalDisplayText } from "../infra/exec-approval-text-sanitize.js";
+import { truncateGraphemes } from "../infra/notification-text.js";
 import { normalizeWebPushDisplayLabel } from "../infra/push-web-preferences.js";
 import { redactToolPayloadText } from "../logging/redact.js";
 import { formatFencedCodeBlock } from "../shared/markdown-code.js";
@@ -73,8 +74,9 @@ export type NotificationIntent = {
   /** Above `private`, the session's explicit label is the title when one is authorized. */
   labelsSession?: boolean;
   /**
-   * What an agent needs from the recipient. Above `private` the title then reads
-   * "<agent> <needs> · <session>", and `detailed` shows the summary or detail alone.
+   * What an agent needs from the recipient. Above `private` the title is then the session alone,
+   * the agent is named only when it is not the default agent, and `detailed` shows the summary
+   * or detail alone.
    */
   attention?: NotificationAttention;
   /** The run whose reply the notification opens; its session path carries it as `run`. */
@@ -113,14 +115,14 @@ export type NotificationIntent = {
   readSummary?: () => Promise<string | undefined>;
 };
 
-/** The three alerts that ask a person to act, each titled by who needs what, and where. */
+/** The three alerts about one session that may ask a person to act, each titled by that session. */
 export type NotificationAttention = "replied" | "question" | "approval";
 
-const ATTENTION_TITLE_VERBS: Record<NotificationAttention, string> = {
-  replied: "replied",
-  question: "has a question",
-  approval: "needs approval",
-};
+/**
+ * The most user-visible characters a phone or desktop notification body carries: what a phone
+ * lock screen shows of it, so no content is cut that a person could otherwise have read there.
+ */
+export const NOTIFICATION_PUSH_BODY_MAX = 170;
 
 /** Conversation content a utility model condenses into a `detailed` notification body. */
 export type NotificationSummarySource =
@@ -129,7 +131,7 @@ export type NotificationSummarySource =
 
 const NOTIFICATION_DETAIL_MAX_LENGTH = 240;
 const NOTIFICATION_SUMMARY_INPUT_MAX_LENGTH = 4_000;
-const QUESTION_DETAIL_MAX_LENGTH = 160;
+const QUESTION_DETAIL_MAX_LENGTH = NOTIFICATION_PUSH_BODY_MAX;
 
 /**
  * Flattens conversation content, masks secrets as chat egress does, escapes it with the push
@@ -231,7 +233,7 @@ export function resolveEventNotificationIntent(
       category: "agent-question",
       title: "Agent question",
       body,
-      identifiedBody: "Waiting for your answer.",
+      identifiedBody: "Answer needed",
       labelsSession: true,
       attention: "question",
       tag: `openclaw-question-${id}`,
@@ -281,7 +283,7 @@ export function resolveEventNotificationIntent(
       category: "agent-finished",
       title: "Agent finished",
       body,
-      identifiedBody: "Done. Open to read the reply.",
+      identifiedBody: "Reply ready",
       labelsSession: true,
       attention: "replied",
       ...(runAnchor ? { runAnchor } : {}),
@@ -402,8 +404,6 @@ export function approvalNotificationIntent(params: {
   detail?: string;
 }): NotificationIntent & { path: string } {
   const title = `Approval ${params.terminal ? "updated" : "requested"}`;
-  // An exec approval's detail is its command; a plugin approval asks about something else.
-  const asks = params.detail?.startsWith("Command:") ? "a command" : "a request";
   return {
     category: "approval-requested",
     title,
@@ -414,9 +414,7 @@ export function approvalNotificationIntent(params: {
     body: params.terminal
       ? "This approval is no longer pending."
       : "Open OpenClaw to review this request.",
-    identifiedBody: params.terminal
-      ? "This approval is no longer pending."
-      : `Waiting for you to allow or deny ${asks}.`,
+    identifiedBody: params.terminal ? "This approval is no longer pending." : "Approval needed",
     tag: `openclaw-approval-${params.approvalId}`,
     path: `approve/${encodeURIComponent(params.approvalId)}`,
     ...(params.agentId ? { agentId: params.agentId } : {}),
@@ -429,7 +427,8 @@ export function approvalNotificationIntent(params: {
 }
 
 /**
- * What an approval asks for, from its request: an exec command or a plugin approval's title.
+ * What an approval asks the person to approve, from its request: an exec command or a plugin
+ * approval's title, after "Approve: ", because a bare command does not say a decision is needed.
  * Chat apps read Markdown, so `fenceCommand` puts the command in a code block there.
  */
 export function approvalRequestDetail(
@@ -439,16 +438,22 @@ export function approvalRequestDetail(
   const source = isRecord(request) ? request : undefined;
   const command = sanitizeNotificationDetail(
     normalizeOptionalString(source?.command),
-    NOTIFICATION_DETAIL_MAX_LENGTH - "Command: ".length,
+    NOTIFICATION_DETAIL_MAX_LENGTH - APPROVE_PREFIX.length,
     true,
   );
   if (command) {
     return options.fenceCommand
-      ? `Command:\n${formatFencedCodeBlock(command)}`
-      : `Command: ${command}`;
+      ? `Approve:\n${formatFencedCodeBlock(command)}`
+      : `${APPROVE_PREFIX}${command}`;
   }
-  return sanitizeNotificationDetail(normalizeOptionalString(source?.title));
+  const title = sanitizeNotificationDetail(
+    normalizeOptionalString(source?.title),
+    NOTIFICATION_DETAIL_MAX_LENGTH - APPROVE_PREFIX.length,
+  );
+  return title ? `${APPROVE_PREFIX}${title}` : undefined;
 }
+
+const APPROVE_PREFIX = "Approve: ";
 
 /** The Access page, where join requests and member devices are decided. */
 const ACCESS_PAGE_PATH = "access";
@@ -562,29 +567,40 @@ export type NotificationLabels = {
   sessionLabel?: string;
   /** The intent agent's sanitized display name, or its id when it has none. */
   agentName?: string;
+  /** The intent agent is the Gateway's default agent, which attention copy leaves unnamed. */
+  agentIsDefault?: boolean;
 };
 
 /**
+ * Rendered copy. `subtitle` names an agent other than the default one; a transport with a
+ * subtitle line shows it there, and `foldNotificationSubtitle` puts it in the title elsewhere.
+ */
+export type NotificationCopy = { title: string; body: string; subtitle?: string };
+
+/**
  * Renders intent copy at one detail level. `private` keeps the generic title and body. Above
- * it, an `attention` intent is titled "<agent> <needs> · <session>"; any other title is the
- * session label, else the intent's `identifiedTitle`, else the agent's display name. At `detailed`, a generated `summary` replaces the identified body; otherwise
- * the intent's `detail` follows it on its own line.
+ * it, an `attention` intent is titled by its session alone, with an agent other than the
+ * default one as the subtitle; without a session label the agent's display name is the title.
+ * Its body is the content alone: one short line at `identified`, and at `detailed` the
+ * summary, question or approval itself. Any other title is the session label, else the
+ * intent's `identifiedTitle`, else the agent's display name. At `detailed`, a generated
+ * `summary` replaces the identified body; otherwise the intent's `detail` follows it on its own line.
  */
 export function renderNotificationCopy(
   intent: NotificationIntent,
   detailLevel: NotificationDetailLevel,
   labels: NotificationLabels = {},
   summary?: string,
-): { title: string; body: string } {
+): NotificationCopy {
   if (detailLevel === "private") {
     return { title: intent.title, body: intent.body };
   }
   const sessionLabel = intent.labelsSession ? labels.sessionLabel : undefined;
   if (intent.attention) {
-    const who = `${labels.agentName ?? "Agent"} ${ATTENTION_TITLE_VERBS[intent.attention]}`;
+    const guestAgent = labels.agentIsDefault ? undefined : labels.agentName;
     return {
-      title: sessionLabel ? `${who} · ${sessionLabel}` : who,
-      // Names only is one plain line; Detailed is the summary, question or command itself.
+      title: sessionLabel ?? labels.agentName ?? intent.title,
+      ...(sessionLabel && guestAgent ? { subtitle: guestAgent } : {}),
       body:
         detailLevel === "detailed"
           ? (summary ?? intent.detail ?? intent.identifiedBody)
@@ -596,5 +612,21 @@ export function renderNotificationCopy(
     title: sessionLabel ?? intent.identifiedTitle ?? labels.agentName ?? intent.title,
     body:
       detailLevel === "detailed" && !summary && intent.detail ? `${body}\n${intent.detail}` : body,
+  };
+}
+
+/** Copy for a phone or desktop notification: the body cut to what a lock screen shows. */
+export function renderPushNotificationCopy(
+  ...params: Parameters<typeof renderNotificationCopy>
+): NotificationCopy {
+  const copy = renderNotificationCopy(...params);
+  return { ...copy, body: truncateGraphemes(copy.body, NOTIFICATION_PUSH_BODY_MAX) };
+}
+
+/** Copy for a transport without a subtitle line: the agent follows the session in the title. */
+export function foldNotificationSubtitle(copy: NotificationCopy): { title: string; body: string } {
+  return {
+    title: copy.subtitle ? `${copy.title} · ${copy.subtitle}` : copy.title,
+    body: copy.body,
   };
 }

@@ -40,7 +40,8 @@ import {
   canNotificationRecipientReceive,
   isNotificationSessionInScope,
   currentNotificationRecipientProfileId,
-  readNotificationAgentName,
+  prepareNotificationAgentName,
+  readNotificationAgentLabels,
   resolveNotificationPath,
   withNotificationSessionFacts,
   type NotificationAuthoritySnapshot,
@@ -49,6 +50,7 @@ import type { NotificationDestination } from "./notification-delivery.js";
 import {
   approvalNotificationIntent,
   approvalRequestDetail,
+  foldNotificationSubtitle,
   renderNotificationCopy,
   type NotificationIntent,
 } from "./notification-intent.js";
@@ -384,7 +386,14 @@ export function createChannelNotificationDestination(params: {
       return 0;
     }
     const { cfg, url, messages } = prepared;
-    const agentName = readNotificationAgentName(intent, cfg);
+    // Private copy names no agent, so only a named recipient needs its identity file read.
+    const agentLabels = readNotificationAgentLabels(
+      intent,
+      cfg,
+      messages.some((message) => message.detailLevel !== "private")
+        ? await prepareNotificationAgentName(intent, cfg)
+        : undefined,
+    );
     // Facts are released: the one bounded summary never holds session leases.
     const summary = messages.some((message) => message.detailLevel === "detailed")
       ? await intent.readSummary?.()
@@ -406,11 +415,14 @@ export function createChannelNotificationDestination(params: {
         ...(message.target.threadId !== undefined ? { threadId: message.target.threadId } : {}),
         payloads: [
           buildNotificationChatPayload({
-            copy: renderNotificationCopy(
-              intent,
-              message.detailLevel,
-              { sessionLabel: message.sessionLabel, agentName },
-              summary,
+            // A chat message has no subtitle line, so the agent joins the title.
+            copy: foldNotificationSubtitle(
+              renderNotificationCopy(
+                intent,
+                message.detailLevel,
+                { sessionLabel: message.sessionLabel, ...agentLabels },
+                summary,
+              ),
             ),
             ...(url ? { url } : {}),
           }),

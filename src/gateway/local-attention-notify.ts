@@ -24,7 +24,8 @@ import { readNotificationSessionLabel } from "./event-web-push.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
 import {
   currentNotificationRecipientProfileId,
-  readNotificationAgentName,
+  prepareNotificationAgentName,
+  readNotificationAgentLabels,
   resolveNotificationPath,
   withNotificationSessionFacts,
 } from "./notification-authority.js";
@@ -32,7 +33,8 @@ import type { NotificationDestination } from "./notification-delivery.js";
 import {
   approvalNotificationIntent,
   approvalRequestDetail,
-  renderNotificationCopy,
+  foldNotificationSubtitle,
+  renderPushNotificationCopy,
   type NotificationIntent,
 } from "./notification-intent.js";
 import { canNotificationTargetReceive } from "./notification-target-gate.js";
@@ -208,6 +210,10 @@ export function createLocalAttentionDestination(params: {
       return 0;
     }
     const { cfg, path, recipients } = prepared;
+    // Private copy names no agent, so only a named recipient needs its identity file read.
+    const preparedName = recipients.some(({ preferences }) => preferences.detailLevel !== "private")
+      ? await prepareNotificationAgentName(intent, cfg)
+      : undefined;
     // Facts and profile leases are released: the one bounded summary holds neither.
     const summary = recipients.some(({ preferences }) => preferences.detailLevel === "detailed")
       ? await intent.readSummary?.()
@@ -215,18 +221,21 @@ export function createLocalAttentionDestination(params: {
     if ((intent.recipient && !intent.recipient.isCurrent()) || (isCurrent && !isCurrent())) {
       return 0;
     }
-    const agentName = readNotificationAgentName(intent, cfg);
+    const agentLabels = readNotificationAgentLabels(intent, cfg, preparedName);
     const current = new Set(listCandidates(intent));
     const groups = new Map<string, { payload: AttentionNotifyPayload; connIds: Set<string> }>();
     for (const { client, preferences, sessionLabel } of recipients) {
       if (!current.has(client) || !client.connId) {
         continue;
       }
-      const copy = renderNotificationCopy(
-        intent,
-        preferences.detailLevel,
-        { sessionLabel, agentName },
-        summary,
+      // The Notification API has no subtitle line, so the agent joins the title.
+      const copy = foldNotificationSubtitle(
+        renderPushNotificationCopy(
+          intent,
+          preferences.detailLevel,
+          { sessionLabel, ...agentLabels },
+          summary,
+        ),
       );
       const payload: AttentionNotifyPayload = {
         category: intent.category,

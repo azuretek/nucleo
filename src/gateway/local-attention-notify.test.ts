@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import {
   WEB_PUSH_USER_PREFERENCES_KEY,
   localNotificationDevicePreferencesKey,
 } from "../infra/push-web-preferences.js";
+import { resolveAssistantIdentity } from "./assistant-identity.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
 import { createLocalAttentionDestination } from "./local-attention-notify.js";
 import { resolveEventNotificationIntent, type NotificationIntent } from "./notification-intent.js";
@@ -52,7 +53,7 @@ vi.mock("./server-methods/approval-record-lookup.js", async (importOriginal) => 
   isApprovalRecordVisibleToClient: mocks.approvalVisible,
 }));
 
-const cfg = {} as OpenClawConfig;
+let cfg = {} as OpenClawConfig;
 const SESSION = "agent:research:taxes";
 const READ = "operator.read";
 const APPROVALS = "operator.approvals";
@@ -179,22 +180,30 @@ function approvalRecord(): ExecApprovalRecord<unknown> {
   } as unknown as ExecApprovalRecord<unknown>;
 }
 
+/** Delivers and waits until the destination has finished, including its agent name read. */
 async function deliver(
   destination: ReturnType<typeof setup>["destination"],
   intent: NotificationIntent,
 ) {
   destination.deliver(intent);
-  await vi.waitFor(() => undefined);
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, 0);
-  });
+  for (let turn = 0; turn < 20; turn += 1) {
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 5);
+    });
+  }
 }
+
+// The first agent identity read starts its worker pool; start it before any test times a delivery.
+beforeAll(async () => {
+  await resolveAssistantIdentity({ cfg: {} as OpenClawConfig, agentId: "research" });
+});
 
 beforeEach(() => {
   mocks.preferences.clear();
   mocks.profiles = new Set(["profile-ana"]);
   mocks.sessions.clear();
   mocks.approvalVisible.mockReturnValue(true);
+  cfg = {} as OpenClawConfig;
   accountDefaults("profile-ana");
   session({ label: "Taxes 2026" });
 });
@@ -209,8 +218,8 @@ describe("local attention notifications", () => {
     expect(send).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledWith(["desk"], {
       category: "agent-finished",
-      title: "research replied · Taxes 2026",
-      body: "Done. Open to read the reply.",
+      title: "Taxes 2026 · research",
+      body: "Reply ready",
       tag: "openclaw-agent-finished-run-7",
       path: "chat/research/taxes?run=run-7",
       sessionKey: SESSION,
@@ -224,8 +233,8 @@ describe("local attention notifications", () => {
     ]);
     await deliver(named.destination, question());
     expect(named.send.mock.calls[0]?.[1]).toMatchObject({
-      title: "research has a question · Quarterly estimate",
-      body: "Waiting for your answer.",
+      title: "Quarterly estimate · research",
+      body: "Answer needed",
       path: "ask/q-1",
     });
 
@@ -235,8 +244,44 @@ describe("local attention notifications", () => {
     ]);
     await deliver(bare.destination, question());
     const title = bare.send.mock.calls[0]?.[1].title as string;
-    expect(title).toBe("research has a question");
+    expect(title).toBe("research");
     expect(title).not.toContain(SESSION);
+  });
+
+  it("folds a guest agent's display name into the title, and leaves the default agent out", async () => {
+    cfg = {
+      agents: { entries: { main: {}, research: { identity: { name: "Wren" } } } },
+    } as OpenClawConfig;
+    const guest = setup([
+      client({ connId: "desk", deviceId: "device-desk", profileId: "profile-ana" }),
+    ]);
+    await deliver(guest.destination, finished());
+    expect(guest.send.mock.calls[0]?.[1]).toMatchObject({
+      title: "Taxes 2026 · Wren",
+      body: "Reply ready",
+    });
+    // The Notification API has no subtitle line.
+    expect(guest.send.mock.calls[0]?.[1]).not.toHaveProperty("subtitle");
+
+    cfg = { agents: { entries: { research: { identity: { name: "Wren" } } } } } as OpenClawConfig;
+    const own = setup([
+      client({ connId: "desk", deviceId: "device-desk", profileId: "profile-ana" }),
+    ]);
+    await deliver(own.destination, finished());
+    expect(own.send.mock.calls[0]?.[1].title).toBe("Taxes 2026");
+  });
+
+  it("puts the content alone in a Detailed body: the question, or what to approve", async () => {
+    accountDefaults("profile-ana", { detailLevel: "detailed" });
+    const { send, destination } = setup([
+      client({ connId: "desk", deviceId: "device-desk", profileId: "profile-ana" }),
+    ]);
+    await destination.handleApprovalRequested(approvalRecord());
+    await deliver(destination, question());
+    expect(send.mock.calls.map(([, payload]) => payload.body)).toEqual([
+      "Approve: rm -rf build",
+      "Which year?",
+    ]);
   });
 
   it("shows the question itself at Detailed", async () => {
@@ -288,7 +333,7 @@ describe("local attention notifications", () => {
     expect(send).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledWith(
       ["desk"],
-      expect.objectContaining({ title: "Desk · research replied · Taxes 2026" }),
+      expect.objectContaining({ title: "Desk · Taxes 2026 · research" }),
     );
   });
 
@@ -317,8 +362,8 @@ describe("local attention notifications", () => {
     await expect(destination.handleApprovalRequested(approvalRecord())).resolves.toBe(1);
     expect(send).toHaveBeenCalledWith(["reviewer"], {
       category: "approval-requested",
-      title: "research needs approval · Taxes 2026",
-      body: "Waiting for you to allow or deny a command.",
+      title: "Taxes 2026 · research",
+      body: "Approval needed",
       tag: "openclaw-approval-appr-1",
       path: "approve/appr-1",
       sessionKey: SESSION,

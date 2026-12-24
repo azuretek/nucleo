@@ -2,11 +2,14 @@
 // rechecks each recipient here, against current session facts, before it sends.
 import { buildControlUiSessionPath } from "@openclaw/session-url-contract";
 import type { NotificationSessionScope } from "../../packages/gateway-protocol/src/schema/push.js";
+import { resolveAgentEntry } from "../agents/agent-scope-config.js";
 import { resolveAgentIdentity } from "../agents/identity.js";
 import { sessionCreatorProfileId } from "../config/sessions/session-entry-provenance.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { normalizeWebPushDisplayLabel } from "../infra/push-web-preferences.js";
-import type { NotificationIntent } from "./notification-intent.js";
+import { normalizeAgentId } from "../routing/session-key.js";
+import { resolveAssistantAgentId, resolveAssistantIdentity } from "./assistant-identity.js";
+import type { NotificationIntent, NotificationLabels } from "./notification-intent.js";
 import type { GatewayClient } from "./server-methods/types.js";
 import {
   projectSessionOwner,
@@ -161,17 +164,55 @@ export function resolveNotificationPath(
 }
 
 /** The intent agent's sanitized display name, falling back to its id; none for account-wide alerts. */
-export function readNotificationAgentName(
+export type PreparedNotificationAgentName = { agentId: string; name: string } | undefined;
+
+/**
+ * Reads the intent agent's name from its workspace identity file when its configured identity
+ * names none, as the Control UI names agents, before a destination's synchronous authority
+ * snapshot. Never rejects; an unreadable file leaves the agent to its roster name or id.
+ */
+export async function prepareNotificationAgentName(
   intent: NotificationIntent,
   cfg: OpenClawConfig,
-): string | undefined {
+): Promise<PreparedNotificationAgentName> {
   if (intent.accountWide || !intent.agentId) {
     return undefined;
   }
-  return (
-    normalizeWebPushDisplayLabel(resolveAgentIdentity(cfg, intent.agentId)?.name) ??
-    normalizeWebPushDisplayLabel(intent.agentId)
-  );
+  const agentId = normalizeAgentId(intent.agentId);
+  if (normalizeWebPushDisplayLabel(resolveAgentIdentity(cfg, agentId)?.name)) {
+    return undefined;
+  }
+  try {
+    const identity = await resolveAssistantIdentity({ cfg, agentId });
+    return identity.nameSource === "workspace" ? { agentId, name: identity.name } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The intent agent's display name, in the Control UI's order (its configured identity, its
+ * workspace identity file as prepared, its roster name), else its id; and whether it is the
+ * Gateway's default agent, which attention copy leaves unnamed.
+ */
+export function readNotificationAgentLabels(
+  intent: NotificationIntent,
+  cfg: OpenClawConfig,
+  prepared?: PreparedNotificationAgentName,
+): Pick<NotificationLabels, "agentName" | "agentIsDefault"> {
+  if (intent.accountWide || !intent.agentId) {
+    return {};
+  }
+  const agentId = normalizeAgentId(intent.agentId);
+  const agentName =
+    normalizeWebPushDisplayLabel(resolveAgentIdentity(cfg, agentId)?.name) ??
+    (prepared?.agentId === agentId ? normalizeWebPushDisplayLabel(prepared.name) : undefined) ??
+    normalizeWebPushDisplayLabel(resolveAgentEntry(cfg, agentId)?.name) ??
+    normalizeWebPushDisplayLabel(intent.agentId);
+  return {
+    ...(agentName ? { agentName } : {}),
+    ...(agentId === resolveAssistantAgentId(cfg) ? { agentIsDefault: true } : {}),
+  };
 }
 
 /**

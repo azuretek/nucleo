@@ -72,27 +72,34 @@ Automation runs never send **Agent finished**, in browsers or chat apps. That co
 
 The detail levels are:
 
-- **Private** — a generic title, such as "Agent finished" or "Approval requested", and generic text only.
-- **Names only** — the title is the session's label. Without one, the title is the agent's name, "OpenClaw ID", or the automation's name. The text may include a sanitized person, device, task, or automation label.
-- **Detailed** — adds a short description of what happened, drawn from the conversation:
-  - **Agent finished**: one or two sentences from the [utility model](/gateway/config-agents/models) on what the agent did and whether anything is needed from you.
+- **Private**: a generic title, such as "Agent finished" or "Approval requested", and generic text only.
+- **Names only**: for **Agent finished**, question, and approval alerts, the title is the session's title and the text is one short line: "Reply ready", "Answer needed", or "Approval needed". Other alerts are titled by the session's label, else "OpenClaw ID" or the automation's name, and their text may include a sanitized person, device, task, or automation label.
+- **Detailed**: the text is the content itself, drawn from the conversation:
+  - **Agent finished**: the gist of the reply in one line from the [utility model](/gateway/config-agents/models), stated directly.
   - **Agent has a question**: the question itself when it is short, otherwise a one-line gist from the utility model.
   - **Someone mentions me**: a short excerpt of the mentioning message.
-  - **Approval requested**: the command, or the plugin approval's title.
+  - **Approval requested**: "Approve: " followed by the command, or by the plugin approval's title.
+
+On a phone or desktop notification the text is cut to 170 characters, about what a phone lock screen shows. The cut falls between user-visible characters, so an emoji is never split. Chat apps get the whole text.
 
 Detailed text is flattened to plain text, bounded, and passed through the same sanitizer as approval commands, which redacts secrets. The summary prompt tells the model never to include tool output, file contents, or secrets. Raw prompts, tool output, environment values, and errors never enter a notification at any level.
 
 The Gateway generates at most one summary per notification, only after a recipient with **Detailed** passes the access recheck, and reuses it for every browser and chat app. It waits at most 4 seconds. On a timeout, a refusal by the session owner's model policy, a disabled utility model, or any error, the notification is sent with the **Names only** wording instead; nothing retries. Summaries use the configured utility model chain, including its fallbacks, inside that same bound.
 
 For **Agent finished**, question, and approval alerts, **Names only** and **Detailed**
-use the current explicit session label as the title when the event has exactly one
-authoritative session target and the recipient can read it. Mentions use the
-mentioned conversation's title. The label is sanitized and bounded by the existing
-notification-label policy. Unnamed sessions, multiple targets, and unavailable
-label metadata fall back to the agent's display name, then its id. Raw session keys,
-generated titles, and message text are never used as label fallbacks. Browser
-approval alerts are titled with the agent's name. **Private** remains generic. This
-does not change native macOS or mobile notifications.
+use the session's title as the notification's title when the event has exactly one
+authoritative session target and the recipient can read it: its explicit label, else
+its generated title. Mentions use the mentioned conversation's title. The title is
+sanitized and bounded by the existing notification-label policy. Raw session keys
+and message text never title a notification. Without a session title, the agent's
+display name is the title.
+
+The agent is named only when it is not the Gateway's default agent. An iPhone app
+shows it on the notification's subtitle line. Browsers, open Control UI windows, and
+chat apps have no subtitle line, so they add it after the session, as
+"Taxes 2026 · Wren". The agent's display name is the one the Control UI shows: its
+configured identity name, the name in its workspace `IDENTITY.md`, or its roster
+name, and its id only when none of them names it. **Private** remains generic.
 
 On iPhone and iPad, Web Push is available only after two steps. First, install the Control UI with **Share → Add to Home Screen**. Then open that installed app. A normal Safari tab remains usable for the Control UI. In that tab, the Notifications page reports the install requirement. It does not attempt to dereference an unavailable `PushManager`.
 
