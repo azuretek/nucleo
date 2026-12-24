@@ -365,20 +365,20 @@ describe("event Web Push classification", () => {
     {
       detail: "identified",
       label: "Deployment review",
-      expected: "research replied · Deployment review",
+      expected: "Deployment review · research",
     },
     {
       detail: "detailed",
       label: "Deployment review",
-      expected: "research replied · Deployment review",
+      expected: "Deployment review · research",
     },
     { detail: "private", label: "Deployment review", expected: null },
     // An unnamed session is titled by its generated title, never by content or its key.
-    { detail: "identified", label: undefined, expected: "research replied · Generated title" },
+    { detail: "identified", label: undefined, expected: "Generated title · research" },
     {
       detail: "identified",
       label: "x".repeat(81),
-      expected: `research replied · ${"x".repeat(80)}`,
+      expected: `${"x".repeat(80)} · research`,
     },
   ] as const)(
     "uses only authorized explicit completion labels ($detail, $label)",
@@ -403,7 +403,7 @@ describe("event Web Push classification", () => {
       await expectPayload(
         expected === null
           ? { title: "Agent finished", body: "An agent completed its response." }
-          : { title: expected, body: "Done. Open to read the reply." },
+          : { title: expected, body: "Reply ready" },
       );
       if (detail === "private") {
         expect(mocks.readCapabilityEntry).not.toHaveBeenCalled();
@@ -429,7 +429,7 @@ describe("event Web Push classification", () => {
         { sessionKey: "agent:research:thread.1" },
         { agentId: "research", sessionKeys },
       );
-      await expectPayload({ title: "research replied", body: "Done. Open to read the reply." });
+      await expectPayload({ title: "research", body: "Reply ready" });
       expect(mocks.readCapabilityEntry).not.toHaveBeenCalled();
     },
   );
@@ -485,8 +485,8 @@ describe("event Web Push classification", () => {
       await vi.waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(2));
       expectSend({
         payload: expect.objectContaining({
-          title: "main replied · Deployment review",
-          body: "Done. Open to read the reply.",
+          title: "Deployment review",
+          body: "Reply ready",
         }),
       });
       expectSend({
@@ -498,8 +498,8 @@ describe("event Web Push classification", () => {
       await vi.waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(4));
       expectSend({
         payload: expect.objectContaining({
-          title: "main replied · Renamed session",
-          body: "Done. Open to read the reply.",
+          title: "Renamed session",
+          body: "Reply ready",
         }),
       });
       seedRow(query, {
@@ -512,7 +512,7 @@ describe("event Web Push classification", () => {
       );
       finishAgent(delivery, { runId: "run-3" }, scope);
       await vi.waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(6));
-      expect(mocks.send.mock.calls[4]?.[0].payload.title).toBe("main replied");
+      expect(mocks.send.mock.calls[4]?.[0].payload.title).toBe("main");
     });
   });
 
@@ -551,7 +551,7 @@ describe("event Web Push classification", () => {
       setCompletionSession();
       mocks.readCapabilityEntry.mockReturnValue(metadata);
       finishAgent(undefined, {}, { agentId: "research", sessionKeys: ["agent:research:thread.1"] });
-      await expectPayload({ title: "research replied", body: "Done. Open to read the reply." });
+      await expectPayload({ title: "research", body: "Reply ready" });
     },
   );
 

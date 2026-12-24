@@ -19,12 +19,15 @@ import { readNotificationSessionLabel } from "./event-web-push.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
 import {
   canNotificationRecipientReceive,
-  readNotificationAgentName,
+  prepareNotificationAgentName,
+  readNotificationAgentLabels,
+  type PreparedNotificationAgentName,
 } from "./notification-authority.js";
 import {
   approvalNotificationIntent,
   approvalRequestDetail,
-  renderNotificationCopy,
+  foldNotificationSubtitle,
+  renderPushNotificationCopy,
   type NotificationIntent,
 } from "./notification-intent.js";
 import { canNotificationTargetReceive } from "./notification-target-gate.js";
@@ -62,13 +65,16 @@ function approvalNotificationCopy(params: {
   target: Pick<CurrentWebPushTarget, "preferences" | "principal">;
   icon?: string;
   sessionLabel?: string;
+  preparedName?: PreparedNotificationAgentName;
 }) {
   const { preferences } = params.target;
   const label = preferences.label ? `${preferences.label} · ` : "";
-  const copy = renderNotificationCopy(params.intent, preferences.detailLevel, {
-    agentName: readNotificationAgentName(params.intent, params.cfg),
-    ...(params.sessionLabel ? { sessionLabel: params.sessionLabel } : {}),
-  });
+  const copy = foldNotificationSubtitle(
+    renderPushNotificationCopy(params.intent, preferences.detailLevel, {
+      ...readNotificationAgentLabels(params.intent, params.cfg, params.preparedName),
+      ...(params.sessionLabel ? { sessionLabel: params.sessionLabel } : {}),
+    }),
+  );
   return {
     ...(preferences.detailLevel !== "private" && params.icon ? { icon: params.icon } : {}),
     title: `${label}${copy.title}`,
@@ -189,6 +195,7 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
       .map((subscription) => [subscription.subscriptionId, subscription]),
   );
   const preparedIcon = await prepareWebPushAgentIcon(params.getRuntimeConfig(), agentId);
+  const preparedName = await prepareNotificationAgentName(intent, params.getRuntimeConfig());
   const groupedResults = await withCurrentWebPushAuthority(preparation, (authority) => {
     const { cfg } = authority;
     const currentEligibleTargets = eligibleTargets({
@@ -221,6 +228,7 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
         intent,
         target,
         icon: currentWebPushAgentIcon(cfg, preparedIcon),
+        preparedName,
         ...(target.preferences.detailLevel !== "private" && sessionLabel ? { sessionLabel } : {}),
       });
       const key = JSON.stringify(copy);
@@ -320,6 +328,7 @@ export function createApprovalWebPushDelivery(params: {
                 ),
         });
         const preparedIcon = await prepareWebPushAgentIcon(params.getRuntimeConfig(), agentId);
+        const preparedName = await prepareNotificationAgentName(intent, params.getRuntimeConfig());
         const groupedResults = await withCurrentWebPushAuthority(
           {
             ...params,
@@ -355,6 +364,7 @@ export function createApprovalWebPushDelivery(params: {
                 intent,
                 target,
                 icon: currentWebPushAgentIcon(cfg, preparedIcon),
+                preparedName,
               });
               const key = JSON.stringify(copy);
               const group = terminalGroups.get(key) ?? { copy, subscriptions: [] };

@@ -349,8 +349,8 @@ it("sanitizes identified approval labels without changing agent filters", async 
 
   expectSend({
     payload: expect.objectContaining({
-      title: "Phone\\u{202E} · agent\\u{A}\\u{202E} needs approval",
-      body: "Waiting for you to allow or deny a command.",
+      title: "Phone\\u{202E} · agent\\u{A}\\u{202E}",
+      body: "Approval needed",
     }),
   });
   expect(record.request.agentId).toBe(agentId);

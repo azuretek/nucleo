@@ -13,8 +13,8 @@ import {
 const SESSION = "agent:research:taxes";
 const payload: AttentionNotifyPayload = {
   category: "agent-finished",
-  title: "research replied · Taxes 2026",
-  body: "Done. Open to read the reply.",
+  title: "Taxes 2026 · research",
+  body: "Reply ready",
   tag: "openclaw-agent-finished-run-7",
   path: "chat/research/taxes?run=run-7",
   sessionKey: SESSION,

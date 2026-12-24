@@ -76,8 +76,9 @@ describe("sealing", () => {
   it("seals a notice the phone opens with its key, as nonce, ciphertext and tag", () => {
     const notice = nativePushNotice({
       category: "agent-question",
-      title: "research has a question · Taxes 2026",
-      body: "Waiting for your answer.",
+      title: "Taxes 2026",
+      subtitle: "Wren",
+      body: "Which year?",
       tag: "openclaw-question-q-1",
       path: "ask/q-1",
     });
@@ -93,6 +94,24 @@ describe("sealing", () => {
       decipher.final(),
     ]).toString("utf8");
     expect(JSON.parse(plain)).toEqual(notice);
+  });
+
+  it("adds the subtitle only when there is one, within version 1", () => {
+    const base = {
+      category: "agent-finished",
+      title: "Taxes 2026",
+      body: "Reply ready",
+      tag: "tag",
+      path: "chat/research/taxes?run=run-7",
+    };
+    // An app that does not read the subtitle still finds the title and body where they were.
+    expect(nativePushNotice(base)).toEqual({ v: 1, ...base });
+    expect(nativePushNotice({ ...base, subtitle: "Wren" })).toEqual({
+      v: 1,
+      ...base,
+      subtitle: "Wren",
+    });
+    expect(nativePushNotice({ ...base, subtitle: "w".repeat(200) }).subtitle).toHaveLength(80);
   });
 
   it("bounds the copy so the sealed notice fits the relay's limit", () => {

@@ -209,7 +209,11 @@ const finished = () =>
         runId: "run-7",
         message: { role: "assistant", content: "The return is filed." },
       },
-      { agentId: "research", sessionKeys: [SESSION], notificationRun: { replied: true } },
+      {
+        agentId: "research",
+        sessionKeys: [SESSION],
+        notificationRun: { automation: false, replied: true },
+      },
     ),
   );
 
@@ -272,8 +276,9 @@ describe("native attention push", () => {
     expect(open(String(calls[0]?.body.sealed), deviceKey(1))).toEqual({
       v: 1,
       category: "agent-finished",
-      title: "research replied · Taxes 2026",
-      body: "Done. Open to read the reply.",
+      title: "Taxes 2026",
+      subtitle: "research",
+      body: "Reply ready",
       tag: "openclaw-agent-finished-run-7",
       path: "chat/research/taxes?run=run-7",
       sessionKey: SESSION,
@@ -295,8 +300,9 @@ describe("native attention push", () => {
     const { calls, destination } = setup();
     await deliver(destination, question());
     expect(open(String(calls[0]?.body.sealed), deviceKey(1))).toMatchObject({
-      title: "research has a question · Quarterly estimate",
-      body: "Waiting for your answer.",
+      title: "Quarterly estimate",
+      subtitle: "research",
+      body: "Answer needed",
       path: "ask/q-1",
     });
   });
@@ -340,9 +346,7 @@ describe("native attention push", () => {
     const { calls, destination } = setup();
     await deliver(destination, finished());
     expect(calls.map(({ body }) => body.token)).toEqual(["token-phone"]);
-    expect(open(String(calls[0]?.body.sealed), deviceKey(1)).title).toBe(
-      "Phone · research replied · Taxes 2026",
-    );
+    expect(open(String(calls[0]?.body.sealed), deviceKey(1)).title).toBe("Phone · Taxes 2026");
   });
 
   it("never notifies a session the device cannot see", async () => {
@@ -373,12 +377,55 @@ describe("native attention push", () => {
     expect(open(String(calls[0]?.body.sealed), deviceKey(1))).toEqual({
       v: 1,
       category: "approval-requested",
-      title: "research needs approval · Taxes 2026",
-      body: "Waiting for you to allow or deny a command.",
+      title: "Taxes 2026",
+      subtitle: "research",
+      body: "Approval needed",
       tag: "openclaw-approval-appr-1",
       path: "approve/appr-1",
       sessionKey: SESSION,
     });
+  });
+
+  it("names a guest agent by its display name on the subtitle, and sends none for the default agent", async () => {
+    await upsertNativePushRegistration(registration("phone", 1), stateDir);
+    pair("phone");
+    const relay = { gateway: { push: { native: { relayUrl: RELAY } } } };
+    const guest = setup({
+      cfg: {
+        ...relay,
+        agents: { entries: { main: {}, research: { identity: { name: "Wren" } } } },
+      } as OpenClawConfig,
+    });
+    await deliver(guest.destination, finished());
+    expect(open(String(guest.calls[0]?.body.sealed), deviceKey(1))).toMatchObject({
+      title: "Taxes 2026",
+      subtitle: "Wren",
+      body: "Reply ready",
+    });
+
+    const own = setup({
+      cfg: {
+        ...relay,
+        agents: { entries: { research: { identity: { name: "Wren" } } } },
+      } as OpenClawConfig,
+    });
+    await deliver(own.destination, finished());
+    const notice = open(String(own.calls[0]?.body.sealed), deviceKey(1));
+    expect(notice.title).toBe("Taxes 2026");
+    expect(notice).not.toHaveProperty("subtitle");
+  });
+
+  it("puts the content alone in a Detailed body: the question, or what to approve", async () => {
+    accountDefaults("profile-ana", { detailLevel: "detailed" });
+    await upsertNativePushRegistration(registration("reviewer", 1), stateDir);
+    pair("reviewer");
+    const { calls, destination } = setup();
+    await destination.handleApprovalRequested(approvalRecord());
+    await deliver(destination, question());
+    expect(calls.map(({ body }) => open(String(body.sealed), deviceKey(1)).body)).toEqual([
+      "Approve: rm -rf build",
+      "Which year?",
+    ]);
   });
 
   it("sends nothing for an approval that is already resolved", async () => {

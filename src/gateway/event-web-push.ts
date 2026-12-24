@@ -23,12 +23,17 @@ import { readUserProfileAliasRevision } from "../state/user-profile-events.js";
 import { resolveControlUiWebPushUrl } from "./control-ui-shared.js";
 import {
   currentNotificationRecipientProfileId,
-  readNotificationAgentName,
+  prepareNotificationAgentName,
+  readNotificationAgentLabels,
   resolveNotificationPath,
   type NotificationAuthoritySnapshot,
 } from "./notification-authority.js";
 import type { NotificationDestination } from "./notification-delivery.js";
-import { renderNotificationCopy, type NotificationIntent } from "./notification-intent.js";
+import {
+  foldNotificationSubtitle,
+  renderPushNotificationCopy,
+  type NotificationIntent,
+} from "./notification-intent.js";
 import { canNotificationTargetReceive } from "./notification-target-gate.js";
 import type { SessionRowProjection } from "./session-row-projection.js";
 import type { SessionViewerPresenceDeclarations } from "./session-viewer-presence.js";
@@ -138,6 +143,7 @@ export function createWebPushNotificationDestination(
             intent.category === "human-mentioned"
               ? undefined
               : await prepareWebPushAgentIcon(getRuntimeConfig(), agentId);
+          const preparedName = await prepareNotificationAgentName(intent, getRuntimeConfig());
           return withCurrentWebPushAuthority<typeof NEEDS_SUMMARY | WebPushSendResult[][]>(
             {
               getRuntimeConfig,
@@ -166,7 +172,7 @@ export function createWebPushNotificationDestination(
                 ...(intent.visibilityScopes ? { visibilityScopes: intent.visibilityScopes } : {}),
               });
               const agentIcon = currentWebPushAgentIcon(cfg, preparedIcon);
-              const agentName = readNotificationAgentName(intent, cfg);
+              const agentLabels = readNotificationAgentLabels(intent, cfg, preparedName);
               const aliasRevision = readUserProfileAliasRevision();
               let sessionLabel: { value: string | undefined } | undefined;
               const recipients: Array<{
@@ -250,11 +256,13 @@ export function createWebPushNotificationDestination(
                     subscription,
                     viaOpenClawId,
                   } of recipients) {
-                    const copy = renderNotificationCopy(
-                      intent,
-                      preferences.detailLevel,
-                      { sessionLabel: label, agentName },
-                      summary?.value,
+                    const copy = foldNotificationSubtitle(
+                      renderPushNotificationCopy(
+                        intent,
+                        preferences.detailLevel,
+                        { sessionLabel: label, ...agentLabels },
+                        summary?.value,
+                      ),
                     );
                     const prefix = preferences.label ? `${preferences.label} · ` : "";
                     const title = `${prefix}${copy.title}`;

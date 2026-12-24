@@ -9,6 +9,7 @@ import { formatErrorMessage } from "@openclaw/normalization-core/error-coercion"
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { withCurrentDevicePairingSnapshot } from "../infra/device-pairing-worker.js";
+import { truncateGraphemes } from "../infra/notification-text.js";
 import {
   NATIVE_PUSH_SEALED_MAX,
   deleteNativePushRegistration,
@@ -17,7 +18,6 @@ import {
   resolveNativePushRelayUrl,
   sealNativePushNotice,
   sendNativePushThroughRelay,
-  truncateNoticeText,
   type NativePushNotice,
   type NativePushRegistration,
   type NativePushRelayFetch,
@@ -34,7 +34,8 @@ import { readNotificationSessionLabel } from "./event-web-push.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
 import {
   currentNotificationRecipientProfileId,
-  readNotificationAgentName,
+  prepareNotificationAgentName,
+  readNotificationAgentLabels,
   resolveNotificationPath,
   withNotificationSessionFacts,
 } from "./notification-authority.js";
@@ -42,7 +43,7 @@ import type { NotificationDestination } from "./notification-delivery.js";
 import {
   approvalNotificationIntent,
   approvalRequestDetail,
-  renderNotificationCopy,
+  renderPushNotificationCopy,
   type NotificationIntent,
 } from "./notification-intent.js";
 import { canNotificationTargetReceive } from "./notification-target-gate.js";
@@ -252,7 +253,7 @@ export function createNativeAttentionPushDestination(params: {
     }
     const shorter = sealNativePushNotice(
       key,
-      nativePushNotice({ ...notice, body: truncateNoticeText(notice.body, FALLBACK_BODY_MAX) }),
+      nativePushNotice({ ...notice, body: truncateGraphemes(notice.body, FALLBACK_BODY_MAX) }),
     );
     return shorter.length <= NATIVE_PUSH_SEALED_MAX ? shorter : undefined;
   };
@@ -275,6 +276,12 @@ export function createNativeAttentionPushDestination(params: {
       return 0;
     }
     const { cfg, path, recipients } = prepared;
+    // Private copy names no agent, so only a named recipient needs its identity file read.
+    const preparedName = recipients.some(
+      ({ target }) => target.preferences.detailLevel !== "private",
+    )
+      ? await prepareNotificationAgentName(intent, cfg)
+      : undefined;
     // Facts and profile leases are released: the one bounded summary holds neither.
     const summary = recipients.some(({ target }) => target.preferences.detailLevel === "detailed")
       ? await intent.readSummary?.()
@@ -282,7 +289,7 @@ export function createNativeAttentionPushDestination(params: {
     if ((intent.recipient && !intent.recipient.isCurrent()) || (isCurrent && !isCurrent())) {
       return 0;
     }
-    const agentName = readNotificationAgentName(intent, cfg);
+    const agentLabels = readNotificationAgentLabels(intent, cfg, preparedName);
     const sends = recipients.flatMap(({ target, sessionLabel }) => {
       const { registration } = target.subscription;
       // A device that connected while this was prepared shows the source itself.
@@ -290,10 +297,10 @@ export function createNativeAttentionPushDestination(params: {
         return [];
       }
       const { preferences } = target;
-      const copy = renderNotificationCopy(
+      const copy = renderPushNotificationCopy(
         intent,
         preferences.detailLevel,
-        { sessionLabel, agentName },
+        { sessionLabel, ...agentLabels },
         summary,
       );
       const sealed = sealWithinLimit(
@@ -301,6 +308,8 @@ export function createNativeAttentionPushDestination(params: {
         nativePushNotice({
           category: intent.category,
           title: `${preferences.label ? `${preferences.label} · ` : ""}${copy.title}`,
+          // A guest agent goes on the subtitle line; an app without one still shows title and body.
+          ...(copy.subtitle ? { subtitle: copy.subtitle } : {}),
           body: copy.body,
           tag: intent.tag,
           path,

@@ -181,10 +181,11 @@ async function deliver(
       }) as never,
   });
   destination.deliver(intent);
-  // Delivery runs detached; every dependency is a resolved mock, so a few turns settle it.
+  // Delivery runs detached. Its dependencies are resolved mocks, except the agent's workspace
+  // identity file, which a named recipient reads through a worker, so a few short turns settle it.
   for (let turn = 0; turn < 20; turn += 1) {
     await new Promise<void>((resolve) => {
-      setTimeout(resolve, 0);
+      setTimeout(resolve, 5);
     });
   }
 }

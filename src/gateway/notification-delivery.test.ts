@@ -168,20 +168,25 @@ describe("notification intents", () => {
     const labels = { sessionLabel: "Launch", agentName: "Caius" };
 
     expect(renderNotificationCopy(finished, "identified", labels)).toEqual({
-      title: "Caius replied · Launch",
-      body: "Done. Open to read the reply.",
+      title: "Launch",
+      subtitle: "Caius",
+      body: "Reply ready",
     });
+    expect(
+      renderNotificationCopy(finished, "identified", { ...labels, agentIsDefault: true }),
+    ).toEqual({ title: "Launch", body: "Reply ready" });
     expect(renderNotificationCopy(finished, "identified", { agentName: "Caius" })).toEqual({
-      title: "Caius replied",
-      body: "Done. Open to read the reply.",
+      title: "Caius",
+      body: "Reply ready",
     });
     expect(renderNotificationCopy(finished, "private", labels)).toEqual({
       title: "Agent finished",
       body: "An agent completed its response.",
     });
     expect(renderNotificationCopy(approval, "identified", labels)).toEqual({
-      title: "Caius needs approval · Launch",
-      body: "Waiting for you to allow or deny a request.",
+      title: "Launch",
+      subtitle: "Caius",
+      body: "Approval needed",
     });
     expect(renderNotificationCopy(approval, "private", labels).title).toBe("Approval requested");
     expect(
@@ -462,7 +467,7 @@ describe("detailed notification content", () => {
       agentId: "research",
       ...run("run-1"),
     })!;
-    const summary = "Fixed the login redirect. Nothing needed.";
+    const summary = "Fixed the login redirect.";
 
     const labels = { sessionLabel: "Login fix", agentName: "research" };
     expect(renderNotificationCopy(intent, "private", labels, summary)).toEqual({
@@ -470,17 +475,17 @@ describe("detailed notification content", () => {
       body: "An agent completed its response.",
     });
     expect(renderNotificationCopy(intent, "identified", labels, summary)).toEqual({
-      title: "research replied · Login fix",
-      body: "Done. Open to read the reply.",
+      title: "Login fix",
+      subtitle: "research",
+      body: "Reply ready",
     });
     expect(renderNotificationCopy(intent, "detailed", labels, summary)).toEqual({
-      title: "research replied · Login fix",
+      title: "Login fix",
+      subtitle: "research",
       body: summary,
     });
     // Without a summary, detailed falls back to the identified copy.
-    expect(renderNotificationCopy(intent, "detailed", labels).body).toBe(
-      "Done. Open to read the reply.",
-    );
+    expect(renderNotificationCopy(intent, "detailed", labels).body).toBe("Reply ready");
 
     const { intents, destination } = recordingDestination();
     createNotificationDelivery([destination]).deliverMention({
@@ -525,20 +530,22 @@ describe("detailed notification content", () => {
       canReceive: () => true,
       ...(detail ? { detail } : {}),
     });
-    expect(renderNotificationCopy(intent, "identified").body).toBe(
-      "Waiting for you to allow or deny a command.",
-    );
-    // Detailed shows the command itself.
+    expect(renderNotificationCopy(intent, "identified").body).toBe("Approval needed");
+    // Detailed shows what to approve, saying that a decision is needed.
     expect(renderNotificationCopy(intent, "detailed").body).toBe(
-      "Command: pnpm test --filter gateway",
+      "Approve: pnpm test --filter gateway",
     );
     // Commands keep their shell syntax; they are not read as Markdown.
     expect(approvalRequestDetail({ command: "echo `date` *.log" })).toBe(
-      "Command: echo `date` *.log",
+      "Approve: echo `date` *.log",
     );
     // Chat apps read Markdown, so there the command sits in a code fence.
     expect(approvalRequestDetail({ command: "echo `date` *.log" }, { fenceCommand: true })).toBe(
-      "Command:\n```\necho `date` *.log\n```",
+      "Approve:\n```\necho `date` *.log\n```",
+    );
+    // A plugin approval asks about its title.
+    expect(approvalRequestDetail({ title: "Publish the release notes" })).toBe(
+      "Approve: Publish the release notes",
     );
     expect(
       approvalNotificationIntent({
