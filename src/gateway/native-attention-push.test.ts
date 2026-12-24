@@ -209,7 +209,11 @@ const finished = () =>
         runId: "run-7",
         message: { role: "assistant", content: "The return is filed." },
       },
-      { agentId: "research", sessionKeys: [SESSION], notificationRun: { replied: true } },
+      {
+        agentId: "research",
+        sessionKeys: [SESSION],
+        notificationRun: { automation: false, replied: true },
+      },
     ),
   );
 
