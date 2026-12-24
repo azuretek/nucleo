@@ -169,6 +169,16 @@ function serverFiles(): string[] {
 }
 
 describe("Núcleo links outside the Control UI", () => {
+  it("sends nobody to OpenClaw from the repo's root scripts", () => {
+    for (const entry of listDirectoryTreeStrictSync(REPO, { skipDirectory: () => true })) {
+      if (!entry.dirent.isFile() || !/\.(mjs|js|ts)$/u.test(entry.relativePath)) {
+        continue;
+      }
+      const text = readFileSync(path.join(REPO, entry.relativePath), "utf8");
+      expect(text.match(SERVER_OPENCLAW_LINK), entry.relativePath).toBeNull();
+    }
+  });
+
   it("links the Control UI's boot page to Núcleo", () => {
     const page = readFileSync(path.join(REPO, "ui/index.html"), "utf8");
     expect(page.match(SERVER_OPENCLAW_LINK)).toBeNull();

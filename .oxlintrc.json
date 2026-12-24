@@ -227,6 +227,8 @@
     "vitest/warn-todo": "error"
   },
   "ignorePatterns": [
+    // The vendored docs site builder keeps upstream openclaw/docs style.
+    "distro/docs-site/**",
     "dist/",
     "dist-runtime/",
     // napi-rs generates the iroh binding loader and its type declarations.

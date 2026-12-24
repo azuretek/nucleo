@@ -13,3 +13,8 @@ apps/android/app/src/main/java/ai/openclaw/app/i18n/NativeStringResources.kt lin
 apps/ios/Resources/Localizable.xcstrings linguist-generated
 apps/macos/Sources/OpenClaw/Resources/Localizable.xcstrings linguist-generated
 apps/ios/**/*.lproj/InfoPlist.strings linguist-generated
+
+# The docs site builder, vendored from openclaw/docs (see distro/docs-site/README.md).
+distro/docs-site/** linguist-vendored
+distro/docs-site/README.md -linguist-vendored
+distro/docs-site/scripts/docs-site/brand*.mjs -linguist-vendored

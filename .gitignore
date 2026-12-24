@@ -252,3 +252,10 @@ extensions/discord/assets/embedded-app-sdk.mjs
 
 # Live thinking-probe records are local evidence; PRs summarize them.
 extensions/*/probes/
+
+# The docs site builder's working copy of docs/ and its build output.
+/distro/docs-site/docs/
+/distro/docs-site/dist/
+/distro/docs-site/node_modules/
+/distro/docs-site/.cache/
+/out/

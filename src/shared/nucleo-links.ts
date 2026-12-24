@@ -18,7 +18,7 @@ export const NUCLEO_SUGGEST_FEATURE_URL = `${NUCLEO_REPO_URL}/issues/new?templat
 export const CHELA_REPO_URL = "https://github.com/azuretek/chela";
 export const CHELA_RELEASES_URL = `${CHELA_REPO_URL}/releases`;
 
-/** Núcleo's docs website, built from this repo's docs/ by azuretek/nucleo-docs; page paths match docs/. */
+/** Núcleo's docs website, built from this repo's docs/ by distro/docs-site; page paths match docs/. */
 export const NUCLEO_DOCS_ORIGIN = "https://docs.azuretek.com";
 
 /** Sections that are folders with an `index.md`; held equal to `docs/` by the links test. */
