@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import {
   WEB_PUSH_USER_PREFERENCES_KEY,
   localNotificationDevicePreferencesKey,
 } from "../infra/push-web-preferences.js";
+import { resolveAssistantIdentity } from "./assistant-identity.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
 import { createLocalAttentionDestination } from "./local-attention-notify.js";
 import { resolveEventNotificationIntent, type NotificationIntent } from "./notification-intent.js";
@@ -191,6 +192,11 @@ async function deliver(
     });
   }
 }
+
+// The first agent identity read starts its worker pool; start it before any test times a delivery.
+beforeAll(async () => {
+  await resolveAssistantIdentity({ cfg: {} as OpenClawConfig, agentId: "research" });
+});
 
 beforeEach(() => {
   mocks.preferences.clear();

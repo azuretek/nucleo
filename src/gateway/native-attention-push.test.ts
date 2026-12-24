@@ -2,7 +2,7 @@ import { createDecipheriv } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import {
   listNativePushRegistrations,
@@ -13,6 +13,7 @@ import {
   WEB_PUSH_USER_PREFERENCES_KEY,
   localNotificationDevicePreferencesKey,
 } from "../infra/push-web-preferences.js";
+import { resolveAssistantIdentity } from "./assistant-identity.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
 import { createNativeAttentionPushDestination } from "./native-attention-push.js";
 import { resolveEventNotificationIntent, type NotificationIntent } from "./notification-intent.js";
@@ -247,6 +248,11 @@ async function deliver(
     });
   }
 }
+
+// The first agent identity read starts its worker pool; start it before any test times a delivery.
+beforeAll(async () => {
+  await resolveAssistantIdentity({ cfg: {} as OpenClawConfig, agentId: "research" });
+});
 
 beforeEach(async () => {
   stateDir = await mkdtemp(path.join(os.tmpdir(), "native-push-"));
