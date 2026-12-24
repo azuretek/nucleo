@@ -25,6 +25,8 @@
   "trailingComma": "all",
   "useTabs": false,
   "ignorePatterns": [
+    // The vendored docs site builder keeps upstream openclaw/docs style.
+    "distro/docs-site/**",
     // Preserve official-client fixture bytes and their recorded upstream hashes.
     "test/fixtures/beam-live-handoff-client/beam.mjs",
     "test/fixtures/beam-live-handoff-client/beam-handoff.js",
