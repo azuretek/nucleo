@@ -14,10 +14,10 @@ it("publishes a real shared-store import to every configured agent", async () =>
   try {
     const config: OpenClawConfig = {
       agents: {
-        list: [
-          { id: "first", agentDir: state.agentDir("first") },
-          { id: "second", agentDir: state.agentDir("second") },
-        ],
+        entries: {
+          first: { agentDir: state.agentDir("first") },
+          second: { agentDir: state.agentDir("second") },
+        },
       },
       plugins: { enabled: false },
       auth: {
