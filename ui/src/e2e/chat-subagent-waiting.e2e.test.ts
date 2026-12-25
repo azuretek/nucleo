@@ -12,8 +12,8 @@ import {
 } from "../test-helpers/control-ui-e2e.ts";
 import type { ControlUiSessionFixture } from "../test-helpers/control-ui-session-fixtures.ts";
 import { closeChatDetails, openChatDetails } from "./chat-details.test-support.ts";
-import { chatEvent } from "./chat-flow-fixtures.test-support.ts";
-import { textContent } from "./chat-flow.test-support.ts";
+import { chatEvent, sendMessage } from "./chat-flow-fixtures.test-support.ts";
+import { requireRecord, requireString, textContent } from "./chat-flow.test-support.ts";
 import { createControlUiE2eSuite } from "./control-ui-e2e-suite.test-support.ts";
 import { sessionsListResponse } from "./session-management.test-support.ts";
 
@@ -784,6 +784,218 @@ suite.define(() => {
         await launchName.click();
         await expect.poll(() => detailTitle.textContent()).toBe("Backend implementation");
         expect(await selectedTitle.textContent()).toBe("Build the implementation");
+      },
+    );
+  });
+
+  it("keeps one subagent count after the parent reply ends until the child settles", async () => {
+    await suite.withPage(
+      { locale: "en-US", serviceWorkers: "block", viewport: { width: 1280, height: 900 } },
+      async ({ page }) => {
+        const now = Date.now();
+        await page.clock.setFixedTime(now);
+        const runId = "parent-prices-run";
+        const parent = {
+          key: "agent:main:backup-prices",
+          sessionId: "backup-prices",
+          kind: "direct",
+          label: "Compare backup prices",
+          status: "running",
+          hasActiveRun: true,
+          hasActiveSubagentRun: true,
+          activeRunIds: [runId],
+          childSessions: ["agent:main:backup-prices-helper"],
+          startedAt: now - 10_000,
+          updatedAt: now - 1_000,
+        } satisfies GatewaySessionRow;
+        const child = {
+          key: "agent:main:backup-prices-helper",
+          sessionId: "backup-prices-helper",
+          kind: "direct",
+          classification: "subagent",
+          label: "Price comparison",
+          spawnedBy: parent.key,
+          parentSessionKey: parent.key,
+          status: "running",
+          hasActiveRun: true,
+          activeRunIds: ["helper-run"],
+          startedAt: now - 8_000,
+          updatedAt: now - 1_000,
+        } satisfies GatewaySessionRow;
+        const history = [
+          {
+            role: "user",
+            content: "Have a helper compare backup prices while you check the upload speed.",
+            timestamp: now - 10_000,
+            __openclaw: { id: "request", seq: 1, idempotencyKey: `${runId}:user` },
+          },
+          {
+            role: "assistant",
+            content: [
+              {
+                type: "toolCall",
+                id: "launch",
+                name: "sessions_spawn",
+                arguments: { label: child.label, task: "Compare backup prices." },
+              },
+            ],
+            timestamp: now - 8_500,
+            __openclaw: { id: "launch-call", seq: 2, runId },
+          },
+          {
+            role: "toolResult",
+            toolCallId: "launch",
+            toolName: "sessions_spawn",
+            content: textContent(
+              JSON.stringify({ status: "accepted", childSessionKey: child.key }),
+            ),
+            timestamp: now - 8_400,
+            __openclaw: { id: "launch-result", seq: 3, runId },
+          },
+        ];
+        const gateway = await installMockGateway(page, {
+          sessionKey: parent.key,
+          sessions: [parent, child],
+          historyMessages: history,
+          inFlightRun: { runId, startedAt: parent.startedAt },
+        });
+        const snapshot = (
+          row: GatewaySessionRow,
+          offset: number,
+          changes: Partial<GatewaySessionRow>,
+        ): GatewaySessionRow => ({
+          ...row,
+          ...changes,
+          updatedAt: now + offset,
+          snapshotAt: now + offset,
+        });
+        const settle = async (
+          session: GatewaySessionRow,
+          ancestor: GatewaySessionRow | null,
+          sessions: GatewaySessionRow[],
+        ) => {
+          await gateway.setSessionsListResponse(sessionsListResponse(sessions));
+          await gateway.emitGatewayEvent("sessions.changed", {
+            sessionKey: session.key,
+            reason: "run-settled",
+            ts: session.updatedAt,
+            session,
+            ancestorSessions: ancestor ? [ancestor] : [],
+          });
+        };
+        const finishRun = async (
+          finishedRunId: string,
+          text: string,
+          seq: number,
+          offset: number,
+          messages: unknown[],
+        ) => {
+          const reply = {
+            role: "assistant",
+            content: text,
+            stopReason: "stop",
+            timestamp: now + offset,
+            __openclaw: { id: "reply-" + seq, seq, runId: finishedRunId },
+          };
+          const idleParent = snapshot(parent, offset, {
+            status: "done",
+            hasActiveRun: false,
+            activeRunIds: [],
+            lastRunId: finishedRunId,
+            endedAt: now + offset,
+          });
+          await gateway.setMethodResponse("chat.history", {
+            messages: [...messages, reply],
+            sessionId: parent.sessionId,
+            sessionInfo: idleParent,
+            inFlightRun: null,
+          });
+          await gateway.emitGatewayEvent("chat", {
+            sessionKey: parent.key,
+            runId: finishedRunId,
+            state: "final",
+            message: reply,
+          });
+          await settle(idleParent, null, [idleParent, child]);
+          await pane.locator(".chat-text").getByText(text, { exact: true }).waitFor();
+          return { reply, idleParent };
+        };
+        await page.goto(controlUiSessionUrl(suite.server.baseUrl, parent.key));
+        const pane = page.locator(".chat-pane-cache__pane--active");
+        const count = pane.getByText("1 subagent running", { exact: true });
+        const counts = () => pane.getByText(/subagents? running/).count();
+        await pane.locator(".chat-working-indicator .chat-reading-indicator").waitFor();
+        await count.waitFor();
+        expect(await counts()).toBe(1);
+
+        const firstReply = "The upload speed is 40 Mbps. The helper is still comparing prices.";
+        const { reply } = await finishRun(runId, firstReply, 4, 1_000, history);
+        await pane.locator(".chat-reading-indicator").waitFor({ state: "detached" });
+        const artifactDir = createControlUiE2eArtifactDir("chat-subagent-after-reply");
+        const capture = async (name: string) => {
+          const frame = await takeControlUiScreenshotFrame(
+            page,
+            pane,
+            [pane.locator(".chat-thread"), pane.locator(".agent-chat__composer-combobox")],
+            { animations: "disabled" },
+          );
+          await writeFile(path.join(artifactDir, name), frame.png);
+        };
+        await capture("after-reply.png");
+        await count.waitFor();
+        expect(await counts()).toBe(1);
+        await pane.getByRole("button", { name: "1 subagent running", exact: true }).click();
+        const panel = pane.locator("openclaw-chat-subagents-panel");
+        await panel.locator(`[data-session-key="${child.key}"]`).waitFor();
+        await pane.getByRole("button", { name: "Close Subagents", exact: true }).click();
+        await panel.waitFor({ state: "hidden" });
+
+        await gateway.deferNext("chat.send");
+        await sendMessage(page, "Any news on the prices?");
+        const send = requireRecord(
+          (await gateway.waitForRequest("chat.send")).params,
+          "send params",
+        );
+        const followUpRunId = requireString(send.idempotencyKey, "send idempotency key");
+        await pane.locator(".chat-working-indicator .chat-reading-indicator").waitFor();
+        await capture("follow-up-send.png");
+        expect(await counts()).toBe(1);
+        await count.waitFor();
+        const question = {
+          role: "user",
+          content: "Any news on the prices?",
+          timestamp: now + 2_000,
+          __openclaw: { id: "follow-up", seq: 5, idempotencyKey: `${followUpRunId}:user` },
+        };
+        await gateway.resolveDeferred("chat.send", {
+          runId: followUpRunId,
+          status: "started",
+          messageSeq: 5,
+        });
+        const settledRun = await finishRun(
+          followUpRunId,
+          "Not yet. I will post the comparison when the helper reports back.",
+          6,
+          3_000,
+          [...history, reply, question],
+        );
+        await pane.locator(".chat-reading-indicator").waitFor({ state: "detached" });
+        await count.waitFor();
+        expect(await counts()).toBe(1);
+
+        const settledChild = snapshot(child, 4_000, {
+          status: "done",
+          hasActiveRun: false,
+          activeRunIds: [],
+          endedAt: now + 4_000,
+        });
+        const settledParent = snapshot(settledRun.idleParent, 4_000, {
+          hasActiveSubagentRun: false,
+        });
+        await settle(settledChild, settledParent, [settledParent, settledChild]);
+        await count.waitFor({ state: "detached" });
+        expect(await counts()).toBe(0);
+        await capture("child-settled.png");
       },
     );
   });
