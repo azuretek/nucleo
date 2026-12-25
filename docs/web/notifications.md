@@ -296,11 +296,36 @@ after its last message.
 Check the Gateway's `gateway/native-push` logs. Each alert logs one
 `native push decision` line per registered phone with `decision` (`sent`,
 `skipped` or `failed`), the category, the platform, the start of the device
-ID, and for a skip or failure the `reason`: `present`, `category-off`,
+ID, and for a skip or failure the `reason`: `viewing`, `present`, `category-off`,
 `quiet-hours`, `agent-filtered`, `not-visible`, `out-of-scope`, `scope`,
 `relay-off`, `relay-error` or `relay-gone`. Open desktop windows log
 `local notification decision` lines under `gateway/local-notifications` the
 same way. The lines carry no token, key, notification text or session key.
+
+### What is shown while you are using the app
+
+Each page of the Control UI also says which session it shows and whether that
+session's latest message is in view, and every way an alert reaches you follows
+the same rules:
+
+| Where you are                           | What you get                                              |
+| --------------------------------------- | --------------------------------------------------------- |
+| On that session, at its latest message  | Nothing                                                   |
+| On that session, scrolled up            | Nothing; the chat shows a New reply pill that jumps to it |
+| In the app, on something else           | A banner at the top of the window that opens the item     |
+| App in the background, hidden or locked | A system notification                                     |
+
+The banner leaves on its own after a few seconds, or with an upward swipe. A
+desktop window counts as in the app only while it is focused. A new alert for a
+session replaces the earlier one for that session, approvals and questions stay
+on screen until you act on them, and opening a session clears its delivered
+notifications. A page from an older version that does not say which session it
+shows is treated as before.
+
+A skipped alert logs the reason `viewing` when the device shows the alert's
+session, `present` when it is in front on something else and shows the banner,
+and, for a phone app's page that is not in front, `away` in the
+`local notification decision` line.
 
 ### A chat app account says Not delivered
 
