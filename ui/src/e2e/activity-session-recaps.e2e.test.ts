@@ -35,7 +35,7 @@ async function openRecap(page: Page, readOnly = false) {
       ...(readOnly ? {} : { [ensureMethod]: ensuring() }),
     },
   });
-  await page.goto(`${suite.server.baseUrl}activity`);
+  await page.goto(`${suite.server.baseUrl}activity?view=history`);
   return { gateway, recap: page.locator(`[data-activity-recap="${key}"]`) };
 }
 
@@ -134,7 +134,7 @@ suite.define(() => {
             "sessions.list": chatSessionListResponse([session("stale", ""), next]),
           },
         });
-        await page.goto(`${suite.server.baseUrl}activity`);
+        await page.goto(`${suite.server.baseUrl}activity?view=history`);
         const recap = page.locator(`[data-activity-recap="${key}"]`);
         const nextLink = page.locator(`[data-activity-session="${nextKey}"]`);
         await gateway.waitForRequest(ensureMethod);

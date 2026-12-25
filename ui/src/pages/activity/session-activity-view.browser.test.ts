@@ -34,7 +34,9 @@ afterEach(() => {
 });
 
 function activityProps(personId: string | null): SessionActivityTestProps {
-  const fixture = createActivityProps({ filters: { personId, query: "", time: "7d" } });
+  const fixture = createActivityProps({
+    filters: { personId, query: "", time: "7d", kind: "all" },
+  });
   fixture.result!.people = [
     { identity: { type: "profile", id: "person" }, label: "Person", sessionCount: 0 },
   ];

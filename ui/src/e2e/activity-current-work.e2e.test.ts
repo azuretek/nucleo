@@ -93,7 +93,7 @@ suite.define(() => {
             "sessions.list": listing(active),
           },
         });
-        await page.goto(suite.server.baseUrl + "activity");
+        await page.goto(suite.server.baseUrl + "activity?view=history");
         const tab = page.getByRole("tab", { name: "Now", exact: true });
         await tab.waitFor();
         await gateway.waitForRequest("agents.list");

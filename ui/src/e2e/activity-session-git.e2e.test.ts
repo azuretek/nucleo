@@ -131,7 +131,7 @@ suite.define(() => {
           const requests = await gateway.getRequests(SESSION_PULL_REQUESTS_SUBSCRIBE_METHOD);
           return asNullableRecord(requests.at(-1)?.params)?.sessionKeys;
         };
-        await page.goto(`${suite.server.baseUrl}activity`);
+        await page.goto(`${suite.server.baseUrl}activity?view=history`);
         await waitForControlUiRoute(page, { pathname: "/activity", routeId: "activity" });
         const activity = page.locator("openclaw-activity-page");
         const row = (key: string) =>

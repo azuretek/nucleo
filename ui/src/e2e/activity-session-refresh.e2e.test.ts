@@ -35,15 +35,15 @@ async function openHistory(page: Page, key: string, label: string) {
     sessionKey: key,
     methodResponses: { "sessions.list": historyList(key, label) },
   });
-  await page.goto(`${suite.server.baseUrl}activity`);
-  await waitForControlUiRoute(page, { routeId: "activity", search: "" });
+  await page.goto(`${suite.server.baseUrl}activity?view=history`);
+  await waitForControlUiRoute(page, { routeId: "activity", search: "?view=history" });
   const row = page.locator(`[data-activity-session="${key}"]`);
   await expectText(row).toContain(label);
   return { gateway, row };
 }
 
 function titleSearchControls(page: Page) {
-  const field = page.getByRole("searchbox", { name: "Search session titles…" });
+  const field = page.getByRole("searchbox", { name: "Search History…" });
   const expectBookmark = async (search: string, value: string, pathname = "/openclaw/activity") => {
     await waitForControlUiRoute(page, {
       routeId: "activity",
@@ -84,7 +84,7 @@ async function openTitleSearch(page: Page) {
       },
     },
   );
-  await page.goto(`${suite.server.baseUrl}openclaw/activity`);
+  await page.goto(`${suite.server.baseUrl}openclaw/activity?view=history`);
   return { ...titleSearchControls(page), gateway };
 }
 
@@ -110,7 +110,9 @@ suite.define(() => {
           sessionKey: key,
           methodResponses: { "sessions.list": chatSessionListResponse([session]) },
         });
-        await page.goto(`${suite.server.baseUrl}activity${view === "current" ? "?view=live" : ""}`);
+        await page.goto(
+          `${suite.server.baseUrl}activity${view === "current" ? "?view=live" : "?view=history"}`,
+        );
         const row =
           view === "current"
             ? page
@@ -396,7 +398,7 @@ suite.define(() => {
       await expectBookmark("?q=string", "string");
       await expectIds(expectedIds);
       await field.fill("");
-      await expectBookmark("", "");
+      await expectBookmark("?view=history", "");
       await page.keyboard.insertText("string");
       await expectBookmark("?q=string", "string");
       await expectIds(expectedIds);

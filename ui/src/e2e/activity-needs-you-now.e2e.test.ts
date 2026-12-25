@@ -323,7 +323,7 @@ suite.define(() => {
         await expectCount(rows).toBe(0);
         await showText(page.locator("#activity-watching-panel"), "Bill watch");
         await page.getByRole("tab", { name: "History", exact: true }).click();
-        await waitForControlUiRoute(page, { routeId: "activity", search: "" });
+        await waitForControlUiRoute(page, { routeId: "activity", search: "?view=history" });
         await needsYou.locator(".activity-needs-you__header").click();
         await expectCount(rows).toBe(6);
       },

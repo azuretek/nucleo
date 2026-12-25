@@ -18,8 +18,10 @@ import { canCallGatewayMethod } from "../../lib/gateway-methods.ts";
 import { createPresenceActivityLifecycle } from "../../lib/presence-activity-lifecycle.ts";
 import { projectPresencePayload } from "../../lib/presence-users.ts";
 import { nucleoDocsUrl } from "../../lib/product-links.ts";
+import { useApplication } from "../../lib/reactive/context.ts";
 import { t, registerEnglishCatalog } from "../../lib/reactive/i18n.ts";
 import { listen } from "../../lib/reactive/listener.ts";
+import { projectOwner } from "../../lib/reactive/projection.ts";
 import {
   isUiGlobalScopeConfigured,
   resolveUiConfiguredMainKey,
@@ -27,6 +29,7 @@ import {
 } from "../../lib/sessions/session-key.ts";
 import type { ActivityPageState } from "./activity-page-state.ts";
 import { renderCurrentWork as CurrentWork } from "./current-work-view.tsx";
+import { needsYouSource } from "./needs-you-source.ts";
 import { NeedsYou } from "./needs-you-view.tsx";
 import { renderRunInspector as RunInspector } from "./run-inspector-view.tsx";
 import { ACTIVITY_SUMMARY_ENSURE_METHOD } from "./session-activity-owner.ts";
@@ -41,7 +44,7 @@ type ActivityTab = "now" | "watching" | "history";
 const TAB_SEARCH: Record<ActivityTab, string> = {
   now: "?view=now",
   watching: "?view=watching",
-  history: "",
+  history: "?view=history",
 };
 
 function toggle(ids: ReadonlySet<string>, id: string, open = !ids.has(id)) {
@@ -69,6 +72,10 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
     return current?.mode === "run" ? current : undefined;
   });
   const pending = () => !state().routeData || !state().routeLocation;
+  const needsYou = projectOwner(needsYouSource(useApplication()), (source) => ({
+    jobs: new Map(source.automations.map((job) => [job.id, job])),
+    waiting: source.waitingSessionKeys,
+  }));
   const tab = (): ActivityTab =>
     route()?.mode === "live" ? "now" : route()?.mode === "watching" ? "watching" : "history";
   // Needs you folds to one line once the reader moves on: a scroll or another tab.
@@ -162,6 +169,7 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
                     personId: null,
                     query: "",
                     time: "7d" as const,
+                    kind: "all" as const,
                   }),
                   personId:
                     state().sessionActivity.result?.involvingProfileId ??
@@ -172,6 +180,11 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
                 presenceViewers={presence()}
                 presentationRevision={pageRevision() + presentationTime()}
                 result={state().sessionActivity.result}
+                runs={state().historyRuns}
+                jobs={needsYou.read().jobs}
+                waitingSessionKeys={needsYou.read().waiting}
+                onLoadMoreRuns={() => pageProps.page.loadMoreHistoryRuns()}
+                onRunsRetry={() => pageProps.page.retryHistoryRuns()}
                 read={state().sessionActivity.read}
                 loading={pending()}
                 retrying={state().sessionActivity.retrying}
@@ -207,10 +220,10 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
               <Show when={!pending()} fallback={<LoadingState />}>
                 <a
                   class="activity-run-inspector-back"
-                  href={pathForRoute("activity", state().context.basePath)}
+                  href={`${pathForRoute("activity", state().context.basePath)}${TAB_SEARCH.history}`}
                 >
                   <Icon name="arrowLeft" />
-                  {t("activityFeed.backToSessions")}
+                  {t("activityFeed.backToHistory")}
                 </a>
                 <RunInspector
                   basePath={state().context.basePath}

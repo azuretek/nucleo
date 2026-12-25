@@ -6,15 +6,69 @@ import { registerActivityEnglish } from "../../i18n/locales/en-activity.ts";
 import { formatNumber } from "../../lib/reactive/format.ts";
 import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
 import { activityPulseBucketStart } from "./activity-pulse-window.ts";
+import type { HistoryKind } from "./history.ts";
 import { TIME_LABELS, type ActivityTimeFilter } from "./session-activity.ts";
 
 registerEnglishCatalog(registerActivityEnglish);
 
+type PulseStat = "sessions" | "runs" | "started" | "people" | "running";
+
+const PULSE_COPY: Record<HistoryKind, { title: string; bucket: string; description: string }> = {
+  conversations: {
+    title: "activity.pulse.title",
+    bucket: "activity.pulse.bucket",
+    description: "activity.pulse.description",
+  },
+  all: {
+    title: "activity.pulse.titleAll",
+    bucket: "activity.pulse.bucketAll",
+    description: "activity.pulse.descriptionAll",
+  },
+  runs: {
+    title: "activity.pulse.titleRuns",
+    bucket: "activity.pulse.bucketRuns",
+    description: "activity.pulse.descriptionRuns",
+  },
+};
+
 export function renderSessionActivityPulse(props: {
   pulse: SessionActivityPulse;
   time: ActivityTimeFilter;
+  kind?: HistoryKind;
+  runs?: { buckets: number[]; count: number; complete: boolean };
   options: { peopleIncomplete?: boolean };
 }) {
+  const kind = (): HistoryKind => (props.runs ? (props.kind ?? "conversations") : "conversations");
+  const buckets = createMemo(() => {
+    const runs = props.runs?.buckets;
+    return kind() === "runs" && runs
+      ? runs
+      : kind() === "all" && runs
+        ? props.pulse.buckets.map((count, index) => count + (runs[index] ?? 0))
+        : props.pulse.buckets;
+  });
+  const stats = (): PulseStat[] =>
+    kind() === "runs"
+      ? ["runs"]
+      : kind() === "all"
+        ? ["sessions", "runs", "started", "people", "running"]
+        : ["sessions", "started", "people", "running"];
+  const statValue = (key: PulseStat) =>
+    key === "runs"
+      ? props.runs
+        ? `${props.runs.count}${props.runs.complete ? "" : "+"}`
+        : undefined
+      : key === "people" && props.options.peopleIncomplete && props.pulse.people !== undefined
+        ? `${props.pulse.people}+`
+        : props.pulse[key];
+  const statLabel = (key: PulseStat) => {
+    const one =
+      key === "runs"
+        ? props.runs?.count === 1 && props.runs.complete
+        : props.pulse[key] === 1 &&
+          (key === "sessions" || (key === "people" && !props.options.peopleIncomplete));
+    return t(one ? `activity.pulse.${key}One` : `activity.pulse.${key}`);
+  };
   const chart = createMemo(() => {
     const formats: Record<ActivityTimeFilter, Intl.DateTimeFormatOptions> = {
       "24h": { hour: "numeric" },
@@ -24,10 +78,11 @@ export function renderSessionActivityPulse(props: {
     };
     const time = props.time;
     const pulse = props.pulse;
+    const counts = buckets();
     const period = new Intl.DateTimeFormat(undefined, formats[time]);
     // Few wide buckets (7 days, months) leave room for only three labels.
-    const labels = pulse.buckets.length > 12 ? 4 : 2;
-    const peak = Math.max(...pulse.buckets);
+    const labels = counts.length > 12 ? 4 : 2;
+    const peak = Math.max(...counts);
     return {
       // The Gateway returns the first requested boundary, which can fall on a local half hour.
       label: (index: number) =>
@@ -37,12 +92,12 @@ export function renderSessionActivityPulse(props: {
             : activityPulseBucketStart(time, pulse.since, index),
         ),
       windowLabel: time === "all" ? t("activity.pulse.lastYear") : t(TIME_LABELS[time]),
-      sessions: pulse.buckets.reduce((sum, count) => sum + count, 0),
+      sessions: counts.reduce((sum, count) => sum + count, 0),
       peak,
-      peakIndex: pulse.buckets.indexOf(peak),
+      peakIndex: counts.indexOf(peak),
       axis: new Set(
         Array.from({ length: labels + 1 }, (_, index) =>
-          Math.round((index * (pulse.buckets.length - 1)) / labels),
+          Math.round((index * (counts.length - 1)) / labels),
         ),
       ),
     };
@@ -52,15 +107,16 @@ export function renderSessionActivityPulse(props: {
       <div class="activity-pulse__header">
         <div class="activity-pulse__heading">
           <Icon name="activity" />
-          <strong>{t("activity.pulse.title")}</strong>
+          <strong>{t(PULSE_COPY[kind()].title)}</strong>
           <span>{chart().windowLabel}</span>
         </div>
         <div class="activity-pulse__stats">
-          <For each={["sessions", "started", "people", "running"] as const}>
+          <For each={stats()}>
             {(key, index) => (
-              <Show when={props.pulse[key] !== undefined}>
+              <Show when={statValue(key) !== undefined}>
                 {index() ? " · " : undefined}
                 <span
+                  data-pulse-stat={key}
                   title={
                     key === "people" && props.options.peopleIncomplete
                       ? t("activityFeed.partialHistoryTooltip")
@@ -70,17 +126,7 @@ export function renderSessionActivityPulse(props: {
                   {key === "running" && props.pulse.running > 0 ? (
                     <i class="activity-pulse__running" aria-hidden="true" />
                   ) : undefined}
-                  <b>
-                    {key === "people" && props.options.peopleIncomplete
-                      ? `${props.pulse[key]}+`
-                      : props.pulse[key]}
-                  </b>{" "}
-                  {t(
-                    props.pulse[key] === 1 &&
-                      (key === "sessions" || (key === "people" && !props.options.peopleIncomplete))
-                      ? `activity.pulse.${key}One`
-                      : `activity.pulse.${key}`,
-                  )}
+                  <b>{statValue(key)}</b> {statLabel(key)}
                 </span>
               </Show>
             )}
@@ -93,9 +139,9 @@ export function renderSessionActivityPulse(props: {
         aria-label={t(
           chart().sessions === 0
             ? "activity.pulse.descriptionEmpty"
-            : chart().sessions === 1
+            : chart().sessions === 1 && kind() === "conversations"
               ? "activity.pulse.descriptionOne"
-              : "activity.pulse.description",
+              : PULSE_COPY[kind()].description,
           {
             window: chart().windowLabel,
             count: String(chart().sessions),
@@ -103,18 +149,23 @@ export function renderSessionActivityPulse(props: {
           },
         )}
       >
-        <For each={props.pulse.buckets} keyed={false}>
+        <For each={buckets()} keyed={false}>
           {(count, index) => (
             <span
               class="activity-pulse__bar"
-              data-bucket={index === props.pulse.buckets.length - 1 ? "current" : "past"}
+              data-bucket={index === buckets().length - 1 ? "current" : "past"}
               style={{
                 height: count() > 0 ? "max(3px, " + (count() / chart().peak) * 100 + "%)" : "0",
               }}
-              title={t(count() === 1 ? "activity.pulse.bucketOne" : "activity.pulse.bucket", {
-                period: chart().label(index),
-                count: String(count()),
-              })}
+              title={t(
+                count() === 1 && kind() === "conversations"
+                  ? "activity.pulse.bucketOne"
+                  : PULSE_COPY[kind()].bucket,
+                {
+                  period: chart().label(index),
+                  count: String(count()),
+                },
+              )}
             >
               <Show when={count() > 0 && index === chart().peakIndex}>
                 <span class="activity-pulse__count">
@@ -129,7 +180,7 @@ export function renderSessionActivityPulse(props: {
         </Show>
       </div>
       <div class="activity-pulse__axis" aria-hidden="true">
-        <For each={props.pulse.buckets} keyed={false}>
+        <For each={buckets()} keyed={false}>
           {(_, index) => (
             <span>{chart().axis.has(index) ? <span>{chart().label(index)}</span> : undefined}</span>
           )}

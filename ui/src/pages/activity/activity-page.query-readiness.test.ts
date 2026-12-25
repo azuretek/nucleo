@@ -40,7 +40,11 @@ it("keeps the current query loading when superseded requests settle", async () =
       method === "sessions.list" ? activityRoster([]) : activityResponse(method, params),
     );
     current().testOptions.onHello?.(activityHello());
-    const page = createActivityPage(context, { pathname: "/activity", search: "", hash: "" });
+    const page = createActivityPage(context, {
+      pathname: "/activity",
+      search: "?view=history",
+      hash: "",
+    });
     await waitForSolid(() =>
       expect(page.container.querySelector(".activity-feed__empty")).not.toBeNull(),
     );
@@ -102,7 +106,11 @@ it("revalidates a denied Activity query on fresh hello and clears revoked rows",
       }
       return activityResponse(method, params);
     });
-    const page = createActivityPage(context, { pathname: "/activity", search: "", hash: "" });
+    const page = createActivityPage(context, {
+      pathname: "/activity",
+      search: "?view=history",
+      hash: "",
+    });
     await waitForSolid(() =>
       expect(page.container.querySelector('[role="alert"]')?.textContent).toContain(
         "Activity denied",

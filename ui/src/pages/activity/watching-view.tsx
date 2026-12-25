@@ -38,6 +38,8 @@ import {
 registerEnglishCatalog(registerCronEnglish);
 registerEnglishCatalog(registerActivityEnglish);
 
+const HISTORY_RUNS_SEARCH = "?view=history&kind=runs";
+
 const formatTimeToday = createMsFormatter({ hour: "numeric", minute: "2-digit" });
 const formatLaterDay = createMsFormatter({
   weekday: "short",
@@ -200,8 +202,12 @@ export function Watching(props: { basePath: string; navigate: ApplicationContext
         </Show>
         <a
           class="btn btn--sm"
-          href={`${cronPath()}?activity`}
-          onClick={(event) => handleNavigationClick(event, () => openCron("?activity"))}
+          href={`${pathForRoute("activity", props.basePath)}${HISTORY_RUNS_SEARCH}`}
+          onClick={(event) =>
+            handleNavigationClick(event, () =>
+              props.navigate("activity", { search: HISTORY_RUNS_SEARCH }),
+            )
+          }
         >
           <Icon name="activity" />
           {t("cron.list.runHistory")}

@@ -19,6 +19,7 @@ import { reconcileSessionChanged } from "../../lib/sessions/reconcile.ts";
 import { canApplySessionListSnapshot } from "../../lib/sessions/session-list-query.ts";
 import type { createSessionRowProvenance } from "../../lib/sessions/session-row-provenance.ts";
 import type { CurrentWorkChange } from "./current-work.ts";
+import { HISTORY_KINDS } from "./history.ts";
 
 export const ACTIVITY_TIME_FILTERS = ["24h", "7d", "30d", "all"] as const;
 /** Phone layouts rearrange controls and rows; matches the settings control sizing breakpoint. */
@@ -33,21 +34,25 @@ export const TIME_LABELS: Record<ActivityTimeFilter, string> = {
 };
 
 export type SessionActivityFilters = ReturnType<typeof parseSessionActivityFilters>;
+export type SessionActivityQuery = Pick<SessionActivityFilters, "personId" | "query" | "time">;
 
 const DEFAULT_ACTIVITY_TIME_FILTER: ActivityTimeFilter = "7d";
+export const HISTORY_FILTER_PARAMS = ["time", "q", "kind"] as const;
 
 export function parseSessionActivityFilters(search: string, pathPersonId?: string | null) {
   const params = new URLSearchParams(search);
   const rawTime = params.get("time");
+  const rawKind = params.get("kind");
   return {
     personId: pathPersonId ?? normalizeOptionalString(params.get(ACTIVITY_PERSON_PARAM)) ?? null,
     query: params.get("q")?.trim() ?? "",
     time: ACTIVITY_TIME_FILTERS.find((time) => time === rawTime) ?? DEFAULT_ACTIVITY_TIME_FILTER,
+    kind: HISTORY_KINDS.find((kind) => kind === rawKind) ?? "all",
   };
 }
 
 export function sessionActivityLocation(
-  filters: SessionActivityFilters,
+  filters: SessionActivityQuery & { kind?: SessionActivityFilters["kind"] },
   basePath = "",
   personLabel?: string,
 ): { pathname: string; search: string } {
@@ -57,6 +62,12 @@ export function sessionActivityLocation(
   }
   if (filters.query) {
     params.set("q", filters.query);
+  }
+  if (filters.kind && filters.kind !== "all") {
+    params.set("kind", filters.kind);
+  }
+  if (!filters.personId && !params.toString()) {
+    params.set("view", "history");
   }
   const serialized = params.toString();
   const search = serialized ? `?${serialized}` : "";

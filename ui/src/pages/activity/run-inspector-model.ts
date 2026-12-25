@@ -2,8 +2,12 @@ import type {
   AuditRunInspectResult,
   DecisionReceiptDisplayV1,
 } from "../../../../packages/gateway-protocol/src/schema/audit-run.js";
-import { pathForRoute } from "../../app-route-paths.ts";
-import { parseSessionActivityFilters, type SessionActivityFilters } from "./session-activity.ts";
+import { ACTIVITY_PERSON_PARAM, pathForRoute } from "../../app-route-paths.ts";
+import {
+  HISTORY_FILTER_PARAMS,
+  parseSessionActivityFilters,
+  type SessionActivityFilters,
+} from "./session-activity.ts";
 
 export type RunInspectorSelector = { kind: "run" | "execution"; id: string };
 
@@ -57,11 +61,19 @@ export function resolveActivityRouteData(
     return { mode: "watching", selector: null };
   }
   if (view !== "run") {
-    return {
-      mode: "sessions",
-      filters: parseSessionActivityFilters(search, pathPersonId),
-      selector: null,
-    };
+    const history =
+      view === "history" ||
+      view === "sessions" ||
+      Boolean(pathPersonId) ||
+      params.has(ACTIVITY_PERSON_PARAM) ||
+      HISTORY_FILTER_PARAMS.some((name) => params.has(name));
+    return history
+      ? {
+          mode: "sessions",
+          filters: parseSessionActivityFilters(search, pathPersonId),
+          selector: null,
+        }
+      : { mode: "live", selector: null };
   }
   const executionId = params.get("execution");
   const runId = params.get("run");

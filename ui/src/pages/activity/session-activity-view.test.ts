@@ -4,6 +4,7 @@ import { createComponent } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GATEWAY_OWNER_PROFILE_ID } from "../../../../packages/gateway-protocol/src/schema/user-profile-constants.ts";
 import type { SessionActivityPulse } from "../../../../src/shared/session-types.ts";
+import type { CronCompactJob } from "../../api/types.ts";
 import type { ApplicationContext } from "../../app/context.ts";
 import { setAvatarGatewayOrigin } from "../../lib/identity-avatar-context.ts";
 import type { PresenceViewer } from "../../lib/presence-users.ts";
@@ -100,7 +101,7 @@ describe("session activity semantics", () => {
   });
 
   it("shows denied person activity without a misleading empty timeline", () => {
-    const filters = { personId: "online", query: "", time: "all" as const };
+    const filters = { personId: "online", query: "", time: "all" as const, kind: "all" as const };
     show({ filters, rows: [row("agent:main:private-timeline", { id: "online" }, 100)] });
     expect(find('[data-activity-session="agent:main:private-timeline"]')).not.toBeNull();
     const message =
@@ -142,7 +143,7 @@ describe("session activity semantics", () => {
         buckets[10] = 35;
         buckets[24] = 3;
       }
-      const input = props({ filters: { personId: null, query: "", time } });
+      const input = props({ filters: { personId: null, query: "", time, kind: "all" } });
       Object.assign(input.result!, {
         peopleIncomplete: incomplete,
         activityPulse: {
@@ -387,7 +388,7 @@ describe("session activity people filter", () => {
     const privateId = "private-login@example.test";
     const opaqueId = "0123456789abcdef";
     const input = props({
-      filters: { personId: privateId, query: "", time: "7d" },
+      filters: { personId: privateId, query: "", time: "7d", kind: "all" },
       rows: [
         row("Unresolved session", { id: privateId }, 1),
         row("Shared owner session", { id: GATEWAY_OWNER_PROFILE_ID }, 2),
@@ -452,7 +453,7 @@ describe("session activity people filter", () => {
       ],
     };
     const input = props({
-      filters: { personId: "online", query: "", time: "7d" },
+      filters: { personId: "online", query: "", time: "7d", kind: "all" },
       rows: ["first", "second", "unwatched"].map((name, index) =>
         row("agent:main:" + name, { id: "online" }, (index + 1) * 10),
       ),
@@ -505,7 +506,7 @@ describe("session activity people filter", () => {
   it("requires exact case when resolving a selected server profile facet", () => {
     const personId = "Offline";
     const input = props({
-      filters: { personId, query: "", time: "7d" },
+      filters: { personId, query: "", time: "7d", kind: "all" },
       rows: [
         row("Visible session", { id: personId, label: "Row actor" }, 10, {
           participants: [{ identity: { type: "profile", id: personId }, label: "Preview actor" }],
@@ -526,7 +527,7 @@ describe("session activity people filter", () => {
 
   it("never joins raw presence into an online profile Activity page", () => {
     const input = props({
-      filters: { personId: "online", query: "", time: "7d" },
+      filters: { personId: "online", query: "", time: "7d", kind: "all" },
       rows: [row("raw-watch", { id: "online" }, 10)],
       presenceViewers: [
         profile("online", { name: "Profile person", entries: [{ host: "Profile device", ts: 1 }] }),
@@ -550,7 +551,7 @@ describe("session activity people filter", () => {
   it("selecting Everyone clears the person while preserving the other filters", () => {
     const onFiltersChange = vi.fn();
     show({
-      filters: { personId: "online", query: "release", time: "30d" },
+      filters: { personId: "online", query: "release", time: "30d", kind: "all" },
       rows: [row("Release session", { id: "online", label: "Online person" }, Date.now())],
       onFiltersChange,
     });
@@ -562,7 +563,12 @@ describe("session activity people filter", () => {
     container.querySelector<HTMLButtonElement>('[data-activity-person=""]')?.click();
     expect(trigger?.getAttribute("aria-expanded")).toBe("false");
 
-    expect(onFiltersChange).toHaveBeenCalledWith({ personId: null, query: "release", time: "30d" });
+    expect(onFiltersChange).toHaveBeenCalledWith({
+      personId: null,
+      query: "release",
+      time: "30d",
+      kind: "all",
+    });
   });
 });
 
@@ -601,9 +607,11 @@ describe("session activity automation grouping", () => {
     expect(all("[data-activity-session]")).toHaveLength(2);
 
     for (const filteredProps of [
-      { filters: { personId: null, query: "Automation", time: "7d" as const } },
       {
-        filters: { personId: "owner", query: "", time: "7d" as const },
+        filters: { personId: null, query: "Automation", time: "7d" as const, kind: "all" as const },
+      },
+      {
+        filters: { personId: "owner", query: "", time: "7d" as const, kind: "all" as const },
         presenceViewers: [profile("owner", { name: "Owner" })],
       },
     ]) {
@@ -657,5 +665,118 @@ describe("session activity live status", () => {
       expect(find(sessionSelector(key, ".activity-feed__session-headline"))).toBeNull();
     }
     expect(find(sessionSelector("Inactive run", ".activity-feed__run-dot"))).toBeNull();
+  });
+});
+
+describe("History timeline while reading", () => {
+  const now = Date.now();
+  const run = (jobId: string, ts: number) => ({
+    jobId,
+    ts,
+    action: "finished" as const,
+    runId: `cron:${jobId}:${ts}`,
+    status: "ok" as const,
+    summary: `${jobId} summary`,
+  });
+  const order = () =>
+    Array.from(
+      all("[data-activity-session], [data-history-run]"),
+      (element) =>
+        element.getAttribute("data-activity-session") ?? element.getAttribute("data-history-run"),
+    );
+
+  it("inserts a new background run only once the reader is back at the top", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const rows = [row("agent:main:roof", { id: "online" }, now - 60_000)];
+    const first = run("bill-watch", now - 120_000);
+    const runs = (entries: ReturnType<typeof run>[]) => ({
+      entries,
+      complete: true,
+      loading: false,
+      loadingMore: false,
+      holding: false,
+    });
+    show({ rows, runs: runs([first]) });
+    expect(order()).toEqual(["agent:main:roof", `run:bill-watch:${first.runId}`]);
+    const main = find(".activity-feed__main")!;
+    main.scrollTop = 400;
+    main.dispatchEvent(new Event("scroll"));
+    const fresh = run("price-drops", now - 1_000);
+    show({ rows, runs: runs([fresh, first]) });
+    expect(order()).toEqual(["agent:main:roof", `run:bill-watch:${first.runId}`]);
+    main.scrollTop = 0;
+    main.dispatchEvent(new Event("scroll"));
+    await vi.advanceTimersByTimeAsync(200);
+    expect(order()).toEqual([
+      `run:price-drops:${fresh.runId}`,
+      "agent:main:roof",
+      `run:bill-watch:${first.runId}`,
+    ]);
+    vi.useRealTimers();
+  });
+
+  it("adds older background runs below the list while the reader is away from the top", () => {
+    const rows = [row("agent:main:roof", { id: "online" }, now - 60_000)];
+    const first = run("bill-watch", now - 120_000);
+    const older = run("price-drops", now - 240_000);
+    const runs = (entries: ReturnType<typeof run>[], complete: boolean) => ({
+      entries,
+      complete,
+      loading: false,
+      loadingMore: false,
+      holding: false,
+    });
+    show({ rows, runs: runs([first], false) });
+    expect(order()).toEqual(["agent:main:roof", `run:bill-watch:${first.runId}`]);
+    const main = find(".activity-feed__main")!;
+    main.scrollTop = 400;
+    main.dispatchEvent(new Event("scroll"));
+    const fresh = run("dentist", now - 1_000);
+    show({ rows, runs: runs([fresh, first, older], true) });
+    expect(order()).toEqual([
+      "agent:main:roof",
+      `run:bill-watch:${first.runId}`,
+      `run:price-drops:${older.runId}`,
+    ]);
+  });
+
+  it("opens a run on its automation page with that run selected", () => {
+    const live = {
+      ...run("bill-watch", now - 120_000),
+      runId: `cron:bill-watch:${now - 120_000}:receipt-1`,
+    };
+    const gone = run("dentist-reminder", now - 240_000);
+    const context = props().context;
+    show({
+      context,
+      runs: {
+        entries: [live, gone],
+        complete: true,
+        loading: false,
+        loadingMore: false,
+        holding: false,
+      },
+      jobs: new Map([["bill-watch", { id: "bill-watch", name: "Bill watch" } as CronCompactJob]]),
+    });
+    const link = (entry: { jobId: string; runId: string }) =>
+      find(`[data-history-run="run:${entry.jobId}:${entry.runId}"]`)!;
+    expect(link(live).getAttribute("href")).toBe(
+      `/automations?job=bill-watch&run=${encodeURIComponent(live.runId)}`,
+    );
+    // An automation that no longer exists cannot open its page; its runs stay listed in All runs.
+    expect(link(gone).getAttribute("href")).toBe("/automations?activity");
+    link(live).click();
+    expect(context.navigate).toHaveBeenCalledWith("cron", {
+      search: `?job=bill-watch&run=${encodeURIComponent(live.runId)}`,
+    });
+  });
+
+  it("keeps the loading placeholder while its first background runs are on the way", () => {
+    show({
+      rows: [row("agent:main:roof", { id: "online" }, now - 60_000)],
+      runs: { complete: false, loading: true, loadingMore: false, holding: true },
+    });
+    expect(find(".activity-feed__loading")).not.toBeNull();
+    expect(find("[data-activity-session]")).toBeNull();
   });
 });

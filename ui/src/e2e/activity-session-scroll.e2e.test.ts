@@ -32,8 +32,8 @@ suite.define(() => {
             sessionKey: sessions[0]!.key,
             methodResponses: { "sessions.list": chatSessionListResponse(sessions) },
           });
-          await page.goto(suite.server.baseUrl + "activity");
-          await waitForControlUiRoute(page, { routeId: "activity", search: "" });
+          await page.goto(suite.server.baseUrl + "activity?view=history");
+          await waitForControlUiRoute(page, { routeId: "activity", search: "?view=history" });
           const row = page.locator('[data-activity-session="' + sessions[8]!.key + '"]');
           await row.waitFor();
           // When nobody is scrolling, the newest session becomes visible automatically.

@@ -25,8 +25,8 @@ suite.define(() => {
           sessionKey: "agent:main:demo",
           methodResponses: { "sessions.list": chatSessionListResponse([]) },
         });
-        await page.goto(`${suite.server.baseUrl}activity`);
-        await waitForControlUiRoute(page, { routeId: "activity", search: "" });
+        await page.goto(`${suite.server.baseUrl}activity?view=history`);
+        await waitForControlUiRoute(page, { routeId: "activity", search: "?view=history" });
         await page.locator(".activity-feed__empty").waitFor();
         const match = { source: "activity", search: "denied" };
         const after = await gateway.deferNext("sessions.list", match);

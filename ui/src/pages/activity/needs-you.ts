@@ -81,6 +81,33 @@ function automationItem(
   };
 }
 
+export function needsYouSessionKeys(
+  sources: Pick<NeedsYouSources, "approvals" | "questions" | "outbox" | "sessions">,
+): Set<string> {
+  const keys = new Set<string>();
+  for (const approval of sources.approvals) {
+    if (approval.request.sessionKey) {
+      keys.add(approval.request.sessionKey);
+    }
+  }
+  for (const question of sources.questions) {
+    if (question.status === "pending" && question.sessionKey) {
+      keys.add(question.sessionKey);
+    }
+  }
+  for (const entry of sources.outbox) {
+    if (entry.held) {
+      keys.add(entry.sessionKey);
+    }
+  }
+  for (const row of sources.sessions) {
+    if (row.providerReview) {
+      keys.add(row.key);
+    }
+  }
+  return keys;
+}
+
 /** Everything waiting on a person, composed from reads the Control UI already holds. */
 export function composeNeedsYou(sources: NeedsYouSources): NeedsYouItem[] {
   const items: NeedsYouItem[] = [];

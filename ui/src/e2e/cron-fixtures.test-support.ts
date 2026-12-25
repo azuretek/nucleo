@@ -110,14 +110,8 @@ export async function chooseScheduleKind(page: Page, kind: "at" | "every" | "cro
     .click();
 }
 
-/** Opens every automation's runs from Watching or the sidebar beside an open automation. */
 export async function openAutomationActivity(page: Page) {
-  await page
-    .locator(
-      '.sidebar-automations a[href$="?activity"], .activity-watching__toolbar a[href$="?activity"]',
-    )
-    .first()
-    .click();
+  await page.goto(new URL("cron?activity", page.url()).href);
   await page.locator('.cron-page[data-panel-mode="activity"]').waitFor({ state: "visible" });
 }
 

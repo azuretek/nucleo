@@ -1061,6 +1061,48 @@
     {
       "count": 1,
       "kind": "object-property",
+      "name": "description",
+      "path": "ui/src/pages/activity/session-activity-pulse.tsx",
+      "text": "activity.pulse.description"
+    },
+    {
+      "count": 1,
+      "kind": "object-property",
+      "name": "description",
+      "path": "ui/src/pages/activity/session-activity-pulse.tsx",
+      "text": "activity.pulse.descriptionAll"
+    },
+    {
+      "count": 1,
+      "kind": "object-property",
+      "name": "description",
+      "path": "ui/src/pages/activity/session-activity-pulse.tsx",
+      "text": "activity.pulse.descriptionRuns"
+    },
+    {
+      "count": 1,
+      "kind": "object-property",
+      "name": "title",
+      "path": "ui/src/pages/activity/session-activity-pulse.tsx",
+      "text": "activity.pulse.title"
+    },
+    {
+      "count": 1,
+      "kind": "object-property",
+      "name": "title",
+      "path": "ui/src/pages/activity/session-activity-pulse.tsx",
+      "text": "activity.pulse.titleAll"
+    },
+    {
+      "count": 1,
+      "kind": "object-property",
+      "name": "title",
+      "path": "ui/src/pages/activity/session-activity-pulse.tsx",
+      "text": "activity.pulse.titleRuns"
+    },
+    {
+      "count": 1,
+      "kind": "object-property",
       "name": "label",
       "path": "ui/src/pages/activity/session-activity-view.test-harness.ts",
       "text": "Offline person"

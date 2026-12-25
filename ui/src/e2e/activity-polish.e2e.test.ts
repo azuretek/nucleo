@@ -93,7 +93,7 @@ suite.define(() => {
         async ({ page }) => {
           const fixture = activityPolishFixture();
           const gateway = await installMockGateway(page, fixture.scenario);
-          await page.goto(`${suite.server.baseUrl}activity`);
+          await page.goto(`${suite.server.baseUrl}activity?view=history`);
           await gateway.waitForRequest("sessions.list", {
             match: { includeActivitySummary: true },
           });

@@ -28,9 +28,10 @@ import {
   reconcileSessionActivityRead,
   sessionActivityLocation,
   type SessionActivityFilters,
+  type SessionActivityQuery,
 } from "./session-activity.ts";
 
-type ActivityQuery = SessionActivityFilters | "current";
+type ActivityQuery = SessionActivityQuery | "current";
 export const ACTIVITY_SUMMARY_ENSURE_METHOD = "sessions.activitySummary.ensure";
 const SUMMARY_BATCH_SIZE = 20;
 
@@ -461,6 +462,7 @@ export function createSessionActivity(notify: () => void) {
             activityPulseBoundaries: boundaries,
             excludeSubagents: true,
             excludeSystem: true,
+            excludeCron: true,
             includeActivitySummary: true,
             sortBy: "activity" as const,
             ...(filters.personId ? { involvingProfileId: filters.personId } : {}),

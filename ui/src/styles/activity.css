@@ -1462,3 +1462,120 @@ a.activity-current-work__child:hover .activity-current-work__child-name {
     text-align: right;
   }
 }
+
+/* History: one timeline of conversations and background runs. */
+.activity-feed__kind-filter {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+}
+
+.activity-feed__kind-filter ~ .activity-feed__search {
+  flex-basis: 140px;
+  min-width: 140px;
+}
+
+.activity-feed__run-icon {
+  width: 26px;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-full);
+  background: var(--surface-hover);
+  color: var(--muted);
+}
+
+.activity-feed__run-icon svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8px;
+}
+
+.activity-history__source {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-hover);
+  color: var(--text);
+  font-size: var(--control-ui-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.activity-history__source--conversation {
+  background: var(--info-subtle);
+  color: var(--info);
+}
+
+.activity-history__source--watch {
+  background: var(--warn-subtle);
+  color: var(--warn);
+}
+
+.activity-history__outcome {
+  flex: none;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-full);
+  color: var(--muted);
+  font-size: var(--control-ui-text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.activity-history__outcome--done {
+  color: var(--text);
+}
+
+.activity-history__outcome--needsYou {
+  background: var(--warn-subtle);
+  color: var(--warn);
+}
+
+.activity-history__outcome--failed {
+  background: var(--danger-subtle);
+  color: var(--danger);
+}
+
+.activity-feed__session-end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.activity-history__more,
+.activity-history__runs-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+@media (max-width: 768px) {
+  .activity-feed__session-end {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+
+  .activity-feed__kind-filter ~ .activity-feed__search {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .activity-feed__kind-filter {
+    flex: 1 0 100%;
+    order: -1;
+  }
+
+  .activity-feed__kind-filter > .settings-segmented__btn {
+    flex: 1;
+  }
+
+  .activity-feed__kind-filter ~ .activity-feed__search {
+    flex: 1 1 0;
+  }
+}
