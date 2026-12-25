@@ -152,6 +152,7 @@ export function assertHumanCronExecutionAccess(
         key === "ownerProfileId" ||
         key === "displayName" ||
         key === "description" ||
+        key === "labels" ||
         (key === "enabled" && patch.enabled === false),
     );
   if (hostCommand && !passivePatch) {

@@ -83,6 +83,7 @@ export function resolveCronJobRunRevision(job: CronStoredJob): string {
     operatorSource: _operatorSource,
     description: _description,
     displayName: _displayName,
+    labels: _labels,
     ...definition
   } = job;
   return resolveCronJobConfigRevision(definition);

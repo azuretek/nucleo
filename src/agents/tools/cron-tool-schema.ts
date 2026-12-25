@@ -452,6 +452,12 @@ function buildCronToolSchema(options?: CronToolSchemaOptions): TSchema {
             description: "Human-readable label; null clears it",
           }),
         ),
+        labels: Type.Optional(
+          Type.Union([Type.Record(Type.String(), Type.String()), Type.Null()], {
+            description:
+              "String tags for your own tooling, never acted on; an update replaces all labels, null clears",
+          }),
+        ),
         owner: Type.Optional(
           Type.Object(
             {

@@ -13,6 +13,13 @@ export function registerCronMutationOptions(command: Command, mode: "add" | "edi
     .option("--display-name <name>", "Human-readable job label")
     .option("--description <text>", "Job description")
     .option(
+      "--label <key=value>",
+      create
+        ? "Label for your own tooling (repeatable)"
+        : "Label for your own tooling (repeatable); replaces all existing labels",
+      collectOption,
+    )
+    .option(
       "--delete-after-run",
       "Delete one-shot after successful completion (confirmed/no delivery, intentional silence, or best effort); failed/unknown required delivery retains it disabled",
       false,
@@ -119,6 +126,21 @@ export function registerCronMutationOptions(command: Command, mode: "add" | "edi
         : "Do not fail job if delivery fails (also implies --announce when used alone)",
       create ? false : undefined,
     );
+}
+
+export function parseCronLabelOptions(values: unknown): Record<string, string> | undefined {
+  if (!Array.isArray(values) || values.length === 0) {
+    return undefined;
+  }
+  const labels: Record<string, string> = {};
+  for (const value of values) {
+    if (typeof value !== "string" || value.indexOf("=") < 1) {
+      throw new CronCliError("--label must be key=value");
+    }
+    const separator = value.indexOf("=");
+    labels[value.slice(0, separator)] = value.slice(separator + 1);
+  }
+  return labels;
 }
 
 export async function resolveCronExecutionPolicyOptions(

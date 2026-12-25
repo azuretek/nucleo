@@ -201,6 +201,8 @@ const enCron = {
       agentNotFound: "Not found",
       namePlaceholder: "Morning brief",
       descriptionPlaceholder: "What this is for",
+      labels: "Labels",
+      labelsHelp: "Tags for your own tooling. Set them with the CLI or the API.",
       promptPlaceholder: "Describe what OpenClaw should do…",
       repeat: "Repeat",
       repeatInterval: "Interval",

@@ -18,6 +18,7 @@ import { isUnknownCronGetMethodError, listCronJobsFromGateway } from "./list-job
 import { createCronOutputCommand } from "./output-mode.js";
 import {
   parseCronDeliveryPolicyOptions,
+  parseCronLabelOptions,
   registerCronMutationOptions,
   resolveCronExecutionPolicyOptions,
 } from "./register.cron-options.js";
@@ -100,6 +101,7 @@ export function registerCronEditCommand(cron: Command) {
       .option("--clear-active-hours", "Remove the entire execution window", false)
       .option("--clear-access", "Remove the per-job Access selection", false)
       .option("--clear-idle-only", "Remove the per-job idle-only policy", false)
+      .option("--clear-labels", "Remove every label", false)
       .option("--clear-trigger", "Remove the condition trigger", false)
       .option(
         "--clear-thinking",
@@ -240,6 +242,13 @@ export function registerCronEditCommand(cron: Command) {
           }
           if (typeof opts.description === "string") {
             patch.description = opts.description;
+          }
+          const labels = parseCronLabelOptions(opts.label);
+          if (labels && opts.clearLabels) {
+            throw new CronCliError("Use --label or --clear-labels, not both");
+          }
+          if (labels || opts.clearLabels) {
+            patch.labels = labels ?? null;
           }
           if (opts.enable && opts.disable) {
             throw new CronCliError("Choose --enable or --disable, not both");

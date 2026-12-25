@@ -203,7 +203,7 @@ export function retainCronControlSource<T extends CronSourceCapture>(params: {
     !params.job.requiresOperatorSource &&
     !processDefinition &&
     Object.keys(params.patch).every((key) =>
-      ["schedule", "enabled", "description", "displayName"].includes(key),
+      ["schedule", "enabled", "description", "displayName", "labels"].includes(key),
     );
   const participantControl = controlOnly && previous.source.snapshot.participationCeiling;
   if (

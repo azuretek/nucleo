@@ -15,6 +15,7 @@ import { listCronJobsFromGateway } from "./list-jobs.js";
 import { createCronOutputCommand } from "./output-mode.js";
 import {
   parseCronDeliveryPolicyOptions,
+  parseCronLabelOptions,
   registerCronMutationOptions,
   resolveCronExecutionPolicyOptions,
 } from "./register.cron-options.js";
@@ -340,6 +341,7 @@ export function registerCronAddCommand(cron: Command) {
             const description = normalizeOptionalString(opts.description);
             const declarationKey = parseCronStringOption(opts.declarationKey, "--declaration-key");
             const displayName = parseCronStringOption(opts.displayName, "--display-name");
+            const labels = parseCronLabelOptions(opts.label);
             const pacingMin = parseCronStringOption(opts.pacingMin, "--pacing-min");
             const pacingMax = parseCronStringOption(opts.pacingMax, "--pacing-max");
 
@@ -372,6 +374,7 @@ export function registerCronAddCommand(cron: Command) {
               declarationKey,
               displayName,
               description,
+              ...(labels ? { labels } : {}),
               ...(declarationKey && cmd.getOptionValueSource("disabled") !== "cli"
                 ? {}
                 : { enabled: !opts.disabled }),

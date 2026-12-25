@@ -247,12 +247,12 @@ This is the deterministic model-bound layer stack OpenClaw can snapshot for the 
     "roughTokens": 0
   },
   "dynamicToolsJson": {
-    "chars": 104281,
-    "roughTokens": 26071
+    "chars": 104975,
+    "roughTokens": 26244
   },
   "openClawBaseInstructions": {
-    "chars": 6280,
-    "roughTokens": 1570
+    "chars": 6296,
+    "roughTokens": 1574
   },
   "openClawDeveloperInstructions": {
     "chars": 3366,
@@ -263,12 +263,12 @@ This is the deterministic model-bound layer stack OpenClaw can snapshot for the 
     "roughTokens": 0
   },
   "totalTextOnly": {
-    "chars": 11837,
-    "roughTokens": 2960
+    "chars": 11853,
+    "roughTokens": 2964
   },
   "totalWithDynamicToolsJson": {
-    "chars": 116120,
-    "roughTokens": 29030
+    "chars": 116830,
+    "roughTokens": 29208
   },
   "userInputText": {
     "chars": 879,
@@ -321,8 +321,8 @@ Remote hosts: verify it is not this Gateway, then use exec/SSH under normal appr
 
 ## Documentation
 Docs: https://docs.openclaw.ai
-Source: https://github.com/openclaw/openclaw
-Support: https://community.openclaw.ai/ (docs, Discord chat, GitHub bugs, and security reports are separate).
+Source: https://github.com/azuretek/nucleo
+Support: https://github.com/azuretek/nucleo/issues/new/choose (Núcleo's issue forms: bugs, docs problems and feature requests).
 OpenClaw behavior: docs mirror first when web exists; GitHub source if silent/stale; AGENTS/workspace/memory != product truth.
 Config fields: `gateway(config.schema.lookup)` when exposed, else docs/gateway/configuration(-reference).md.
 Can't-do claims reflect session limits, not OpenClaw's: check `session_status` with `capabilities=true`, then the docs index https://docs.openclaw.ai/llms.txt first. Diagnose with `openclaw status` when possible.

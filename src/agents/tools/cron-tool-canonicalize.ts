@@ -63,6 +63,7 @@ const CRON_RECOVERABLE_OBJECT_KEYS: ReadonlySet<string> = new Set([
   "delivery",
   "enabled",
   "description",
+  "labels",
   "deleteAfterRun",
   "agentId",
   "sessionKey",
