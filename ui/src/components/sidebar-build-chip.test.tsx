@@ -10,6 +10,7 @@ vi.mock("../build-info.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../build-info.ts")>()),
   CONTROL_UI_BUILD_INFO: {
     version: "2026.10.21",
+    nucleoVersion: null,
     commit: "0123456789abcdef0123456789abcdef01234567",
     commitAt: null,
     builtAt: null,
