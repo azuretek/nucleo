@@ -1161,6 +1161,8 @@ const startupEnglish = {
     rosterTitle: "Online",
     usersTitle: "Users",
     peopleTitle: "People",
+    peopleNeedsYouOne: "People, 1 item needs you",
+    peopleNeedsYou: "People, {count} items need you",
     allUsers: "All users",
     directoryFailed: "Could not load all users. Retry",
     filters: {

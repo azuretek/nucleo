@@ -15,6 +15,7 @@ import { PanelEmptyState } from "../../components/solid/panel-empty-state.tsx";
 import { registerActivityEnglish } from "../../i18n/locales/en-activity.ts";
 import { registerCronEnglish } from "../../i18n/locales/en-cron.ts";
 import { automationListGroup } from "../../lib/cron/automation-groups.ts";
+import { automationTitle } from "../../lib/cron/automation-title.ts";
 import { patchCronJobDefinition } from "../../lib/cron/job-definition.ts";
 import { formatUiError } from "../../lib/format-error.ts";
 import { createMsFormatter, formatTimeAgo } from "../../lib/format.ts";
@@ -31,7 +32,6 @@ import {
   watchingGroups,
   watchingLastResult,
   watchingNextCheck,
-  watchingTitle,
   type WatchingGroup,
 } from "./watching.ts";
 
@@ -68,7 +68,7 @@ function WatchingRow(props: {
   onToggle: () => void;
   onMenu: (anchor: HTMLElement) => void;
 }) {
-  const title = createMemo(() => watchingTitle(props.job));
+  const title = createMemo(() => automationTitle(props.job));
   const last = createMemo(() => watchingLastResult(props.job));
   const cadence = () =>
     props.job.enabled && props.job.schedule

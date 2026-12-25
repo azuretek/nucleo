@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { expect, it } from "vitest";
 import type { CronCompactJob } from "../../api/types.ts";
-import { groupWatching, watchingLastResult, watchingNextCheck, watchingTitle } from "./watching.ts";
+import { automationTitle } from "../../lib/cron/automation-title.ts";
+import { groupWatching, watchingLastResult, watchingNextCheck } from "./watching.ts";
 
 const at = 1_800_000_000_000;
 
@@ -45,7 +46,7 @@ it.each([
     { title: "Price watch" },
   ],
 ] as const)("titles a Watching row by %s", (_case, overrides, expected) => {
-  expect(watchingTitle(job(overrides))).toEqual(expected);
+  expect(automationTitle(job(overrides))).toEqual(expected);
 });
 
 it("groups automations as Needs attention, Active and Paused", () => {

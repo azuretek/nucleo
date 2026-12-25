@@ -1,6 +1,7 @@
 import type { CronCompactJob } from "../../api/types.ts";
 import { hasMissedCronDelivery } from "../../lib/cron-status.ts";
 import { automationListGroup } from "../../lib/cron/automation-groups.ts";
+import { automationTitle } from "../../lib/cron/automation-title.ts";
 
 export const watchingGroups = ["attention", "active", "paused"] as const;
 export type WatchingGroup = (typeof watchingGroups)[number];
@@ -10,12 +11,6 @@ export type WatchingNextCheck =
   | { kind: "running" | "paused" | "stopped" | "change" | "none" };
 
 export type WatchingOutcome = "ok" | "error" | "skipped" | "notDelivered";
-
-export function watchingTitle(job: CronCompactJob): { title: string; name?: string } {
-  const name = job.displayName ?? job.name;
-  const description = job.description?.trim();
-  return description ? { title: description, name } : { title: name };
-}
 
 export function groupWatching(
   jobs: readonly CronCompactJob[],
@@ -28,7 +23,7 @@ export function groupWatching(
     }
   }
   const byTitle = (left: CronCompactJob, right: CronCompactJob) =>
-    watchingTitle(left).title.localeCompare(watchingTitle(right).title) ||
+    automationTitle(left).title.localeCompare(automationTitle(right).title) ||
     left.id.localeCompare(right.id);
   return {
     attention: groups.attention.toSorted(byTitle),

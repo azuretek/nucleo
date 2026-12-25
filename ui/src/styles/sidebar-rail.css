@@ -394,6 +394,30 @@
   color: var(--inbox-attention-foreground);
 }
 
+.sidebar-rail__views .sidebar-rail__button {
+  position: relative;
+}
+
+/* The People button's Needs you count, colored like the Activity entry's count. */
+.sidebar-rail .sidebar-rail__count {
+  position: absolute;
+  inset: -1px -1px auto auto;
+  display: inline-flex;
+  min-width: 14px;
+  height: 14px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 3px;
+  border-radius: var(--radius-full);
+  background: var(--danger);
+  color: var(--inbox-attention-foreground);
+  font-size: calc(9px * var(--control-ui-text-scale));
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  pointer-events: none;
+}
+
 .sidebar-rail .session-glyph__badge--unread {
   width: 8px;
   height: 8px;

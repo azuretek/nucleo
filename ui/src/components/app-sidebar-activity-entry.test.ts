@@ -66,3 +66,41 @@ it("shows the Needs you count on the Activity entry", async () => {
   );
   expect(entry()?.getAttribute("aria-description")).toBe("1 item needs you");
 });
+
+it("shows the Needs you count on the rail's People button while the People view is closed", async () => {
+  const gateway = createGatewayHarness({} as GatewayBrowserClient);
+  const { sidebar } = await mountSidebar(
+    gateway.gateway,
+    createSessionsHarness("main", []).sessions,
+    "panel",
+    null,
+    [approval],
+  );
+  sidebar.connected = true;
+  await sidebar.updateComplete;
+  await vi.dynamicImportSettled();
+  const people = () =>
+    sidebar.querySelector<HTMLButtonElement>('.sidebar-rail [data-navigation-view="online"]');
+  await waitForSolid(() =>
+    expect(people()?.querySelector(".sidebar-rail__count")?.textContent).toBe("1"),
+  );
+  expect(people()?.getAttribute("aria-label")).toBe("People, 1 item needs you");
+  expect(people()?.getAttribute("aria-pressed")).toBe("false");
+  expect(sidebar.querySelector(".sidebar-online__overview")).toBeNull();
+});
+
+it("labels the rail's People button by name alone when nothing needs you", async () => {
+  const gateway = createGatewayHarness({} as GatewayBrowserClient);
+  const { sidebar } = await mountSidebar(
+    gateway.gateway,
+    createSessionsHarness("main", []).sessions,
+  );
+  sidebar.connected = true;
+  await sidebar.updateComplete;
+  await vi.dynamicImportSettled();
+  const people = sidebar.querySelector<HTMLButtonElement>(
+    '.sidebar-rail [data-navigation-view="online"]',
+  );
+  expect(people?.getAttribute("aria-label")).toBe("People");
+  expect(people?.querySelector(".sidebar-rail__count")).toBeNull();
+});

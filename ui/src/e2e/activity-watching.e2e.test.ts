@@ -128,6 +128,32 @@ async function sidebarShot(page: Page, name: string) {
   );
 }
 
+async function railShot(page: Page, name: string) {
+  // The sidebar's column is the widest ancestor of the rail that stays narrower than the page.
+  const right = await page.locator(".sidebar-rail").evaluate((rail) => {
+    let box = rail.getBoundingClientRect();
+    for (let node = rail.parentElement; node; node = node.parentElement) {
+      const rect = node.getBoundingClientRect();
+      if (rect.width >= innerWidth / 2) {
+        break;
+      }
+      if (rect.width > 0) {
+        box = rect;
+      }
+    }
+    return box.right;
+  });
+  const viewport = page.viewportSize()!;
+  await writeFile(
+    path.join(suite.artifactDir, `${name}.png`),
+    await page.screenshot({
+      animations: "disabled",
+      caret: "hide",
+      clip: { x: 0, y: 0, width: Math.ceil(right) + 12, height: viewport.height },
+    }),
+  );
+}
+
 suite.define(() => {
   it("lists every automation by purpose in Needs attention, Active and Paused, with its next check, last result and actions", async () => {
     await suite.withPage(
@@ -161,12 +187,31 @@ suite.define(() => {
         await showText(row(page, "price-drops").locator(".activity-watching__next"), "Daily");
         await showText(row(page, "listings").locator(".activity-watching__next"), "Paused");
 
+        // Needs you titles an automation by the same rule as Watching.
+        await expectCount(page.locator(".activity-needs-you__row")).toBe(2);
+        expect(
+          await page
+            .locator(".activity-needs-you__row .activity-needs-you__title")
+            .allTextContents(),
+        ).toEqual(["The electric bill going up", "Price drops on things you bought"]);
         const needsYou = await page.locator(".activity-needs-you__row").count();
         const entry = page.locator(".sidebar-online__overview a[href='/activity']");
         await showText(entry.locator(".nav-item__count"), String(needsYou));
+        const people = page.locator('.sidebar-rail [data-navigation-view="online"]');
+        await showText(people.locator(".sidebar-rail__count"), String(needsYou));
+        expect(await people.getAttribute("aria-label")).toBe(`People, ${needsYou} items need you`);
         await expectCount(page.locator('[data-sidebar-entry="route:cron"]')).toBe(0);
         await capture(page, "desktop-1320-watching");
         await sidebarShot(page, "desktop-1320-sidebar-activity-count");
+
+        // With the People view closed, the rail's People button still carries the count.
+        await page.locator('.sidebar-rail [data-navigation-view="sessions"]').click();
+        await expectCount(page.locator(".sidebar-online__overview")).toBe(0);
+        expect(await people.getAttribute("aria-pressed")).toBe("false");
+        await showText(people.locator(".sidebar-rail__count"), String(needsYou));
+        await railShot(page, "desktop-1320-rail-count");
+        await page.goBack();
+        await waitForControlUiRoute(page, { routeId: "activity", search: "?view=watching" });
 
         await row(page, "price-drops").getByRole("button", { name: "Pause", exact: true }).click();
         await expect
