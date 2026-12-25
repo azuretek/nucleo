@@ -6,6 +6,8 @@ export type SessionProgressCardRuntime = {
   lastRunError?: string;
   childError?: string;
   waitingOn?: string;
+  backgroundProcesses?: number;
+  awaitingBackgroundProcess?: boolean;
   /** Exact counts only after the session's own child roster has loaded. */
   children?: {
     running: number;
