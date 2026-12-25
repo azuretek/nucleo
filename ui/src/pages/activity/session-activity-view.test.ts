@@ -563,7 +563,12 @@ describe("session activity people filter", () => {
     container.querySelector<HTMLButtonElement>('[data-activity-person=""]')?.click();
     expect(trigger?.getAttribute("aria-expanded")).toBe("false");
 
-    expect(onFiltersChange).toHaveBeenCalledWith({ personId: null, query: "release", time: "30d" });
+    expect(onFiltersChange).toHaveBeenCalledWith({
+      personId: null,
+      query: "release",
+      time: "30d",
+      kind: "all",
+    });
   });
 });
 
