@@ -1,7 +1,7 @@
 {
-  "name": "OpenClaw Control",
-  "short_name": "OpenClaw",
-  "description": "Multi-channel AI gateway control panel",
+  "name": "Núcleo Control",
+  "short_name": "Núcleo",
+  "description": "Control panel for a Núcleo gateway",
   "start_url": "./",
   "display": "standalone",
   "theme_color": "#0a0a0a",
