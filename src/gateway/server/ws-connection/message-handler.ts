@@ -725,7 +725,10 @@ export function attachGatewayWsMessageHandler(params: GatewayWsMessageHandlerPar
       return;
     }
 
-    if (getClient()) {
+    const admitted = getClient();
+    if (admitted) {
+      // A frame is the only sign of life an older client gives about its page (attention-presence.ts).
+      admitted.lastInboundFrameAt = Date.now();
       dispatchIncomingMessage(data);
       return;
     }

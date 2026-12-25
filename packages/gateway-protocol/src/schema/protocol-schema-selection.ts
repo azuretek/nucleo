@@ -80,6 +80,7 @@ const EXCLUDED_SCHEMA_EXPORTS = [
   "ProjectRecentRepositorySchema",
   "PushNativeRegisterParamsSchema",
   "PushNativeUnregisterParamsSchema",
+  "PushPresenceSetParamsSchema",
   "QuestionRequestedEventSchema",
   "RuntimeTargetIssueSchema",
   "SecretInputSchema",

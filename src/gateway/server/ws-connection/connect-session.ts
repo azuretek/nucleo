@@ -476,6 +476,8 @@ export async function attachAuthenticatedGatewayConnect(
     sharedGatewaySessionGeneration: sessionSharedGatewaySessionGeneration,
     authPolicy: state.authPolicy,
     presenceKey,
+    // The connect frame is this connection's first frame.
+    lastInboundFrameAt: Date.now(),
     ...(authenticatedUserId ? { authenticatedUserId } : {}),
     ...(authenticatedFactoryGitHubAccountId ? { authenticatedFactoryGitHubAccountId } : {}),
     ...(repositoryIdentity

@@ -45,7 +45,7 @@ function phone(options: { deviceId?: string; profileId?: string } = {}) {
 }
 
 async function call(
-  method: "push.native.register" | "push.native.unregister",
+  method: "push.native.register" | "push.native.unregister" | "push.presence.set",
   params: Record<string, unknown>,
   options: { client?: unknown; config?: Record<string, unknown> } = {},
 ) {
@@ -140,6 +140,34 @@ describe("push.native.register", () => {
     const [ok] = await call("push.native.register", { ...params, key: "short" });
     expect(ok).toBe(false);
     expect(mocks.register).not.toHaveBeenCalled();
+  });
+});
+
+describe("push.presence.set", () => {
+  it("keeps the page's latest visibility report on its own connection only", async () => {
+    const shown = { ...(phone() as object), connId: "conn-1" } as Record<string, unknown>;
+    const other = { ...(phone() as object), connId: "conn-2" } as Record<string, unknown>;
+    const before = Date.now();
+    await expect(call("push.presence.set", { visible: true }, { client: shown })).resolves.toEqual([
+      true,
+      { visible: true },
+      undefined,
+    ]);
+    expect(shown.attentionPresence).toEqual({ visible: true, atMs: expect.any(Number) });
+    expect((shown.attentionPresence as { atMs: number }).atMs).toBeGreaterThanOrEqual(before);
+    await call("push.presence.set", { visible: false }, { client: shown });
+    expect(shown.attentionPresence).toMatchObject({ visible: false });
+    expect(other.attentionPresence).toBeUndefined();
+  });
+
+  it("refuses a report that does not say visible or hidden, or has no connection", async () => {
+    const shown = { ...(phone() as object), connId: "conn-1" } as Record<string, unknown>;
+    const [badOk] = await call("push.presence.set", { visible: "yes" }, { client: shown });
+    expect(badOk).toBe(false);
+    expect(shown.attentionPresence).toBeUndefined();
+    const [ok, , error] = await call("push.presence.set", { visible: true }, { client: phone() });
+    expect(ok).toBe(false);
+    expect(error?.code).toBe(ErrorCodes.INVALID_REQUEST);
   });
 });
 

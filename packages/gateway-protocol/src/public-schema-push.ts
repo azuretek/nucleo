@@ -3,6 +3,7 @@
 export {
   PushNativeRegisterParamsSchema,
   PushNativeUnregisterParamsSchema,
+  PushPresenceSetParamsSchema,
   PushTestParamsSchema,
   PushTestResultSchema,
   WebPushPreferencesGetParamsSchema,
