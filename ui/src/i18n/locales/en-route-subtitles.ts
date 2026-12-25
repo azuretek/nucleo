@@ -7,7 +7,7 @@ const enRouteSubtitles = {
     devicePermissions: "Manage macOS access, location, and computer presence.",
     agentsHome: "Who is on your team and what they are doing",
     agents: "Workspaces, tools, identities.",
-    activity: "Recent sessions across people using this gateway.",
+    activity: "What needs you, what is running now, and what already happened.",
     meetings: "Meeting notes and transcripts across this gateway.",
     apps: "Companion apps for phone, watch, desktop, and browser.",
     portals: "Live previews from agent-run applications.",

@@ -45,6 +45,7 @@ The tables below are generated from the patch files and from `retired` in `nucle
 | 2026-12-20    | ours, fork issue #175 | `fix/headless-browser-prewarm-pin`         | skip the browser prewarm when the server option disables Control UI                 |
 | 2026-12-21    | ours, fork issue #231 | `nucleo/local-attention-notifications`     | notify a desktop window that cannot hold a push subscription                        |
 | 2026-12-21    | ours, fork issue #231 | `nucleo/native-attention-push`             | notify a phone app that is closed through native push                               |
+| 2026-12-24    | ours                  | `feat/activity-needs-you-and-now`          | show what needs you and what is running now on one Activity page                    |
 | 2026-12-24    | ours                  | `fix/progress-card-background-command`     | say a background command is still running instead of no task running                |
 | 2026-12-25    | ours, fork issue #260 | `fix/route-call-census-shell-background`   | count a route's first screen before the shell's held reads go out                   |
 | 2026-12-25    | ours, fork issue #292 | `nucleo/per-session-attention`             | notify only when the session is not on screen, with an in-app banner otherwise      |

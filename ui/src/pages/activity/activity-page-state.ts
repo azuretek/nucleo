@@ -378,6 +378,7 @@ export function createActivityPageState(context: ApplicationContext) {
   });
   return {
     agents: projectOwner(context.agents, (source) => source.state),
+    sessions: projectOwner(context.sessions, (source) => source.state),
     read: projection.read,
     revision: projection.revision,
     subscribe: projection.subscribe,

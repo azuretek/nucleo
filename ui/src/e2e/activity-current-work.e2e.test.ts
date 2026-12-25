@@ -94,7 +94,7 @@ suite.define(() => {
           },
         });
         await page.goto(suite.server.baseUrl + "activity");
-        const tab = page.getByRole("tab", { name: "Current work", exact: true });
+        const tab = page.getByRole("tab", { name: "Now", exact: true });
         await tab.waitFor();
         await gateway.waitForRequest("agents.list");
         const identityReads = await gateway.getRequests("agent.identity.get");

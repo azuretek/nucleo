@@ -39,7 +39,10 @@ import type { SessionRequestClient } from "../lib/sessions/session-capability.ts
 import { createSessionRowProvenance } from "../lib/sessions/session-row-provenance.ts";
 import { createSidebarContextLifecycle } from "./app-sidebar-context-lifecycle.ts";
 import { seedSidebarEveryonePreference } from "./app-sidebar-setup.ts";
-import { createApplicationGatewaySnapshot } from "./application-context-fixtures.ts";
+import {
+  createApplicationGatewaySnapshot,
+  normalizeApplicationContext,
+} from "./application-context-fixtures.ts";
 import {
   createApplicationContextProvider,
   hiddenScopeUpgradeCapability,
@@ -512,7 +515,7 @@ export function createContext(
   sidebarSessionGatewayBindings.get(sessions)?.(gateway, lifecycle.agentSelection);
   const router = createApplicationRouter();
   onTestFinished(() => router.stop());
-  return {
+  const context = {
     basePath: "",
     resourceBasePath: "",
     config: createApplicationConfigCapability({ resourceBasePath: "" }),
@@ -544,6 +547,7 @@ export function createContext(
       subscribe: vi.fn<ApplicationOverlays["subscribe"]>(() => () => undefined),
     } as unknown as ApplicationOverlays,
   } as unknown as ApplicationContext;
+  return normalizeApplicationContext(context);
 }
 
 export async function mountSidebar(

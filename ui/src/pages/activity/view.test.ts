@@ -72,3 +72,26 @@ it("explains the Gateway prerequisite without offering a connection button", () 
   );
   expect(feedback?.querySelector("button")).toBeNull();
 });
+
+it("nests a running subagent under its parent and never shows that parent as finished", () => {
+  renderWork(container, [
+    {
+      key: "agent:main:subagent:receipts",
+      agentId: "main",
+      kind: "direct",
+      label: "Helper: categorize receipts",
+      spawnedBy: "agent:main:taxes",
+      hasActiveRun: true,
+      status: "running",
+    },
+  ]);
+  const rows = container.querySelectorAll(".activity-current-work__row");
+  expect(rows).toHaveLength(1);
+  const parent = rows[0]!;
+  expect(parent.getAttribute("data-session-key")).toBe("agent:main:taxes");
+  expect(parent.textContent).toContain("Waiting on helpers");
+  expect(parent.textContent).not.toContain("Done");
+  const child = container.querySelector(".activity-current-work__child");
+  expect(child?.textContent).toContain("Helper: categorize receipts");
+  expect(child?.getAttribute("href")).toBe("/control/chat/main/subagent/receipts");
+});
