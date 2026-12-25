@@ -425,15 +425,26 @@ export function renderSessionActivityView(props: SessionActivityViewProps) {
     // Hold placement, not row data or membership. A removed or filtered-out row
     // must never persist just because the reader is away from the top.
     const items = new Map(current.items.map((item) => [item.key, item]));
-    return {
-      scope: query,
-      days: previous.days
-        .map((day) => ({
-          ...day,
-          items: day.items.flatMap((item) => items.get(item.key) ?? []),
-        }))
-        .filter((day) => day.items.length > 0),
-    };
+    const held = new Set(previous.days.flatMap((day) => day.items.map((item) => item.key)));
+    const days = previous.days
+      .map((day) => ({
+        ...day,
+        items: day.items.flatMap((item) => items.get(item.key) ?? []),
+      }))
+      .filter((day) => day.items.length > 0);
+    const last = days.at(-1);
+    if (!last) {
+      return { scope: query, days: current.days };
+    }
+    // Rows that sort below the last one shown, such as an older page of runs the reader asked
+    // for, join the bottom without moving anything above them.
+    const lastKey = last.items.at(-1)!.key;
+    const after = current.items.findIndex((item) => item.key === lastKey) + 1;
+    const tail = groupHistoryDays(current.items.slice(after).filter((item) => !held.has(item.key)));
+    if (tail[0]?.key === last.key) {
+      days[days.length - 1] = { ...last, items: [...last.items, ...tail.shift()!.items] };
+    }
+    return { scope: query, days: [...days, ...tail] };
   });
   const shownSessions = createMemo(() =>
     list().days.reduce(

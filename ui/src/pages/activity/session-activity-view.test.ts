@@ -716,6 +716,32 @@ describe("History timeline while reading", () => {
     vi.useRealTimers();
   });
 
+  it("adds older background runs below the list while the reader is away from the top", () => {
+    const rows = [row("agent:main:roof", { id: "online" }, now - 60_000)];
+    const first = run("bill-watch", now - 120_000);
+    const older = run("price-drops", now - 240_000);
+    const runs = (entries: ReturnType<typeof run>[], complete: boolean) => ({
+      entries,
+      since: null,
+      complete,
+      loading: false,
+      loadingMore: false,
+      holding: false,
+    });
+    show({ rows, runs: runs([first], false) });
+    expect(order()).toEqual(["agent:main:roof", `run:bill-watch:${first.runId}`]);
+    const main = find(".activity-feed__main")!;
+    main.scrollTop = 400;
+    main.dispatchEvent(new Event("scroll"));
+    const fresh = run("dentist", now - 1_000);
+    show({ rows, runs: runs([fresh, first, older], true) });
+    expect(order()).toEqual([
+      "agent:main:roof",
+      `run:bill-watch:${first.runId}`,
+      `run:price-drops:${older.runId}`,
+    ]);
+  });
+
   it("opens a run on its automation page with that run selected", () => {
     const live = {
       ...run("bill-watch", now - 120_000),
