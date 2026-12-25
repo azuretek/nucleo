@@ -1,8 +1,10 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
+import { asNullableRecord } from "@openclaw/normalization-core/record-coerce";
 import type { Page } from "playwright";
 import { expect, it } from "vitest";
 import { installMockGateway, waitForControlUiRoute } from "../test-helpers/control-ui-e2e.ts";
+import type { ControlUiSessionFixture } from "../test-helpers/control-ui-session-fixtures.ts";
 import { cronListResponseFixture } from "../test-helpers/cron.ts";
 import { expectAttribute, expectCount, showText } from "./activity-assertions.test-support.ts";
 import { createControlUiE2eSuite } from "./control-ui-e2e-suite.test-support.ts";
@@ -68,12 +70,14 @@ const roof = session("roof", "Roof repair", {
 });
 const active = [helper, printer, brief];
 const roster = [taxes, helper, printer, ledger, brief, roof];
-const moreWork = [
-  ["camping", "Plan the camping trip"],
-  ["forms", "School forms"],
-  ["groceries", "Weekly grocery order"],
-  ["dentist", "Book the dentist"],
-].map(([key, label]) =>
+const moreWork = (
+  [
+    ["camping", "Plan the camping trip"],
+    ["forms", "School forms"],
+    ["groceries", "Weekly grocery order"],
+    ["dentist", "Book the dentist"],
+  ] satisfies [string, string][]
+).map(([key, label]) =>
   session(key, label, { hasActiveRun: true, status: "running", activeRunIds: [`run-${key}`] }),
 );
 
@@ -147,7 +151,12 @@ const question = {
   status: "pending",
 };
 
-async function openActivity(page: Page, search: string, waiting = true, extra: object[] = []) {
+async function openActivity(
+  page: Page,
+  search: string,
+  waiting = true,
+  extra: ControlUiSessionFixture[] = [],
+) {
   const gateway = await installMockGateway(page, {
     sessions: [...roster, ...extra],
     featureMethods: [...cronSidebarFeatureMethods, "question.list", "progressCard.get"],
@@ -267,7 +276,10 @@ suite.define(() => {
         const planReads = async () =>
           (await gateway.getRequests("progressCard.get")).map((read) => read.params);
         await expect
-          .poll(async () => new Set((await planReads()).map((params) => params?.sessionKey)))
+          .poll(
+            async () =>
+              new Set((await planReads()).map((params) => asNullableRecord(params)?.sessionKey)),
+          )
           .toEqual(
             new Set([
               "agent:main:taxes",

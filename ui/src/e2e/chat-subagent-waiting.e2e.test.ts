@@ -952,10 +952,7 @@ suite.define(() => {
 
         await gateway.deferNext("chat.send");
         await sendMessage(page, "Any news on the prices?");
-        const send = requireRecord(
-          (await gateway.waitForRequest("chat.send")).params,
-          "send params",
-        );
+        const send = requireRecord((await gateway.waitForRequest("chat.send")).params);
         const followUpRunId = requireString(send.idempotencyKey, "send idempotency key");
         await pane.locator(".chat-working-indicator .chat-reading-indicator").waitFor();
         await capture("follow-up-send.png");
