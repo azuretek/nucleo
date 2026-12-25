@@ -161,6 +161,7 @@ function NeedsYouRow(props: { item: NeedsYouItem }) {
 
 /** Everything waiting on a person; absent when nothing waits. */
 export function NeedsYou(props: {
+  ref: (element: HTMLElement) => void;
   collapsed: boolean;
   onCollapsedChange: (collapsed: boolean) => void;
 }) {
@@ -172,6 +173,7 @@ export function NeedsYou(props: {
   return (
     <Show when={items().length > 0}>
       <section
+        ref={props.ref}
         class={["activity-needs-you", { "activity-needs-you--collapsed": props.collapsed }]}
         aria-label={t("activity.needsYou.title")}
       >

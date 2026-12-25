@@ -102,6 +102,23 @@ a.activity-current-work__row:hover {
   font-size: var(--control-ui-text-sm);
 }
 
+.activity-current-work__bar {
+  display: block;
+  overflow: hidden;
+  max-width: 20rem;
+  height: 4px;
+  margin-top: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--border);
+}
+
+.activity-current-work__bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
 .activity-current-work__children {
   display: flex;
   flex-direction: column;
@@ -159,8 +176,11 @@ a.activity-current-work__child:hover .activity-current-work__child-name {
 }
 
 .activity-needs-you__rows {
-  margin: 0;
-  padding: 0;
+  max-height: 11rem;
+  margin: 0 calc(-1 * var(--space-1));
+  padding: 0 var(--space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   list-style: none;
 }
 
@@ -1092,6 +1112,10 @@ a.activity-current-work__child:hover .activity-current-work__child-name {
 }
 
 @media (max-width: 640px) {
+  .activity-needs-you__rows {
+    max-height: 11.5rem;
+  }
+
   .activity-needs-you__row {
     flex-wrap: wrap;
     gap: var(--space-2);

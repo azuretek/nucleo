@@ -68,6 +68,14 @@ const roof = session("roof", "Roof repair", {
 });
 const active = [helper, printer, brief];
 const roster = [taxes, helper, printer, ledger, brief, roof];
+const moreWork = [
+  ["camping", "Plan the camping trip"],
+  ["forms", "School forms"],
+  ["groceries", "Weekly grocery order"],
+  ["dentist", "Book the dentist"],
+].map(([key, label]) =>
+  session(key, label, { hasActiveRun: true, status: "running", activeRunIds: [`run-${key}`] }),
+);
 
 const automations = cronListResponseFixture(
   cronList(
@@ -104,6 +112,20 @@ const automations = cronListResponseFixture(
   ),
 );
 
+const taxesPlan = {
+  card: {
+    sessionKey: "agent:main:taxes",
+    revision: 3,
+    updatedAt: now - 120_000,
+    steps: [
+      { step: "Gather the bank statements", status: "completed" },
+      { step: "Sort receipts by month", status: "completed" },
+      { step: "Match transactions to receipts", status: "in_progress" },
+      { step: "Draft the summary", status: "pending" },
+    ],
+  },
+};
+
 const question = {
   id: "question-camping",
   questions: [
@@ -124,18 +146,27 @@ const question = {
   status: "pending",
 };
 
-async function openActivity(page: Page, search: string, waiting = true) {
+async function openActivity(page: Page, search: string, waiting = true, extra: object[] = []) {
   const gateway = await installMockGateway(page, {
-    sessions: roster,
-    featureMethods: [...cronSidebarFeatureMethods, "question.list"],
+    sessions: [...roster, ...extra],
+    featureMethods: [...cronSidebarFeatureMethods, "question.list", "progressCard.get"],
     methodResponses: {
       "sessions.list": {
         cases: [
-          { match: { activeOnly: true }, response: listing(active) },
-          { match: {}, response: listing(waiting ? roster : [taxes, helper, printer, brief]) },
+          { match: { activeOnly: true }, response: listing([...active, ...extra]) },
+          {
+            match: {},
+            response: listing([...(waiting ? roster : [taxes, helper, printer, brief]), ...extra]),
+          },
         ],
       },
       "question.list": { questions: waiting ? [question] : [] },
+      "progressCard.get": {
+        cases: [
+          { match: { sessionKey: "agent:main:taxes" }, response: taxesPlan },
+          { response: { card: null } },
+        ],
+      },
       "cron.list": waiting
         ? automations
         : cronListResponseFixture(
@@ -207,6 +238,34 @@ suite.define(() => {
         await showText(parent, "Quarterly taxes prep");
         await expectAttribute(parent, "data-now-state").toBe("waiting-children");
         await showText(parent, "Waiting on helpers");
+        await showText(parent, "Match transactions to receipts");
+        const bar = parent.getByRole("progressbar", { name: "Plan progress" });
+        await expectAttribute(bar, "aria-valuenow").toBe("2");
+        await expectAttribute(bar, "aria-valuemax").toBe("4");
+        await expectAttribute(bar, "aria-valuetext").toBe("2 of 4 completed");
+        expect(
+          await bar
+            .locator(".activity-current-work__bar-fill")
+            .evaluate(
+              (fill) => fill.getBoundingClientRect().width / fill.parentElement!.clientWidth,
+            ),
+        ).toBeCloseTo(0.5, 2);
+        await expectCount(
+          current.locator('[data-session-key="agent:main:printer"] [role="progressbar"]'),
+        ).toBe(0);
+        const planReads = async () =>
+          (await gateway.getRequests("progressCard.get")).map((read) => read.params);
+        await expect
+          .poll(async () => new Set((await planReads()).map((params) => params?.sessionKey)))
+          .toEqual(
+            new Set([
+              "agent:main:taxes",
+              "agent:main:printer",
+              "agent:main:ledger",
+              "agent:main:brief",
+            ]),
+          );
+        expect(await planReads()).toHaveLength(4);
         const entry = current.locator(".activity-current-work__entry", {
           has: page.locator('[data-session-key="agent:main:taxes"]'),
         });
@@ -248,6 +307,61 @@ suite.define(() => {
     );
   });
 
+  it("bounds Needs you to about three rows that scroll inside it, reachable by keyboard", async () => {
+    await suite.withPage(
+      { locale: "en-US", viewport: { width: 1320, height: 900 }, serviceWorkers: "block" },
+      async ({ page }) => {
+        await openActivity(page, "?view=now");
+        const needsYou = page.getByRole("region", { name: "Needs you", exact: true });
+        const header = needsYou.locator(".activity-needs-you__header");
+        const list = needsYou.locator(".activity-needs-you__rows");
+        await expectCount(list.locator(".activity-needs-you__row")).toBe(6);
+        const bound = await list.evaluate((element) => {
+          const rows = [...element.children].map((row) => row.getBoundingClientRect().height);
+          return {
+            visibleRows:
+              element.clientHeight / (rows.reduce((sum, height) => sum + height) / rows.length),
+            overflow: element.scrollHeight - element.clientHeight,
+          };
+        });
+        expect(bound.visibleRows).toBeGreaterThan(2.5);
+        expect(bound.visibleRows).toBeLessThan(3.5);
+        expect(bound.overflow).toBeGreaterThan(0);
+        const headerTop = (await header.boundingBox())!.y;
+        const tabsTop = (await page.getByRole("tab", { name: "Now", exact: true }).boundingBox())!
+          .y;
+
+        await header.focus();
+        for (let step = 0; step < 6; step += 1) {
+          await page.keyboard.press("Tab");
+        }
+        const last = needsYou.locator('[data-needs-you-kind="automationResult"] a');
+        await expect
+          .poll(() => last.evaluate((link) => link === document.activeElement))
+          .toBe(true);
+        const focus = await last.evaluate((link) => {
+          const scroller = link.closest(".activity-needs-you__rows")!;
+          const inner = link.getBoundingClientRect();
+          const outer = scroller.getBoundingClientRect();
+          return {
+            scrolled: scroller.scrollTop > 0,
+            inside: inner.top >= outer.top && inner.bottom <= outer.bottom,
+            ring: getComputedStyle(link).outlineStyle,
+            ringRoom: outer.right - inner.right,
+          };
+        });
+        expect(focus).toMatchObject({ scrolled: true, inside: true, ring: "solid" });
+        expect(focus.ringRoom).toBeGreaterThanOrEqual(4);
+        await expectAttribute(header, "aria-expanded").toBe("true");
+        expect((await header.boundingBox())!.y).toBe(headerTop);
+        expect((await page.getByRole("tab", { name: "Now", exact: true }).boundingBox())!.y).toBe(
+          tabsTop,
+        );
+        await capture(page, "desktop-1320-needs-you-scrolled");
+      },
+    );
+  });
+
   it("folds Needs you to one line after a scroll at phone width", async () => {
     await suite.withPage(
       {
@@ -257,10 +371,25 @@ suite.define(() => {
         hasTouch: true,
       },
       async ({ page }) => {
-        await openActivity(page, "?view=now");
+        await openActivity(page, "?view=now", true, moreWork);
         const needsYou = page.getByRole("region", { name: "Needs you", exact: true });
         const rows = needsYou.locator(".activity-needs-you__row");
         await expectCount(rows).toBe(6);
+        await showText(
+          page.getByRole("region", { name: "Active sessions", exact: true }),
+          "Book the dentist",
+        );
+        const visibleRows = await needsYou
+          .locator(".activity-needs-you__rows")
+          .evaluate((element) => {
+            const heights = [...element.children].map((row) => row.getBoundingClientRect().height);
+            return (
+              element.clientHeight /
+              (heights.reduce((sum, height) => sum + height) / heights.length)
+            );
+          });
+        expect(visibleRows).toBeGreaterThan(1.5);
+        expect(visibleRows).toBeLessThan(2.5);
         await capture(page, "phone-390-now");
         await page.locator("openclaw-activity-page").evaluate((element) => {
           let scroller: Element | null = element.querySelector(".activity-current-work");

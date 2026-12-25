@@ -73,6 +73,7 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
     route()?.mode === "live" ? "now" : route()?.mode === "watching" ? "watching" : "history";
   // Needs you folds to one line once the reader moves on: a scroll or another tab.
   const [needsYouCollapsed, setNeedsYouCollapsed] = createSignal(false);
+  let strip: HTMLElement | undefined;
   const presence = () => projectPresencePayload(state().presencePayload).users;
   const sessionHost = () => ({
     agentsList: pageProps.page.agents.read().agentsList,
@@ -90,11 +91,10 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
       "scroll",
       (event) => {
         const target = event.target instanceof Element ? event.target : document.scrollingElement;
-        const strip = document.querySelector(".activity-needs-you");
         // The scroller may be the shell around the page or a list inside it, never the strip.
         if (
           target &&
-          strip &&
+          strip?.isConnected &&
           !strip.contains(target) &&
           (target.contains(strip) || target.closest("openclaw-activity-page")) &&
           target.scrollTop > 0
@@ -119,7 +119,13 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
       />
       <SettingsWorkspace fillHeight>
         <Show when={route()?.mode !== "run"}>
-          <NeedsYou collapsed={needsYouCollapsed()} onCollapsedChange={setNeedsYouCollapsed} />
+          <NeedsYou
+            ref={(element) => {
+              strip = element;
+            }}
+            collapsed={needsYouCollapsed()}
+            onCollapsedChange={setNeedsYouCollapsed}
+          />
           <HubTabs
             {...{
               id: "activity-mode",

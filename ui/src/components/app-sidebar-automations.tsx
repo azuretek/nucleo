@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, For, latest, onSettled, Show, untrack } from "solid-js";
+import { createMemo, createSignal, For, latest, onSettled, Show } from "solid-js";
 import type { CronCompactJob } from "../api/types.ts";
 import { pathForRoute } from "../app-route-paths.ts";
 import { readGatewayOperatorAccess } from "../app/operator-access.ts";
@@ -134,6 +134,11 @@ export function createCronInventory(agentId: () => string | null = () => null) {
   return { app, inventory, retry: () => setRevision((value) => value + 1) };
 }
 
+function AutomationsSectionItems(props: { listed: () => boolean | undefined }) {
+  createSectionItemsSource("automations", () => props.listed());
+  return null;
+}
+
 /** The Automations sidebar also serves as the list in the native embed. */
 export function SidebarAutomations(props: {
   host: Pick<AppSidebarRenderHost, "basePath" | "activeRouteId" | "onNavigate">;
@@ -165,9 +170,6 @@ export function SidebarAutomations(props: {
       scoped().length > 0,
     { loadingValue: undefined },
   );
-  if (untrack(() => props.sectionItems) !== false) {
-    createSectionItemsSource("automations", () => latest(listed));
-  }
   // The header's filter narrows and orders the list; sorting stays local to the loaded rows.
   const shown = createMemo(() => {
     const filter = automationsFilter();
@@ -360,6 +362,9 @@ export function SidebarAutomations(props: {
   };
   return (
     <nav class="sidebar-automations" aria-label={t("tabs.cron")}>
+      <Show when={props.sectionItems !== false}>
+        <AutomationsSectionItems listed={() => latest(listed)} />
+      </Show>
       <Show when={inventory().error}>
         {(error) => (
           <InlineAlert

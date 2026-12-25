@@ -79,6 +79,7 @@ const enActivity = {
       backgroundCommands: "{count} background commands",
       childRunning: "running",
       childQueued: "queued",
+      planProgress: "Plan progress",
       limit: "Showing {count} of {total} active sessions.",
     },
     status: {

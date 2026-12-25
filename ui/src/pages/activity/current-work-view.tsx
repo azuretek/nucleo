@@ -11,12 +11,17 @@ import {
 } from "solid-js";
 import type { AgentsListResult, GatewaySessionRow, SessionsListResult } from "../../api/types.ts";
 import type { ApplicationContext } from "../../app/context.ts";
+import { progressCardHeadsUp } from "../../components/session-progress-card.ts";
 import { SettingsStatus } from "../../components/solid/settings-ui.tsx";
 import { registerActivityEnglish } from "../../i18n/locales/en-activity.ts";
 import { normalizeAgentLabel } from "../../lib/agents/display.ts";
+import { canCallGatewayMethod } from "../../lib/gateway-methods.ts";
 import { handleNavigationClick } from "../../lib/navigation-click.ts";
+import { useOptionalApplication } from "../../lib/reactive/context.ts";
+import { projectProgressCard } from "../../lib/reactive/domain-keyed.ts";
 import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
 import { resolveSessionDisplayName } from "../../lib/session-display.ts";
+import { sessionProgressCardsForGateway } from "../../lib/session-progress-cards.ts";
 import {
   isSessionKeyAddressable,
   resolveSessionPreferredFace,
@@ -141,6 +146,38 @@ function CurrentSession(props: { owner: CurrentWorkProps; entry: NowEntry; agent
   );
   const CurrentRow = dynamic(() => (target() ? "a" : "div"));
   const status = () => stateStatus(props.entry.state);
+  const context = useOptionalApplication();
+  const progressScope = createMemo(
+    () => {
+      const id = agentId();
+      return {
+        store: context ? sessionProgressCardsForGateway(context.gateway) : undefined,
+        target: { sessionKey: props.entry.sessionKey, ...(id ? { agentId: id } : {}) },
+        options: {
+          admitAutomaticRead: () =>
+            canCallGatewayMethod(context?.gateway.snapshot, "progressCard.get", "operator.read"),
+        },
+      };
+    },
+    {
+      equals: (a, b) =>
+        a.store === b.store &&
+        a.target.sessionKey === b.target.sessionKey &&
+        a.target.agentId === b.target.agentId,
+    },
+  );
+  const progress = projectProgressCard(() => progressScope());
+  const plan = createMemo(() =>
+    progressCardHeadsUp(
+      progress.read().card,
+      row()?.status,
+      row()?.startedAt,
+      row()?.hasActiveRun === true || props.entry.state === "waiting-background",
+      row()?.hasActiveSubagentRun === true ||
+        props.entry.children.some((child) => child.kind === "subagent"),
+      row()?.endedAt,
+    ),
+  );
   return (
     <div class="activity-current-work__entry">
       <CurrentRow
@@ -167,8 +204,36 @@ function CurrentSession(props: { owner: CurrentWorkProps; entry: NowEntry; agent
               ? t("activityFeed.agentLabel", { value: props.agentLabel ?? agentId()! })
               : props.entry.sessionKey}
           </span>
-          <Show when={progressLine(props.entry)}>
-            {(line) => <span class="activity-current-work__progress">{line()}</span>}
+          <Show
+            when={plan()}
+            fallback={
+              <Show when={progressLine(props.entry)}>
+                {(line) => <span class="activity-current-work__progress">{line()}</span>}
+              </Show>
+            }
+          >
+            {(step) => (
+              <>
+                <span class="activity-current-work__progress">{step().step}</span>
+                <span
+                  class="activity-current-work__bar"
+                  role="progressbar"
+                  aria-label={t("activity.currentWork.planProgress")}
+                  aria-valuemin="0"
+                  aria-valuemax={String(step().total)}
+                  aria-valuenow={String(step().completed)}
+                  aria-valuetext={t("sessionProgressCard.countLabel", {
+                    completed: String(step().completed),
+                    total: String(step().total),
+                  })}
+                >
+                  <span
+                    class="activity-current-work__bar-fill"
+                    style={{ width: (step().completed / step().total) * 100 + "%" }}
+                  />
+                </span>
+              </>
+            )}
           </Show>
         </span>
         <SettingsStatus kind={status().kind} label={status().label} />
