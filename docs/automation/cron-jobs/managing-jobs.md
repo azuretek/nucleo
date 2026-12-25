@@ -175,6 +175,9 @@ openclaw automations run <jobId> --due
 # View run history
 openclaw automations runs <jobId> --limit 50
 
+# View runs that started in the last 24 hours
+openclaw automations runs <jobId> --since 24h
+
 # View one exact run
 openclaw automations runs <jobId> --run-id <runId>
 
@@ -225,8 +228,9 @@ No offer appears when the Gateway would refuse the script: for automations with 
 After each run, the Gateway also records whether the automation qualifies in the job's `state.scriptOffer` (with `tokensPerRun` when runs reported usage), and the Control UI Inbox lists each such automation once, linking to its offer. Any edit to the automation clears it.
 
 A scheduled run can use the automations tool with `action: "runs"`, its own
-`jobId`, and optional `limit`, `offset`, or `runId` to read its job's recorded
-outcomes. This includes `deliveryStatus`, the recorded channel and target, and
+`jobId`, and optional `limit`, `offset`, `runId`, `sinceMs`, or `untilMs` (Unix
+milliseconds; a run matches when it started at or after `sinceMs` and before
+`untilMs`) to read its job's recorded outcomes. This includes `deliveryStatus`, the recorded channel and target, and
 `delivery.receipts` with message IDs for confirmed scheduler announcements.
 Older records and providers that did not return message IDs may have only the
 status and target. The current run's automatic announcement happens after the

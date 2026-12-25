@@ -6,6 +6,7 @@ import { trackSqliteStatementExecutions } from "../../test/helpers/sqlite-statem
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
 import { readConversationDeliveryInDatabase } from "../config/sessions/conversation-delivery-store.kernel.js";
 import { deleteOrphanedTranscriptIndexRowsInTransaction } from "../config/sessions/session-transcript-index.js";
+import { readCronRunHistoryCandidatesInDatabase } from "../cron/store/run-history-read.worker.js";
 import { deriveDeliveryQueueRetentionColumns } from "../infra/delivery-queue-retention-columns.js";
 import { countFailedDeliveryQueueEntriesInDatabase } from "../infra/delivery-queue-sqlite.kernel.js";
 import { requireNodeSqlite } from "../infra/node-sqlite.js";
@@ -87,6 +88,35 @@ afterEach(() => {
 });
 
 describe("sqlite hot query plans", () => {
+  it("bounds a windowed cron run-history read by the run-start indexes", () => {
+    const { db } = stateDatabase();
+    const plans: string[] = [];
+    {
+      using _ = observeQueries(/^select .* from "task_runs" /is, (sql, params) => {
+        plans.push(explainQueryPlan(db, sql, params));
+      });
+      const window = { sinceMs: 1_000, untilMs: 2_000 };
+      readCronRunHistoryCandidatesInDatabase(db, "store", undefined, undefined, undefined, window);
+      readCronRunHistoryCandidatesInDatabase(db, "store", "job", undefined, undefined, window);
+      readCronRunHistoryCandidatesInDatabase(db, "store", "job", "needle", undefined, {
+        sinceMs: 1_000,
+      });
+    }
+    expect(plans).toHaveLength(3);
+    expect(plans[0]).toMatch(
+      /SEARCH task_runs USING INDEX idx_task_runs_cron_runtime_order \(runtime=\? AND created_at>\? AND created_at<\?\)/,
+    );
+    expect(plans[1]).toMatch(
+      /SEARCH task_runs USING INDEX idx_task_runs_cron_source_order \(source_id=\? AND created_at>\? AND created_at<\?\)/,
+    );
+    expect(plans[2]).toMatch(
+      /SEARCH task_runs USING INDEX idx_task_runs_cron_source_order \(source_id=\? AND created_at>\?\)/,
+    );
+    for (const text of plans) {
+      expect(text).not.toMatch(/SCAN task_runs|TEMP B-TREE/);
+    }
+  });
+
   it("bounds absent legacy watch detection and migration by the cursor index", () => {
     const { db } = stateDatabase();
     const plans: string[] = [];

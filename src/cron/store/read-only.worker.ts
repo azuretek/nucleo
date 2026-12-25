@@ -145,6 +145,7 @@ serveWorkerTasks<CronReadOnlyResult, CronReadOnlyRequest>(async (input, _channel
                 input.history.jobId,
                 input.history.query,
                 jobNameById,
+                input.history.window,
               );
               if (input.history.transcript) {
                 return {

@@ -1,0 +1,13 @@
+{
+  "branch": "feat/cron-runs-time-filter",
+  "carriedSince": "2026-12-25",
+  "pr": null,
+  "runner": "repo",
+  "subject": "list automation runs from a chosen time window",
+  "featureOrFix": "cron.runs accepts optional sinceMs and untilMs (Unix milliseconds, sinceMs below untilMs or the request fails as INVALID_REQUEST) and returns only runs that started at or after sinceMs and before untilMs, with the window applied as a created_at range in the run-history query on the existing run-start indexes, so total, hasMore and nextOffset count only the window and offset paging walks it without gaps or repeats alongside the job, status, delivery, run id and search filters; retained history outside the window reads as an empty page rather than a missing automation, the script-offer comparison still reads the job's newest runs whatever the window, the automations tool's runs action forwards sinceMs and untilMs, and openclaw cron runs takes --since and --until as a duration back from now, an ISO time or epoch milliseconds",
+  "tests": [
+    "src/gateway/server-methods/cron.runs-window.test.ts",
+    "src/gateway/server-methods/cron.runs.test.ts",
+    "src/state/sqlite-query-plan.test.ts"
+  ]
+}

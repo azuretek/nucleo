@@ -415,6 +415,8 @@ export function createCronTool(opts?: CronToolOptions): AnyAgentTool {
                           max: CRON_TOOL_LIST_MAX_LIMIT,
                         }),
                         offset: readNonNegativeIntegerParam(params, "offset"),
+                        sinceMs: readNonNegativeIntegerParam(params, "sinceMs"),
+                        untilMs: readNonNegativeIntegerParam(params, "untilMs"),
                       }
                     : {}),
                 }),

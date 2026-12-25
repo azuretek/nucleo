@@ -10,7 +10,7 @@ import { isPostgresSqlConnection, type EngineConnection } from "../../infra/sql-
 import type { DB } from "../../state/openclaw-state-db.generated.js";
 import { cronRunRecordStoreKey, cronRunRecordToRunLogEntry } from "../run-history-detail.js";
 import { cronRunHistoryMatchesQuery } from "../run-history.js";
-import type { CronRunHistoryCandidates } from "./read-only.types.js";
+import type { CronRunHistoryCandidates, CronRunHistoryWindow } from "./read-only.types.js";
 import { decodeCronRunHistoryRow } from "./run-history.kernel.js";
 import type { CronRunRecord } from "./run-history.types.js";
 
@@ -114,6 +114,7 @@ export function readCronRunHistoryCandidatesInDatabase(
   jobId?: string,
   search?: string,
   jobNameById?: Record<string, string>,
+  window?: CronRunHistoryWindow,
 ): CronRunHistoryCandidates {
   const keys = search?.trim() ? [...SELECTION_KEYS, ...SEARCH_KEYS] : SELECTION_KEYS;
   let select = historyQuery(db, keys, Boolean(search?.trim()))
@@ -121,6 +122,12 @@ export function readCronRunHistoryCandidatesInDatabase(
     .orderBy("task_id", "asc");
   if (jobId !== undefined) {
     select = select.where("source_id", "=", jobId);
+  }
+  if (window?.sinceMs !== undefined) {
+    select = select.where("created_at", ">=", window.sinceMs);
+  }
+  if (window?.untilMs !== undefined) {
+    select = select.where("created_at", "<", window.untilMs);
   }
   const records: CronRunRecord[] = [];
   const queryMatches: string[] | undefined = search?.trim() ? [] : undefined;

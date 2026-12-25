@@ -6,6 +6,7 @@ import type { LoadedCronStore } from "./types.js";
 
 export type CronRunHistorySelector = { runId?: string; runAtMs?: number };
 export type CronRunHistoryCandidates = { records: CronRunRecord[]; queryMatches?: string[] };
+export type CronRunHistoryWindow = { sinceMs?: number; untilMs?: number };
 export type CronRunHistoryBinding = {
   binding: string;
   sessionKey: string;
@@ -22,6 +23,7 @@ export type CronReadOnlyRequest = {
     taskIds?: string[];
     view?: "full" | "summary";
     transcript?: CronRunHistorySelector;
+    window?: CronRunHistoryWindow;
   };
   /** Omitted only for Doctor's all-partition raw inventory. */
   storeKey?: string;
