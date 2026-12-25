@@ -109,7 +109,7 @@ suite.define(() => {
       expect(manifest).toMatchObject({ url: manifestUrl.href, errors: [] });
       expect(JSON.parse(manifest.data ?? "null")).toMatchObject({
         display: "standalone",
-        name: "OpenClaw Control",
+        name: "Núcleo Control",
       });
     } finally {
       await suite.closeBrowserContext(context);
