@@ -1,5 +1,14 @@
 import { dynamic } from "@solidjs/web";
-import { Errored, For, createDeferred, createMemo, isPending, latest, Loading } from "solid-js";
+import {
+  Errored,
+  For,
+  createDeferred,
+  createMemo,
+  isPending,
+  latest,
+  Loading,
+  Show,
+} from "solid-js";
 import type { AgentsListResult, GatewaySessionRow, SessionsListResult } from "../../api/types.ts";
 import type { ApplicationContext } from "../../app/context.ts";
 import { SettingsStatus } from "../../components/solid/settings-ui.tsx";
@@ -13,7 +22,7 @@ import {
   resolveSessionPreferredFace,
   sessionNavigationTarget,
 } from "../../lib/sessions/route-navigation.ts";
-import { currentWorkIdentity } from "./current-work.ts";
+import { buildNowEntries, type NowChild, type NowEntry } from "./now.ts";
 
 registerEnglishCatalog(registerActivityEnglish);
 
@@ -26,6 +35,8 @@ type CurrentWorkProps = {
   navigate: ApplicationContext["navigate"];
   connected: boolean;
   result?: SessionsListResult;
+  /** The session roster, for parents and background commands outside the active list. */
+  roster?: readonly GatewaySessionRow[];
   read?: { promise: Promise<void> };
   loading: boolean;
   incomplete: boolean;
@@ -33,57 +44,143 @@ type CurrentWorkProps = {
   onRetry: () => void;
 };
 
-function CurrentSession(props: {
-  owner: CurrentWorkProps;
-  row: GatewaySessionRow;
-  agentLabel?: string;
-}) {
-  const face = () => resolveSessionPreferredFace(props.row);
+function sessionTarget(
+  owner: CurrentWorkProps,
+  sessionKey: string,
+  row: GatewaySessionRow | undefined,
+  agentId: string | undefined,
+) {
+  if (!isSessionKeyAddressable(sessionKey, owner.globalScope)) {
+    return null;
+  }
+  const face = row ? resolveSessionPreferredFace(row) : "chat";
+  const target = sessionNavigationTarget({
+    face,
+    sessionKey,
+    basePath: owner.basePath,
+    fallbackAgentId: row?.agentId ?? agentId ?? owner.fallbackAgentId,
+    mainKey: owner.mainKey,
+    row,
+  });
+  return { face, ...target };
+}
+
+function stateStatus(state: NowEntry["state"]) {
+  switch (state) {
+    case "queued":
+      return { kind: "warn" as const, label: t("activity.currentWork.queued") };
+    case "waiting-children":
+      return { kind: "running" as const, label: t("activity.currentWork.waitingChildren") };
+    case "waiting-background":
+      return { kind: "running" as const, label: t("activity.currentWork.waitingBackground") };
+    case "running":
+      return { kind: "running" as const, label: t("activity.status.running") };
+  }
+  return state satisfies never;
+}
+
+function progressLine(entry: NowEntry): string | undefined {
+  const summary = entry.row?.activitySummary;
+  const text = summary?.state !== "unavailable" ? summary?.text?.trim() : undefined;
+  if (text) {
+    return text;
+  }
+  const helpers = entry.children.filter((child) => child.kind === "subagent").length;
+  if (entry.state === "waiting-children" && helpers > 0) {
+    return helpers === 1
+      ? t("activity.currentWork.helpersWorkingOne")
+      : t("activity.currentWork.helpersWorking", { count: String(helpers) });
+  }
+  return undefined;
+}
+
+function NowChildLine(props: { owner: CurrentWorkProps; child: NowChild }) {
+  const subagent = () => (props.child.kind === "subagent" ? props.child.row : undefined);
+  const target = createMemo(() => {
+    const row = subagent();
+    return row ? sessionTarget(props.owner, row.key, row, row.agentId ?? undefined) : null;
+  });
+  const ChildRow = dynamic(() => (target() ? "a" : "span"));
+  const status = () =>
+    subagent()?.status === "queued"
+      ? t("activity.currentWork.childQueued")
+      : t("activity.currentWork.childRunning");
+  return (
+    <li>
+      <ChildRow
+        class="activity-current-work__child"
+        data-session-key={subagent()?.key}
+        href={target()?.href ?? undefined}
+        onClick={
+          target()
+            ? (event: MouseEvent) =>
+                handleNavigationClick(event, () =>
+                  props.owner.navigate(target()!.face, target()!.options),
+                )
+            : undefined
+        }
+      >
+        <span class="activity-current-work__child-name">
+          {props.child.kind === "subagent"
+            ? resolveSessionDisplayName(props.child.row.key, props.child.row)
+            : props.child.count === 1
+              ? t("activity.currentWork.backgroundCommand")
+              : t("activity.currentWork.backgroundCommands", { count: String(props.child.count) })}
+        </span>
+        <span class="activity-current-work__child-status">{status()}</span>
+      </ChildRow>
+    </li>
+  );
+}
+
+function CurrentSession(props: { owner: CurrentWorkProps; entry: NowEntry; agentLabel?: string }) {
+  const row = () => props.entry.row;
+  const agentId = () => row()?.agentId ?? props.entry.agentId;
   const target = createMemo(() =>
-    isSessionKeyAddressable(props.row.key, props.owner.globalScope)
-      ? sessionNavigationTarget({
-          face: face(),
-          sessionKey: props.row.key,
-          basePath: props.owner.basePath,
-          fallbackAgentId: props.row.agentId ?? props.owner.fallbackAgentId,
-          mainKey: props.owner.mainKey,
-          row: props.row,
-        })
-      : null,
+    sessionTarget(props.owner, props.entry.sessionKey, row(), agentId()),
   );
   const CurrentRow = dynamic(() => (target() ? "a" : "div"));
+  const status = () => stateStatus(props.entry.state);
   return (
-    <CurrentRow
-      class="activity-current-work__row"
-      data-session-key={props.row.key}
-      data-agent-id={props.row.agentId ?? undefined}
-      href={target()?.href ?? undefined}
-      onClick={
-        target()
-          ? (event: MouseEvent) =>
-              handleNavigationClick(event, () => props.owner.navigate(face(), target()!.options))
-          : undefined
-      }
-    >
-      <span class="activity-current-work__copy">
-        <span class="activity-current-work__title">
-          {resolveSessionDisplayName(props.row.key, props.row)}
-        </span>
-        <span class="activity-current-work__agent" title={props.row.agentId ?? undefined}>
-          {props.row.agentId
-            ? t("activityFeed.agentLabel", { value: props.agentLabel ?? props.row.agentId })
-            : props.row.key}
-        </span>
-      </span>
-      <SettingsStatus
-        kind={props.row.status === "queued" ? "warn" : "running"}
-        label={
-          props.row.status === "queued"
-            ? t("activity.currentWork.queued")
-            : t("activity.status.running")
+    <div class="activity-current-work__entry">
+      <CurrentRow
+        class="activity-current-work__row"
+        data-session-key={props.entry.sessionKey}
+        data-agent-id={agentId() ?? undefined}
+        data-now-state={props.entry.state}
+        href={target()?.href ?? undefined}
+        onClick={
+          target()
+            ? (event: MouseEvent) =>
+                handleNavigationClick(event, () =>
+                  props.owner.navigate(target()!.face, target()!.options),
+                )
+            : undefined
         }
-      />
-    </CurrentRow>
+      >
+        <span class="activity-current-work__copy">
+          <span class="activity-current-work__title">
+            {resolveSessionDisplayName(props.entry.sessionKey, row())}
+          </span>
+          <span class="activity-current-work__agent" title={agentId() ?? undefined}>
+            {agentId()
+              ? t("activityFeed.agentLabel", { value: props.agentLabel ?? agentId()! })
+              : props.entry.sessionKey}
+          </span>
+          <Show when={progressLine(props.entry)}>
+            {(line) => <span class="activity-current-work__progress">{line()}</span>}
+          </Show>
+        </span>
+        <SettingsStatus kind={status().kind} label={status().label} />
+      </CurrentRow>
+      <Show when={props.entry.children.length > 0}>
+        <ul class="activity-current-work__children">
+          <For each={props.entry.children}>
+            {(child) => <NowChildLine owner={props.owner} child={child} />}
+          </For>
+        </ul>
+      </Show>
+    </div>
   );
 }
 
@@ -102,11 +199,11 @@ export function renderCurrentWork(props: CurrentWorkProps) {
     }
     return labels;
   });
-  const rows = () => props.result?.sessions ?? [];
+  const entries = createMemo(() => buildNowEntries(props.result?.sessions ?? [], props.roster));
   const message = (error: boolean) =>
     error
       ? t("activity.currentWork.loadFailed")
-      : rows().length > 0
+      : entries().length > 0
         ? null
         : !props.connected
           ? t("activity.currentWork.disconnected")
@@ -137,29 +234,26 @@ export function renderCurrentWork(props: CurrentWorkProps) {
         aria-label={t("activity.currentWork.title")}
         aria-busy={props.loading || view.pending ? "true" : "false"}
       >
-        <div class="settings-section__header">
-          <h2 class="settings-section__heading">{t("activity.currentWork.title")}</h2>
-        </div>
         <div class="settings-group activity-current-work__rows">
           <Loading on={request()} fallback={feedback(false, true)}>
             <Errored fallback={() => feedback(true, false)}>
               {(latest(read), feedback(Boolean(props.error), props.loading || isPending(read)))}
             </Errored>
           </Loading>
-          <For each={rows()} keyed={currentWorkIdentity}>
-            {(row) => (
+          <For each={entries()} keyed={(entry) => entry.identity}>
+            {(entry) => (
               <CurrentSession
                 owner={props}
-                row={row()}
-                agentLabel={agentLabels().get(row().agentId ?? "")}
+                entry={entry()}
+                agentLabel={agentLabels().get(entry().row?.agentId ?? entry().agentId ?? "")}
               />
             )}
           </For>
-          {props.result?.hasMore && rows().length > 0 ? (
+          {props.result?.hasMore && entries().length > 0 ? (
             <div class="activity-current-work__feedback">
               {t("activity.currentWork.limit", {
-                count: String(rows().length),
-                total: String(props.result.totalCount ?? rows().length),
+                count: String(props.result.sessions.length),
+                total: String(props.result.totalCount ?? props.result.sessions.length),
               })}
             </div>
           ) : undefined}

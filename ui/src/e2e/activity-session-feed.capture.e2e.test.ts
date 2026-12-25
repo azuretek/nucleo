@@ -369,13 +369,11 @@ suite.define(() => {
         for (const selector of [".activity-feed__search", ".activity-feed__sessions"]) {
           expect((await activity.locator(selector).first().boundingBox())!.x).toBe(pageEdge);
         }
-        const tabLabelEdge = await activity
-          .getByRole("tab", { name: "Sessions" })
-          .evaluate((tab) => {
-            const label = document.createRange();
-            label.selectNodeContents(tab);
-            return label.getBoundingClientRect().left;
-          });
+        const tabLabelEdge = await activity.getByRole("tab", { name: "Now" }).evaluate((tab) => {
+          const label = document.createRange();
+          label.selectNodeContents(tab);
+          return label.getBoundingClientRect().left;
+        });
         expect(Math.abs(tabLabelEdge - pageEdge)).toBeLessThanOrEqual(1);
         const rowLink = (name: string) =>
           activity.locator(`[data-activity-session="agent:main:${name}"]`);

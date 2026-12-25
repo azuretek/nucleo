@@ -10,6 +10,7 @@ export type RunInspectorSelector = { kind: "run" | "execution"; id: string };
 export type ActivityRouteData =
   | { mode: "sessions"; filters: SessionActivityFilters; selector: null }
   | { mode: "live"; selector: null }
+  | { mode: "watching"; selector: null }
   | {
       mode: "run";
       selector: RunInspectorSelector | null;
@@ -48,10 +49,14 @@ export function resolveActivityRouteData(
   pathPersonId?: string | null,
 ): ActivityRouteData {
   const params = new URLSearchParams(search);
-  if (params.get("view") === "live") {
+  const view = params.get("view");
+  if (view === "now" || view === "live") {
     return { mode: "live", selector: null };
   }
-  if (params.get("view") !== "run") {
+  if (view === "watching") {
+    return { mode: "watching", selector: null };
+  }
+  if (view !== "run") {
     return {
       mode: "sessions",
       filters: parseSessionActivityFilters(search, pathPersonId),

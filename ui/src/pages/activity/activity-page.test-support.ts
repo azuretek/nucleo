@@ -26,18 +26,14 @@ export type TestActivityPage = ReturnType<typeof createActivityPage>;
 
 class UnavailableActivityCapabilities {
   router!: never;
-  connectionBootstrap!: never;
-  agentSelection!: never;
   settingsAgentSelection!: never;
   acquireChannels!: never;
   config!: never;
   scopeUpgrade!: never;
-  sidebarAttention!: never;
   runtimeConfig!: never;
   placementStartup!: never;
   plugins!: never;
   assistantDock!: never;
-  overlays!: never;
   navigation!: never;
   theme!: never;
   nativeChatDrafts!: never;
@@ -56,6 +52,15 @@ export function createActivityContext(
     ...capabilities,
     basePath,
     resourceBasePath: "",
+    // Needs you reads the shell's approvals, Inbox and agent scope; these fixtures hold none.
+    connectionBootstrap: { run: (_key: unknown, task: () => Promise<unknown>) => task() },
+    agentSelection: { state: { scopeId: null, selectedId: null }, subscribe: () => () => {} },
+    overlays: { snapshot: { approvalQueue: [] }, subscribe: () => () => {} },
+    sidebarAttention: {
+      entries: [],
+      isAutomationResultRead: () => true,
+      subscribe: () => () => {},
+    },
     replace: vi.fn(),
     navigate: vi.fn(),
     navigateAndWait: vi.fn(async () => {}),

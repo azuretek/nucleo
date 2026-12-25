@@ -30,6 +30,40 @@ const enActivity = {
       merged: "Merged",
       closed: "Closed",
     },
+    tabs: {
+      now: "Now",
+      watching: "Watching",
+      history: "History",
+    },
+    needsYou: {
+      title: "Needs you",
+      countOne: "1 item",
+      count: "{count} items",
+      kind: {
+        approval: "Approve",
+        question: "Question",
+        sessionReview: "Review",
+        automationAttention: "Broken",
+        deliveryFailed: "Not sent",
+        automationResult: "Result",
+      },
+      open: {
+        approval: "Review",
+        question: "Answer",
+        sessionReview: "Review",
+        automationAttention: "Open",
+        deliveryFailed: "Open",
+        automationResult: "Open",
+      },
+      fallback: {
+        approval: "A command is waiting for your approval",
+        question: "The agent asked you a question",
+        sessionReview: "A conversation is paused for your review",
+        automationAttention: "An automation stopped working",
+        deliveryFailed: "A message could not be sent",
+        automationResult: "An automation has a new result",
+      },
+    },
     currentWork: {
       title: "Active sessions",
       loading: "Loading active sessions…",
@@ -37,6 +71,14 @@ const enActivity = {
       disconnected: "OpenClaw needs a Gateway connection to check for active sessions.",
       loadFailed: "Couldn’t load active sessions. Try again.",
       queued: "Queued",
+      waitingChildren: "Waiting on helpers",
+      waitingBackground: "Waiting on a background command",
+      helpersWorkingOne: "1 helper is still working",
+      helpersWorking: "{count} helpers are still working",
+      backgroundCommand: "Background command",
+      backgroundCommands: "{count} background commands",
+      childRunning: "running",
+      childQueued: "queued",
       limit: "Showing {count} of {total} active sessions.",
     },
     status: {
@@ -45,7 +87,6 @@ const enActivity = {
     },
     runInspector: {
       activityView: "Activity view",
-      liveMode: "Current work",
       mode: "Run inspector",
       intro:
         "Durable Gateway-backed identity evidence for one run. Reloading this page queries the Gateway again.",
@@ -259,7 +300,6 @@ const enActivity = {
       "People and counts describe visible recorded session associations; retained history and this people list may be incomplete.",
     partialHistoryTooltip:
       "Counts cover recorded sessions you can access. Older history and people may be missing.",
-    sessionsMode: "Sessions",
     searchPlaceholder: "Search session titles…",
     time: "Time",
     time24h: "Last 24 hours",

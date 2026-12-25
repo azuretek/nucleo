@@ -8,6 +8,7 @@ import "../../styles/identity-avatar.css";
 import "../../styles/agent-row-chip.css";
 import { createMemo, createSignal, Match, onSettled, Show, Switch } from "solid-js";
 import { pathForRoute } from "../../app-route-paths.ts";
+import { SidebarAutomations } from "../../components/app-sidebar-automations.tsx";
 import { HubPageHeader } from "../../components/solid/hub-page-header.tsx";
 import { HubTabs } from "../../components/solid/hub-tabs.tsx";
 import { Icon } from "../../components/solid/icon.tsx";
@@ -19,6 +20,7 @@ import { createPresenceActivityLifecycle } from "../../lib/presence-activity-lif
 import { projectPresencePayload } from "../../lib/presence-users.ts";
 import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { t, registerEnglishCatalog } from "../../lib/reactive/i18n.ts";
+import { listen } from "../../lib/reactive/listener.ts";
 import {
   isUiGlobalScopeConfigured,
   resolveUiConfiguredMainKey,
@@ -26,12 +28,21 @@ import {
 } from "../../lib/sessions/session-key.ts";
 import type { ActivityPageState } from "./activity-page-state.ts";
 import { renderCurrentWork as CurrentWork } from "./current-work-view.tsx";
+import { NeedsYou } from "./needs-you-view.tsx";
 import { renderRunInspector as RunInspector } from "./run-inspector-view.tsx";
 import { ACTIVITY_SUMMARY_ENSURE_METHOD } from "./session-activity-owner.ts";
 import "../../styles/activity.css";
 import { renderSessionActivityView as SessionActivityView } from "./session-activity-view.tsx";
 
 registerEnglishCatalog(registerActivityEnglish);
+
+type ActivityTab = "now" | "watching" | "history";
+
+const TAB_SEARCH: Record<ActivityTab, string> = {
+  now: "?view=now",
+  watching: "?view=watching",
+  history: "",
+};
 
 function toggle(ids: ReadonlySet<string>, id: string, open = !ids.has(id)) {
   const next = new Set(ids);
@@ -58,6 +69,10 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
     return current?.mode === "run" ? current : undefined;
   });
   const pending = () => !state().routeData || !state().routeLocation;
+  const tab = (): ActivityTab =>
+    route()?.mode === "live" ? "now" : route()?.mode === "watching" ? "watching" : "history";
+  // Needs you folds to one line once the reader moves on: a scroll or another tab.
+  const [needsYouCollapsed, setNeedsYouCollapsed] = createSignal(false);
   const presence = () => projectPresencePayload(state().presencePayload).users;
   const sessionHost = () => ({
     agentsList: pageProps.page.agents.read().agentsList,
@@ -70,8 +85,28 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
   onSettled(() => {
     const stop = pageProps.page.subscribe(() => activityExpiry.sync());
     activityExpiry.connect();
+    const stopScroll = listen(
+      document,
+      "scroll",
+      (event) => {
+        const target = event.target instanceof Element ? event.target : document.scrollingElement;
+        const strip = document.querySelector(".activity-needs-you");
+        // The scroller may be the shell around the page or a list inside it, never the strip.
+        if (
+          target &&
+          strip &&
+          !strip.contains(target) &&
+          (target.contains(strip) || target.closest("openclaw-activity-page")) &&
+          target.scrollTop > 0
+        ) {
+          setNeedsYouCollapsed(true);
+        }
+      },
+      { capture: true, passive: true },
+    );
     return () => {
       stop();
+      stopScroll();
       activityExpiry.disconnect();
     };
   });
@@ -84,31 +119,33 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
       />
       <SettingsWorkspace fillHeight>
         <Show when={route()?.mode !== "run"}>
+          <NeedsYou collapsed={needsYouCollapsed()} onCollapsedChange={setNeedsYouCollapsed} />
           <HubTabs
             {...{
               id: "activity-mode",
-              active: route()?.mode ?? "sessions",
+              active: tab(),
               tabs: [
-                { value: "sessions", label: t("activityFeed.sessionsMode") },
-                { value: "live", label: t("activity.runInspector.liveMode") },
+                { value: "now", label: t("activity.tabs.now") },
+                { value: "watching", label: t("activity.tabs.watching") },
+                { value: "history", label: t("activity.tabs.history") },
               ],
               ariaLabel: t("activity.runInspector.activityView"),
               panelId: "activity-mode-panel",
               class: "activity-mode-tabs",
               variant: "sub",
-              onSelect: (selected) =>
-                state().context.navigate("activity", {
-                  search: selected === "live" ? "?view=live" : "",
-                }),
+              onSelect: (selected: ActivityTab) => {
+                if (selected !== tab()) {
+                  setNeedsYouCollapsed(true);
+                }
+                state().context.navigate("activity", { search: TAB_SEARCH[selected] });
+              },
             }}
           />
         </Show>
         <div
           id="activity-mode-panel"
           role={route()?.mode === "run" ? undefined : "tabpanel"}
-          aria-labelledby={
-            route()?.mode === "run" ? undefined : `activity-mode-tab-${route()?.mode}`
-          }
+          aria-labelledby={route()?.mode === "run" ? undefined : `activity-mode-tab-${tab()}`}
         >
           <Switch>
             <Match when={route()?.mode === "sessions"}>
@@ -200,11 +237,24 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
                   navigate={state().context.navigate}
                   connected={state().context.gateway.snapshot.phase === "connected"}
                   result={state().sessionActivity.result}
+                  roster={pageProps.page.sessions.read().result?.sessions}
                   read={state().sessionActivity.read}
                   loading={pending() || state().sessionActivity.incomplete}
                   incomplete={state().sessionActivity.incomplete}
                   error={state().sessionActivity.error}
                   onRetry={() => pageProps.page.syncSessionActivity("retry")}
+                />
+              </div>
+            </Match>
+            <Match when={route()?.mode === "watching"}>
+              <div id="activity-watching-panel" class="activity-watching">
+                <SidebarAutomations
+                  host={{
+                    basePath: state().context.basePath,
+                    activeRouteId: "activity",
+                    onNavigate: (routeId, options) => state().context.navigate(routeId, options),
+                  }}
+                  sectionItems={false}
                 />
               </div>
             </Match>

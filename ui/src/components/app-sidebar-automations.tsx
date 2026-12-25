@@ -1,11 +1,17 @@
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, For, latest, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, For, latest, onSettled, Show, untrack } from "solid-js";
 import type { CronCompactJob } from "../api/types.ts";
 import { pathForRoute } from "../app-route-paths.ts";
 import { readGatewayOperatorAccess } from "../app/operator-access.ts";
 import { registerCronEnglish } from "../i18n/locales/en-cron.ts";
 import { hasMissedCronDelivery } from "../lib/cron-status.ts";
-import { automationGroups } from "../lib/cron/automation-groups.ts";
+import {
+  automationGroup,
+  automationListGroup,
+  automationListGroups,
+  isAutomationFailedOrStopped,
+  type AutomationListGroup,
+} from "../lib/cron/automation-groups.ts";
 import { automationsFilter } from "../lib/cron/automations-filter.ts";
 import { isCronInventoryInvalidation } from "../lib/cron/inventory-connection.ts";
 import { readCronInventory } from "../lib/cron/inventory.ts";
@@ -35,10 +41,7 @@ const formatLastRun = createCompactMsFormatter();
 const formatTimeToday = createMsFormatter({ hour: "numeric", minute: "2-digit" });
 const formatLaterDay = createMsFormatter({ month: "short", day: "numeric" });
 
-// Failed and automatically stopped automations leave Active and Paused for their own group on top,
-// and automations with a result not yet opened in this browser follow under Unread.
-const sidebarGroups = ["attention", "results", ...automationGroups] as const;
-type SidebarGroup = (typeof sidebarGroups)[number];
+type SidebarGroup = AutomationListGroup;
 
 /** When it runs next, then how often: "Today 5:05 PM · Every 20 minutes", "Nov 21 · Weekly",
     or the last run for an ended one-shot. */
@@ -134,6 +137,8 @@ export function createCronInventory(agentId: () => string | null = () => null) {
 /** The Automations sidebar also serves as the list in the native embed. */
 export function SidebarAutomations(props: {
   host: Pick<AppSidebarRenderHost, "basePath" | "activeRouteId" | "onNavigate">;
+  /** Whether this list answers the sidebar section's item count; Activity's copy does not. */
+  sectionItems?: boolean;
 }): JSX.Element {
   const { app, inventory, retry } = createCronInventory();
   const gateway = projectGateway(app.gateway);
@@ -160,7 +165,9 @@ export function SidebarAutomations(props: {
       scoped().length > 0,
     { loadingValue: undefined },
   );
-  createSectionItemsSource("automations", () => latest(listed));
+  if (untrack(() => props.sectionItems) !== false) {
+    createSectionItemsSource("automations", () => latest(listed));
+  }
   // The header's filter narrows and orders the list; sorting stays local to the loaded rows.
   const shown = createMemo(() => {
     const filter = automationsFilter();
@@ -187,17 +194,13 @@ export function SidebarAutomations(props: {
           : direction * (leftMs - rightMs);
       });
   });
-  const failedOrStopped = (job: CronCompactJob) =>
-    job.autoDisabled || job.lastRunStatus === "error";
-  const failing = (job: CronCompactJob) =>
-    failedOrStopped(job) || (job.enabled && hasMissedCronDelivery(job));
+  const failedOrStopped = isAutomationFailedOrStopped;
   // Read marks come from the attention owner; the rows are this sidebar's own, whatever agent
   // its filter shows.
   const attention = projectOwner(app.sidebarAttention, (owner) => owner);
-  const unread = (job: CronCompactJob) =>
-    !failing(job) &&
-    job.lastMeaningfulResult !== undefined &&
-    !attention.read().isAutomationResultRead(job.id, job.lastMeaningfulResult.atMs);
+  const isResultRead = (jobId: string, atMs: number) =>
+    attention.read().isAutomationResultRead(jobId, atMs);
+  const unread = (job: CronCompactJob) => automationListGroup(job, isResultRead) === "results";
   const groups = createMemo(() => {
     const rows: Record<SidebarGroup, CronCompactJob[]> = {
       attention: [],
@@ -208,11 +211,9 @@ export function SidebarAutomations(props: {
     };
     const status = automationsFilter().status;
     for (const job of shown()) {
-      const group = job.enabled ? "active" : job.oneShotEnded ? "history" : "paused";
+      const group = automationGroup(job);
       if (status === "all" || status === group) {
-        rows[
-          group !== "history" && failing(job) ? "attention" : unread(job) ? "results" : group
-        ].push(job);
+        rows[automationListGroup(job, isResultRead)].push(job);
       }
     }
     return rows;
@@ -402,7 +403,7 @@ export function SidebarAutomations(props: {
         </span>
         <span class="nav-item__text">{t("cron.list.runHistory")}</span>
       </a>
-      <For each={sidebarGroups}>
+      <For each={automationListGroups}>
         {(group) => {
           const [open, setOpen] = createSignal(group !== "paused" && group !== "history");
           const filtered = () => automationsFilter().status === group;

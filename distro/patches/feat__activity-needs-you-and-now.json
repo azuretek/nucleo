@@ -1,0 +1,15 @@
+{
+  "branch": "feat/activity-needs-you-and-now",
+  "carriedSince": "2026-12-24",
+  "pr": null,
+  "runner": "repo",
+  "subject": "show what needs you and what is running now on one Activity page",
+  "featureOrFix": "Activity opens with a Needs you strip above Now, Watching and History tabs selected by ?view=; Needs you lists one row per pending approval, unanswered agent question, automation in the Needs attention group, unread automation result, conversation paused for review and failed delivery, each opening its source, composed in the browser from the shell's approvals, roster and Inbox plus question.list and the shared automation inventory after the first screen is drawn, hidden when nothing waits and folded to one line on scroll or tab change; Now nests running subagents and background commands under the session that started them and keeps a session whose child or background command still runs listed as waiting, never finished; Watching shows the existing automations list",
+  "tests": [
+    "ui/src/pages/activity/needs-you.test.ts",
+    "ui/src/pages/activity/now.test.ts",
+    "ui/src/pages/activity/route.test.ts",
+    "ui/src/pages/activity/view.test.ts",
+    "ui/src/e2e/activity-needs-you-now.e2e.test.ts"
+  ]
+}

@@ -532,7 +532,7 @@ suite.define(() => {
           hasMore: true,
           totalCount: 101,
         });
-        await page.getByRole("tab", { name: "Current work", exact: true }).click();
+        await page.getByRole("tab", { name: "Now", exact: true }).click();
         const current = page.getByRole("region", { name: "Active sessions", exact: true });
         await showText(current.locator(`[data-session-key="${key}"]`), "Latest activity");
         await showText(current, "Showing 1 of 101 active sessions.");
@@ -556,7 +556,7 @@ suite.define(() => {
           )
           .toBe(true);
         await page.screenshot({ path: path.join(suite.artifactDir, "05-live-burst.png") });
-        await page.getByRole("tab", { name: "Sessions", exact: true }).click();
+        await page.getByRole("tab", { name: "History", exact: true }).click();
         await expectText(row).toContain("Latest activity");
       },
     );

@@ -32,9 +32,11 @@ openclaw-activity-page {
 }
 
 /* Constrain the reading column, not the feed’s native scrolling surface. */
+.activity-needs-you,
 .activity-mode-tabs,
 .activity-feed__toolbar,
 #activity-live-panel,
+#activity-watching-panel,
 .activity-run-inspector-back,
 #activity-mode-panel > .run-inspector {
   margin-inline: var(--activity-inset);
@@ -93,6 +95,142 @@ a.activity-current-work__row:hover {
 .activity-current-work__feedback {
   color: var(--muted);
   font-size: var(--control-ui-text-sm);
+}
+
+.activity-current-work__progress {
+  color: var(--text);
+  font-size: var(--control-ui-text-sm);
+}
+
+.activity-current-work__children {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-2);
+  padding: 0 var(--space-4) 0 calc(var(--space-4) + var(--space-3));
+  list-style: none;
+}
+
+.activity-current-work__child {
+  display: flex;
+  gap: var(--space-2);
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--border-strong);
+  color: var(--muted);
+  font-size: var(--control-ui-text-sm);
+}
+
+.activity-current-work__child-name {
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.activity-current-work__child:hover .activity-current-work__child-name {
+  color: var(--text-strong);
+}
+
+.activity-needs-you {
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border));
+  border-radius: var(--radius-md);
+  background: var(--danger-subtle);
+}
+
+.activity-needs-you__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  width: 100%;
+  padding: var(--space-1) 0;
+  border: 0;
+  background: none;
+  color: var(--text-strong);
+  font: inherit;
+  font-weight: 600;
+  cursor: default;
+}
+
+.activity-needs-you__count {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.activity-needs-you__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.activity-needs-you__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid color-mix(in srgb, var(--danger) 15%, transparent);
+}
+
+.activity-needs-you__kind {
+  flex: none;
+  width: 6rem;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--danger-subtle);
+  color: var(--danger);
+  font-size: var(--control-ui-text-xs);
+  font-weight: 600;
+  text-align: center;
+}
+
+.activity-needs-you__kind--approval,
+.activity-needs-you__kind--sessionReview {
+  background: var(--warn-subtle);
+  color: var(--warn);
+}
+
+.activity-needs-you__kind--question {
+  background: var(--info-subtle);
+  color: var(--info);
+}
+
+.activity-needs-you__kind--automationResult {
+  background: var(--ok-subtle);
+  color: var(--ok);
+}
+
+.activity-needs-you__what {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.activity-needs-you__title {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.activity-needs-you__title,
+.activity-needs-you__detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.activity-needs-you__detail,
+.activity-needs-you__when {
+  color: var(--muted);
+  font-size: var(--control-ui-text-sm);
+}
+
+.activity-needs-you__when {
+  flex: none;
+}
+
+.activity-watching {
+  max-width: 40rem;
 }
 
 .activity-current-work__feedback {
@@ -954,6 +1092,16 @@ a.activity-current-work__row:hover {
 }
 
 @media (max-width: 640px) {
+  .activity-needs-you__row {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .activity-needs-you__what {
+    flex-basis: 100%;
+    order: 3;
+  }
+
   /* The shell already supplies the phone gutter for the header and workspace. */
   main.content--activity-page {
     --activity-inset: 0px;
