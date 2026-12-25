@@ -159,6 +159,7 @@ export function Advanced(
             label={t("cron.form.description")}
             placeholder={t("cron.form.descriptionPlaceholder")}
           />
+          {props.editingJob?.labels ? <LabelsRow labels={props.editingJob.labels} /> : undefined}
           {props.editingJob ? (
             <CronSelect
               {...props}
@@ -286,6 +287,22 @@ export function Advanced(
         ) : undefined}
       </div>
     </details>
+  );
+}
+function LabelsRow(props: { labels: Record<string, string> }) {
+  return (
+    <SettingsRow
+      title={t("cron.form.labels")}
+      description={t("cron.form.labelsHelp")}
+      control={
+        <SettingsValue
+          mono
+          value={Object.entries(props.labels)
+            .map(([key, value]) => `${key}=${value}`)
+            .join(", ")}
+        />
+      }
+    />
   );
 }
 function TriggerRows(props: CronProps) {

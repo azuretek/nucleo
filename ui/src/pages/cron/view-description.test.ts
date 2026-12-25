@@ -69,3 +69,16 @@ it("renders saved descriptions as escaped text", async () => {
     container.querySelectorAll(".cron-detail-header img, .cron-detail-header script"),
   ).toHaveLength(0);
 });
+
+it("shows saved labels read-only in the editor's Advanced section", async () => {
+  const labeled = await renderCronView({
+    editingJob: createCronViewJob("labeled-job", { labels: { team: "ops", "tier.level": "two" } }),
+  });
+  const advanced = getElement(labeled, ".cron-advanced", HTMLElement);
+  expect(advanced.textContent).toContain("Labels");
+  expect(advanced.textContent).toContain("team=ops, tier.level=two");
+  expect(advanced.querySelector('input[value*="team=ops"]')).toBeNull();
+
+  const plain = await renderCronView({ editingJob: createCronViewJob("plain-job") });
+  expect(getElement(plain, ".cron-advanced", HTMLElement).textContent).not.toContain("Labels");
+});

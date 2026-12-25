@@ -3526,3 +3526,23 @@ one), and the occurrence's admitted owner bit.
   check. Sessions spawned by the older Gateway behave as before this change.
 
 There is no SQL migration, table, column, index, or schema-version change.
+
+## Automation labels
+
+An automation's optional `labels` map (string keys to string values) is saved
+inside the existing `cron_jobs.job_json` definition, beside `description`.
+
+- **Writer:** `cron.add`, `cron.update`, and declaration convergence, through
+  the cron service. The Gateway protocol schema and the service both enforce at
+  most 32 labels, keys matching `^[a-z][a-z0-9._-]{0,62}$`, and values of at
+  most 256 characters without line breaks, so an invalid map never reaches the
+  row. An empty map is not stored.
+- **Reader:** `cron.get`, `cron.list` (full and compact rows), the automations
+  tool, and the CLI return the map. No runtime decision reads it, and it is left
+  out of the run revision, like `description` and `displayName`.
+- **Upgrade:** existing jobs have no labels; nothing is rewritten.
+- **Downgrade:** an older Gateway keeps the field in `job_json` when it loads
+  and edits the job and still returns it from `cron.get`, but refuses `labels`
+  in `cron.add` and `cron.update` as an unexpected property.
+
+There is no SQL migration, table, column, index, or schema-version change.

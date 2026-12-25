@@ -637,6 +637,15 @@ export function printCronShow(
   runtime.log(`declaration: ${showValue(job.declarationKey)}`);
   runtime.log(`name: ${showValue(job.name)}`);
   runtime.log(`display name: ${showValue(job.displayName)}`);
+  if (job.labels) {
+    runtime.log(
+      `labels: ${showValue(
+        Object.entries(job.labels)
+          .map(([key, value]) => `${key}=${value}`)
+          .join(", "),
+      )}`,
+    );
+  }
   runtime.log(`owner agent: ${showValue(job.owner?.agentId)}`);
   runtime.log(`owner session: ${showValue(job.owner?.sessionKey)}`);
   runtime.log(`enabled: ${job.enabled ? "yes" : "no"}`);

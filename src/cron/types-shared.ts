@@ -38,6 +38,7 @@ export type CronJobBase<TSchedule, TSessionTarget, TWakeMode, TPayload, TDeliver
     sessionKey?: string;
     name: string;
     description?: string;
+    labels?: Record<string, string>;
     enabled: boolean;
     deleteAfterRun?: boolean;
     createdAtMs: number;

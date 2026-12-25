@@ -84,6 +84,13 @@ that label with `automations add|edit --display-name`. Use
 the stable name in list and detail views. The set and clear options cannot be
 combined.
 
+Use `--label key=value` to attach a [label](/automation/cron-jobs/how-it-works#labels)
+for your own tooling; repeat it for more labels. On `automations edit`, the
+labels you pass replace every existing label, and `--clear-labels` removes them
+all. `--label` and `--clear-labels` cannot be combined. `automations show`
+prints the labels, and `automations get` and `automations list --json` return
+them as a `labels` object.
+
 ## Schedule types
 
 For positional interval schedules, use `every <duration>`, such as `"every 10m"`.

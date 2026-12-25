@@ -1,0 +1,14 @@
+{
+  "branch": "feat/automation-labels",
+  "carriedSince": "2026-12-25",
+  "pr": null,
+  "issue": 293,
+  "runner": "repo",
+  "subject": "give automations labels for machine-readable tags",
+  "featureOrFix": "an automation carries an optional labels map of up to 32 string tags (keys matching ^[a-z][a-z0-9._-]{0,62}$, values up to 256 characters without line breaks) that cron.add, cron.update, cron.get and full and compact cron.list rows accept and return, the automations tool and the openclaw cron CLI set with --label and --clear-labels, an update replaces the whole map and null clears it, an invalid map is refused as INVALID_REQUEST before any write, the map survives a store reload inside job_json, the Gateway never acts on it or counts it as an executable edit, and the Control UI shows it read-only under Advanced",
+  "tests": [
+    "src/gateway/server-methods/cron.labels.test.ts",
+    "src/cli/cron-cli/labels.test.ts",
+    "ui/src/pages/cron/view-description.test.ts"
+  ]
+}

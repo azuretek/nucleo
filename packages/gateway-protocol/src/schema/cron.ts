@@ -74,6 +74,14 @@ const CronDeliveryStatusSchema = stringLiteralUnion([
 const NonBlankString = Type.String({ minLength: 1, pattern: "\\S" });
 const CronDeclarationKeySchema = Type.String({ minLength: 1, maxLength: 200, pattern: "\\S" });
 const CronDisplayNameSchema = Type.String({ minLength: 1, maxLength: 200, pattern: "\\S" });
+export const CRON_LABELS_MAX_COUNT = 32;
+export const CRON_LABEL_KEY_PATTERN = "^[a-z][a-z0-9._-]{0,62}$";
+export const CRON_LABEL_VALUE_MAX_LENGTH = 256;
+export const CronLabelsSchema = Type.Record(
+  Type.String({ pattern: CRON_LABEL_KEY_PATTERN }),
+  Type.String({ maxLength: CRON_LABEL_VALUE_MAX_LENGTH, pattern: "^[^\\r\\n]*$" }),
+  { maxProperties: CRON_LABELS_MAX_COUNT },
+);
 const CronOwnerSchema = closedObject({
   agentId: Type.Optional(NonEmptyString),
   sessionKey: Type.Optional(NonEmptyString),
@@ -512,6 +520,7 @@ export const CronJobSchema = closedObject({
   id: NonEmptyString,
   declarationKey: Type.Optional(CronDeclarationKeySchema),
   displayName: Type.Optional(CronDisplayNameSchema),
+  labels: Type.Optional(CronLabelsSchema),
   ownerProfileId: Type.Optional(NonEmptyString),
   // Read only: only the Gateway can offer an ownership handoff.
   pendingOwnerProfileId: Type.Optional(NonEmptyString),
@@ -641,6 +650,7 @@ export const CronAddParamsSchema = closedObject({
   activationPending: Type.Optional(Type.Literal(true)),
   declarationKey: Type.Optional(CronDeclarationKeySchema),
   displayName: Type.Optional(CronDisplayNameSchema),
+  labels: Type.Optional(CronLabelsSchema),
   owner: Type.Optional(CronOwnerSchema),
   ...CronCommonOptionalFields,
   schedule: CronScheduleSchema,
@@ -689,6 +699,7 @@ const CronJobPatchSchema = closedObject({
   ownerProfileId: Type.Optional(NonEmptyString),
   name: Type.Optional(NonEmptyString),
   displayName: Type.Optional(Type.Union([CronDisplayNameSchema, Type.Null()])),
+  labels: Type.Optional(Type.Union([CronLabelsSchema, Type.Null()])),
   ...CronCommonOptionalFields,
   schedule: Type.Optional(CronScheduleSchema),
   pacing: Type.Optional(Type.Union([CronPacingSchema, Type.Null()])),

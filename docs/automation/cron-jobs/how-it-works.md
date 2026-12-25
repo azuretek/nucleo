@@ -73,6 +73,24 @@ How the Gateway scheduler runs a job, what it keeps between runs, and how a repe
   </Accordion>
 </AccordionGroup>
 
+## Labels
+
+An automation can carry `labels`: up to 32 string tags, each a key and a value, for your own tooling to read. The Gateway stores them with the job and returns them from `cron.get`, from full and compact `cron.list` rows, from the automations tool, and from `openclaw cron get` and `openclaw cron list --json`. It never acts on them: changing labels does not change what runs, does not reset an approval, and does not count as an executable edit. Keep `description` a sentence for people and put machine-readable tags in labels.
+
+- Keys match `^[a-z][a-z0-9._-]{0,62}$`: a lowercase letter, then up to 62 lowercase letters, digits, `.`, `_`, or `-`.
+- Values are strings of at most 256 characters with no line breaks.
+- A request that breaks either rule, or sends more than 32 labels, fails with `INVALID_REQUEST` and changes nothing.
+- On `cron.update`, a `labels` map replaces every existing label, `null` (or an empty map) removes them all, and omitting `labels` leaves them unchanged. To change one label, read the job, edit its map, and send the whole map back.
+- A declared automation (`declarationKey`) takes its labels from each declaration, so declaring it again without `labels` removes them.
+
+```bash
+openclaw cron add "Nightly digest" --every 24h --message "Summarize the day" --label team=ops --label tier=two
+openclaw cron edit <job-id> --label team=platform   # replaces all labels
+openclaw cron edit <job-id> --clear-labels
+```
+
+The Control UI shows an automation's labels read-only under **Advanced**.
+
 ## Promoting a repeated job into an automation
 
 Most automations should start as work the agent already did. When you ask for

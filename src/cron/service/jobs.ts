@@ -47,6 +47,7 @@ import {
   assertExternalSourceScheduleSupport,
   assertSupportedJobSpec,
   assertTriggerSupport,
+  normalizeCronLabels,
 } from "./jobs-validation.js";
 import { normalizeOptionalAgentId, normalizeRequiredName } from "./normalize.js";
 import { mergeCronPayload } from "./payload-merge.js";
@@ -228,6 +229,7 @@ export function createJob(
   }
   const declarationKey = normalizeDeclarativeLabel(input.declarationKey, "declarationKey");
   const displayName = normalizeDeclarativeLabel(input.displayName, "displayName");
+  const labels = normalizeCronLabels(input.labels);
   const ownerAgentId = normalizeOptionalAgentId(input.owner?.agentId);
   const ownerSessionKey = normalizeOptionalString(input.owner?.sessionKey);
   const ownerAccountId = normalizeOptionalAccountId(input.owner?.accountId);
@@ -262,6 +264,7 @@ export function createJob(
     sessionKey: normalizeOptionalString((input as { sessionKey?: unknown }).sessionKey),
     name: normalizeRequiredName(input.name),
     description: normalizeOptionalString(input.description),
+    ...(labels ? { labels } : {}),
     enabled,
     deleteAfterRun,
     createdAtMs: opts?.createdAtMs ?? now,
@@ -350,6 +353,14 @@ export function applyJobPatch(
   }
   if ("description" in patch) {
     job.description = normalizeOptionalString(patch.description);
+  }
+  if ("labels" in patch) {
+    const labels = normalizeCronLabels(patch.labels);
+    if (labels) {
+      job.labels = labels;
+    } else {
+      delete job.labels;
+    }
   }
   if ("displayName" in patch) {
     const displayName = normalizeDeclarativeLabel(patch.displayName, "displayName", true);
@@ -592,6 +603,12 @@ export function applyDeclarativeJobSpec(
     job.displayName = displayName;
   } else {
     delete job.displayName;
+  }
+  const labels = normalizeCronLabels(input.labels);
+  if (labels) {
+    job.labels = labels;
+  } else {
+    delete job.labels;
   }
 
   job.schedule = normalizeJobSchedule(input.schedule, {

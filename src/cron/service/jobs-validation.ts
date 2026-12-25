@@ -1,6 +1,11 @@
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
 /** Validation helpers for cron schedules, targets, payloads, and delivery. */
 import { Value } from "typebox/value";
+import {
+  CRON_LABEL_KEY_PATTERN,
+  CRON_LABEL_VALUE_MAX_LENGTH,
+  CRON_LABELS_MAX_COUNT,
+} from "../../../packages/gateway-protocol/src/schema/cron.js";
 import { CyberAccessProgramSchema } from "../../../packages/gateway-protocol/src/schema/sessions-row.js";
 import { parseCodeModeScriptSyntax } from "../../agents/code-mode-script-syntax.js";
 import { resolveCronTriggerMinIntervalMs } from "../../config/cron-limits.js";
@@ -25,6 +30,38 @@ import type { CronJob, CronJobPatch } from "../types.js";
 import { normalizeHttpWebhookUrl } from "../webhook-url.js";
 import { computeJobNextRunAtMs } from "./jobs-scheduling.js";
 import type { CronServiceState } from "./state.js";
+
+const CRON_LABEL_KEY_REGEX = new RegExp(CRON_LABEL_KEY_PATTERN);
+
+export function normalizeCronLabels(value: unknown): Record<string, string> | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  if (typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("cron labels must be an object of string values");
+  }
+  const entries = Object.entries(value);
+  if (entries.length > CRON_LABELS_MAX_COUNT) {
+    throw new Error(`cron labels must have at most ${CRON_LABELS_MAX_COUNT} entries`);
+  }
+  for (const [key, label] of entries) {
+    if (!CRON_LABEL_KEY_REGEX.test(key)) {
+      throw new Error(
+        `cron labels key ${JSON.stringify(key.slice(0, 64))} must match ${CRON_LABEL_KEY_PATTERN}`,
+      );
+    }
+    if (
+      typeof label !== "string" ||
+      label.length > CRON_LABEL_VALUE_MAX_LENGTH ||
+      /[\r\n]/u.test(label)
+    ) {
+      throw new Error(
+        `cron labels.${key} must be a string of at most ${CRON_LABEL_VALUE_MAX_LENGTH} characters without line breaks`,
+      );
+    }
+  }
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+}
 
 export function assertExecutionPolicy(
   job: Pick<CronJob, "activeHours" | "idleOnly" | "delivery" | "cyberAccessProgram" | "payload">,

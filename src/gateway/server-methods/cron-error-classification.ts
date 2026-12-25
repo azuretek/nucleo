@@ -13,6 +13,7 @@ export function isCronInvalidRequestError(err: unknown): boolean {
     message.startsWith("cron bind") ||
     message.includes("cron declarationKey") ||
     message.includes("cron displayName") ||
+    message.startsWith("cron labels") ||
     message.includes("cron announce delivery requires an explicit channel") ||
     message.includes("cron script payload has a syntax error") ||
     message.includes("cron trigger script has a syntax error") ||
