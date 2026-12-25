@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { Page } from "playwright";
 import { expect, it } from "vitest";
 import { waitForControlUiRoute } from "../test-helpers/control-ui-e2e.ts";
@@ -326,5 +327,30 @@ suite.define(() => {
         expect(box!.x + box!.width).toBeLessThanOrEqual(390);
       },
     );
+  });
+
+  it.each([
+    { width: 1320, height: 1000 },
+    { width: 390, height: 844 },
+  ])("puts the pulse card directly under the filter toolbar at $width px", async (viewport) => {
+    await suite.withPage({ ...desktop, viewport }, async ({ page }) => {
+      await openHistory(page);
+      await expectCount(page.locator("[data-history-run]")).toBe(historyRuns.length);
+      const pulse = page.locator(
+        "openclaw-activity-page .activity-pulse:not(.activity-pulse--loading)",
+      );
+      await pulse.waitFor();
+      if (process.env.OPENCLAW_CAPTURE_UI_PROOF === "1") {
+        await page.screenshot({
+          path: path.join(suite.artifactDir, `history-${viewport.width}.png`),
+        });
+      }
+      const toolbar = await page
+        .locator("openclaw-activity-page .activity-feed__toolbar")
+        .boundingBox();
+      const card = await pulse.boundingBox();
+      // Only the toolbar's own padding separates them: the feedback slot holds no row open.
+      expect(Math.abs(card!.y - (toolbar!.y + toolbar!.height))).toBeLessThan(1);
+    });
   });
 });
