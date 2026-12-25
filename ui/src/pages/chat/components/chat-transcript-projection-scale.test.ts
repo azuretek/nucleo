@@ -168,6 +168,58 @@ describe("transcript projection", () => {
     expect(thread.container.textContent).not.toContain("Waiting for a message");
   });
 
+  it("keeps the subagent count after the reply ends and shows it once during a send", async () => {
+    const props = threadProps("subagent-after-reply", undefined, [
+      { role: "user", content: "Have a helper compare the backup prices.", timestamp: 1 },
+      { role: "assistant", content: "A helper is on it. I will report back.", timestamp: 2 },
+    ]);
+    const thread = drawThread(props);
+    const counts = () => thread.container.textContent?.match(/\d+ subagents? running/g) ?? [];
+    const refresh = async (running: number) => {
+      props.selectedSession = {
+        key: props.sessionKey,
+        kind: "direct",
+        hasActiveRun: false,
+        hasActiveSubagentRun: running > 0,
+        status: "done",
+      };
+      props.subagentSessionsHydrated = true;
+      props.subagentSessions = ["prices", "speeds"].map((name, index) => ({
+        key: `${props.sessionKey}:subagent:${name}`,
+        kind: "direct" as const,
+        spawnedBy: props.sessionKey,
+        hasActiveRun: index < running,
+        status: index < running ? ("running" as const) : ("done" as const),
+      }));
+      thread.draw();
+      await thread.settle();
+    };
+    await refresh(2);
+    expect(renderedText(thread.container, ".chat-working-indicator")).toEqual([
+      "2 subagents running",
+    ]);
+    expect(thread.query(".chat-reading-indicator")).toBeNull();
+    await refresh(1);
+    expect(renderedText(thread.container, ".chat-working-indicator")).toEqual([
+      "1 subagent running",
+    ]);
+    props.queue = [
+      {
+        id: "next",
+        text: "Any news?",
+        createdAt: 3,
+        sendRunId: "run-next",
+        sendState: "submitting",
+        sendSubmittedAtMs: 3,
+      },
+    ];
+    await refresh(1);
+    expect(counts()).toEqual(["1 subagent running"]);
+    props.queue = [];
+    await refresh(0);
+    expect(counts()).toEqual([]);
+  });
+
   it("parks hidden live text without projecting rows and catches up on return", async () => {
     const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
     onTestFinished(() => visibility.mockRestore());

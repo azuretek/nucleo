@@ -1,0 +1,12 @@
+{
+  "branch": "fix/chat-subagent-count-after-reply",
+  "carriedSince": "2026-12-24",
+  "pr": null,
+  "runner": "repo",
+  "subject": "keep the subagent count in the chat after the reply ends",
+  "featureOrFix": "when a parent reply ends while one of its subagents is still running, the chat keeps one clickable count line such as 1 subagent running in place of the working indicator, which opens the Subagents panel when it lists every running subagent; a follow-up send or an active run shows the count only inside its working indicator, a parent waiting on sessions_yield keeps its Waiting for subagents line, search hides the line, and it clears when the last running subagent settles",
+  "tests": [
+    "ui/src/pages/chat/components/chat-transcript-projection-scale.test.ts",
+    "ui/src/e2e/chat-subagent-waiting.e2e.test.ts"
+  ]
+}
