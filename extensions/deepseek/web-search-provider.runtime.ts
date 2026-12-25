@@ -78,7 +78,7 @@ export async function executeDeepSeekSearch(
       error: "missing_deepseek_api_key",
       message:
         'web_search (deepseek) needs a DeepSeek API key. Configure plugins.entries.deepseek.config.webSearch.apiKey or set DEEPSEEK_API_KEY; for chat, DEEPSEEK_API_KEY outranks models.providers.deepseek.apiKey unless models.providers.deepseek.auth is "api-key". models.providers.deepseek.apiKey is reused only while that provider and its models use https://api.deepseek.com. Use web_fetch for a specific URL if you do not want to configure search.',
-      docs: "https://docs.azuretek.com/providers/deepseek#web-search",
+      docs: "https://docs.openclaw.ai/providers/deepseek#web-search",
     };
   }
   const count = resolveSearchCount(

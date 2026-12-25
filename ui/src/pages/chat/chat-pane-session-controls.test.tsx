@@ -524,7 +524,7 @@ describe("chat pane composer controls", () => {
     );
     const docsLink = container.querySelector<HTMLElement>("a.chat-controls__permission-learn-more");
     expect(docsLink?.getAttribute("href")).toBe(
-      "https://github.com/azuretek/nucleo/blob/main/docs/gateway/permission-modes.md",
+      "https://docs.openclaw.ai/gateway/permission-modes",
     );
     expect(docsLink?.getAttribute("target")).toBe("_blank");
     const rel = docsLink?.getAttribute("rel")?.split(/\s+/).toSorted();

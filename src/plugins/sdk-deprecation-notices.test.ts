@@ -17,7 +17,7 @@ it("presents recorded members, replacement hints, and their approved final compa
       severity: "info",
       message: "Uses older OpenClaw APIs. Migration date: Oct 1, 2026. Check for a plugin update.",
       removalDate: "2026-10-01",
-      migrationGuideUrl: "https://docs.azuretek.com/plugins/sdk-migration/how-to-migrate",
+      migrationGuideUrl: "https://docs.openclaw.ai/plugins/sdk-migration/how-to-migrate",
       apis: [
         {
           id: "session-store:getSessionEntry",
@@ -53,7 +53,7 @@ it("uses registry metadata only for deprecated subpaths and does not invent an u
       code: "deprecated-sdk-api",
       severity: "info",
       message: "Uses older OpenClaw APIs. It keeps working for now; check for a plugin update.",
-      migrationGuideUrl: "https://docs.azuretek.com/plugins/sdk-migration/how-to-migrate",
+      migrationGuideUrl: "https://docs.openclaw.ai/plugins/sdk-migration/how-to-migrate",
       apis: [
         {
           id: "openclaw/plugin-sdk/tool-plugin",

@@ -745,7 +745,7 @@ describe("web_fetch SSRF protection", () => {
   });
 
   it.each([
-    ["https:// docs.azuretek.com", "https://docs.azuretek.com", "https://docs.azuretek.com/"],
+    ["https:// docs.openclaw.ai", "https://docs.openclaw.ai", "https://docs.openclaw.ai/"],
     ["\u00a0\ufeffhttps://example.com", "https://example.com", "https://example.com/"],
     ["https://example.com\n", "https://example.com", "https://example.com/"],
     ["https://example.com/a\u00a0", "https://example.com/a\u00a0", "https://example.com/a%C2%A0"],

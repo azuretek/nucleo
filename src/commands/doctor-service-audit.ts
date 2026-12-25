@@ -90,7 +90,7 @@ export function formatGatewayServiceRepairPreview(params: {
       category: runtimeFailed ? "fix-now" : "recommended",
       message: `No supported system Node is available; this repair retains ${params.plan.programArguments[0]}.`,
       fixHint: `Install system Node ${SUPPORTED_NODE_VERSIONS} and rerun Doctor to resolve the runtime finding.`,
-      docsUrl: "https://docs.azuretek.com/cli/doctor/checks#gateway-and-service-repairs",
+      docsUrl: "https://docs.openclaw.ai/cli/doctor/checks#gateway-and-service-repairs",
     });
   }
   const nodeVersionChange = params.runtimeIssues.find(isNodeVersionChangeIssue);
@@ -110,7 +110,7 @@ export function formatGatewayServiceRepairPreview(params: {
         category: "recommended",
         message: repair.remains,
         fixHint: repair.action,
-        docsUrl: "https://docs.azuretek.com/cli/doctor/checks#gateway-and-service-repairs",
+        docsUrl: "https://docs.openclaw.ai/cli/doctor/checks#gateway-and-service-repairs",
       });
     }
   }
@@ -121,7 +121,7 @@ export function formatGatewayServiceRepairPreview(params: {
       category: "recommended",
       message: "This repair retains a source-checkout entrypoint.",
       fixHint: `Run \`${formatCliCommand("openclaw gateway install --force")}\` from the intended package install to replace it.`,
-      docsUrl: "https://docs.azuretek.com/cli/doctor/checks#gateway-and-service-repairs",
+      docsUrl: "https://docs.openclaw.ai/cli/doctor/checks#gateway-and-service-repairs",
     });
   }
   const preview = [
@@ -296,7 +296,7 @@ export function reportGatewayServiceFailure(
       message,
       fixHint:
         "Run openclaw gateway status --deep from the intended install/profile. Resolve the reported permission or configuration error, then rerun openclaw doctor --fix in an interactive terminal.",
-      docsUrl: "https://docs.azuretek.com/cli/doctor/checks#gateway-and-service-repairs",
+      docsUrl: "https://docs.openclaw.ai/cli/doctor/checks#gateway-and-service-repairs",
     });
   } else {
     runtime.error(message);

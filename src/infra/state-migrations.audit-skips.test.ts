@@ -129,7 +129,7 @@ it.each([
     const guidance =
       shape === "hard links unavailable"
         ? [source, "OPENCLAW_STATE_DIR=", state.stateDir, "openclaw doctor --fix"]
-        : ["https://docs.azuretek.com/cli/update/repair-and-recovery"];
+        : ["https://docs.openclaw.ai/cli/update/repair-and-recovery"];
     for (const part of guidance) {
       expect(result.warnings.join("\n")).toContain(part);
     }

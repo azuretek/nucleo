@@ -62,7 +62,7 @@ export async function promptRemoteGatewayConfig(
     await prompter.note(
       [
         "Bonjour discovery requires dns-sd (macOS) or avahi-browse (Linux).",
-        "Docs: https://docs.azuretek.com/gateway/discovery",
+        "Docs: https://docs.openclaw.ai/gateway/discovery",
       ].join("\n"),
       "Discovery",
     );
@@ -153,7 +153,7 @@ export async function promptRemoteGatewayConfig(
           [
             "Start a tunnel before using the CLI:",
             terminalText`ssh -N -L 18789:127.0.0.1:${port} <user>@${host}${target.sshPort ? ` -p ${target.sshPort}` : ""}`,
-            "Docs: https://docs.azuretek.com/gateway/remote",
+            "Docs: https://docs.openclaw.ai/gateway/remote",
           ].join("\n"),
           t("wizard.remote.sshTunnelTitle"),
         );

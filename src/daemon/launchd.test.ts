@@ -1058,7 +1058,7 @@ describe("launchd install", () => {
     const installing = install();
     await expect(installing).rejects.toThrow("logged-in macOS GUI session");
     await expect(installing).rejects.toThrow("wrong user (including sudo)");
-    await expect(installing).rejects.toThrow("https://docs.azuretek.com/gateway");
+    await expect(installing).rejects.toThrow("https://docs.openclaw.ai/gateway");
   });
 });
 

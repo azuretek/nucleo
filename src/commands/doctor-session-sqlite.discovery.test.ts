@@ -551,7 +551,7 @@ it.each(["device changed", "metadata changed", "legacy cron stub"])(
           expect(issue.code).toBe("historical_transcript_deferred");
           for (const text of [
             "no longer matches its migration receipt",
-            "https://docs.azuretek.com/cli/doctor/sqlite-maintenance#changed-archived-registry",
+            "https://docs.openclaw.ai/cli/doctor/sqlite-maintenance#changed-archived-registry",
           ]) {
             expect(issue.message).toContain(text);
           }

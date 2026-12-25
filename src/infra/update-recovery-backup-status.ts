@@ -208,7 +208,7 @@ export async function inspectUpdateRecoveryBackups(readRun = getUpdateRunAsync) 
       terminalOutcome || unchanged ? "stale" : ambiguity ? "ambiguous" : "unresolved";
     const nextAction =
       status === "unresolved"
-        ? `Preserve current state and inspect ${ref.manifestPath} before manual recovery. See https://docs.azuretek.com/cli/update/repair-and-recovery#original-state-captures`
+        ? `Preserve current state and inspect ${ref.manifestPath} before manual recovery. See https://docs.openclaw.ai/cli/update/repair-and-recovery#original-state-captures`
         : unchanged
           ? "openclaw update cleanup"
           : "openclaw update cleanup --dry-run";

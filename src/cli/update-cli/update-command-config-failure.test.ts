@@ -105,7 +105,7 @@ describe("update config failure guidance", () => {
           "split the repaired config back into includes and validate again",
         );
         expect(failure.nextAction).toContain(
-          "https://docs.azuretek.com/gateway/doctor/config-migrations#agent-roster-migration",
+          "https://docs.openclaw.ai/gateway/doctor/config-migrations#agent-roster-migration",
         );
       } else {
         expect(failure.nextAction).toMatch(/^Run `openclaw doctor --fix`/);

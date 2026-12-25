@@ -200,7 +200,7 @@ type OpenClawPluginLifecycleApi = Partial<
 /**
  * Main registration API injected into native plugin entry files.
  * @experimental All plugin APIs are experimental. Pin and test OpenClaw host versions.
- * @see https://docs.azuretek.com/plugins/sdk-overview#api-stability
+ * @see https://docs.openclaw.ai/plugins/sdk-overview#api-stability
  */
 export type OpenClawPluginApi = {
   /** Data for an installed native view, with a portable text summary. */

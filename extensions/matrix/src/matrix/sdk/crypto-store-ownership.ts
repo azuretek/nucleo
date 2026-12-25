@@ -199,7 +199,7 @@ export async function acquireMatrixCryptoStoreOwnership(
       throw new Error(
         "Matrix crypto state has an unresolved unsafe final state (discarded, failed, or lost save); refusing another owner. " +
           'Preserve the account state and run "openclaw matrix doctor inspect". ' +
-          "Recovery guidance: https://docs.azuretek.com/channels/matrix/encryption",
+          "Recovery guidance: https://docs.openclaw.ai/channels/matrix/encryption",
       );
     }
     previousGuard = await readOwnerGuard(snapshotPath);

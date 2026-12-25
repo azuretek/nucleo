@@ -55,6 +55,8 @@ export function frameArticleMedia(html) {
     if (["pre", "code"].includes(node.name)) return;
     const classes = node.attribs?.class?.split(/\s+/) ?? [];
     if (classes.includes("docs-media-scene")) return;
+    // Núcleo marks are drawn as they are, never framed.
+    if (classes.includes("nucleo-hero-mark")) return;
     const nested = children(node);
     const isFrame = classes.includes("oc-mermaid") || classes.includes("oc-frame");
     const isMediaParagraph = node.name === "p" && nested.length > 0 && nested.every(media);

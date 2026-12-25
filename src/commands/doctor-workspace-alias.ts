@@ -84,7 +84,7 @@ export async function collectRepointedWorkspaceAliasFindings(
         checkId: WORKSPACE_ALIAS_CHECK_ID,
         severity: "warning",
         category: "fix-now",
-        docsUrl: "https://docs.azuretek.com/cli/doctor/state-migrations",
+        docsUrl: "https://docs.openclaw.ai/cli/doctor/state-migrations",
         message,
         fixHint: REPAIR_HINT,
       });

@@ -32,7 +32,7 @@ export async function preserveDoctorOriginalState(params: {
   const findings: HealthFinding[] = [];
   const warnings: string[] = [];
   const docsUrl =
-    "https://docs.azuretek.com/cli/doctor/state-migrations#plugin-migration-recovery-coverage";
+    "https://docs.openclaw.ai/cli/doctor/state-migrations#plugin-migration-recovery-coverage";
   const original = params.writeAuthority?.originalRecoveryCapture;
   const runId = original?.runId ?? params.env[UPDATE_RUN_ID_ENV]?.trim();
   const updateInProgress = original !== undefined || params.env.OPENCLAW_UPDATE_IN_PROGRESS === "1";
@@ -207,7 +207,7 @@ export async function preserveDoctorOriginalState(params: {
         severity: "warning",
         category: "recommended",
         message,
-        docsUrl: "https://docs.azuretek.com/cli/update/repair-and-recovery#original-state-captures",
+        docsUrl: "https://docs.openclaw.ai/cli/update/repair-and-recovery#original-state-captures",
         fixHint:
           "Keep the saved recovery copy. Check disk space and stop other OpenClaw processes before creating another verified backup; inspect the named database snapshot before manual restoration.",
       })),

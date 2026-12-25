@@ -2417,7 +2417,7 @@ it("latches newer per-agent schema failures on a validated physical reopen", () 
   }
   expect(firstFailure).toMatchObject({
     name: "SqliteSchemaVersionError",
-    message: expect.stringContaining("https://docs.azuretek.com/reference/database-schemas"),
+    message: expect.stringContaining("https://docs.openclaw.ai/reference/database-schemas"),
   });
   expectAgentClosed(env, dbPath);
   {

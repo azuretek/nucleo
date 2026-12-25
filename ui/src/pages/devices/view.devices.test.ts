@@ -867,19 +867,19 @@ it("shows command stop recovery only in the expanded row, with steps for the rep
       name: "CLI device",
       clientId: "node-host",
       instructions: /openclaw update.*openclaw node restart.*openclaw node run/u,
-      docs: "https://github.com/azuretek/nucleo/blob/main/docs/install/updating/automatic-updates.md#headless-node-updates",
+      docs: "https://docs.openclaw.ai/install/updating/automatic-updates#headless-node-updates",
     },
     {
       name: "Mac app device",
       clientId: "openclaw-macos",
       instructions: /Check for Updates.*Reopen/u,
-      docs: "https://github.com/azuretek/nucleo/blob/main/docs/platforms/macos.md#updates",
+      docs: "https://docs.openclaw.ai/platforms/macos#updates",
     },
     {
       name: "Unknown device",
       clientId: undefined,
       instructions: /Update OpenClaw on this device, then reconnect it/u,
-      docs: "https://github.com/azuretek/nucleo/blob/main/docs/install/updating.md",
+      docs: "https://docs.openclaw.ai/install/updating",
     },
   ];
   const container = renderDevicesContainer(

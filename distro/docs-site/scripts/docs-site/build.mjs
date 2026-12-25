@@ -57,7 +57,7 @@ const config = JSON.parse(fs.readFileSync(path.join(docsDir, "docs.json"), "utf8
 config.name = brand.name;
 const sourceMetadata = readSourceMetadata(sourceRoot);
 const md = createMarkdownRenderer();
-const renderArticle = (markdown, options) => nucleoContentLinks(renderMdxish(markdown, md, options));
+const renderArticle = (markdown, options) => nucleoContentLinks(renderMdxish(markdown, md, options), builtRoutes);
 const basePath = normalizeBasePath(process.env.DOCS_SITE_BASE_PATH ?? "");
 const legacyBasePath = normalizeBasePath(process.env.DOCS_SITE_LEGACY_BASE_PATH ?? "/docs");
 const canonicalOrigin = (process.env.DOCS_SITE_CANONICAL_ORIGIN
@@ -107,6 +107,8 @@ if (previewMode && !localeCodes.has(previewLocale)) {
   throw new Error(`Preview locale not found: ${previewLocale}`);
 }
 const allPages = [...collectPages(locales), ...(includeElementsFixture ? [elementsFixturePage()] : [])];
+// Every route this build renders. A link to any other docs page goes to OpenClaw's documentation.
+const builtRoutes = new Set(allPages.map((page) => pageRoute(page).replace(/\/$/u, "") || "/"));
 const allPageByKey = new Map(allPages.map((page) => [pageKey(page.locale, page.slug), page]));
 const announcement = latestReleaseAnnouncement(allPages);
 const announcedReleasePage = announcement?.page ?? null;
@@ -315,7 +317,8 @@ function writePage(page) {
   const next = activeIndex >= 0 && activeIndex < flat.length - 1 ? flat[activeIndex + 1] : null;
   const options = { sourceFile: page.file, root: sourceRoot, pageRoute: pageRoute(page) };
   const article = renderCache ? renderCache.render(page.raw, options) : renderArticle(page.raw, options);
-  const composed = page.slug === "index" ? homeLayoutHtml(article, icon, announcement ? { ...announcement, href: pageRoute(announcedReleasePage) } : null, page.locale) : article;
+  // Núcleo's home is a plain page written in docs/index.md, not OpenClaw's marketing layout.
+  const composed = page.slug === "index" && !brand.plainHome ? homeLayoutHtml(article, icon, announcement ? { ...announcement, href: pageRoute(announcedReleasePage) } : null, page.locale) : article;
   const html = rewriteInternalUrls(rewriteOfficialDiscordLinks(composed, page.slug), page.locale);
   const toc = isVersionedReleasePage(page.slug) ? releaseTableOfContents(html) : tableOfContents(html);
   const outPath = path.join(outDir, pageRoute(page).replace(/^\//, ""), "index.html");
@@ -384,7 +387,7 @@ function rewriteOfficialDiscordLinks(html, slug) {
 }
 
 function layout({ page, nav, activeTab, html, toc, prev, next }) {
-  const home = page.slug === "index";
+  const home = page.slug === "index" && !brand.plainHome;
   const lang = page.locale;
   const dir = rtlLocales.has(page.locale) ? "rtl" : "ltr";
   const title = page.slug === "index" ? `${config.name} Docs` : `${page.title} - ${config.name}`;
@@ -422,14 +425,14 @@ ${canonicalUrl ? `<meta property="og:url" content="${escapeAttr(canonicalUrl)}">
 <meta name="twitter:image" content="${escapeAttr(ogImageUrl)}">
 <meta name="twitter:image:alt" content="${escapeAttr(`${config.name}: ${description}`)}">
 <meta name="theme-color" content="#f5654a">
-<link rel="icon" href="${publicPath("/assets/openclaw.svg")}" type="image/svg+xml">
+<link rel="icon" href="${publicPath("/assets/nucleo-dark.svg")}" type="image/svg+xml">
 <link rel="icon" type="image/png" sizes="32x32" href="${publicPath("/assets/favicon-32.png")}">
 <link rel="apple-touch-icon" href="${publicPath("/assets/apple-touch-icon.png")}">
 <link rel="preload" href="${publicPath("/assets/fonts/Switzer-Regular.woff2")}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="${assetUrl("/assets/docs-site.css")}">
 <script>window.OPENCLAW_DOCS_BASE=${JSON.stringify(basePath)};window.OPENCLAW_DOCS_CHAT_API=${JSON.stringify(chatApiUrl)};document.documentElement.dataset.theme=localStorage.getItem("theme")||"dark"</script>
 </head>
-<body class="oc-app-surface docs-layout${page.slug === "index" ? " docs-home" : ""}${home ? " docs-home-layout" : ""}">
+<body class="oc-app-surface docs-layout${page.slug === "index" ? (brand.plainHome ? " nucleo-home" : " docs-home") : ""}${home ? " docs-home-layout" : ""}">
 ${siteHeader(page)}
 <div class="doc-shell">
 ${sidebar(page, nav, activeTab)}
@@ -442,7 +445,7 @@ ${tocHtml(toc, page.locale)}
 ${articleMeta(page, nav)}
 ${page.hidden ? "" : pageMarkdownScript(page)}
 <p class="article-kicker">${escapeHtml(groupForPage(nav, page.slug) ?? activeTab)}</p>
-${page.slug === "index" ? `<h2 class="home-section-title">${escapeHtml(activeTab)}</h2>` : `<h1>${escapeHtml(page.title)}</h1>`}
+${page.slug === "index" ? (brand.plainHome ? "" : `<h2 class="home-section-title">${escapeHtml(activeTab)}</h2>`) : `<h1>${escapeHtml(page.title)}</h1>`}
 ${pageStatus(page)}
 </header>
 ${pageSearchMetadata(page, nav)}
@@ -471,7 +474,7 @@ function siteHeader(page) {
   const network = [["GitHub", brand.repoUrl], ["Releases", brand.releasesUrl], ["Chela", brand.clientUrl], ["Support", supportUrl]];
   return `<header class="site-header">
 <div class="header-row">
-<div class="header-left"><a class="brand" href="${pageUrl(allPageByKey.get(pageKey(page.locale, "index")) ?? page)}"${previewLinkAttrs(allPageByKey.get(pageKey(page.locale, "index")) ?? page, "Núcleo Docs")}><img src="${publicPath("/assets/openclaw.svg")}" alt=""><span class="brand-name">Núcleo</span><span class="brand-tag">Docs</span></a></div>
+<div class="header-left"><a class="brand" href="${pageUrl(allPageByKey.get(pageKey(page.locale, "index")) ?? page)}"${previewLinkAttrs(allPageByKey.get(pageKey(page.locale, "index")) ?? page, "Núcleo Docs")}><img class="logo-dark" src="${publicPath("/assets/nucleo-dark.svg")}" alt=""><img class="logo-light" src="${publicPath("/assets/nucleo-light.svg")}" alt=""><span class="brand-name">Núcleo</span><span class="brand-tag">Docs</span></a></div>
 <button class="search-button" type="button" data-search-open aria-label="${escapeAttr(controls[0])}">${icon("search")}<span class="search-label">${escapeHtml(controls[0])}</span><span class="search-shortcut" aria-hidden="true">${icon("command")}<span>K</span></span></button>
 <div class="header-actions">
 <nav class="network-nav" aria-label="Núcleo">${network.map(([label, href]) => `<a href="${href}">${label}</a>`).join("")}</nav>
@@ -504,7 +507,7 @@ ${groups.map(([title, links]) => `<nav class="site-footer-links" aria-label="${t
 function sidebar(page, nav, activeTab) {
   const copy = homeStringsForLocale(page.locale);
   return `<aside class="sidebar">
-<div class="sidebar-head"><a class="brand sidebar-brand" href="${pageUrl(allPageByKey.get(pageKey(page.locale, "index")) ?? page)}" aria-label="Núcleo Docs"><img src="${publicPath("/assets/openclaw.svg")}" alt=""><span class="brand-name">OpenClaw</span><span class="brand-tag">Docs</span></a><button class="sidebar-close" type="button" data-nav-close aria-label="${escapeAttr(copy.controls[3])}">${icon("x")}</button></div>
+<div class="sidebar-head"><a class="brand sidebar-brand" href="${pageUrl(allPageByKey.get(pageKey(page.locale, "index")) ?? page)}" aria-label="Núcleo Docs"><img class="logo-dark" src="${publicPath("/assets/nucleo-dark.svg")}" alt=""><img class="logo-light" src="${publicPath("/assets/nucleo-light.svg")}" alt=""><span class="brand-name">OpenClaw</span><span class="brand-tag">Docs</span></a><button class="sidebar-close" type="button" data-nav-close aria-label="${escapeAttr(copy.controls[3])}">${icon("x")}</button></div>
 ${rewriteInternalUrls(docsQuickNav(page.slug, icon, page.locale), page.locale)}
 <nav class="docs-sections" aria-label="${escapeAttr(copy.navigation[6])}" data-back-label="${escapeAttr(copy.controls[4])}" data-sections-label="${escapeAttr(copy.navigation[6])}">${nav.map((tab) => {
     const current = tab.title === activeTab;

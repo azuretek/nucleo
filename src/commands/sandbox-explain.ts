@@ -41,7 +41,7 @@ type SandboxExplainOptions = {
   json: boolean;
 };
 
-const SANDBOX_DOCS_URL = "https://docs.azuretek.com/sandbox";
+const SANDBOX_DOCS_URL = "https://docs.openclaw.ai/sandbox";
 
 // `sandbox explain` runs in CLI processes whose plugin registry is scoped to
 // sandbox backends and is often empty, so bundled channels must resolve without
@@ -360,7 +360,7 @@ export async function sandboxExplainCommand(
   for (const keyLocal of payload.fixIt) {
     lines.push(terminalText`  - ${keyLocal}`);
   }
-  lines.push("", `${key("Docs:")} ${formatDocsLink("/sandbox", "docs.azuretek.com/sandbox")}`);
+  lines.push("", `${key("Docs:")} ${formatDocsLink("/sandbox", "docs.openclaw.ai/sandbox")}`);
 
   runtime.log(`${lines.join("\n")}\n`);
 }

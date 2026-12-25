@@ -28,11 +28,11 @@ export async function assertRetainedPostgresAgentStores(params: {
     }
     const refusal = () =>
       new DuplicateAgentError(
-        `Cannot create agent "${agentId}": retained PostgreSQL anchor "${target.path}" has no verified matching initialized namespace. Restore a matching backup with openclaw backup restore <archive> --target <fresh-directory>. If the history is intentionally gone, stop the Gateway, move this anchor and its SQLite sidecars outside the state and agent directories, then retry agents add. See https://docs.azuretek.com/gateway/postgresql#recover-a-retained-agent-store.`,
+        `Cannot create agent "${agentId}": retained PostgreSQL anchor "${target.path}" has no verified matching initialized namespace. Restore a matching backup with openclaw backup restore <archive> --target <fresh-directory>. If the history is intentionally gone, stop the Gateway, move this anchor and its SQLite sidecars outside the state and agent directories, then retry agents add. See https://docs.openclaw.ai/gateway/postgresql#recover-a-retained-agent-store.`,
       );
     const unverifiable = (reason: unknown, cause: unknown = reason) =>
       new DuplicateAgentError(
-        `Cannot create agent "${agentId}": could not verify retained PostgreSQL store "${target.path}": ${formatErrorMessage(reason)}. Check that database.postgres.connection reaches the intended server, then retry. If the server is correct and this store's namespace is gone, see https://docs.azuretek.com/gateway/postgresql#recover-a-retained-agent-store.`,
+        `Cannot create agent "${agentId}": could not verify retained PostgreSQL store "${target.path}": ${formatErrorMessage(reason)}. Check that database.postgres.connection reaches the intended server, then retry. If the server is correct and this store's namespace is gone, see https://docs.openclaw.ai/gateway/postgresql#recover-a-retained-agent-store.`,
         cause instanceof Error ? { cause } : undefined,
       );
     assertCurrent?.();

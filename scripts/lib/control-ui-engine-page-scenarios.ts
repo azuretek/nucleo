@@ -478,7 +478,7 @@ const definitions: Partial<Record<RouteId, PageDefinition>> = {
   },
   "cloud-workers": {
     ready:
-      'openclaw-cloud-workers-page .settings-empty a[href="https://docs.azuretek.com/gateway/cloud-workers"]',
+      'openclaw-cloud-workers-page .settings-empty a[href="https://docs.openclaw.ai/gateway/cloud-workers"]',
     action: {
       label: "Expand advanced cloud environment settings and edit a machine profile",
       run: async (page) => {

@@ -11,11 +11,7 @@ import { formatCliCommand } from "./command-format.js";
 import { formatDocsHelp } from "./help-format.js";
 import { parseStrictPositiveIntOption } from "./program/helpers.js";
 
-// Search uses the hosted docs search service, since Núcleo's site is static and has no search API.
-// Both sites share page paths, so each result is shown as its page on Núcleo's site.
 const SEARCH_API = "https://docs.openclaw.ai/api/search";
-const nucleoDocsLink = (link: string) =>
-  link.replace(/^https:\/\/docs\.openclaw\.ai(?=\/|$)/u, "https://docs.azuretek.com");
 const SEARCH_TIMEOUT_MS = 30_000;
 const DOCS_SEARCH_RESPONSE_MAX_BYTES = 8 * 1024 * 1024;
 
@@ -94,19 +90,19 @@ export function registerDocsCli(program: Command) {
           if (json) {
             writeRuntimeJson(defaultRuntime, {
               query: null,
-              url: "https://docs.azuretek.com/",
+              url: "https://docs.openclaw.ai/",
               results: [],
             });
             return;
           }
-          const docs = formatDocsLink("/", "docs.azuretek.com");
+          const docs = formatDocsLink("/", "docs.openclaw.ai");
           if (isRich()) {
             defaultRuntime.log(`${theme.muted("Docs:")} ${docs}`);
             defaultRuntime.log(
               `${theme.muted("Search:")} ${formatCliCommand('openclaw docs "your query"')}`,
             );
           } else {
-            defaultRuntime.log("Docs: https://docs.azuretek.com/");
+            defaultRuntime.log("Docs: https://docs.openclaw.ai/");
             defaultRuntime.log(`Search: ${formatCliCommand('openclaw docs "your query"')}`);
           }
           return;
@@ -145,8 +141,7 @@ export function registerDocsCli(program: Command) {
             return;
           }
           for (const item of results) {
-            const href = nucleoDocsLink(item.link);
-            const link = formatDocsLink(href, href.replace(/^https?:\/\//i, ""));
+            const link = formatDocsLink(item.link, item.link.replace(/^https?:\/\//i, ""));
             defaultRuntime.log(
               `${theme.muted("-")} ${theme.command(item.title)} ${theme.muted("(")}${link}${theme.muted(")")}`,
             );

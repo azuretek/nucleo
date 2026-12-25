@@ -40,7 +40,7 @@ export function requireSupportedSettings(value: unknown, scope: SettingsScope): 
       `Retired session settings: ${retired.join("; ")}. ` +
         "Preserve the original file and replace the retired forms while retaining values that already use the current forms before retrying. " +
         "For a staged upgrade, OpenClaw 2026.9.7 retains the former settings reader. " +
-        "See https://docs.azuretek.com/gateway/doctor/config-migrations#session-settings.",
+        "See https://docs.openclaw.ai/gateway/doctor/config-migrations#session-settings.",
       { recovery: "manual" },
     );
   }

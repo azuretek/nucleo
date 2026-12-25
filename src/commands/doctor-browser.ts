@@ -33,7 +33,7 @@ export async function collectBrowserReadinessFindings(
         message: `Doctor could not inspect browser readiness: ${scrubDoctorErrorMessage(error)}`,
         fixHint:
           "Check that the bundled browser plugin is installed and enabled, then rerun openclaw doctor. This check has not established browser readiness.",
-        docsUrl: "https://docs.azuretek.com/tools/browser/troubleshooting",
+        docsUrl: "https://docs.openclaw.ai/tools/browser/troubleshooting",
       },
     ];
   }

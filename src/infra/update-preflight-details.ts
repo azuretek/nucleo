@@ -61,7 +61,7 @@ export const UPDATE_PREFLIGHT_DETAILS = {
   "handoff-preparation-failed":
     "The update handoff could not be prepared. Run openclaw triage or retry openclaw update from an external terminal to diagnose the recorded failure.",
   "npm-EACCES":
-    "Check the npm global prefix and run the update as its owning account: https://docs.azuretek.com/cli/update.",
+    "Check the npm global prefix and run the update as its owning account: https://docs.openclaw.ai/cli/update.",
   "npm-ENOSPC": "Free disk space on the npm prefix and cache volumes, then retry the update.",
   "npm-ETARGET":
     "Run npm cache verify, check the configured npm registry/mirror, and run npm view <spec> version before retrying the update.",
@@ -109,7 +109,7 @@ export const UPDATE_PREFLIGHT_DETAILS = {
     "Scheduled Task ownership could not be verified. Inspect the task's autostart state through its service owner, then retry openclaw update.",
   // Fixed public sentences for causes whose own messages carry paths, owners or plugin IDs.
   "backup-sqlite-probe-timeout":
-    "Checking backup files for SQLite headers timed out (ETIMEDOUT) before the update. Preserve a verified backup and follow the manual package-manager update: https://docs.azuretek.com/install/updating/update-methods#alternative-manual-npm-pnpm-or-bun",
+    "Checking backup files for SQLite headers timed out (ETIMEDOUT) before the update. Preserve a verified backup and follow the manual package-manager update: https://docs.openclaw.ai/install/updating/update-methods#alternative-manual-npm-pnpm-or-bun",
   "backup-sqlite-probe-failed":
     "Backup files could not be checked for SQLite headers before the update. Check read access to the state directory and close programs using it, then retry.",
   "plugin-migration-obligations-changed":

@@ -109,7 +109,7 @@ async function runSetupWizardOnce(
         [
           ...snapshot.issues.map((iss) => terminalText`- ${iss.path}: ${iss.message}`),
           "",
-          "Docs: https://docs.azuretek.com/gateway/configuration",
+          "Docs: https://docs.openclaw.ai/gateway/configuration",
         ].join("\n"),
         "Config issues",
       );

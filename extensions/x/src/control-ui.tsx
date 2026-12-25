@@ -333,7 +333,7 @@ const mountXReplies: ControlUiView = (container, initialContext) => {
                     <p class="x-replies__hint">
                       {t("xReplies.guests.hint")}{" "}
                       <a
-                        href="https://docs.azuretek.com/channels/x#guest-mode"
+                        href="https://docs.openclaw.ai/channels/x#guest-mode"
                         target="_blank"
                         rel="noreferrer"
                       >
@@ -465,7 +465,7 @@ const mountXReplies: ControlUiView = (container, initialContext) => {
                               ),
                             })}{" "}
                             <a
-                              href="https://docs.azuretek.com/channels/x#enable-yourself"
+                              href="https://docs.openclaw.ai/channels/x#enable-yourself"
                               target="_blank"
                               rel="noreferrer"
                             >

@@ -18,7 +18,7 @@ export const BLOCKS_FINAL_TEXT = "Release 2026.1.0 is ready to ship.";
 
 const releaseButtons = [
   { label: "Approve release", action: { type: "callback", value: "approve-release" } },
-  { label: "Release notes", url: "https://docs.azuretek.com/release" },
+  { label: "Release notes", url: "https://docs.openclaw.ai/release" },
 ];
 export const BLOCKS_FINAL_PRESENTATION = {
   blocks: [{ type: "buttons", buttons: releaseButtons }],

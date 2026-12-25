@@ -56,9 +56,7 @@ it("includes the documentation link in keyboard menu navigation", async () => {
   );
   const link = container.querySelector<HTMLAnchorElement>(".chat-controls__permission-learn-more")!;
   await waitForSolid(() => expect(document.activeElement).toBe(link));
-  expect(link.getAttribute("href")).toBe(
-    "https://github.com/azuretek/nucleo/blob/main/docs/gateway/permission-modes.md",
-  );
+  expect(link.getAttribute("href")).toBe("https://docs.openclaw.ai/gateway/permission-modes");
   expect(link.target).toBe("_blank");
   link.dispatchEvent(
     new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),

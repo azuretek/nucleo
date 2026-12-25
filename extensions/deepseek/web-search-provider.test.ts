@@ -56,7 +56,7 @@ function searchTool(config: OpenClawConfig = {}, searchConfig: Record<string, un
 function configKey(apiKey: unknown): OpenClawConfig {
   return { plugins: { entries: { deepseek: { config: { webSearch: { apiKey } } } } } };
 }
-const response = (results: object[] = [{ url: "https://docs.azuretek.com/" }]) =>
+const response = (results: object[] = [{ url: "https://docs.openclaw.ai/" }]) =>
   jsonResponse({ results });
 async function failedSearch(failureResponse: Response, query: string) {
   fetch.mockResolvedValueOnce(failureResponse).mockResolvedValueOnce(response());

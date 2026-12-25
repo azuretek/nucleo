@@ -68,7 +68,7 @@ export function resolveDaemonInstallBlockMessage(
       "invoking user's manager. Rerun the same command without sudo. If [unsafe-permissions] " +
       "blocked the non-sudo command, repair the reported directory with `chmod go-w <path>` " +
       "and retry; do not use sudo or --force to bypass it. " +
-      "See https://docs.azuretek.com/cli/gateway#install-identity."
+      "See https://docs.openclaw.ai/cli/gateway#install-identity."
     );
   }
   return undefined;
@@ -282,7 +282,7 @@ export function renderGatewayServiceStopHints(): string[] {
 export function renderGatewayServiceUninstallHints(): string[] {
   return [
     ...renderGatewayServiceStopHints(),
-    "To remove the service manually, see https://docs.azuretek.com/install/uninstall#manual-service-removal-cli-not-installed",
+    "To remove the service manually, see https://docs.openclaw.ai/install/uninstall#manual-service-removal-cli-not-installed",
   ];
 }
 

@@ -533,7 +533,7 @@ describe("maybeRepairGatewayDaemon", () => {
         message: "Gateway health check failed: health failed",
         fixHint:
           "Run openclaw gateway status --deep using the same profile and account, inspect the reported startup errors, then rerun Doctor.",
-        docsUrl: "https://docs.azuretek.com/cli/doctor/checks#gateway-and-service-repairs",
+        docsUrl: "https://docs.openclaw.ai/cli/doctor/checks#gateway-and-service-repairs",
       },
     ]);
     const { showDoctorHealthSummary } = await import("../flows/doctor-health-contribution.js");
@@ -543,7 +543,7 @@ describe("maybeRepairGatewayDaemon", () => {
       "Fix now:",
       "- Gateway health check failed: health failed",
       "  Next step: Run openclaw gateway status --deep using the same profile and account, inspect the reported startup errors, then rerun Doctor.",
-      "  Docs: https://docs.azuretek.com/cli/doctor/checks#gateway-and-service-repairs",
+      "  Docs: https://docs.openclaw.ai/cli/doctor/checks#gateway-and-service-repairs",
     ]);
     expect(ctx.updateWarnings).toEqual([
       "core/doctor/gateway-health: Gateway health check failed: health failed",

@@ -2,7 +2,7 @@
 import { getRecord, type LegacyConfigMigrationSpec } from "../../../config/legacy.shared.js";
 import { deleteRetiredPath } from "./legacy-config-record-shared.js";
 
-const CLI_BACKENDS_PLUGIN_GUIDE = "https://docs.azuretek.com/plugins/cli-backend-plugins";
+const CLI_BACKENDS_PLUGIN_GUIDE = "https://docs.openclaw.ai/plugins/cli-backend-plugins";
 
 export const LEGACY_CONFIG_MIGRATIONS_RUNTIME_CLI_BACKENDS: LegacyConfigMigrationSpec[] = [
   {

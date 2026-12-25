@@ -44,7 +44,7 @@ it.each(["startup", "checks"])(
         expect(output).toContain(phase === "startup" ? '"open"' : '"openBeneath"');
         expect(output).toContain("writable");
         expect(output).toContain(
-          "https://docs.azuretek.com/install/docker#read-only-container-root",
+          "https://docs.openclaw.ai/install/docker#read-only-container-root",
         );
         expect(failure.cause).toBe(cause);
       } finally {

@@ -30,7 +30,7 @@ const mockGrokProvider = vi.hoisted(() => ({
   pluginId: "xai",
   label: "Grok",
   hint: "Search with xAI",
-  docsUrl: "https://docs.azuretek.com/tools/web",
+  docsUrl: "https://docs.openclaw.ai/tools/web",
   requiresCredential: true,
   credentialLabel: "xAI API key",
   placeholder: "xai-...",
@@ -307,7 +307,7 @@ it("shows provider credential notes before SecretRef setup notes", async () => {
       "Secret references enabled — OpenClaw will store a reference instead of the API key.",
       "Env var: XAI_API_KEY.",
       "Set XAI_API_KEY in the Gateway environment.",
-      "Docs: https://docs.azuretek.com/tools/web",
+      "Docs: https://docs.openclaw.ai/tools/web",
     ].join("\n"),
     "Web search",
   );

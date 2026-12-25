@@ -67,7 +67,7 @@ describe("uninstallCommand", () => {
       await expectFailure({ all: true });
       expectDataPreserved();
       expect(cleanupCommandLogMessages(runtime)).not.toContain(
-        "CLI removal instructions: https://docs.azuretek.com/install/uninstall",
+        "CLI removal instructions: https://docs.openclaw.ai/install/uninstall",
       );
       if (failure === "nix") {
         expect(gatewayService.stop).not.toHaveBeenCalled();

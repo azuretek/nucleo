@@ -284,7 +284,7 @@ it("reports recorded build isolation for current and prepared generations", asyn
     ),
   ]);
   expect(formatImmutableUpdateCoverage(coverage).join("\n")).toContain(
-    "https://docs.azuretek.com/cli/update",
+    "https://docs.openclaw.ai/cli/update",
   );
 });
 

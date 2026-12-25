@@ -18,7 +18,10 @@ html { scroll-padding-top: calc(var(--sticky-header-h, 102px) + 28px); }
 .site-header { background: color-mix(in srgb, var(--bg) 94%, transparent); }
 .header-row { max-width: none; height: 54px; padding: 0 32px; gap: 24px; }
 .brand { gap: 10px; }
-.brand img { width: 22px; height: 22px; }
+.brand img { width: 22px; height: 22px; border-radius: 6px; }
+.brand img.logo-light { display: none; }
+[data-theme="light"] .brand img.logo-dark { display: none; }
+[data-theme="light"] .brand img.logo-light { display: inline-block; }
 .brand-name { font-size: 15.2px; font-weight: 600; letter-spacing: .02em; }
 .brand-tag { border: 0; border-inline-start: 1px solid var(--line); border-radius: 0; padding: 0; padding-inline-start: 10px; background: none; font: 500 12px/1.6 var(--oc-font-mono); color: var(--muted); }
 .search-button { height: 36px; max-width: 380px; border: 1px solid var(--line); border-radius: 8px; background: transparent; box-shadow: none; font: 400 13px/1.4 var(--oc-font-body); }
@@ -351,3 +354,24 @@ body.has-community-invite .sidebar { max-height: min(calc(100dvh - var(--header-
   :root[dir="rtl"] .sidebar { padding-block-end: 80px; }
   .docs-section > summary { min-height: 36px; padding-block: 7px; }
 }
+
+/* Núcleo home: hero and goals. */
+.nucleo-home .docs-quick-nav { margin-bottom: 8px; }
+.nucleo-hero { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 40px; align-items: center; margin: 8px 0 40px; }
+.nucleo-hero h1 { font: 700 clamp(34px, 5vw, 52px)/1.08 var(--oc-font-display, var(--oc-font-body)); letter-spacing: -0.02em; margin: 0 0 18px; text-transform: none; }
+.nucleo-hero p { font-size: 18px; line-height: 1.6; color: var(--muted); margin: 0 0 12px; }
+.nucleo-hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px !important; }
+.nucleo-button { display: inline-flex; align-items: center; height: 46px; padding: 0 22px; border-radius: 999px; font-weight: 600; text-decoration: none !important; border: 1px solid var(--line); color: var(--text, inherit) !important; }
+.nucleo-button.primary { background: #ff7d73; border-color: #ff7d73; color: #1a0a10 !important; }
+[data-theme="light"] .nucleo-button.primary { background: #2f72d6; border-color: #2f72d6; color: #ffffff !important; }
+.nucleo-hero-mark { width: 260px; height: 260px; filter: drop-shadow(0 20px 40px rgba(10, 12, 40, 0.35)); }
+.nucleo-hero-mark.logo-light { display: none; }
+[data-theme="light"] .nucleo-hero-mark.logo-dark { display: none; }
+[data-theme="light"] .nucleo-hero-mark.logo-light { display: block; filter: drop-shadow(0 20px 40px rgba(47, 114, 214, 0.25)); }
+.nucleo-goals { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; margin: 8px 0 32px; }
+.nucleo-goal { border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; }
+.nucleo-goal strong { display: flex; align-items: center; gap: 10px; font-size: 16px; margin-bottom: 6px; }
+.nucleo-goal strong::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #ff7d73; flex: none; }
+[data-theme="light"] .nucleo-goal strong::before { background: #2f72d6; }
+.nucleo-goal span { color: var(--muted); font-size: 14px; line-height: 1.55; }
+@media (max-width: 760px) { .nucleo-hero { grid-template-columns: 1fr; } .nucleo-hero-mark { width: 160px; height: 160px; border-radius: 36px; } }

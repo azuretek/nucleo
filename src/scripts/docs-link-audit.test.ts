@@ -182,8 +182,8 @@ it.each<AuditCliCase>([
         "docs/image space.svg": "<svg />",
       },
       redirects: [
-        { source: "/via", destination: "https://docs.azuretek.com/caf%C3%A9#known" },
-        { source: "/invalid", destination: "https://docs.azuretek.com/bad%" },
+        { source: "/via", destination: "https://docs.openclaw.ai/caf%C3%A9#known" },
+        { source: "/invalid", destination: "https://docs.openclaw.ai/bad%" },
         { source: "/raw", destination: "/café.md#known" },
         { source: "/outside", destination: "https://example.test/page#external-section" },
       ],
@@ -197,7 +197,7 @@ it.each<AuditCliCase>([
   ],
   ...[false, true].map<AuditCliCase>((anchors) => [
     `malformed emitted paths (anchors=${anchors})`,
-    '<Card href="/bad%" title="Component" />\n\n<a href="/bad%FF">HTML</a>\n\n<img src="/bad%2" />\n\n<CTA primaryHref="/bad%zz" secondaryHref="https://docs.azuretek.com/bad%" />\n\n[markdown](/bad%FF)\n[reference][bad]\n\n[bad]: /bad%FF\n\n[after](/missing-page)\n[valid](/page)',
+    '<Card href="/bad%" title="Component" />\n\n<a href="/bad%FF">HTML</a>\n\n<img src="/bad%2" />\n\n<CTA primaryHref="/bad%zz" secondaryHref="https://docs.openclaw.ai/bad%" />\n\n[markdown](/bad%FF)\n[reference][bad]\n\n[bad]: /bad%FF\n\n[after](/missing-page)\n[valid](/page)',
     anchors ? 8 : 7,
     {
       anchors,
@@ -224,7 +224,7 @@ it.each<AuditCliCase>([
   ]),
   [
     "shared emitted fragments",
-    '## agents.defaults.cwd\n\n<Accordion title="Connect" id="connection">\n\n## Nested\n\n</Accordion>\n\n[legacy](#agents-defaults-cwd)\n[canonical](#agents.defaults.cwd)\n[component](#connection)\n[nested](https://docs.azuretek.com/page#nested)\n[absent](#missing)\n[relative](./page.mdx#connection)\n[raw Markdown](/page.md#connection)\n[root](/#root)\n[missing root alias](/index#missing)\n[unpublished permalink](/unpublished#connection)\n[dropped incoming fragment](/drops#missing)\n[redirect](/legacy#wrong-incoming-fragment)\n[chain](/middle#also-wrong)\n[reference][ref]\n\n[ref]: /page#connection\n\n```md\n## Phantom\n[hidden](/hidden-code)\n```\n<!-- <a id="phantom" href="/hidden-comment"> -->',
+    '## agents.defaults.cwd\n\n<Accordion title="Connect" id="connection">\n\n## Nested\n\n</Accordion>\n\n[legacy](#agents-defaults-cwd)\n[canonical](#agents.defaults.cwd)\n[component](#connection)\n[nested](https://docs.openclaw.ai/page#nested)\n[absent](#missing)\n[relative](./page.mdx#connection)\n[raw Markdown](/page.md#connection)\n[root](/#root)\n[missing root alias](/index#missing)\n[unpublished permalink](/unpublished#connection)\n[dropped incoming fragment](/drops#missing)\n[redirect](/legacy#wrong-incoming-fragment)\n[chain](/middle#also-wrong)\n[reference][ref]\n\n[ref]: /page#connection\n\n```md\n## Phantom\n[hidden](/hidden-code)\n```\n<!-- <a id="phantom" href="/hidden-comment"> -->',
     4,
     { anchors: true },
   ],

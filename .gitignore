@@ -259,3 +259,4 @@ extensions/*/probes/
 /distro/docs-site/node_modules/
 /distro/docs-site/.cache/
 /out/
+/.chela/

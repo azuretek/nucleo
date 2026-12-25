@@ -85,7 +85,7 @@ export class WebSearchProviderError extends Error {
       result: {
         error: "provider_error",
         message,
-        docs: "https://docs.azuretek.com/tools/web",
+        docs: "https://docs.openclaw.ai/tools/web",
       },
     };
   }

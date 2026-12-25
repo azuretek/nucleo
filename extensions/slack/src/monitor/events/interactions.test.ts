@@ -1306,7 +1306,7 @@ describe("registerSlackInteractionEvents", () => {
         {
           number_block: { number_input: valueInput("number_input", "42.5") },
           email_block: { email_input: valueInput("email_text_input", "team@openclaw.ai") },
-          url_block: { url_input: valueInput("url_text_input", "https://docs.azuretek.com") },
+          url_block: { url_input: valueInput("url_text_input", "https://docs.openclaw.ai") },
           richtext_block: {
             richtext_input: {
               type: "rich_text_input",
@@ -1328,7 +1328,7 @@ describe("registerSlackInteractionEvents", () => {
     });
     expectRecordFields(inputByActionId(inputs, "url_input"), {
       inputKind: "url",
-      inputUrl: "https://docs.azuretek.com/",
+      inputUrl: "https://docs.openclaw.ai/",
     });
     expectRecordFields(inputByActionId(inputs, "richtext_input"), {
       inputKind: "rich_text",

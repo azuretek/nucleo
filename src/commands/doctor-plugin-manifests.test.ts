@@ -75,7 +75,7 @@ describe("doctor plugin manifest legacy contract repair", () => {
       checkId: "core/doctor/legacy-plugin-manifests",
       severity: "warning",
       category: "fix-now",
-      docsUrl: "https://docs.azuretek.com/cli/doctor/checks",
+      docsUrl: "https://docs.openclaw.ai/cli/doctor/checks",
       message: "Plugin manifest openai uses legacy top-level capability keys.",
       path: migration.manifestPath,
       target: "openai",

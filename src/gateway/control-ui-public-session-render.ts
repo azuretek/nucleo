@@ -23,7 +23,7 @@ import {
   publicSessionLinkHref,
 } from "./control-ui-public-session-project.js";
 
-const NUCLEO_GETTING_STARTED_URL = nucleoDocsUrl("start/getting-started");
+const NUCLEO_GETTING_STARTED_URL = nucleoDocsUrl("install");
 
 type CopyKey = keyof typeof PUBLIC_SESSION_COPY;
 function copyText(key: CopyKey, count?: number): string {

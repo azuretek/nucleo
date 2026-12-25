@@ -34,7 +34,7 @@ export function formatUnsupportedNodeVersionMessage(version) {
     "Re-run the installer: curl -fsSL https://openclaw.ai/install.sh | bash",
     "On Windows: iwr -useb https://openclaw.ai/install.ps1 | iex",
     "Or with nvm: nvm install 26 && nvm use 26 && nvm alias default 26",
-    "Then rerun openclaw update. See https://docs.azuretek.com/install/node",
+    "Then rerun openclaw update. See https://docs.openclaw.ai/install/node",
   ].join("\n");
 }
 

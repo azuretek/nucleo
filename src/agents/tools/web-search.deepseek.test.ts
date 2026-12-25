@@ -19,7 +19,7 @@ import { createWebSearchTool } from "./web-search.js";
 const API_KEY = "sk-synthetic-deepseek-search-key";
 const SEARCH_URL = "https://api.deepseek.com/v1/tools/search";
 const CREDENTIAL_PATH = "plugins.entries.deepseek.config.webSearch.apiKey";
-const DOCS = "https://docs.azuretek.com/providers/deepseek#web-search";
+const DOCS = "https://docs.openclaw.ai/providers/deepseek#web-search";
 const fetchMock = vi.fn<typeof fetch>();
 let state: Awaited<ReturnType<typeof createOpenClawTestState>>;
 

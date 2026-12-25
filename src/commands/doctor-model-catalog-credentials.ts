@@ -460,7 +460,7 @@ export async function maybeMigrateModelCatalogCredentials(params: {
         message: `${detected} plaintext model credential${detected === 1 ? "" : "s"} and ${removable} unresolved marker${removable === 1 ? "" : "s"} remain pending repair.`,
         fixHint:
           "Run openclaw doctor --fix to copy and verify plaintext credentials in agent SQLite and remove unresolved markers. This prepares for catalog auth retirement; keep the original catalog values until verification completes.",
-        docsUrl: "https://docs.azuretek.com/cli/doctor/running#auth-migration-recovery",
+        docsUrl: "https://docs.openclaw.ai/cli/doctor/running#auth-migration-recovery",
       },
     ];
     findings.push(...pending);

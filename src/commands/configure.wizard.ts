@@ -79,7 +79,7 @@ async function promptWebToolsConfig(
       "Web search lets your agent look things up online using the `web_search` tool.",
       "Codex-capable models can use native Codex web search.",
       "Other models use a separate web search provider, which you can configure here.",
-      "Docs: https://docs.azuretek.com/tools/web",
+      "Docs: https://docs.openclaw.ai/tools/web",
     ].join("\n"),
     "Web search",
   );
@@ -162,7 +162,7 @@ async function promptWebToolsConfig(
           [
             "No web search providers are currently available under this plugin policy.",
             "Enable plugins or remove deny rules, then rerun configure.",
-            "Docs: https://docs.azuretek.com/tools/web",
+            "Docs: https://docs.openclaw.ai/tools/web",
           ].join("\n"),
           "Web search",
         );
@@ -252,7 +252,7 @@ export async function runConfigureWizard(opts: { sections?: WizardSection[] }) {
           [
             ...snapshot.issues.map((iss) => terminalText`- ${iss.path}: ${iss.message}`),
             "",
-            "Docs: https://docs.azuretek.com/gateway/configuration",
+            "Docs: https://docs.openclaw.ai/gateway/configuration",
           ].join("\n"),
           "Config issues",
         );
@@ -648,7 +648,7 @@ export async function runConfigureWizard(opts: { sections?: WizardSection[] }) {
       const remoteUrl = normalizeOptionalString(nextConfig.gateway?.remote?.url);
       if (remoteUrl) {
         note(
-          ["Remote Gateway:", remoteUrl, "Docs: https://docs.azuretek.com/gateway/remote"].join(
+          ["Remote Gateway:", remoteUrl, "Docs: https://docs.openclaw.ai/gateway/remote"].join(
             "\n",
           ),
           "Gateway",
@@ -718,7 +718,7 @@ export async function runConfigureWizard(opts: { sections?: WizardSection[] }) {
         terminalText`Gateway WS: ${displayLinks.wsUrl}`,
         gatewayStatusLine,
         ...windowsFirewallLines,
-        "Docs: https://docs.azuretek.com/web/control-ui",
+        "Docs: https://docs.openclaw.ai/web/control-ui",
       ].join("\n"),
       "Control UI",
     );

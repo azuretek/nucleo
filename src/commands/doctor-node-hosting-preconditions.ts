@@ -98,7 +98,7 @@ export async function collectNodeHostingPreconditionFindings(
       checkId: CHECK_ID,
       severity: "warning",
       category: "fix-now",
-      docsUrl: "https://docs.azuretek.com/nodes",
+      docsUrl: "https://docs.openclaw.ai/nodes",
       ...finding,
     });
   if (lacksNodeOnboardingPlugin(cfg)) {

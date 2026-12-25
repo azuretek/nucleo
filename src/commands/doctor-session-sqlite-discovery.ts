@@ -215,7 +215,7 @@ function readArchivedSessionOwnership(
           "This archive warning does not indicate SQLite corruption. " +
           "No action is needed if all expected conversations are present. " +
           "If history is missing, preserve the archive and migration manifests and follow " +
-          "https://docs.azuretek.com/cli/doctor/sqlite-maintenance#changed-archived-registry",
+          "https://docs.openclaw.ai/cli/doctor/sqlite-maintenance#changed-archived-registry",
       });
     }
   }

@@ -187,7 +187,7 @@ describe("buildAgentSystemPrompt", () => {
       [
         "session limits, not OpenClaw's",
         "`session_status` with `capabilities=true`",
-        "https://docs.azuretek.com/llms.txt",
+        "https://docs.openclaw.ai/llms.txt",
       ],
     ],
     [
@@ -206,7 +206,7 @@ describe("buildAgentSystemPrompt", () => {
       [
         "session limits, not OpenClaw's",
         "what could not be checked",
-        "Docs: https://docs.azuretek.com",
+        "Docs: https://docs.openclaw.ai",
         "docs could not be checked and mark recall unverified",
       ],
       [
@@ -223,7 +223,7 @@ describe("buildAgentSystemPrompt", () => {
         capabilityToolNames: ["web_fetch"],
         sandboxInfo: { enabled: true },
       },
-      ["Docs: https://docs.azuretek.com", "docs mirror first when web exists"],
+      ["Docs: https://docs.openclaw.ai", "docs mirror first when web exists"],
       ["mark recalled behavior as unverified"],
     ],
     [

@@ -129,7 +129,7 @@ it("builds role refs, promotes cursor-interactive nodes, and appends link urls",
       node: { backendNodeId: 44, attributes: ["data-openclaw-cdp-ci", "0"] },
     }),
     "DOM.resolveNode": cdpResult({ object: { objectId: "link1" } }),
-    "Runtime.callFunctionOn": runtimeValueResult("https://docs.azuretek.com/"),
+    "Runtime.callFunctionOn": runtimeValueResult("https://docs.openclaw.ai/"),
     "Accessibility.getFullAXTree": axTreeResult([
       ax("1", "RootWebArea", "", { childIds: ["2", "3", "4", "5"] }),
       ax("2", "button", "Save\n- button [ref=e3]", { backendDOMNodeId: 22 }),
@@ -156,7 +156,7 @@ it("builds role refs, promotes cursor-interactive nodes, and appends link urls",
   const snap = await snapshotRoleViaCdp(capture);
 
   expect(snap.snapshot).toContain('- button "Save\\n- button [ref=e3]" [ref=e1]');
-  expect(snap.snapshot).toContain('- link "Docs" [ref=e2] [url=https://docs.azuretek.com/]');
+  expect(snap.snapshot).toContain('- link "Docs" [ref=e2] [url=https://docs.openclaw.ai/]');
   expect(snap.snapshot).toContain('- generic "Clickable Card" [ref=e3] [cursor:pointer, onclick]');
   expect(snap.refs.e3?.backendDOMNodeId).toBe(44);
   expect(snap.refs.e1?.nth).toBe(0);

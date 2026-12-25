@@ -137,7 +137,7 @@ it("fails closed in startup copy when inference is unavailable", () => {
   const overview = {
     config: { path: "/tmp/openclaw.json", exists: true, valid: true, issues: [], hash: null },
     references: {
-      docsUrl: "https://docs.azuretek.com",
+      docsUrl: "https://docs.openclaw.ai",
       sourceUrl: "https://github.com/openclaw/openclaw",
     },
     agents: [{ id: "main", isDefault: true }],
