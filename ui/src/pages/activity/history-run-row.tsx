@@ -19,7 +19,6 @@ import {
   type HistoryOutcome,
   type HistorySource,
 } from "./history.ts";
-import { activityRunInspectorSearch } from "./run-inspector-model.ts";
 import { ACTIVITY_PHONE_QUERY } from "./session-activity.ts";
 
 registerEnglishCatalog(registerActivityEnglish);
@@ -56,6 +55,8 @@ export function HistoryOutcomeLabel(props: { outcome: HistoryOutcome }) {
 export function HistoryRunRow(props: {
   entry: CronRunLogEntry;
   job?: CronCompactJob;
+  /** The automation list was read and no longer holds this run's automation. */
+  jobMissing?: boolean;
   elementRef?: (key: string) => (element: HTMLDivElement) => void;
   presentationRevision?: number;
 }) {
@@ -71,20 +72,10 @@ export function HistoryRunRow(props: {
   );
   const target = createMemo(() => {
     const runId = props.entry.runId;
-    if (runId) {
-      const search = activityRunInspectorSearch({ kind: "run", id: runId });
-      return {
-        route: "activity" as const,
-        search,
-        href: `${pathForRoute("activity", context.basePath)}${search}`,
-      };
-    }
-    const search = `?job=${encodeURIComponent(props.entry.jobId)}`;
-    return {
-      route: "cron" as const,
-      search,
-      href: `${pathForRoute("cron", context.basePath)}${search}`,
-    };
+    const search = props.jobMissing
+      ? "?activity"
+      : `?${new URLSearchParams({ job: props.entry.jobId, ...(runId ? { run: runId } : {}) })}`;
+    return { search, href: `${pathForRoute("cron", context.basePath)}${search}` };
   });
   const relativeTime = () => {
     void props.presentationRevision;
@@ -104,7 +95,7 @@ export function HistoryRunRow(props: {
         onClick={(event: MouseEvent) => {
           if (shouldHandleNavigationClick(event)) {
             event.preventDefault();
-            context.navigate(target().route, { search: target().search });
+            context.navigate("cron", { search: target().search });
           }
         }}
       >

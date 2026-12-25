@@ -10,6 +10,7 @@ import {
   installHistoryGateway,
 } from "./activity-history.test-support.ts";
 import { createControlUiE2eSuite } from "./control-ui-e2e-suite.test-support.ts";
+import { waitForAutomationRunHistory } from "./cron-fixtures.test-support.ts";
 
 const suite = createControlUiE2eSuite({ name: "Activity History mocked Gateway E2E" });
 
@@ -156,16 +157,32 @@ suite.define(() => {
     });
   });
 
-  it("opens a run in the Run inspector and a conversation in its chat", async () => {
+  it("opens a run on its automation page with that run shown, and a conversation in its chat", async () => {
     await suite.withPage(desktop, async ({ page }) => {
-      await openHistory(page);
-      const bill = row(page, runKey(0)).locator("[data-history-run]");
-      await bill.waitFor();
-      await bill.click();
-      await expect
-        .poll(() => new URL(page.url()).search)
-        .toBe(`?view=run&run=${encodeURIComponent(historyRuns[0]!.runId!)}`);
-      await page.getByRole("link", { name: "Back to History" }).click();
+      const gateway = await openHistory(page);
+      await row(page, runKey(3)).locator("[data-history-run]").waitFor();
+      expect(await row(page, runKey(3)).locator("[data-history-run]").getAttribute("href")).toBe(
+        "/automations?activity",
+      );
+      const bill = historyRuns[0]!;
+      const link = row(page, runKey(0)).locator("[data-history-run]");
+      await link.click();
+      await waitForControlUiRoute(page, {
+        routeId: "cron",
+        search: `?${new URLSearchParams({ job: bill.jobId, run: bill.runId! })}`,
+      });
+      const { runs } = await waitForAutomationRunHistory(page, gateway, "job", bill.jobId);
+      expect(
+        (await gateway.getRequests("cron.runs")).some(
+          ({ params }) =>
+            (params as { runId?: string }).runId === bill.runId &&
+            (params as { id?: string }).id === bill.jobId,
+        ),
+      ).toBe(true);
+      await page.getByText("Showing the linked run.", { exact: true }).waitFor();
+      await expectCount(runs).toBe(1);
+      await runs.getByText("Sign-in rejected for the third time; paused itself.").first().waitFor();
+      await page.goBack();
       await expect.poll(() => new URL(page.url()).search).toBe("?view=history");
       const forms = page.locator(`[data-activity-session="${historyKeys.forms}"]`);
       await forms.waitFor();

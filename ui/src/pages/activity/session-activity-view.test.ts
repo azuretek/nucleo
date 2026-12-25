@@ -4,6 +4,7 @@ import { createComponent } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GATEWAY_OWNER_PROFILE_ID } from "../../../../packages/gateway-protocol/src/schema/user-profile-constants.ts";
 import type { SessionActivityPulse } from "../../../../src/shared/session-types.ts";
+import type { CronCompactJob } from "../../api/types.ts";
 import type { ApplicationContext } from "../../app/context.ts";
 import { setAvatarGatewayOrigin } from "../../lib/identity-avatar-context.ts";
 import type { PresenceViewer } from "../../lib/presence-users.ts";
@@ -706,6 +707,38 @@ describe("History timeline while reading", () => {
       `run:bill-watch:${first.runId}`,
     ]);
     vi.useRealTimers();
+  });
+
+  it("opens a run on its automation page with that run selected", () => {
+    const live = {
+      ...run("bill-watch", now - 120_000),
+      runId: `cron:bill-watch:${now - 120_000}:receipt-1`,
+    };
+    const gone = run("dentist-reminder", now - 240_000);
+    const context = props().context;
+    show({
+      context,
+      runs: {
+        entries: [live, gone],
+        since: null,
+        complete: true,
+        loading: false,
+        loadingMore: false,
+        holding: false,
+      },
+      jobs: new Map([["bill-watch", { id: "bill-watch", name: "Bill watch" } as CronCompactJob]]),
+    });
+    const link = (entry: { jobId: string; runId: string }) =>
+      find(`[data-history-run="run:${entry.jobId}:${entry.runId}"]`)!;
+    expect(link(live).getAttribute("href")).toBe(
+      `/automations?job=bill-watch&run=${encodeURIComponent(live.runId)}`,
+    );
+    // An automation that no longer exists cannot open its page; its runs stay listed in All runs.
+    expect(link(gone).getAttribute("href")).toBe("/automations?activity");
+    link(live).click();
+    expect(context.navigate).toHaveBeenCalledWith("cron", {
+      search: `?job=bill-watch&run=${encodeURIComponent(live.runId)}`,
+    });
   });
 
   it("keeps the loading placeholder while its first background runs are on the way", () => {

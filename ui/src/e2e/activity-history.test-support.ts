@@ -1,4 +1,6 @@
 import type { Page } from "playwright";
+import { createCronExecutionId } from "../../../src/cron/run-id.js";
+import { createCronScheduledRunId } from "../../../src/cron/store/run-request-id.js";
 import type { CronJob, CronRunLogEntry } from "../api/types.ts";
 import { activityPulseBoundaries } from "../pages/activity/activity-pulse-window.ts";
 import { installMockGateway } from "../test-helpers/control-ui-e2e.ts";
@@ -99,12 +101,17 @@ export const historyJobs: CronJob[] = [
 ];
 export const historyWatchJobIds = new Set(["bill-watch", "price-drops"]);
 
+// cron.runs ids as the Gateway records them: a scheduled run's receipt-backed id, or the public
+// request id of a run started by hand. Neither is an id audit.run.inspect resolves.
+const scheduledRunId = (jobId: string, startedAt: number) =>
+  `${createCronExecutionId(jobId, startedAt)}:${createCronScheduledRunId("jobs", jobId, startedAt)}`;
+
 const run = (jobId: string, offset: number, entry: Partial<CronRunLogEntry>): CronRunLogEntry => ({
   ts: at(offset),
   runAtMs: at(offset),
   jobId,
   action: "finished",
-  runId: `cron:${jobId}:${at(offset)}`,
+  runId: scheduledRunId(jobId, at(offset)),
   sessionKey: `agent:main:cron:${jobId}:run:${at(offset)}`,
   durationMs: 41_000,
   ...entry,
@@ -125,6 +132,7 @@ export const historyRuns: CronRunLogEntry[] = [
     jobName: "morning-brief",
   }),
   run("price-drops", 16 * hour + 30 * minute, {
+    runId: "cron-request.5f0c2a1e-8d4b-4c61-9a3e-2b7d9e14c0aa",
     status: "ok",
     result: { outcome: "no_change", summary: "Checked 11 orders. Nothing changed." },
     jobName: "price-drops",
@@ -222,7 +230,17 @@ export async function installHistoryGateway(
           { response: cronList(historyJobs, "history-1") },
         ],
       },
-      "cron.runs": cronRuns(options.runs ?? historyRuns),
+      "cron.runs": {
+        cases: [
+          // The automation page reads a linked run by its id; the Gateway answers with that run only.
+          ...(options.runs ?? historyRuns).map((entry) => ({
+            match: { scope: "job", id: entry.jobId, runId: entry.runId },
+            response: cronRuns([entry]),
+          })),
+          { response: cronRuns(options.runs ?? historyRuns) },
+        ],
+      },
+      "cron.get": { cases: historyJobs.map((job) => ({ match: { id: job.id }, response: job })) },
       "cron.status": { enabled: true, triggersEnabled: true, jobs: historyJobs.length },
       "question.list": { questions: [historyQuestion] },
     },

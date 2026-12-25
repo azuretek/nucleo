@@ -116,6 +116,7 @@ function HistoryItemView(props: {
         <HistoryRunRow
           entry={props.item.entry}
           job={props.view.jobs?.get(props.item.entry.jobId)}
+          jobMissing={props.view.jobs !== undefined && !props.view.jobs.has(props.item.entry.jobId)}
           elementRef={props.elementRef}
           presentationRevision={props.view.presentationRevision}
         />
