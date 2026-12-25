@@ -691,7 +691,6 @@ describe("History timeline while reading", () => {
     const first = run("bill-watch", now - 120_000);
     const runs = (entries: ReturnType<typeof run>[]) => ({
       entries,
-      since: null,
       complete: true,
       loading: false,
       loadingMore: false,
@@ -722,7 +721,6 @@ describe("History timeline while reading", () => {
     const older = run("price-drops", now - 240_000);
     const runs = (entries: ReturnType<typeof run>[], complete: boolean) => ({
       entries,
-      since: null,
       complete,
       loading: false,
       loadingMore: false,
@@ -753,7 +751,6 @@ describe("History timeline while reading", () => {
       context,
       runs: {
         entries: [live, gone],
-        since: null,
         complete: true,
         loading: false,
         loadingMore: false,
@@ -777,7 +774,7 @@ describe("History timeline while reading", () => {
   it("keeps the loading placeholder while its first background runs are on the way", () => {
     show({
       rows: [row("agent:main:roof", { id: "online" }, now - 60_000)],
-      runs: { since: null, complete: false, loading: true, loadingMore: false, holding: true },
+      runs: { complete: false, loading: true, loadingMore: false, holding: true },
     });
     expect(find(".activity-feed__loading")).not.toBeNull();
     expect(find("[data-activity-session]")).toBeNull();

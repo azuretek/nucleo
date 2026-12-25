@@ -3,7 +3,7 @@ import type { CronRunLogEntry, CronRunsResult } from "../../api/types.ts";
 import { formatUiError } from "../../lib/format-error.ts";
 import { listen } from "../../lib/reactive/listener.ts";
 import { createSessionEventRefreshCoordinator } from "../../lib/sessions/event-refresh-coordinator.ts";
-import { historySince } from "./history.ts";
+import { historySince, runItemKey, runStartedAt } from "./history.ts";
 import type { ActivityTimeFilter } from "./session-activity.ts";
 
 export const HISTORY_RUNS_PAGE_SIZE = 50;
@@ -17,7 +17,8 @@ export type HistoryRunsQuery = {
 
 export type HistoryRunsState = {
   entries?: readonly CronRunLogEntry[];
-  since: number | null;
+  /** Runs in the window the Gateway counted for the last page it returned. */
+  total?: number;
   complete: boolean;
   loading: boolean;
   loadingMore: boolean;
@@ -40,7 +41,12 @@ export function createHistoryRuns(options: {
   let entries: CronRunLogEntry[] | undefined;
   let hasMore = false;
   let nextOffset: number | null = null;
+  let total: number | undefined;
   let since: number | null = null;
+  // Older pages read the runs that started before this, so runs started after the last first or
+  // refresh read cannot shift their offsets. It comes from the Gateway's own times, never this
+  // browser's clock.
+  let until: number | null = null;
   let error: string | undefined;
   let holding = false;
   let pending: { controller: AbortController; kind: ReadKind } | undefined;
@@ -52,8 +58,7 @@ export function createHistoryRuns(options: {
     refresh: () => read("refresh"),
   });
 
-  const complete = () =>
-    !hasMore || (since !== null && (entries?.at(-1)?.ts ?? Number.POSITIVE_INFINITY) < since);
+  const complete = () => !hasMore;
 
   function retire() {
     pending?.controller.abort();
@@ -66,6 +71,8 @@ export function createHistoryRuns(options: {
     entries = undefined;
     hasMore = false;
     nextOffset = null;
+    total = undefined;
+    until = null;
     error = undefined;
     holding = false;
   }
@@ -73,7 +80,7 @@ export function createHistoryRuns(options: {
   function read(kind: ReadKind): Promise<void> {
     const source = client;
     const current = query;
-    if (!source || !current || (kind === "more" && (pending || complete()))) {
+    if (!source || !current || (kind === "more" && (pending || complete() || until === null))) {
       return Promise.resolve();
     }
     pending?.controller.abort();
@@ -86,6 +93,10 @@ export function createHistoryRuns(options: {
       holding = options.firstScreenDrawn();
     }
     const offset = kind === "more" ? (nextOffset ?? entries?.length ?? 0) : 0;
+    const window = {
+      ...(since === null ? {} : { sinceMs: since }),
+      ...(kind === "more" && until !== null ? { untilMs: until } : {}),
+    };
     const limit =
       kind === "refresh"
         ? Math.min(
@@ -108,6 +119,7 @@ export function createHistoryRuns(options: {
               ...(current.agentId ? { agentId: current.agentId } : {}),
               limit,
               offset,
+              ...window,
               ...(current.query ? { query: current.query } : {}),
               sortDir: "desc",
             },
@@ -116,9 +128,25 @@ export function createHistoryRuns(options: {
           if (pending !== request) {
             return;
           }
-          entries = kind === "more" ? [...(entries ?? []), ...result.entries] : result.entries;
+          if (kind === "more") {
+            // A run that finished since the last read moves up and can come back on a later page.
+            const seen = new Set((entries ?? []).map(runItemKey));
+            entries = [
+              ...(entries ?? []),
+              ...result.entries.filter((entry) => !seen.has(runItemKey(entry))),
+            ];
+          } else {
+            entries = result.entries;
+            // Every run read here started no later than the newest `ts` on the page.
+            until = result.entries.length
+              ? Math.max(
+                  ...result.entries.map((entry) => Math.max(entry.ts, runStartedAt(entry))),
+                ) + 1
+              : null;
+          }
           hasMore = result.hasMore;
           nextOffset = result.nextOffset;
+          total = result.total;
           error = undefined;
         } catch (failure) {
           if (pending === request && !request.controller.signal.aborted) {
@@ -148,7 +176,7 @@ export function createHistoryRuns(options: {
     get state(): HistoryRunsState {
       return {
         ...(entries ? { entries } : {}),
-        since,
+        ...(total === undefined ? {} : { total }),
         complete: entries !== undefined && complete(),
         loading: pending !== undefined && pending.kind !== "more",
         loadingMore: pending?.kind === "more",

@@ -13,10 +13,10 @@ const entry = (offset: number): CronRunLogEntry => ({
   runId: `cron:price-drops:${now - offset}`,
   status: "ok",
 });
-const page = (entries: CronRunLogEntry[], nextOffset: number | null): CronRunsResult =>
+const page = (entries: CronRunLogEntry[], nextOffset: number | null, total = 500): CronRunsResult =>
   ({
     entries,
-    total: 500,
+    total,
     offset: 0,
     limit: 50,
     hasMore: nextOffset !== null,
@@ -55,8 +55,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("reads one bounded newest-first page only when its scheduled turn comes", async () => {
-  const { client, request, runs, drain } = setup([page([entry(hour)], null)]);
+it("reads one bounded newest-first page of the window only when its scheduled turn comes", async () => {
+  const { client, request, runs, drain } = setup([page([entry(hour)], null, 1)]);
   const loaded = runs.load(client, { time: "7d", query: "bill", agentId: "main" });
   expect(request).not.toHaveBeenCalled();
   expect(runs.state).toMatchObject({ loading: true, complete: false, holding: false });
@@ -71,12 +71,13 @@ it("reads one bounded newest-first page only when its scheduled turn comes", asy
       agentId: "main",
       limit: HISTORY_RUNS_PAGE_SIZE,
       offset: 0,
+      sinceMs: now - 7 * 24 * hour,
       query: "bill",
       sortDir: "desc",
     },
     expect.objectContaining({ signal: expect.any(AbortSignal) }),
   ]);
-  expect(runs.state).toMatchObject({ complete: true, loading: false, since: now - 7 * 24 * hour });
+  expect(runs.state).toMatchObject({ complete: true, loading: false, total: 1 });
 });
 
 it("holds the timeline for its first page only once the first screen is drawn", async () => {
@@ -87,20 +88,22 @@ it("holds the timeline for its first page only once the first screen is drawn", 
   expect(drawn.runs.state.holding).toBe(false);
 });
 
-it("stops paging at the time window instead of reading every older run", async () => {
-  const inside = Array.from({ length: 49 }, (_, index) => entry((index + 1) * hour));
-  const { client, request, runs, drain } = setup([page([...inside, entry(30 * 24 * hour)], 50)]);
-  void runs.load(client, { time: "24h", query: "", agentId: null });
+it("leaves the window to the Gateway, and reads All time without one", async () => {
+  const { client, request, runs, drain } = setup([page([entry(hour)], null, 1)]);
+  void runs.load(client, { time: "all", query: "", agentId: null });
   await drain();
+  expect(request.mock.calls[0]?.[1]).not.toHaveProperty("sinceMs");
+  expect(request.mock.calls[0]?.[1]).not.toHaveProperty("untilMs");
   expect(runs.state.complete).toBe(true);
   await runs.loadMore();
   expect(request).toHaveBeenCalledOnce();
 });
 
-it("pages older runs in on request, from the Gateway's next offset", async () => {
+it("pages older runs in on request, from the Gateway's next offset in the same window", async () => {
   const first = Array.from({ length: 50 }, (_, index) => entry((index + 1) * 60_000));
-  const second = [entry(2 * hour)];
-  const { client, request, runs, drain } = setup([page(first, 50), page(second, null)]);
+  // A run that finished after the first read moved up, so the next page repeats it.
+  const second = [first.at(-1)!, entry(2 * hour)];
+  const { client, request, runs, drain } = setup([page(first, 50, 51), page(second, null, 51)]);
   void runs.load(client, { time: "7d", query: "", agentId: null });
   await drain();
   expect(runs.state.complete).toBe(false);
@@ -108,9 +111,16 @@ it("pages older runs in on request, from the Gateway's next offset", async () =>
   expect(runs.state.loadingMore).toBe(true);
   await drain();
   await more;
-  expect(request.mock.calls[1]?.[1]).toMatchObject({ offset: 50, limit: HISTORY_RUNS_PAGE_SIZE });
+  expect(request.mock.calls[1]?.[1]).toMatchObject({
+    offset: 50,
+    limit: HISTORY_RUNS_PAGE_SIZE,
+    sinceMs: now - 7 * 24 * hour,
+    // Runs that started after the first read cannot shift this page; the bound is the newest
+    // run's own time, so a browser clock behind the Gateway's hides nothing.
+    untilMs: first[0]!.ts + 1,
+  });
   expect(runs.state.entries).toHaveLength(51);
-  expect(runs.state.complete).toBe(true);
+  expect(runs.state).toMatchObject({ complete: true, total: 51 });
 });
 
 it("refreshes on a cron event once, paced, and keeps the window it has read", async () => {
@@ -130,7 +140,12 @@ it("refreshes on a cron event once, paced, and keeps the window it has read", as
   await vi.advanceTimersByTimeAsync(6_000);
   await drain();
   expect(request).toHaveBeenCalledTimes(3);
-  expect(request.mock.calls[2]?.[1]).toMatchObject({ offset: 0, limit: 51 });
+  expect(request.mock.calls[2]?.[1]).toMatchObject({
+    offset: 0,
+    limit: 51,
+    sinceMs: now - 7 * 24 * hour,
+  });
+  expect(request.mock.calls[2]?.[1]).not.toHaveProperty("untilMs");
   expect(runs.state.entries?.[0]?.ts).toBe(now - 1_000);
 });
 

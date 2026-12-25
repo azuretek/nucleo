@@ -14,6 +14,7 @@ import {
   runItemKey,
   runOutcome,
   runSource,
+  runStartedAt,
   runSummary,
   runTitle,
   type HistoryOutcome,
@@ -81,7 +82,7 @@ export function HistoryRunRow(props: {
     void props.presentationRevision;
     getLocale();
     readVisibleTime(60_000);
-    return formatRelativeTimestamp(props.entry.ts, { fallback: "" });
+    return formatRelativeTimestamp(runStartedAt(props.entry), { fallback: "" });
   };
   return (
     <div

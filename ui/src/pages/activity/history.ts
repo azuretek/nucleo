@@ -87,6 +87,11 @@ export function runConditionFailed(entry: CronRunLogEntry): boolean {
   return entry.status === "error" && entry.triggerFired === false;
 }
 
+/** When a run started: the time the Gateway uses to place it in a History window. */
+export function runStartedAt(entry: Pick<CronRunLogEntry, "ts" | "runAtMs">): number {
+  return entry.runAtMs ?? entry.ts;
+}
+
 export function runItemKey(entry: Pick<CronRunLogEntry, "jobId" | "runId" | "ts">): string {
   return `run:${entry.jobId}:${entry.runId ?? entry.ts}`;
 }
@@ -101,7 +106,6 @@ export function mergeHistory(input: {
   sessionsComplete: boolean;
   runs: readonly CronRunLogEntry[];
   runsComplete: boolean;
-  since: number | null;
 }): HistoryItem[] {
   const sessions: HistoryItem[] =
     input.kind === "runs"
@@ -115,12 +119,19 @@ export function mergeHistory(input: {
   const runs: HistoryItem[] =
     input.kind === "conversations"
       ? []
-      : input.runs
-          .filter((entry) => input.since === null || entry.ts >= input.since)
-          .map((entry) => ({ type: "run", key: runItemKey(entry), at: entry.ts, entry }));
+      : input.runs.map((entry) => ({
+          type: "run",
+          key: runItemKey(entry),
+          at: runStartedAt(entry),
+          entry,
+        }));
+  // Run pages come newest first by `ts`, and a run starts no later than its `ts`, so a run not
+  // read yet started no later than the oldest `ts` read so far.
   const horizon = Math.max(
     sessions.length && !input.sessionsComplete ? oldest(sessions) : -Infinity,
-    runs.length && !input.runsComplete ? oldest(runs) : -Infinity,
+    runs.length && !input.runsComplete
+      ? input.runs.reduce((min, entry) => Math.min(min, entry.ts), Infinity)
+      : -Infinity,
   );
   return [...sessions, ...runs]
     .filter((item) => item.at >= horizon)
@@ -155,7 +166,7 @@ export function groupHistoryDays(items: readonly HistoryItem[]): HistoryDay[] {
 export function historyRunBuckets(
   pulse: Pick<SessionActivityPulse, "since" | "until" | "buckets">,
   time: ActivityTimeFilter,
-  runs: readonly Pick<CronRunLogEntry, "ts">[],
+  runs: readonly Pick<CronRunLogEntry, "ts" | "runAtMs">[],
 ): number[] {
   const starts = pulse.buckets.map((_, index) =>
     time === "24h"
@@ -163,12 +174,13 @@ export function historyRunBuckets(
       : activityPulseBucketStart(time, pulse.since, index),
   );
   const counts = pulse.buckets.map(() => 0);
-  for (const { ts } of runs) {
-    if (ts < pulse.since || ts >= pulse.until) {
+  for (const run of runs) {
+    const startedAt = runStartedAt(run);
+    if (startedAt < pulse.since || startedAt >= pulse.until) {
       continue;
     }
     let index = starts.length - 1;
-    while (index > 0 && starts[index]! > ts) {
+    while (index > 0 && starts[index]! > startedAt) {
       index -= 1;
     }
     counts[index]! += 1;

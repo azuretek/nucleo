@@ -36,14 +36,20 @@ const row = (page: Page, key: string) =>
     .locator("openclaw-activity-page .activity-feed__session-row")
     .filter({ has: page.locator(`[data-activity-session="${key}"], [data-history-run="${key}"]`) });
 
-async function openHistory(page: Page, search = "?view=history") {
+async function openHistory(
+  page: Page,
+  search = "?view=history",
+  options: Parameters<typeof installHistoryGateway>[1] = {},
+) {
   await page.clock.setFixedTime(new Date(historyNow));
-  const gateway = await installHistoryGateway(page);
+  const gateway = await installHistoryGateway(page, options);
   await page.goto(`${suite.server.baseUrl}activity${search}`);
   await waitForControlUiRoute(page, { routeId: "activity", search });
   await gateway.emitGatewayEvent("exec.approval.requested", historyApproval);
   return gateway;
 }
+
+const hour = 3_600_000;
 
 const desktop = {
   viewport: { width: 1320, height: 1000 },
@@ -119,6 +125,8 @@ suite.define(() => {
         offset: 0,
         sortDir: "desc",
       });
+      expect(runs[0]?.params).toMatchObject({ sinceMs: historyNow - 7 * 24 * hour });
+      expect(runs[0]?.params).not.toHaveProperty("untilMs");
       expect(runs[0]?.params).not.toHaveProperty("query");
       const sessions = await gateway.getRequests("sessions.list", { includeActivitySummary: true });
       expect(sessions.at(-1)?.params).toMatchObject({ excludeCron: true });
@@ -154,6 +162,67 @@ suite.define(() => {
       const search = await gateway.waitForRequest("cron.runs", { after: searches });
       expect(search.params).toMatchObject({ query: "bill", offset: 0 });
       expect(new URL(page.url()).searchParams.get("q")).toBe("bill");
+    });
+  });
+
+  it("asks the Gateway for the runs that started in the window", async () => {
+    await suite.withPage(desktop, async ({ page }) => {
+      // Finished an hour ago but started before the last 24 hours, so it belongs to an older window.
+      const backup = {
+        ...historyRuns[1]!,
+        jobId: "backup",
+        jobName: "Nightly backup",
+        runId: "cron-request.backup-long",
+        ts: historyNow - hour,
+        runAtMs: historyNow - 25 * hour,
+      };
+      const gateway = await openHistory(page, "?view=history&time=24h&kind=runs", {
+        runs: [...historyRuns, backup],
+      });
+      await expect.poll(() => timeline(page)).toEqual([runKey(0), runKey(1), runKey(2)]);
+      expect((await gateway.getRequests("cron.runs"))[0]?.params).toMatchObject({
+        sinceMs: historyNow - 24 * hour,
+        offset: 0,
+      });
+      expect(await page.locator('[data-pulse-stat="runs"]').textContent()).toBe(
+        "3 background runs",
+      );
+    });
+  });
+
+  it("counts every run in the window and pages older ones in from the Gateway's next offset", async () => {
+    await suite.withPage(desktop, async ({ page }) => {
+      const many = Array.from({ length: 60 }, (_, index) => {
+        const startedAt = historyNow - (index + 1) * 2 * hour;
+        return {
+          ...historyRuns[1]!,
+          runId: `cron-request.brief-${index}`,
+          ts: startedAt + 41_000,
+          runAtMs: startedAt,
+        };
+      });
+      const gateway = await openHistory(page, "?view=history&time=7d&kind=runs", { runs: many });
+      const key = (index: number) => `run:${many[index]!.jobId}:${many[index]!.runId}`;
+      // The 50th run started before the oldest `ts` read, where an unread run could still start,
+      // so the timeline holds it back until the older page arrives.
+      await expectCount(page.locator("[data-history-run]")).toBe(49);
+      // The Gateway counted all 60, so the pulse does not wait for the older page.
+      expect(await page.locator('[data-pulse-stat="runs"]').textContent()).toBe(
+        "60 background runs",
+      );
+      const before = (await gateway.getRequests("cron.runs")).length;
+      await page.getByRole("button", { name: "Show older background runs" }).click();
+      const older = await gateway.waitForRequest("cron.runs", { after: before });
+      expect(older.params).toMatchObject({
+        offset: 50,
+        sinceMs: historyNow - 7 * 24 * hour,
+        untilMs: many[0]!.ts + 1,
+      });
+      await expectCount(page.locator("[data-history-run]")).toBe(60);
+      expect((await timeline(page)).at(-1)).toBe(key(59));
+      expect(await page.getByRole("button", { name: "Show older background runs" }).count()).toBe(
+        0,
+      );
     });
   });
 

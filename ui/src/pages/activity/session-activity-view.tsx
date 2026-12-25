@@ -354,23 +354,22 @@ export function renderSessionActivityView(props: SessionActivityViewProps) {
       sessionsComplete: sessions.matchedCount <= sessions.sessions.length,
       runs: props.runs?.entries ?? [],
       runsComplete: props.runs?.complete ?? true,
-      since: props.runs?.since ?? null,
     });
     return { items, days: groupHistoryDays(items) };
   });
-  const listedRuns = createMemo(() => {
-    const since = props.runs?.since ?? null;
-    return (props.runs?.entries ?? []).filter((entry) => since === null || entry.ts >= since);
-  });
   const pulseRuns = createMemo(() => {
     const pulse = props.result?.activityPulse;
-    return pulse && props.runs?.entries && props.filters.kind !== "conversations"
-      ? {
-          buckets: historyRunBuckets(pulse, props.filters.time, listedRuns()),
-          count: listedRuns().length,
-          complete: props.runs.complete,
-        }
-      : undefined;
+    const runs = props.runs;
+    if (!pulse || !runs?.entries || props.filters.kind === "conversations") {
+      return undefined;
+    }
+    // The Gateway counts every run that started in the window, read or not.
+    const counted = runs.total !== undefined && runs.total >= runs.entries.length;
+    return {
+      buckets: historyRunBuckets(pulse, props.filters.time, runs.entries),
+      count: counted ? runs.total! : runs.entries.length,
+      complete: counted || runs.complete,
+    };
   });
   const holding = () => props.runs?.holding === true;
   const scope = createMemo(() =>

@@ -52,7 +52,6 @@ function merged(kind: HistoryKind, options: Partial<Parameters<typeof mergeHisto
     sessionsComplete: true,
     runs,
     runsComplete: true,
-    since: historySince("7d", now),
     ...options,
   }).map((item) => item.key);
 }
@@ -84,11 +83,17 @@ it("splits the timeline back into conversations or background runs", () => {
   ]);
 });
 
-it("keeps runs inside the time window", () => {
-  expect(merged("runs", { since: historySince("24h", now) })).toEqual([
+it("places a run by when it started, as the Gateway's time window does", () => {
+  const long = run("backup", 10 * minute, { runAtMs: now - 20 * hour });
+  expect(merged("all", { runs: [long, ...runs] })).toEqual([
+    "session:agent:main:roof",
     `run:bill-watch:cron:bill-watch:${now - 2 * hour}`,
     `run:price-drops:cron:price-drops:${now - 16 * hour}`,
+    `run:backup:cron:backup:${now - 10 * minute}`,
+    `run:dentist:cron:dentist:${now - 26 * hour}`,
+    "session:agent:main:forms",
   ]);
+  expect(historySince("24h", now)).toBe(now - 24 * hour);
   expect(historySince("all", now)).toBeNull();
 });
 
@@ -104,6 +109,17 @@ it("stops where an incomplete source may still hold older rows", () => {
   expect(merged("runs", { sessionsComplete: false })).toHaveLength(3);
 });
 
+it("holds back a run that started before the oldest run read, since older pages may outrank it", () => {
+  // Pages come newest first by `ts`: a run not read yet ended before 16 hours ago, but it may
+  // have started after the backup did.
+  const long = run("backup", 10 * minute, { runAtMs: now - 20 * hour });
+  expect(merged("runs", { runsComplete: false, runs: [long, ...runs.slice(0, 2)] })).toEqual([
+    `run:bill-watch:cron:bill-watch:${now - 2 * hour}`,
+    `run:price-drops:cron:price-drops:${now - 16 * hour}`,
+  ]);
+  expect(merged("runs", { runsComplete: true, runs: [long, ...runs.slice(0, 2)] })).toHaveLength(3);
+});
+
 it("groups the timeline by local day", () => {
   const days = groupHistoryDays(
     mergeHistory({
@@ -112,7 +128,6 @@ it("groups the timeline by local day", () => {
       sessionsComplete: true,
       runs,
       runsComplete: true,
-      since: null,
     }),
   );
   expect(days.map((day) => [day.key, day.items.length])).toEqual([
@@ -194,7 +209,7 @@ it("summarizes a run in one line: its error, else its result, else its summary",
   expect(runSummary(run("job", 0))).toBeUndefined();
 });
 
-it("counts listed runs into the pulse buckets", () => {
+it("counts listed runs into the pulse buckets by when they started", () => {
   const since = Date.parse("2026-11-18T00:00:00") - 2 * 24 * hour;
   const pulse = { since, until: since + 3 * 24 * hour, buckets: [0, 0, 0] };
   expect(
@@ -204,6 +219,8 @@ it("counts listed runs into the pulse buckets", () => {
       { ts: since + 26 * hour },
       { ts: since - hour },
       { ts: since + 3 * 24 * hour },
+      { ts: since + 49 * hour, runAtMs: since + 47 * hour },
+      { ts: since + hour, runAtMs: since - 2 * hour },
     ]),
-  ).toEqual([1, 2, 0]);
+  ).toEqual([1, 3, 0]);
 });

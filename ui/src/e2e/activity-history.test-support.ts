@@ -3,15 +3,11 @@ import { createCronExecutionId } from "../../../src/cron/run-id.js";
 import { createCronScheduledRunId } from "../../../src/cron/store/run-request-id.js";
 import type { CronJob, CronRunLogEntry } from "../api/types.ts";
 import { activityPulseBoundaries } from "../pages/activity/activity-pulse-window.ts";
+import type { MockGatewayWindow } from "../test-helpers/control-ui-e2e-contract.ts";
 import { installMockGateway } from "../test-helpers/control-ui-e2e.ts";
 import { compactCronJobFixture } from "../test-helpers/cron.ts";
 import { chatSessionListResponse } from "./chat-flow.test-support.ts";
-import {
-  cronJob,
-  cronList,
-  cronRuns,
-  cronSidebarFeatureMethods,
-} from "./cron-fixtures.test-support.ts";
+import { cronJob, cronList, cronSidebarFeatureMethods } from "./cron-fixtures.test-support.ts";
 
 export const historyNow = Date.parse("2026-11-18T22:30:00Z");
 const minute = 60_000;
@@ -211,7 +207,7 @@ export async function installHistoryGateway(
   page: Page,
   options: { runs?: CronRunLogEntry[]; sessions?: typeof historySessions } = {},
 ) {
-  return installMockGateway(page, {
+  const gateway = await installMockGateway(page, {
     sessions: [...(options.sessions ?? historySessions), historyRunningSession],
     featureMethods: [...cronSidebarFeatureMethods, "cron.runs", "question.list"],
     methodResponses: {
@@ -230,19 +226,60 @@ export async function installHistoryGateway(
           { response: cronList(historyJobs, "history-1") },
         ],
       },
-      "cron.runs": {
-        cases: [
-          // The automation page reads a linked run by its id; the Gateway answers with that run only.
-          ...(options.runs ?? historyRuns).map((entry) => ({
-            match: { scope: "job", id: entry.jobId, runId: entry.runId },
-            response: cronRuns([entry]),
-          })),
-          { response: cronRuns(options.runs ?? historyRuns) },
-        ],
-      },
       "cron.get": { cases: historyJobs.map((job) => ({ match: { id: job.id }, response: job })) },
       "cron.status": { enabled: true, triggersEnabled: true, jobs: historyJobs.length },
       "question.list": { questions: [historyQuestion] },
     },
   });
+  // cron.runs as the Gateway answers it: newest first by `ts`, inside a window of run start times
+  // (`sinceMs` inclusive, `untilMs` exclusive), with total, hasMore and nextOffset counting only
+  // the runs in the window. The automation page reads a linked run by its job and run id.
+  await page.addInitScript((ledger) => {
+    const mock = (window as MockGatewayWindow).openclawControlUiE2eGateway!;
+    mock.setRequestHandler("cron.runs", ({ params, respond }) => {
+      const read = (params ?? {}) as {
+        scope?: string;
+        id?: string;
+        runId?: string;
+        sinceMs?: number;
+        untilMs?: number;
+        limit?: number;
+        offset?: number;
+      };
+      if (
+        read.sinceMs !== undefined &&
+        read.untilMs !== undefined &&
+        read.sinceMs >= read.untilMs
+      ) {
+        respond({
+          __mockError: { code: "INVALID_REQUEST", message: "sinceMs must be less than untilMs" },
+        });
+        return;
+      }
+      const matches = ledger
+        .filter((entry) => {
+          const startedAt = entry.runAtMs ?? entry.ts;
+          return (
+            (read.scope !== "job" || entry.jobId === read.id) &&
+            (!read.runId || entry.runId === read.runId) &&
+            (read.sinceMs === undefined || startedAt >= read.sinceMs) &&
+            (read.untilMs === undefined || startedAt < read.untilMs)
+          );
+        })
+        .toSorted((left, right) => right.ts - left.ts);
+      const offset = read.offset ?? 0;
+      const limit = read.limit ?? 50;
+      const entries = matches.slice(offset, offset + limit);
+      const next = offset + entries.length;
+      respond({
+        entries,
+        total: matches.length,
+        offset,
+        limit,
+        hasMore: next < matches.length,
+        nextOffset: next < matches.length ? next : null,
+      });
+    });
+  }, options.runs ?? historyRuns);
+  return gateway;
 }
