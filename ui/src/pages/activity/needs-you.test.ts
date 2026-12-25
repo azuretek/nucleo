@@ -1,0 +1,180 @@
+// @vitest-environment node
+import { expect, it } from "vitest";
+import type { CronCompactJob, GatewaySessionRow } from "../../api/types.ts";
+import type { ExecApprovalRequest } from "../../app/exec-approval.ts";
+import { composeNeedsYou, type NeedsYouSources } from "./needs-you.ts";
+
+const at = 1_800_000_000_000;
+
+function job(overrides: Partial<CronCompactJob>): CronCompactJob {
+  return {
+    id: "job-bills",
+    name: "bills",
+    displayName: "Bill watch",
+    enabled: true,
+    updatedAtMs: at,
+    nextRunAt: null,
+    nextRunAtMs: null,
+    scheduleKind: "cron",
+    lastRunAt: null,
+    lastRunAtMs: at - 60_000,
+    lastRunStatus: "ok",
+    lastRunError: null,
+    ...overrides,
+  } as CronCompactJob;
+}
+
+function sources(overrides: Partial<NeedsYouSources>): NeedsYouSources {
+  return {
+    basePath: "/ui",
+    approvals: [],
+    questions: [],
+    automations: [],
+    isAutomationResultRead: () => false,
+    outbox: [],
+    sessions: [],
+    session: (sessionKey) => ({
+      href: `/ui/chat/${encodeURIComponent(sessionKey)}`,
+      options: { pathname: `/chat/${encodeURIComponent(sessionKey)}` },
+    }),
+    ...overrides,
+  };
+}
+
+it("is empty when nothing waits on a person", () => {
+  expect(
+    composeNeedsYou(sources({ automations: [job({})], isAutomationResultRead: () => true })),
+  ).toEqual([]);
+});
+
+it("lists a pending approval that opens its review page", () => {
+  const approval = {
+    id: "approval-1",
+    kind: "exec",
+    request: { command: "send-quote --to roofer", sessionKey: "agent:main:roof" },
+    createdAtMs: at,
+    expiresAtMs: at + 60_000,
+  } as ExecApprovalRequest;
+  expect(composeNeedsYou(sources({ approvals: [approval] }))).toEqual([
+    expect.objectContaining({
+      kind: "approval",
+      title: "send-quote --to roofer",
+      atMs: at,
+      href: "/ui/approve/approval-1",
+    }),
+  ]);
+});
+
+it("lists an unanswered agent question that opens its answer page", () => {
+  const items = composeNeedsYou(
+    sources({
+      questions: [
+        {
+          id: "question-1",
+          questions: [{ questionId: "q", header: "Trip", question: "Which weekend?", options: [] }],
+          sessionKey: "agent:main:trip",
+          createdAtMs: at,
+          status: "pending",
+        },
+        {
+          id: "question-2",
+          questions: [
+            { questionId: "q", header: "Old", question: "Already answered", options: [] },
+          ],
+          createdAtMs: at,
+          status: "answered",
+        },
+      ],
+    }),
+  );
+  expect(items).toEqual([
+    expect.objectContaining({
+      kind: "question",
+      title: "Which weekend?",
+      href: "/ui/ask/question-1",
+    }),
+  ]);
+});
+
+it("lists an automation in the Needs attention group that opens the automation", () => {
+  const items = composeNeedsYou(
+    sources({ automations: [job({ lastRunStatus: "error", lastRunError: "Login rejected" })] }),
+  );
+  expect(items).toEqual([
+    expect.objectContaining({
+      kind: "automationAttention",
+      title: "Bill watch",
+      detail: "Login rejected",
+      href: "/ui/automations?job=job-bills",
+      route: { id: "cron", options: { search: "?job=job-bills" } },
+    }),
+  ]);
+});
+
+it("lists an unread automation result until it is read", () => {
+  const result = job({
+    lastMeaningfulResult: { outcome: "done", summary: "4 items, 1 deadline", atMs: at },
+  });
+  expect(composeNeedsYou(sources({ automations: [result] }))).toEqual([
+    expect.objectContaining({
+      kind: "automationResult",
+      title: "Bill watch",
+      detail: "4 items, 1 deadline",
+      atMs: at,
+      href: "/ui/automations?job=job-bills",
+    }),
+  ]);
+  expect(
+    composeNeedsYou(sources({ automations: [result], isAutomationResultRead: () => true })),
+  ).toEqual([]);
+});
+
+it("lists a session paused for review that opens the conversation", () => {
+  const paused = {
+    key: "agent:main:taxes",
+    agentId: "main",
+    kind: "direct",
+    label: "Quarterly taxes prep",
+    updatedAt: at,
+    providerReview: {
+      id: "review-1",
+      runId: "run-1",
+      explanation: "Paused by the provider",
+      canContinue: true,
+    },
+  } as GatewaySessionRow;
+  const items = composeNeedsYou(
+    sources({
+      sessions: [paused, { ...paused, key: "agent:main:other", providerReview: undefined }],
+    }),
+  );
+  expect(items).toEqual([
+    expect.objectContaining({
+      kind: "sessionReview",
+      title: "Quarterly taxes prep",
+      detail: "Paused by the provider",
+      href: "/ui/chat/agent%3Amain%3Ataxes",
+      route: { id: "chat", options: { pathname: "/chat/agent%3Amain%3Ataxes" } },
+    }),
+  ]);
+});
+
+it("lists a failed delivery from an automation and from a message that could not be sent", () => {
+  const items = composeNeedsYou(
+    sources({
+      automations: [
+        job({
+          id: "job-brief",
+          displayName: "Morning brief",
+          lastDeliveryStatus: "not-delivered",
+          lastDeliveryError: "Messages channel offline",
+        }),
+      ],
+      outbox: [{ id: "item-1", sessionKey: "agent:main:roof", held: false, command: false }],
+    }),
+  );
+  expect(items.map((item) => [item.kind, item.title ?? null, item.href])).toEqual([
+    ["deliveryFailed", null, "/ui/chat/agent%3Amain%3Aroof"],
+    ["deliveryFailed", "Morning brief", "/ui/automations?job=job-brief"],
+  ]);
+});

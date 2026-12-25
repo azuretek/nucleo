@@ -69,3 +69,13 @@ it("selects one exact execution without also sending the run selector", () => {
     run({ kind: "execution", id: executionId }),
   );
 });
+
+it.each([
+  ["?view=now", { mode: "live", selector: null }],
+  ["?view=live", { mode: "live", selector: null }],
+  ["?view=watching", { mode: "watching", selector: null }],
+  ["?view=history", sessions()],
+  ["?view=history&q=release&time=30d", sessions(null, "release", "30d")],
+] as const)("selects the Activity tab from ?view=: %s", (search, expected) => {
+  expect(loadRoute(search)).toEqual(expected);
+});
