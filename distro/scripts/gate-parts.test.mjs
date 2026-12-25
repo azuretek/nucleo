@@ -14,7 +14,11 @@ import {
   parsePart,
   planTestTypes,
   sliceFiles,
+  sliceTestTypes,
   TEST_TYPES_SCRIPT,
+  TYPES_CONCURRENCY,
+  TYPES_GRAPH_DEFAULT,
+  TYPES_GRAPH_SECONDS,
   TYPES_MS,
   UPSTREAM_TYPE_TOOLING_ENTRIES,
   wholeLintCommands,
@@ -31,16 +35,17 @@ test("a part names its selectors and refuses anything else", () => {
   });
   assert.deepEqual(parsePart("lint", "core:2/5,rest"), {
     rest: true,
-    types: false,
+    types: null,
     core: { k: 2, n: 5 },
     extensions: null,
   });
   assert.deepEqual(parsePart("lint", "extensions:3/4,types"), {
     rest: false,
-    types: true,
+    types: { k: 1, n: 1 },
     core: null,
     extensions: { k: 3, n: 4 },
   });
+  assert.deepEqual(parsePart("lint", "types:2/3").types, { k: 2, n: 3 });
   const bad = [
     ["tests", "lint"],
     ["tests", "e2e:1/2"],
@@ -51,7 +56,8 @@ test("a part names its selectors and refuses anything else", () => {
     ["tests", "core:1/5"],
     ["lint", "node"],
     ["lint", "rest:1/2"],
-    ["lint", "types:1/2"],
+    ["lint", "types:3/2"],
+    ["lint", "types:0/3"],
     ["lint", "typesother"],
     ["build", "core"],
   ];
@@ -100,8 +106,18 @@ test("a part list that leaves work out or runs it twice is refused", () => {
       /core slices must be 1..5 once each, found 1,2,3,4/,
     ],
     ["lint", ["core", "extensions"], /rest must be in exactly one part, found 0/],
-    ["lint", ["core,extensions,rest"], /types must be in exactly one part, found 0/],
-    ["lint", ["core,extensions,rest,types", "types"], /types must be in exactly one part, found 2/],
+    ["lint", ["core,extensions,rest"], /types must be split one way, found none/],
+    [
+      "lint",
+      ["core,extensions,rest,types", "types"],
+      /types slices must be 1..1 once each, found 1,1/,
+    ],
+    [
+      "lint",
+      ["core,extensions,rest,types:1/3", "types:3/3"],
+      /types slices must be 1..3 once each, found 1,3/,
+    ],
+    ["lint", ["core,extensions,rest,types:1/2", "types:2/3"], /types must be split one way/],
     ["lint", undefined, /non-empty/],
   ];
   for (const [step, parts, why] of cases) {
@@ -124,6 +140,11 @@ test("a lint part runs its share through upstream's shard runner with upstream's
 test("the types part runs the scoped test type-check, bounded, on CI and on the assembly host", () => {
   const types = ["node", ["--import", "tsx", TEST_TYPES_SCRIPT], { timeoutMs: TYPES_MS }];
   assert.deepEqual(lintCommands("types"), [types]);
+  // A slice runs the same check on its own share of the selection, under the same bound.
+  assert.deepEqual(lintCommands("types:2/3"), [
+    ["node", ["--import", "tsx", TEST_TYPES_SCRIPT, "--slice", "2/3"], { timeoutMs: TYPES_MS }],
+  ]);
+  assert.deepEqual(lintCommands("types:1/1"), [types]);
   assert.equal(lintCommands("core:1/5,types").length, 2);
   assert.deepEqual(lintCommands("core:1/5,types")[1], types);
   // The assembly host runs the whole step: upstream's lint, then the same scoped selection.
@@ -136,6 +157,90 @@ test("the types part runs the scoped test type-check, bounded, on CI and on the 
     ],
   );
   assert.ok(whole[1][2].timeoutMs >= TYPES_MS);
+});
+
+// Upstream's 34 test graphs in its order, as the measured cost table names them.
+const ALL = Object.keys(TYPES_GRAPH_SECONDS);
+const SLICING = {
+  distDependent: ["core-test-agents-root"],
+  serial: ALL.filter((name) => name.startsWith("test-root-")),
+};
+const load = (slice) =>
+  slice.reduce(
+    (sum, name) =>
+      sum + TYPES_GRAPH_SECONDS[name] / (SLICING.serial.includes(name) ? 1 : TYPES_CONCURRENCY),
+    0,
+  );
+
+function assertSplit(selection, slices, n) {
+  assert.equal(slices.length, n);
+  const dealt = slices.flat();
+  assert.equal(new Set(dealt).size, dealt.length, "a graph is in two slices");
+  assert.deepEqual(dealt.toSorted(), [...new Set(selection)].toSorted(), "union is the selection");
+  for (const slice of slices) {
+    assert.deepEqual(
+      slice,
+      selection.filter((name) => slice.includes(name)),
+      "upstream's order",
+    );
+  }
+}
+
+test("the types slices split the selection, each graph once, the same way every time", () => {
+  assert.equal(ALL.length, 34);
+  for (const n of [1, 2, 3, 4]) {
+    const slices = sliceTestTypes(ALL, n, SLICING);
+    assertSplit(ALL, slices, n);
+    assert.deepEqual(sliceTestTypes([...ALL], n, SLICING), slices, "deterministic");
+  }
+  for (const selection of [
+    ALL.slice(5, 24),
+    ALL.filter((_, i) => i % 3 === 0),
+    ["extensions-test"],
+  ]) {
+    assertSplit(selection, sliceTestTypes(selection, 3, SLICING), 3);
+  }
+  assert.throws(() => sliceTestTypes(ALL, 0, SLICING), /out of range/);
+});
+
+test("the graph that builds the typed runtime dist checks alone, and the rest are balanced", () => {
+  const [dist, ...others] = sliceTestTypes(ALL, 3, SLICING);
+  assert.deepEqual(dist, ["core-test-agents-root"]);
+  const loads = others.map(load);
+  const largest = Math.max(...ALL.slice(1).map((name) => load([name])));
+  assert.ok(Math.max(...loads) - Math.min(...loads) <= largest, String(loads));
+  // Without it, every slice shares the work.
+  const noDist = ALL.filter((name) => name !== "core-test-agents-root");
+  const spread = sliceTestTypes(noDist, 3, SLICING);
+  assert.ok(spread.every((slice) => slice.length > 0));
+  const spreadLoads = spread.map(load);
+  assert.ok(Math.max(...spreadLoads) - Math.min(...spreadLoads) <= largest, String(spreadLoads));
+  // One part checks everything, the dist graph with the rest, as the assembly host does.
+  assert.deepEqual(sliceTestTypes(ALL, 1, SLICING), [ALL]);
+  // A graph the table does not know yet costs the default, and is still dealt once.
+  const added = [...ALL, "core-test-new"];
+  const withNew = sliceTestTypes(added, 3, SLICING);
+  assertSplit(added, withNew, 3);
+  assert.ok(TYPES_GRAPH_DEFAULT > 0);
+});
+
+test("a slice the selection does not reach is empty, so its part checks nothing", () => {
+  assert.deepEqual(sliceTestTypes([], 3, SLICING), [[], [], []]);
+  assert.deepEqual(sliceTestTypes(["core-test-ui-app"], 3, SLICING), [
+    ["core-test-ui-app"],
+    [],
+    [],
+  ]);
+  // The dist graph keeps slice 1 to itself even when it is all the change reaches.
+  assert.deepEqual(sliceTestTypes(["core-test-agents-root"], 3, SLICING), [
+    ["core-test-agents-root"],
+    [],
+    [],
+  ]);
+  assert.deepEqual(
+    sliceTestTypes(["core-test-agents-root", "core-test-ui-app", "test-root-e2e"], 3, SLICING),
+    [["core-test-agents-root"], ["test-root-e2e"], ["core-test-ui-app"]],
+  );
 });
 
 // A small stand-in for upstream's graphs and their file listings.
@@ -381,6 +486,12 @@ test("the shipped manifest is a complete split of both steps", () => {
   );
   assert.deepEqual(checkParts("tests", manifest.testParts), []);
   assert.deepEqual(checkParts("lint", manifest.lintParts), []);
+  // Each types slice is a job of its own, so no slice waits on other lint work.
+  const types = manifest.lintParts.filter((part) => parsePart("lint", part).types);
+  assert.ok(types.length >= 2, "types is sliced");
+  for (const part of types) {
+    assert.match(part, /^types(?::\d+\/\d+)?$/, part);
+  }
 });
 
 // A fixture checkout with stand-ins for node and pnpm on PATH that record how the gate ran them.
@@ -470,6 +581,10 @@ test("the lint gate step runs a part's commands, every one of them, and goes red
     assert.equal(types.status, 0, types.stdout + types.stderr);
     assert.match(types.stdout, /gate: lint part types/);
     assert.deepEqual(runs(), ["node --import tsx " + typesScript]);
+    const slice = run("types:3/3");
+    assert.equal(slice.status, 0, slice.stdout + slice.stderr);
+    assert.match(slice.stdout, /gate: lint part types:3\/3/);
+    assert.deepEqual(runs(), ["node --import tsx " + typesScript + " --slice 3/3"]);
     fs.writeFileSync(path.join(root, "fail"), "test-types.mjs");
     const redTypes = run("core:1/5,types");
     assert.equal(redTypes.status, 1, redTypes.stdout + redTypes.stderr);

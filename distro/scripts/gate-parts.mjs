@@ -19,8 +19,9 @@
 //   extensions[:k/n]  upstream's plugin oxlint Programs, or the k-th of n stripes
 //   rest              upstream's lint without those: the Control UI i18n check, the scripts
 //                     oxlint Program and stylelint
-//   types             upstream's test type-check, only the test graphs the change can affect;
-//                     planTestTypes below says which, and test-types.mjs runs them
+//   types[:k/n]       upstream's test type-check, only the test graphs the change can affect, or
+//                     the k-th of n slices of those; planTestTypes below says which graphs,
+//                     sliceTestTypes which slice checks each, and test-types.mjs runs them
 //
 // With no part set, as on the assembly host, the lint step runs upstream's lint and then the same
 // scoped test type-check, each in one process.
@@ -32,7 +33,7 @@ import { fileURLToPath } from "node:url";
 
 const KINDS = {
   tests: { sliced: ["vitest", "repo"], whole: ["node", "e2e"] },
-  lint: { sliced: ["core", "extensions"], whole: ["rest", "types"] },
+  lint: { sliced: ["core", "extensions", "types"], whole: ["rest"] },
 };
 
 // ★ Bounded per command. A type-check command that hangs would otherwise hold its job until the
@@ -46,7 +47,7 @@ export const TYPES_MS = 30 * 60 * 1000;
 // for. Upstream checks its root partitions one at a time whatever is asked, to bound their heap.
 export const TYPES_CONCURRENCY = 2;
 
-// The script that plans and runs the types part, beside this module, so a gate runs its own copy.
+// The script that plans and runs the types parts, beside this module, so a gate runs its own copy.
 export const TEST_TYPES_SCRIPT = fileURLToPath(new URL("./test-types.mjs", import.meta.url));
 
 // Returns one key per selector of the step: a whole kind is true or false, a sliced kind is null
@@ -177,14 +178,15 @@ export function lintCommands(text) {
     commands.push(["pnpm", ["run", "lint", "--only=scripts", "--threads=1"]]);
   }
   if (part.types) {
-    commands.push(testTypesCommand(TYPES_MS));
+    commands.push(testTypesCommand(TYPES_MS, part.types));
   }
   return commands;
 }
 
 // Under tsx, because the plan reads upstream's graph registry and file listing, which are TypeScript.
-function testTypesCommand(timeoutMs) {
-  return ["node", ["--import", "tsx", TEST_TYPES_SCRIPT], { timeoutMs }];
+function testTypesCommand(timeoutMs, slice) {
+  const sliced = slice && slice.n > 1 ? ["--slice", slice.k + "/" + slice.n] : [];
+  return ["node", ["--import", "tsx", TEST_TYPES_SCRIPT, ...sliced], { timeoutMs }];
 }
 
 // The commands the lint step runs with no part set: upstream's lint, then the scoped test
@@ -345,6 +347,94 @@ export async function planTestTypes({
   }
   const graphs = testGraphs.filter((name) => reasons.has(name));
   return plan(graphs.length ? "changed" : "none", graphs, { reasons, unowned });
+}
+
+// ★ Which types slice checks each selected graph. The owner's rule: the types check never becomes
+// the gate's slowest job. Every slice plans the same selection and checks only its own share, so
+// the slices are one deterministic split of the selection, each graph in exactly one.
+//
+// The graphs whose test imports the typed runtime dist (distDependent, agents-root) take slice 1
+// alone whenever the change reaches them, because upstream's runner builds that dist, about 380 s
+// on the work host, before it checks any graph of the batch that holds one. Every other selected
+// graph goes, costliest first, to the least loaded of the remaining slices, or of all n when no
+// dist graph is selected, ties going to the lower slice and to upstream's order. A graph costs its
+// TYPES_GRAPH_SECONDS, divided by TYPES_CONCURRENCY unless upstream checks it one at a time
+// (serial: the root partitions). A slice that gets no graph checks nothing and says so.
+
+// Seconds each graph took in upstream's runner, cold compiler cache, 16-core work host, with every
+// graph selected. A graph missing here, as after a re-pin adds one, costs TYPES_GRAPH_DEFAULT.
+export const TYPES_GRAPH_SECONDS = {
+  "core-test-agents-root": 21,
+  "core-test-agents-other": 21,
+  "core-test-agents-tools": 21,
+  "core-test-gateway-root": 27,
+  "core-test-gateway-server": 26,
+  "core-test-gateway-other": 26,
+  "core-test-infra": 21,
+  "core-test-state-logging": 21,
+  "core-test-commands": 21,
+  "core-test-plugins-platform": 21,
+  "core-test-config-cli": 25,
+  "core-test-messaging": 20,
+  "core-test-services": 20,
+  "core-test-other": 21,
+  "core-test-ui-pages": 25,
+  "core-test-ui-e2e": 25,
+  "core-test-ui-other": 28,
+  "core-test-packages": 22,
+  "core-test-plugin-sdk": 27,
+  "core-test-commands-doctor": 28,
+  "core-test-cli-update": 23,
+  "core-test-gateway-methods": 31,
+  "core-test-ui-chat": 33,
+  "core-test-agents-sessions": 35,
+  "core-test-services-cron": 25,
+  "core-test-ui-app": 24,
+  "core-test-ui-components": 25,
+  "core-test-templates": 19,
+  "core-test-ui-e2e-chat": 25,
+  "extensions-test": 40,
+  "test-root-tooling": 27,
+  "test-root-scripts": 28,
+  "test-root-e2e": 25,
+  "test-root-other": 30,
+};
+export const TYPES_GRAPH_DEFAULT = 30;
+
+// All n slices of the selected graphs, each in upstream's order. graphs is the selection in
+// upstream's order; distDependent and serial name graphs as above; seconds overrides the table.
+export function sliceTestTypes(
+  graphs,
+  n,
+  { distDependent = [], serial = [], seconds = TYPES_GRAPH_SECONDS } = {},
+) {
+  if (!(Number.isInteger(n) && n >= 1)) {
+    throw new Error("types slices out of range: " + n);
+  }
+  const selected = [...new Set(graphs)];
+  const order = new Map(selected.map((name, i) => [name, i]));
+  const slices = Array.from({ length: n }, () => []);
+  const dist = n > 1 ? selected.filter((name) => distDependent.includes(name)) : [];
+  slices[0].push(...dist);
+  const open = dist.length ? slices.slice(1) : slices;
+  const loads = open.map(() => 0);
+  const cost = (name) =>
+    (Object.hasOwn(seconds, name) ? seconds[name] : TYPES_GRAPH_DEFAULT) /
+    (serial.includes(name) ? 1 : TYPES_CONCURRENCY);
+  const rest = selected
+    .filter((name) => !dist.includes(name))
+    .toSorted((a, b) => cost(b) - cost(a) || order.get(a) - order.get(b));
+  for (const name of rest) {
+    let best = 0;
+    for (let i = 1; i < open.length; i++) {
+      if (loads[i] < loads[best]) {
+        best = i;
+      }
+    }
+    open[best].push(name);
+    loads[best] += cost(name);
+  }
+  return slices.map((slice) => slice.toSorted((a, b) => order.get(a) - order.get(b)));
 }
 
 const MANIFEST_KEY = { lint: "lintParts", tests: "testParts" };

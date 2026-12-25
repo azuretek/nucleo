@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The lint gate's types part: type-checks only the test graphs a change can affect.
+// The lint gate's types parts: type-check only the test graphs a change can affect.
 //
 // ★ The owner's rule: the gate tests only what a change touches, and never upstream's whole suite.
 // The change is the diff from where HEAD left the base branch to the working tree: on a pull
@@ -9,11 +9,14 @@
 // everything the distro carries over the pin. planTestTypes in
 // gate-parts.mjs says which graphs that reaches, from upstream's own graph registry and file
 // listing, and upstream's own runner checks them. A change that reaches none exits 0 at once and
-// says which files it considered.
+// says which files it considered. With --slice k/n it checks only the k-th of n slices of that
+// selection, which sliceTestTypes in gate-parts.mjs deals; a slice that gets no graph exits 0 and
+// says so, so a part the change does not reach adds nothing to the gate.
 //
 // Run from the checkout root, under tsx: node --import tsx distro/scripts/test-types.mjs
 //   --base <ref>    compare against this ref instead of the base branch (also NUCLEO_TYPES_BASE)
 //   --diff <range>  plan the files of this range against the working tree, to try a branch's diff
+//   --slice <k/n>   check only the k-th of n slices of the selected graphs
 //   --plan          print the plan and check nothing
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
@@ -24,6 +27,7 @@ import {
   FORK_TYPE_TOOLING,
   importClosure,
   planTestTypes,
+  sliceTestTypes,
   TYPES_CONCURRENCY,
   UPSTREAM_TYPE_TOOLING_ENTRIES,
 } from "./gate-parts.mjs";
@@ -171,8 +175,23 @@ function run(args) {
   });
 }
 
+// The --slice k/n this run checks, or null for the whole selection.
+function sliceArg() {
+  const text = arg("--slice");
+  if (text === undefined) {
+    return null;
+  }
+  const m = /^(\d+)\/(\d+)$/.exec(text);
+  const slice = m && { k: Number(m[1]), n: Number(m[2]) };
+  if (!slice || !(slice.n >= 1 && slice.k >= 1 && slice.k <= slice.n)) {
+    throw new Error("--slice wants k/n with 1 <= k <= n, got " + JSON.stringify(text));
+  }
+  return slice;
+}
+
 async function main() {
   const started = Date.now();
+  const slice = sliceArg();
   const { paths, from } = changedPaths();
   if (paths && !paths.length) {
     say("no changed files, from " + from + "; no test graph applies");
@@ -213,21 +232,55 @@ async function main() {
     return 0;
   }
   say(
-    "checking " +
-      plan.graphs.length +
+    plan.graphs.length +
       " of " +
       testGraphs.length +
-      " test graphs (planned in " +
+      " test graphs apply (planned in " +
       planned +
       "s): " +
       plan.graphs.join(", "),
+  );
+  let mine = plan.graphs;
+  if (slice) {
+    const slices = sliceTestTypes(plan.graphs, slice.n, { distDependent, serial: [...roots] });
+    slices.forEach((members, i) => {
+      say(
+        "  slice " +
+          (i + 1) +
+          "/" +
+          slice.n +
+          (i + 1 === slice.k ? " (this part)" : "") +
+          ": " +
+          (members.length ? members.join(", ") : "none"),
+      );
+    });
+    mine = slices[slice.k - 1];
+    if (!mine.length) {
+      say(
+        "slice " +
+          slice.k +
+          "/" +
+          slice.n +
+          " gets none of the " +
+          plan.graphs.length +
+          " graphs; nothing to type-check here",
+      );
+      return 0;
+    }
+  }
+  say(
+    "checking " +
+      mine.length +
+      (slice ? " in slice " + slice.k + "/" + slice.n : "") +
+      ": " +
+      mine.join(", "),
   );
   if (process.argv.includes("--plan")) {
     return 0;
   }
   // Upstream checks a batch holding a root partition one graph at a time, so those run on their own.
-  const others = plan.graphs.filter((name) => !roots.has(name));
-  const rootGraphs = plan.graphs.filter((name) => roots.has(name));
+  const others = mine.filter((name) => !roots.has(name));
+  const rootGraphs = mine.filter((name) => roots.has(name));
   const runs = [];
   if (others.length) {
     runs.push([
