@@ -265,14 +265,27 @@ a.activity-current-work__child:hover .activity-current-work__child-name {
   padding: var(--space-3) 0;
 }
 
-/* Reserve feedback outside the scroll content so errors and retries never shift results. */
+/* Feedback keeps its box outside the scroll content but holds no gap open: errors and retries
+   arrive after first paint, so it floats over the results when there is something to say and
+   they never shift. */
 .activity-feed__feedback {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex: 0 0 var(--settings-control-height);
   min-height: var(--settings-control-height);
   align-items: center;
   gap: var(--space-2);
-  margin: 0 calc(var(--activity-inset) + var(--space-4));
+  margin: 0 calc(var(--activity-inset) + var(--space-4)) calc(-1 * var(--settings-control-height));
+  pointer-events: none;
+}
+
+.activity-feed__feedback:has(> span:not(:empty), > button) {
+  padding-inline: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  pointer-events: auto;
 }
 
 .activity-feed__feedback > span {
@@ -447,7 +460,7 @@ a.activity-current-work__child:hover .activity-current-work__child-name {
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-5) var(--activity-inset);
+  padding: 0 var(--activity-inset) var(--space-5);
 }
 
 .activity-feed__identity h2,
@@ -1067,7 +1080,7 @@ a.activity-current-work__child:hover .activity-current-work__child-name {
 
   .activity-feed__main {
     overflow: visible;
-    padding-block: var(--space-4);
+    padding-block: 0 var(--space-4);
   }
 
   .activity-feed__session {
@@ -1181,25 +1194,8 @@ a.activity-current-work__child:hover .activity-current-work__child-name {
 
   /* Live rows separate by spacing, not hairlines. */
 
-  /* Feedback keeps its reserved box but no longer holds a gap open: it floats over
-     the content when there is something to say, so results still never shift. */
   .activity-feed__feedback {
-    position: relative;
-    z-index: 1;
-    margin: 0 var(--activity-inset) calc(-1 * var(--settings-control-height));
-    pointer-events: none;
-  }
-
-  .activity-feed__feedback:has(> span:not(:empty), > button) {
-    padding-inline: var(--space-3);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--card);
-    pointer-events: auto;
-  }
-
-  .activity-feed__main {
-    padding-top: 0;
+    margin-inline: var(--activity-inset);
   }
 
   /* Rows: title, one meta line, recap, with Inspect run closing the last line. */
