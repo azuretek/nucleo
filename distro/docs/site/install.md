@@ -9,7 +9,27 @@ Núcleo runs as the `nucleo-gateway` container image. **nucleoctl** installs, ch
 
 ## 1. Get nucleoctl
 
-Download the binary for your platform from [nucleoctl's releases](https://github.com/azuretek/nucleoctl/releases) and check it against the release's `SHA256SUMS`:
+On Linux or macOS:
+
+```
+$ curl -fsSL https://nucleo.azuretek.com/install.sh | sh -s -- --channel dev
+```
+
+On Windows, in PowerShell:
+
+```
+> & ([scriptblock]::Create((irm https://nucleo.azuretek.com/install.ps1))) -Channel dev
+```
+
+Or with Homebrew, on macOS or Linux:
+
+```
+$ brew install azuretek/nucleo/nucleoctl-dev
+```
+
+The scripts pick the binary for your platform from [nucleoctl's releases](https://github.com/azuretek/nucleoctl/releases), check it against the release's `SHA256SUMS` and install it without root: to `~/.local/bin` on Linux and macOS, and to `%LOCALAPPDATA%\nucleoctl\bin` on Windows, which is added to your user PATH. Every release so far is a dev build, so name the dev channel; `--version <tag>` installs one release exactly. Later, `nucleoctl self-update` follows the same channel. With Homebrew, `nucleoctl-dev` follows the dev channel and `nucleoctl` the stable one from the first stable release, and `brew upgrade` updates it.
+
+To do it by hand, download the binary for your platform from the releases and check it against `SHA256SUMS`:
 
 | Platform             | File                                    |
 | -------------------- | --------------------------------------- |
@@ -25,8 +45,6 @@ $ sha256sum -c SHA256SUMS --ignore-missing
 $ chmod +x nucleoctl-x86_64-unknown-linux-musl
 $ mv nucleoctl-x86_64-unknown-linux-musl ~/.local/bin/nucleoctl
 ```
-
-Later, `nucleoctl self-update` moves it to its newest release, checked the same way.
 
 The gateway image is Linux only, so on macOS and Windows it runs under Docker Desktop.
 
