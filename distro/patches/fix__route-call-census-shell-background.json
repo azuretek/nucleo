@@ -5,8 +5,9 @@
   "issue": 260,
   "runner": "repo",
   "subject": "count a route's first screen before the shell's held reads go out",
-  "featureOrFix": "the route call census reads the connection and the router through window.openclawControlUi, which the Control UI loads lazily on its first read, so on a busy host a warm screen drawn from cache could release the shell's held background reads (session groups, automations, update status, approvals) before the census could see it drawn, and the census blamed those reads on the route; the census now has the mock Gateway hold its connect answer until the automation contract is installed, so nothing the first screen waits on happens before the census can observe it, on every route, cold and warm, and a census case delivers the contract's chunk 500 ms late and still finds only the declared calls",
+  "featureOrFix": "the route call census reads the connection and the router through window.openclawControlUi, which the Control UI loads lazily on its first read, so on a busy host a warm screen drawn from cache could release the shell's held background reads (session groups, automations, update status, approvals) before the census could see it drawn, and the census blamed those reads on the route; the census now has the mock Gateway hold its connect answer until the automation contract is installed, so nothing a first screen waits on happens before the census can observe it, on every route, cold and warm, and a census case delivers the contract's chunk 500 ms late and still finds only the declared calls; a Memory page that mounts before hello now reads Dreaming support once, keeping the probe the config owner started for the same connection and plugin publication instead of starting a second identical config.schema.lookup",
   "tests": [
-    "ui/src/e2e/route-call-budgets.e2e.test.ts"
+    "ui/src/e2e/route-call-budgets.e2e.test.ts",
+    "ui/src/pages/config/memory-page.test.ts"
   ]
 }

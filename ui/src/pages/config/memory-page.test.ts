@@ -635,6 +635,22 @@ it("makes a previously unsupported Dreaming schema unknown while a fresh probe i
   }
 });
 
+it("probes Dreaming support once when the config owner hears the connection first", async () => {
+  const { element, lookupSchemaPath, setPhase } = createPage(
+    { runtimeConfigFollowsGateway: true },
+    false,
+  );
+  setPhase("disconnected");
+  mountMemoryPage(element);
+  flush();
+  expect(lookupSchemaPath).not.toHaveBeenCalled();
+
+  setPhase("connected");
+  await waitForSolid(() => expect(lookupSchemaPath).toHaveBeenCalledTimes(1));
+  flush();
+  expect(lookupSchemaPath).toHaveBeenCalledTimes(1);
+});
+
 it.each(["reconnect", "plugin publication"])(
   "re-probes after %s and drops the abandoned capability result",
   async (change) => {
