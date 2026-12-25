@@ -101,7 +101,7 @@ describe("session activity semantics", () => {
   });
 
   it("shows denied person activity without a misleading empty timeline", () => {
-    const filters = { personId: "online", query: "", time: "all" as const };
+    const filters = { personId: "online", query: "", time: "all" as const, kind: "all" as const };
     show({ filters, rows: [row("agent:main:private-timeline", { id: "online" }, 100)] });
     expect(find('[data-activity-session="agent:main:private-timeline"]')).not.toBeNull();
     const message =
@@ -143,7 +143,7 @@ describe("session activity semantics", () => {
         buckets[10] = 35;
         buckets[24] = 3;
       }
-      const input = props({ filters: { personId: null, query: "", time } });
+      const input = props({ filters: { personId: null, query: "", time, kind: "all" } });
       Object.assign(input.result!, {
         peopleIncomplete: incomplete,
         activityPulse: {
@@ -388,7 +388,7 @@ describe("session activity people filter", () => {
     const privateId = "private-login@example.test";
     const opaqueId = "0123456789abcdef";
     const input = props({
-      filters: { personId: privateId, query: "", time: "7d" },
+      filters: { personId: privateId, query: "", time: "7d", kind: "all" },
       rows: [
         row("Unresolved session", { id: privateId }, 1),
         row("Shared owner session", { id: GATEWAY_OWNER_PROFILE_ID }, 2),
@@ -453,7 +453,7 @@ describe("session activity people filter", () => {
       ],
     };
     const input = props({
-      filters: { personId: "online", query: "", time: "7d" },
+      filters: { personId: "online", query: "", time: "7d", kind: "all" },
       rows: ["first", "second", "unwatched"].map((name, index) =>
         row("agent:main:" + name, { id: "online" }, (index + 1) * 10),
       ),
@@ -506,7 +506,7 @@ describe("session activity people filter", () => {
   it("requires exact case when resolving a selected server profile facet", () => {
     const personId = "Offline";
     const input = props({
-      filters: { personId, query: "", time: "7d" },
+      filters: { personId, query: "", time: "7d", kind: "all" },
       rows: [
         row("Visible session", { id: personId, label: "Row actor" }, 10, {
           participants: [{ identity: { type: "profile", id: personId }, label: "Preview actor" }],
@@ -527,7 +527,7 @@ describe("session activity people filter", () => {
 
   it("never joins raw presence into an online profile Activity page", () => {
     const input = props({
-      filters: { personId: "online", query: "", time: "7d" },
+      filters: { personId: "online", query: "", time: "7d", kind: "all" },
       rows: [row("raw-watch", { id: "online" }, 10)],
       presenceViewers: [
         profile("online", { name: "Profile person", entries: [{ host: "Profile device", ts: 1 }] }),
@@ -551,7 +551,7 @@ describe("session activity people filter", () => {
   it("selecting Everyone clears the person while preserving the other filters", () => {
     const onFiltersChange = vi.fn();
     show({
-      filters: { personId: "online", query: "release", time: "30d" },
+      filters: { personId: "online", query: "release", time: "30d", kind: "all" },
       rows: [row("Release session", { id: "online", label: "Online person" }, Date.now())],
       onFiltersChange,
     });
@@ -602,9 +602,11 @@ describe("session activity automation grouping", () => {
     expect(all("[data-activity-session]")).toHaveLength(2);
 
     for (const filteredProps of [
-      { filters: { personId: null, query: "Automation", time: "7d" as const } },
       {
-        filters: { personId: "owner", query: "", time: "7d" as const },
+        filters: { personId: null, query: "Automation", time: "7d" as const, kind: "all" as const },
+      },
+      {
+        filters: { personId: "owner", query: "", time: "7d" as const, kind: "all" as const },
         presenceViewers: [profile("owner", { name: "Owner" })],
       },
     ]) {
