@@ -19,6 +19,13 @@
 //   extensions[:k/n]  upstream's plugin oxlint Programs, or the k-th of n stripes
 //   rest              upstream's lint without those: the Control UI i18n check, the scripts
 //                     oxlint Program and stylelint
+//   types[:k/n]       upstream's core test type-check graphs (tsgo:core:test), or the k-th of n
+//                     stripes, with the flags upstream's hosted test-types jobs pass
+//   typesother        the other graphs of upstream's check:test-types: the plugin test graph
+//                     (tsgo:extensions:test) and the root test graphs (tsgo:test:root)
+//
+// With no part set, as on the assembly host, the lint step runs upstream's lint and then its
+// check:test-types, each in one process.
 //
 // Usage: node scripts/gate-parts.mjs --matrix <lint|tests>   print the parts as JSON, or exit 1
 import { existsSync, readFileSync } from "node:fs";
@@ -27,8 +34,14 @@ import { fileURLToPath } from "node:url";
 
 const KINDS = {
   tests: { sliced: ["vitest", "repo"], whole: ["node", "e2e"] },
-  lint: { sliced: ["core", "extensions"], whole: ["rest"] },
+  lint: { sliced: ["core", "extensions", "types"], whole: ["rest", "typesother"] },
 };
+
+// ★ Bounded per command. A type-check command that hangs would otherwise hold its job until the
+// workflow's own job limit, with no line saying which command it was. The slower part, types:1/2,
+// took 8.5 minutes on a 16-core work host, 6.5 of them the typed runtime dist build its agents-root
+// graph needs first; the bound leaves room for a slower hosted runner.
+export const TYPES_MS = 30 * 60 * 1000;
 
 // Returns one key per selector of the step: a whole kind is true or false, a sliced kind is null
 // (not in this part) or { k, n }.
@@ -125,8 +138,8 @@ export function checkParts(step, parts) {
   return errors;
 }
 
-// The commands one lint part runs, in order, as [bin, args]. Upstream's own shard runner does the
-// striping, with the flags upstream's CI passes on hosted runners.
+// The commands one lint part runs, in order, as [bin, args] or [bin, args, { timeoutMs }]. Upstream's
+// own shard runners do the striping, with the flags upstream's CI passes on hosted runners.
 export function lintCommands(text) {
   const part = parsePart("lint", text);
   const shards = ["--import", "tsx", "scripts/run-oxlint-shards.mts"];
@@ -157,7 +170,32 @@ export function lintCommands(text) {
   if (part.rest) {
     commands.push(["pnpm", ["run", "lint", "--only=scripts", "--threads=1"]]);
   }
+  if (part.types) {
+    commands.push([
+      "node",
+      [
+        "scripts/run-tsgo-core-test-shards.mjs",
+        "--stripe",
+        part.types.k + "/" + part.types.n,
+        "--concurrency",
+        "2",
+      ],
+      { timeoutMs: TYPES_MS },
+    ]);
+  }
+  if (part.typesother) {
+    commands.push(["pnpm", ["run", "tsgo:extensions:test"], { timeoutMs: TYPES_MS }]);
+    commands.push(["pnpm", ["run", "tsgo:test:root"], { timeoutMs: TYPES_MS }]);
+  }
   return commands;
+}
+
+// The commands the lint step runs with no part set: upstream's lint, then its test type-check.
+export function wholeLintCommands() {
+  return [
+    ["pnpm", ["run", "lint"]],
+    ["pnpm", ["run", "check:test-types"], { timeoutMs: 4 * TYPES_MS }],
+  ];
 }
 
 const MANIFEST_KEY = { lint: "lintParts", tests: "testParts" };

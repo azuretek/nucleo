@@ -19,7 +19,7 @@ import {
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nextDevBuildNumber, tagNamesFromLsRemote } from "./build-number.mjs";
-import { lintCommands } from "./gate-parts.mjs";
+import { lintCommands, wholeLintCommands } from "./gate-parts.mjs";
 import { failureReport, failureSummary, workflowCommands } from "./gate-report.mjs";
 import { loadManifest, patchesAtCommit, repinBranchName } from "./manifest.mjs";
 import { patchSection, previousReleaseTag } from "./release-notes.mjs";
@@ -348,8 +348,9 @@ function gate() {
   // A CI job running one part of the lint step names it; see gate-parts.mjs.
   const lintPart = process.env.NUCLEO_LINT_PART || "";
   for (const step of steps) {
-    // 'tests' runs every carried patch's own tests; every other step is a pnpm script, and a lint
-    // part runs its share of upstream's lint through upstream's own shard runner.
+    // 'tests' runs every carried patch's own tests; 'lint' runs upstream's lint and its test
+    // type-check, and a lint part runs its share of them through upstream's own shard runners;
+    // any other step is a pnpm script.
     let commands;
     try {
       commands =
@@ -363,15 +364,17 @@ function gate() {
                 ],
               ],
             ]
-          : step === "lint" && lintPart
-            ? lintCommands(lintPart)
+          : step === "lint"
+            ? lintPart
+              ? lintCommands(lintPart)
+              : wholeLintCommands()
             : [["pnpm", ["run", step]]];
     } catch (error) {
       log(error.message);
       process.exit(2);
     }
     log(
-      `gate: ${step === "tests" ? "our patch tests" : step === "lint" && lintPart ? "lint part " + lintPart : "pnpm run " + step}`,
+      `gate: ${step === "tests" ? "our patch tests" : step === "lint" ? (lintPart ? "lint part " + lintPart : "lint and test types") : "pnpm run " + step}`,
     );
     const stepFile = file.replace(/\.log$/, "-" + step + ".log");
     event("gate step " + step + " start log=" + stepFile);
@@ -381,7 +384,7 @@ function gate() {
     // with no exit code (rc=null), which read as a red with no failing test.
     // Every command of a part runs, so a red part names every reason; the first red one decides.
     let r;
-    for (const [bin, args] of commands) {
+    for (const [bin, args, { timeoutMs } = {}] of commands) {
       const fd = openSync(stepFile, "a");
       let one;
       try {
@@ -391,7 +394,20 @@ function gate() {
           cwd: MANIFEST.checkout,
           env,
           stdio: ["ignore", fd, fd],
+          ...(timeoutMs ? { timeout: timeoutMs } : {}),
         });
+        // A bounded command that runs out of time names its bound, not only the signal.
+        if (timeoutMs && one.error && one.error.code === "ETIMEDOUT") {
+          const note =
+            bin +
+            " " +
+            args.join(" ") +
+            " timed out after " +
+            Math.round(timeoutMs / 60000) +
+            " minutes";
+          writeSync(fd, "\n" + note + "\n");
+          log("  " + note);
+        }
         if (commands.length > 1) {
           const took = Math.round((Date.now() - commandStarted) / 1000);
           writeSync(fd, "\n$ rc=" + one.status + " in " + took + "s\n");

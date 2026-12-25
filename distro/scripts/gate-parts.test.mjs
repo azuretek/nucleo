@@ -5,7 +5,14 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkParts, lintCommands, parsePart, sliceFiles } from "./gate-parts.mjs";
+import {
+  checkParts,
+  lintCommands,
+  parsePart,
+  sliceFiles,
+  TYPES_MS,
+  wholeLintCommands,
+} from "./gate-parts.mjs";
 
 const cli = fileURLToPath(new URL("./gate-parts.mjs", import.meta.url));
 
@@ -18,8 +25,17 @@ test("a part names its selectors and refuses anything else", () => {
   });
   assert.deepEqual(parsePart("lint", "core:2/5,rest"), {
     rest: true,
+    typesother: false,
     core: { k: 2, n: 5 },
     extensions: null,
+    types: null,
+  });
+  assert.deepEqual(parsePart("lint", "types:3/4,typesother"), {
+    rest: false,
+    typesother: true,
+    core: null,
+    extensions: null,
+    types: { k: 3, n: 4 },
   });
   const bad = [
     ["tests", "lint"],
@@ -31,6 +47,8 @@ test("a part names its selectors and refuses anything else", () => {
     ["tests", "core:1/5"],
     ["lint", "node"],
     ["lint", "rest:1/2"],
+    ["lint", "typesother:1/2"],
+    ["lint", "types:5/4"],
     ["build", "core"],
   ];
   for (const [step, text] of bad) {
@@ -52,13 +70,14 @@ test("a part list that leaves work out or runs it twice is refused", () => {
   assert.deepEqual(checkParts("tests", ["node,vitest,repo,e2e"]), []);
   assert.deepEqual(
     checkParts("lint", [
-      "core:1/2,extensions:1/3",
+      "core:1/2,extensions:1/3,types:1/2",
       "core:2/2,extensions:2/3",
       "extensions:3/3,rest",
+      "types:2/2,typesother",
     ]),
     [],
   );
-  assert.deepEqual(checkParts("lint", ["core,extensions,rest"]), []);
+  assert.deepEqual(checkParts("lint", ["core,extensions,rest,types,typesother"]), []);
   const cases = [
     ["tests", ["vitest:1/2", "repo", "e2e", "node"], /vitest slices must be 1..2 once each/],
     ["tests", ["vitest", "vitest", "repo", "e2e", "node"], /vitest slices must be 1..1 once each/],
@@ -73,10 +92,21 @@ test("a part list that leaves work out or runs it twice is refused", () => {
     ["tests", [], /non-empty/],
     [
       "lint",
-      ["core:1/5", "core:2/5", "core:3/5", "core:4/5", "extensions,rest"],
+      ["core:1/5", "core:2/5", "core:3/5", "core:4/5", "extensions,rest,types,typesother"],
       /core slices must be 1..5 once each, found 1,2,3,4/,
     ],
     ["lint", ["core", "extensions"], /rest must be in exactly one part, found 0/],
+    ["lint", ["core,extensions,rest,typesother"], /types must be split one way, found none/],
+    [
+      "lint",
+      ["core,extensions,rest,types:1/2,typesother", "types:2/2,typesother"],
+      /typesother must be in exactly one part, found 2/,
+    ],
+    [
+      "lint",
+      ["core,extensions,rest,types:1/2", "types:1/2,typesother"],
+      /types slices must be 1..2/,
+    ],
     ["lint", undefined, /non-empty/],
   ];
   for (const [step, parts, why] of cases) {
@@ -96,6 +126,38 @@ test("a lint part runs its share through upstream's shard runner with upstream's
   ]);
 });
 
+test("a types part runs upstream's test type-check stripes, bounded, with upstream's hosted flags", () => {
+  const bound = { timeoutMs: TYPES_MS };
+  const stripes = "scripts/run-tsgo-core-test-shards.mjs";
+  assert.deepEqual(lintCommands("types:2/3"), [
+    ["node", [stripes, "--stripe", "2/3", "--concurrency", "2"], bound],
+  ]);
+  assert.deepEqual(lintCommands("types:3/3,typesother"), [
+    ["node", [stripes, "--stripe", "3/3", "--concurrency", "2"], bound],
+    ["pnpm", ["run", "tsgo:extensions:test"], bound],
+    ["pnpm", ["run", "tsgo:test:root"], bound],
+  ]);
+  // The assembly host runs the whole step: upstream's lint, then its aggregate test type-check.
+  const whole = wholeLintCommands();
+  assert.deepEqual(
+    whole.map(([bin, args]) => [bin, args]),
+    [
+      ["pnpm", ["run", "lint"]],
+      ["pnpm", ["run", "check:test-types"]],
+    ],
+  );
+  assert.ok(whole[1][2].timeoutMs >= TYPES_MS);
+});
+
+test("only the rest part matches the workflow's once-only checks", () => {
+  // distro.yml runs the manifest, publish-scan and tooling checks where the part contains 'rest'.
+  const selectors = Object.keys(parsePart("lint", "rest"));
+  assert.deepEqual(
+    selectors.filter((kind) => kind.includes("rest")),
+    ["rest"],
+  );
+});
+
 test("the matrix comes from the manifest and an incomplete list fails the workflow", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-parts-matrix-"));
   try {
@@ -107,7 +169,7 @@ test("the matrix comes from the manifest and an incomplete list fails the workfl
       manifest,
       JSON.stringify({
         testParts: ["node,vitest", "repo:1/2", "repo:2/2", "e2e"],
-        lintParts: ["core,extensions:1/2", "extensions:2/2,rest"],
+        lintParts: ["core,extensions:1/2,types", "extensions:2/2,rest,typesother"],
       }),
     );
     const ok = matrix("tests");
@@ -115,7 +177,10 @@ test("the matrix comes from the manifest and an incomplete list fails the workfl
     assert.deepEqual(JSON.parse(ok.stdout), ["node,vitest", "repo:1/2", "repo:2/2", "e2e"]);
     const lint = matrix("lint");
     assert.equal(lint.status, 0, lint.stderr);
-    assert.deepEqual(JSON.parse(lint.stdout), ["core,extensions:1/2", "extensions:2/2,rest"]);
+    assert.deepEqual(JSON.parse(lint.stdout), [
+      "core,extensions:1/2,types",
+      "extensions:2/2,rest,typesother",
+    ]);
     fs.writeFileSync(
       manifest,
       JSON.stringify({ testParts: ["node,vitest", "repo:1/2", "e2e"], lintParts: ["core,rest"] }),
@@ -210,7 +275,7 @@ test("the lint gate step runs a part's commands, every one of them, and goes red
     const shards = "node --import tsx scripts/run-oxlint-shards.mts";
     const whole = run(undefined);
     assert.equal(whole.status, 0, whole.stdout + whole.stderr);
-    assert.deepEqual(runs(), ["pnpm run lint"]);
+    assert.deepEqual(runs(), ["pnpm run lint", "pnpm run check:test-types"]);
     const core = run("core:2/5,extensions:2/6");
     assert.equal(core.status, 0, core.stdout + core.stderr);
     assert.match(core.stdout, /gate: lint part core:2\/5,extensions:2\/6/);
@@ -224,6 +289,20 @@ test("the lint gate step runs a part's commands, every one of them, and goes red
       shards + " --only=extensions --extension-stripe=6/6 --threads=1",
       "pnpm run lint --only=scripts --threads=1",
     ]);
+    const types = run("types:2/3,typesother");
+    assert.equal(types.status, 0, types.stdout + types.stderr);
+    assert.match(types.stdout, /gate: lint part types:2\/3,typesother/);
+    assert.deepEqual(runs(), [
+      "node scripts/run-tsgo-core-test-shards.mjs --stripe 2/3 --concurrency 2",
+      "pnpm run tsgo:extensions:test",
+      "pnpm run tsgo:test:root",
+    ]);
+    fs.writeFileSync(path.join(root, "fail"), "--stripe 1/3");
+    const redTypes = run("types:1/3,typesother");
+    assert.equal(redTypes.status, 1, redTypes.stdout + redTypes.stderr);
+    assert.match(redTypes.stdout, /lint FAILED/);
+    // Every command of the part still runs, so a red stripe never hides the graphs after it.
+    assert.equal(runs().length, 3);
     fs.writeFileSync(path.join(root, "fail"), "core-stripe");
     const red = run("core:1/5,extensions:1/6");
     assert.equal(red.status, 1, red.stdout + red.stderr);
