@@ -1,5 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import type { Page } from "playwright";
 import { expect, it } from "vitest";
 import { APP_ROUTE_IDS, pathForRoute, type RouteId } from "../app-route-paths.ts";
@@ -52,6 +53,12 @@ type FirstScreenCensus = {
  * drawn once the automation contract reports a connected Gateway and a committed
  * route, and the routed view holds content with no loading placeholder; a chat
  * route is drawn once its transcript shows.
+ *
+ * The automation contract loads lazily on its first read, and until it answers
+ * the census cannot see that a screen is drawn, while the app's own hold can
+ * already release the shell's background reads (#260). So the mock Gateway
+ * holds its connect answer until the contract is installed: nothing the first
+ * screen waits on happens before the census can observe it.
  */
 function recordFirstScreen(): void {
   const census = window as typeof window & { routeFirstScreen?: FirstScreenCensus };
@@ -93,9 +100,15 @@ function recordFirstScreen(): void {
     }
     return routeId;
   };
+  let observing = false;
   const check = () => {
     if (census.routeFirstScreen) {
       return;
+    }
+    // Reading the contract starts its load; answer connect once it can observe the connection.
+    if (!observing && window.openclawControlUi) {
+      observing = true;
+      (window as MockGatewayWindow).openclawControlUiE2eGateway?.setMethodDelay("connect", null);
     }
     const routeId = drawnRoute();
     if (!routeId) {
@@ -206,63 +219,96 @@ const CENSUS_ROUTE_IDS = APP_ROUTE_IDS.filter((routeId) => !UNMEASURED_ROUTES.ha
 
 const censusRows: Array<[string, number, number]> = [];
 
+const CENSUS_PAGE = { viewport: { width: 1280, height: 900 }, serviceWorkers: "block" } as const;
+
+/** Loads a route cold, then warm from the caches the cold load persisted, recording each first screen. */
+async function loadRoute(page: Page, routeId: RouteId) {
+  await installMockGateway(page, {
+    sessionKey,
+    awaitInitialRoster: false,
+    // Answered once the census can observe the connection (recordFirstScreen).
+    methodDelays: { connect: "forever" },
+    methodResponses: censusResponses,
+    sessions: [{ key: sessionKey, kind: "direct", label: "Census conversation", updatedAt: 1 }],
+    historyMessages: [
+      {
+        role: "assistant",
+        content: [{ type: "text", text: transcriptText }],
+        timestamp: 1,
+      },
+    ],
+  });
+  await page.addInitScript(recordFirstScreen);
+  await page.goto(routeUrl(routeId), { waitUntil: "domcontentloaded" });
+  const cold = await readFirstScreen(page);
+  // Backgrounding flushes the persisted caches a warm load reads.
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const warm = await readFirstScreen(page);
+  return { cold, warm };
+}
+
+function budgetViolations(routeId: RouteId, cold: FirstScreenCensus, warm: FirstScreenCensus) {
+  const declared = ROUTE_FIRST_SCREEN_CALLS[routeId];
+  const knownRepeats = ROUTE_KNOWN_REPEATED_CALLS[routeId];
+  return {
+    cold: routeCallBudgetViolations(declared, cold.calls, knownRepeats),
+    warm: routeCallBudgetViolations(declared, warm.calls, knownRepeats),
+  };
+}
+
+const NO_VIOLATIONS = {
+  cold: { undeclared: [], duplicates: [] },
+  warm: { undeclared: [], duplicates: [] },
+};
+
+/** How late the slow-contract case delivers the automation contract's chunk. */
+const LATE_CONTRACT_MS = 500;
+
 suite.define(() => {
   it.for(CENSUS_ROUTE_IDS)(
     "%s draws its first screen with only its declared Gateway calls, cold and warm",
     async (routeId) => {
-      await suite.withPage(
-        { viewport: { width: 1280, height: 900 }, serviceWorkers: "block" },
-        async ({ page }) => {
-          await installMockGateway(page, {
-            sessionKey,
-            awaitInitialRoster: false,
-            methodResponses: censusResponses,
-            sessions: [
-              { key: sessionKey, kind: "direct", label: "Census conversation", updatedAt: 1 },
-            ],
-            historyMessages: [
-              {
-                role: "assistant",
-                content: [{ type: "text", text: transcriptText }],
-                timestamp: 1,
-              },
-            ],
-          });
-          await page.addInitScript(recordFirstScreen);
-          await page.goto(routeUrl(routeId), { waitUntil: "domcontentloaded" });
-          const cold = await readFirstScreen(page);
-          // Backgrounding flushes the persisted caches a warm load reads.
-          await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
-          await page.reload({ waitUntil: "domcontentloaded" });
-          const warm = await readFirstScreen(page);
-          const declared = ROUTE_FIRST_SCREEN_CALLS[routeId];
-          const knownRepeats = ROUTE_KNOWN_REPEATED_CALLS[routeId];
-          censusRows.push([routeId, cold.calls.length, warm.calls.length]);
-          await writeFile(
-            path.join(suite.artifactDir, routeId + ".json"),
-            JSON.stringify(
-              { routeId, declared, cold: summarize(cold), warm: summarize(warm) },
-              null,
-              2,
-            ),
-          );
-          expect(
-            {
-              cold: routeCallBudgetViolations(declared, cold.calls, knownRepeats),
-              warm: routeCallBudgetViolations(declared, warm.calls, knownRepeats),
-            },
-            routeId +
-              " first screen made undeclared or repeated Gateway calls" +
-              splashGap("cold", cold) +
-              splashGap("warm", warm),
-          ).toEqual({
-            cold: { undeclared: [], duplicates: [] },
-            warm: { undeclared: [], duplicates: [] },
-          });
-        },
-      );
+      await suite.withPage(CENSUS_PAGE, async ({ page }) => {
+        const { cold, warm } = await loadRoute(page, routeId);
+        censusRows.push([routeId, cold.calls.length, warm.calls.length]);
+        const declared = ROUTE_FIRST_SCREEN_CALLS[routeId];
+        await writeFile(
+          path.join(suite.artifactDir, routeId + ".json"),
+          JSON.stringify(
+            { routeId, declared, cold: summarize(cold), warm: summarize(warm) },
+            null,
+            2,
+          ),
+        );
+        expect(
+          budgetViolations(routeId, cold, warm),
+          routeId +
+            " first screen made undeclared or repeated Gateway calls" +
+            splashGap("cold", cold) +
+            splashGap("warm", warm),
+        ).toEqual(NO_VIOLATIONS);
+      });
     },
   );
+
+  // The automation contract arrives as its own chunk, and a busy host can deliver it after a
+  // warm screen has drawn from cache. The census must still count that screen before the
+  // shell's held background reads go out, however late the contract lands (#260).
+  it("counts a first screen drawn before the automation contract loads", async () => {
+    await suite.withPage(CENSUS_PAGE, async ({ page }) => {
+      let delayed = 0;
+      await page.route(/\/control-ui-readiness-solid-[^/]*\.js$/, async (route) => {
+        delayed += 1;
+        await delay(LATE_CONTRACT_MS);
+        await route.continue();
+      });
+      const { cold, warm } = await loadRoute(page, "sessions");
+      // Routing bypasses the HTTP cache, so the warm load fetched the contract late too.
+      expect(delayed).toBeGreaterThanOrEqual(2);
+      expect(budgetViolations("sessions", cold, warm)).toEqual(NO_VIOLATIONS);
+    });
+  });
 
   // One compact row per route carries the numbers into a CI log: [route, cold calls, warm calls].
   it("reports the census", async ({ annotate }) => {

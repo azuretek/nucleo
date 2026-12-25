@@ -1367,6 +1367,8 @@ const startupEnglish = {
   // The Notifications loader renders before its diagnostics catalog loads.
   attention: {
     issues: "Notifications",
+    // The in-app banner for an alert about a session other than the one on screen.
+    bannerOpen: "Open",
   },
   standingGrants: {},
   approvalHistory: {},
@@ -1652,6 +1654,7 @@ const startupEnglish = {
       copyAsMarkdown: "Copy as markdown",
       dismissError: "Dismiss error",
       scrollToLatest: "Scroll to latest",
+      newReply: "New reply",
       skipToComposer: "Skip to message composer",
     },
     markdown: {

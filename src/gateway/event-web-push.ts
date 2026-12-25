@@ -19,7 +19,14 @@ import {
   type WebPushSendResult,
 } from "../infra/push-web.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
+import {
+  attentionInterruption,
+  attentionItem,
+  attentionSkipReason,
+  attentionThread,
+} from "../shared/attention-rules.js";
 import { readUserProfileAliasRevision } from "../state/user-profile-events.js";
+import { deviceAttention } from "./attention-presence.js";
 import { resolveControlUiWebPushUrl } from "./control-ui-shared.js";
 import {
   currentNotificationRecipientProfileId,
@@ -36,6 +43,7 @@ import {
   type NotificationIntent,
 } from "./notification-intent.js";
 import { notificationTargetSkipReason } from "./notification-target-gate.js";
+import type { GatewayClient } from "./server-methods/client-types.js";
 import type { SessionRowProjection } from "./session-row-projection.js";
 import type { SessionViewerPresenceDeclarations } from "./session-viewer-presence.js";
 import {
@@ -87,11 +95,18 @@ export function readNotificationSessionLabel(
   );
 }
 
-/** Sends event intents to offline browsers without expanding live session visibility. */
+/**
+ * Sends event intents to offline browsers without expanding live session visibility. With
+ * `listClients`, a browser whose page reports the session it shows is decided by the shared
+ * attention rules: skipped as `viewing` while it shows the alert's session, and as `present`
+ * while it is in front on anything else, where its Control UI shows an in-app banner instead.
+ * A browser whose page reports no session is sent as before.
+ */
 export function createWebPushNotificationDestination(
   getRuntimeConfig: () => OpenClawConfig,
   viewers?: Pick<SessionViewerPresenceDeclarations, "isViewedOnDevice">,
   getSessionRowProjection?: () => Pick<SessionRowProjection, "readCapabilityEntry"> | undefined,
+  listClients?: () => Iterable<GatewayClient>,
 ): NotificationDestination {
   const limitPreparation = pLimit(EVENT_PUSH_PREPARATION_CONCURRENCY);
   const knownPreferences = new WeakMap<
@@ -166,9 +181,23 @@ export function createWebPushNotificationDestination(
         const isViewed = (subscription: BoundWebPushSubscription) =>
           viewedSessionKey !== undefined &&
           viewers?.isViewedOnDevice(subscription.deviceId, viewedSessionKey) === true;
+        const item = attentionItem(intent);
+        const lookingAt = (subscription: BoundWebPushSubscription) =>
+          listClients
+            ? attentionSkipReason(
+                deviceAttention(listClients(), subscription.deviceId, item, {
+                  sessionReportsOnly: true,
+                }),
+              )
+            : undefined;
         const eventBindings = await getWebPushEventBindings((subscription) => {
           if (isViewed(subscription)) {
             skip(subscription, "present");
+            return false;
+          }
+          const looking = lookingAt(subscription);
+          if (looking) {
+            skip(subscription, looking);
             return false;
           }
           const known = knownPreferences.get(subscription);
@@ -274,6 +303,11 @@ export function createWebPushNotificationDestination(
                   skip(target.subscription, "present");
                   continue;
                 }
+                const looking = lookingAt(target.subscription);
+                if (looking) {
+                  skip(target.subscription, looking);
+                  continue;
+                }
                 if (preferences.detailLevel !== "private") {
                   sessionLabel ??= {
                     value: readNotificationSessionLabel(
@@ -360,6 +394,8 @@ export function createWebPushNotificationDestination(
                           tag: intent.tag,
                           renotify: false,
                           url: group.url,
+                          thread: attentionThread(intent),
+                          interruption: attentionInterruption(intent.category),
                         },
                         deliveryOptions: {
                           TTL: EVENT_PUSH_TTL_SECONDS,

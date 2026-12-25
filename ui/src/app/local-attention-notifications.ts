@@ -1,9 +1,19 @@
-// Shows the Gateway's attention.notify events with the Notification API, for a client that
-// holds no push subscription, such as a desktop shell. The Gateway decides who is notified,
-// with Web Push's settings, scopes and session visibility; this page decides only whether its
-// own window already shows the source.
+// Shows the Gateway's attention.notify events. The Gateway decides who is notified, with Web Push's
+// settings, scopes and session visibility; this page decides how, by the shared attention rules
+// (src/shared/attention-rules.ts), from what it shows right now: nothing while it shows the alert's
+// session (the chat's "new reply" pill covers a reader scrolled up), an in-app banner while it is in
+// front on anything else, and a system notification with the Notification API while it is not in
+// front, for a client that holds no push subscription, such as a desktop shell. A notification
+// replaces the earlier one in its session's thread, and viewing a session closes its thread's
+// notifications, the service worker's Web Push ones included.
+import {
+  decideAttention,
+  type AttentionOutcome,
+  type AttentionPageView,
+} from "../../../src/shared/attention-rules.js";
 import { listen } from "../lib/reactive/listener.ts";
 import { areUiSessionKeysEquivalent } from "../lib/sessions/session-key.ts";
+import { readShownAttentionSession, type ShownAttentionSession } from "./attention-view.ts";
 import { resolveControlUiPaths } from "./browser.ts";
 import { isNativeMobileHost } from "./native-web-chrome.ts";
 import { webKitHostWindow } from "./native-webkit-bridge.ts";
@@ -20,6 +30,10 @@ export type AttentionNotifyPayload = {
   /** Control UI path without a leading slash, naming the exact approval, question or reply. */
   path: string;
   sessionKey?: string;
+  /** The session's thread: a later alert in it replaces this one, and viewing it clears it. */
+  thread?: string;
+  /** `time-sensitive` for approvals and questions, which block work. */
+  interruption?: "time-sensitive" | "active";
 };
 
 /**
@@ -52,6 +66,8 @@ export function readAttentionNotifyPayload(value: unknown): AttentionNotifyPaylo
     return null;
   }
   const sessionKey = text("sessionKey");
+  const thread = text("thread");
+  const interruption = text("interruption");
   return {
     category: text("category") ?? "",
     title,
@@ -59,6 +75,8 @@ export function readAttentionNotifyPayload(value: unknown): AttentionNotifyPaylo
     tag,
     path: path.replace(/^\/+/u, ""),
     ...(sessionKey ? { sessionKey } : {}),
+    ...(thread ? { thread } : {}),
+    ...(interruption === "time-sensitive" || interruption === "active" ? { interruption } : {}),
   };
 }
 
@@ -68,32 +86,47 @@ export type AttentionView = {
   focused: boolean;
   /** The session on screen, or null when the page shows something else. */
   sessionKey: string | null;
+  /** Whether that session's latest message is in view. */
+  atLatest: boolean;
 };
 
 /**
- * What this document shows now, read the same way for a local notification and for the visibility
- * this page reports to the Gateway (attention-presence.ts).
+ * What this document shows now, read the same way for a local notification and for the report
+ * this page sends the Gateway (attention-presence.ts): its visibility and focus, and the session
+ * its chat view shows (attention-view.ts).
  */
-export function readDocumentAttentionView(sessionKey: string | null): AttentionView {
+export function readDocumentAttentionView(
+  shown: ShownAttentionSession | null = readShownAttentionSession(),
+): AttentionView {
   return {
     hidden: document.visibilityState === "hidden",
     focused: document.hasFocus(),
-    sessionKey,
+    sessionKey: shown?.sessionKey ?? null,
+    atLatest: shown?.atLatest ?? true,
   };
 }
 
-/** Notify unless the focused, visible window is already showing the notification's session. */
-export function shouldShowAttentionNotification(
-  payload: AttentionNotifyPayload,
+/**
+ * The view as the shared rules read it. A phone app's page is in front whenever it is visible,
+ * since its web view does not reliably report focus; a window elsewhere must also be focused.
+ */
+export function attentionPageView(view: AttentionView): AttentionPageView {
+  return {
+    inFront: !view.hidden && (view.focused || isNativeMobileHost()),
+    sessionKey: view.sessionKey,
+    atLatest: view.atLatest,
+  };
+}
+
+/** How this page shows the alert, by the shared rules. */
+export function attentionOutcomeFor(
+  payload: Pick<AttentionNotifyPayload, "sessionKey">,
   view: AttentionView,
-): boolean {
-  if (view.hidden || !view.focused) {
-    return true;
-  }
-  return !(
-    payload.sessionKey &&
-    view.sessionKey &&
-    areUiSessionKeysEquivalent(payload.sessionKey, view.sessionKey)
+): AttentionOutcome {
+  return decideAttention(
+    attentionPageView(view),
+    payload.sessionKey ? { sessionKey: payload.sessionKey } : {},
+    areUiSessionKeysEquivalent,
   );
 }
 
@@ -133,28 +166,145 @@ export function openAttentionNotification(
   navigate(attentionNotificationUrl(payload.path));
 }
 
-export async function handleAttentionNotifyEvent(
-  value: unknown,
-  readView: () => AttentionView,
-): Promise<Notification | null> {
-  const payload = readAttentionNotifyPayload(value);
-  if (
-    !payload ||
-    !supportsLocalAttentionNotifications() ||
-    Notification.permission !== "granted" ||
-    !shouldShowAttentionNotification(payload, readView()) ||
-    (await hasPushSubscription())
-  ) {
-    return null;
+/**
+ * How this page shows and removes the in-app banner (attention-banner.ts). The app shell installs
+ * it, so the connection plan's import of this module never pulls in the toast host.
+ */
+export type AttentionBannerPresenter = {
+  show: (payload: AttentionNotifyPayload, thread: string, open: () => void) => void;
+  clear: (thread: string) => void;
+};
+
+let bannerPresenter: AttentionBannerPresenter | null = null;
+
+/** Installs the banner this page shows for rule 3; null removes it. */
+export function installAttentionBannerPresenter(presenter: AttentionBannerPresenter | null): void {
+  bannerPresenter = presenter;
+}
+
+/** This page's own system notifications, by thread, so a thread is replaced and cleared whole. */
+const shownByThread = new Map<string, Set<Notification>>();
+
+function threadOf(payload: AttentionNotifyPayload): string {
+  return payload.thread ?? payload.sessionKey ?? payload.category;
+}
+
+function showSystemNotification(
+  payload: AttentionNotifyPayload,
+  open: (payload: AttentionNotifyPayload) => void,
+): Notification {
+  const thread = threadOf(payload);
+  // One notification per thread: the new alert replaces the one before it.
+  for (const earlier of shownByThread.get(thread) ?? []) {
+    earlier.close();
   }
   const notification = new Notification(payload.title, {
     body: payload.body,
     tag: payload.tag,
     icon: appIconUrl(),
+    requireInteraction: payload.interruption === "time-sensitive",
   });
+  shownByThread.set(thread, new Set([notification]));
   listen(notification, "click", () => {
     notification.close();
-    openAttentionNotification(payload);
+    open(payload);
   });
+  listen(notification, "close", () => shownByThread.get(thread)?.delete(notification));
   return notification;
+}
+
+export type AttentionNotifyResult = {
+  outcome: AttentionOutcome;
+  /** The system notification shown, for the `system` outcome on a client that shows one. */
+  notification: Notification | null;
+};
+
+/** Shows an attention.notify event the way the shared rules say, or not at all. */
+export async function handleAttentionNotifyEvent(
+  value: unknown,
+  readView: () => AttentionView = () => readDocumentAttentionView(),
+  open: (payload: AttentionNotifyPayload) => void = (payload) => openAttentionNotification(payload),
+): Promise<AttentionNotifyResult | null> {
+  const payload = readAttentionNotifyPayload(value);
+  if (!payload) {
+    return null;
+  }
+  const outcome = attentionOutcomeFor(payload, readView());
+  if (outcome === "banner") {
+    bannerPresenter?.show(payload, threadOf(payload), () => open(payload));
+    return { outcome, notification: null };
+  }
+  if (
+    outcome !== "system" ||
+    !supportsLocalAttentionNotifications() ||
+    Notification.permission !== "granted" ||
+    (await hasPushSubscription())
+  ) {
+    return { outcome, notification: null };
+  }
+  return { outcome, notification: showSystemNotification(payload, open) };
+}
+
+/**
+ * Closes every notification of a session's thread, because the session is now viewed: this
+ * page's banners and system notifications, and the service worker's Web Push ones.
+ */
+export async function clearAttentionThread(thread: string): Promise<void> {
+  bannerPresenter?.clear(thread);
+  for (const [shownThread, notifications] of shownByThread) {
+    if (!areUiSessionKeysEquivalent(shownThread, thread)) {
+      continue;
+    }
+    for (const notification of notifications) {
+      notification.close();
+    }
+    shownByThread.delete(shownThread);
+  }
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    for (const shown of (await registration?.getNotifications()) ?? []) {
+      const data: unknown = shown.data;
+      if (
+        typeof data === "object" &&
+        data !== null &&
+        "thread" in data &&
+        typeof data.thread === "string" &&
+        areUiSessionKeysEquivalent(data.thread, thread)
+      ) {
+        shown.close();
+      }
+    }
+  } catch {
+    // A page without a service worker has nothing more to close.
+  }
+}
+
+/**
+ * Clears a session's thread whenever this page comes to show it in front: on a session change,
+ * and when the page returns to the front. Returns the stop.
+ */
+export function watchViewedAttentionThreads(
+  subscribe: (listener: () => void) => () => void,
+): () => void {
+  let cleared: string | null = null;
+  const check = () => {
+    const view = readDocumentAttentionView();
+    const viewed = attentionPageView(view).inFront ? view.sessionKey : null;
+    if (viewed && viewed !== cleared) {
+      void clearAttentionThread(viewed);
+    }
+    cleared = viewed;
+  };
+  const stops = [
+    subscribe(check),
+    listen(document, "visibilitychange", check),
+    listen(window, "focus", check),
+    listen(window, "blur", check),
+  ];
+  check();
+  return () => {
+    for (const stop of stops) {
+      stop();
+    }
+  };
 }

@@ -56,6 +56,8 @@ export function projectProgressCardRuntime(
     lastRunError: session?.lastRunError,
     childError,
     waitingOn: waitingNames.join(", ") || undefined,
+    backgroundProcesses: session?.backgroundProcessCount,
+    awaitingBackgroundProcess: session?.waitingForBackgroundProcess,
     children,
   };
 }

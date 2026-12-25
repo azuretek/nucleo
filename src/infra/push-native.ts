@@ -4,7 +4,8 @@
 // with AES-256-GCM under the phone's key, so the relay, Firebase, Apple and Google carry only the token,
 // the ticket and bytes they cannot read. The relay contract is a POST of `{ token, platform }` to
 // `/register` answering `{ ticket }`, and of `{ token, ticket, sealed }` to `/send`; 410 means the
-// phone is gone.
+// phone is gone. A clear notice adds `kind: "clear"` to the send, so a relay can deliver it as a
+// background push rather than an alert; it is sent only to a shell that accepts clears.
 import { createCipheriv, randomBytes } from "node:crypto";
 import path from "node:path";
 import { formatErrorMessage } from "@openclaw/normalization-core/error-coercion";
@@ -46,12 +47,21 @@ export type NativePushRegistration = {
   ticket: string;
   relayUrl: string;
   registeredAtMs: number;
+  /** Notices beyond an alert the shell handles; absent for a shell that handles alerts only. */
+  accepts?: NativePushNoticeKind[];
 };
 
+/** A notice other than an alert: `clear` removes a thread's delivered notifications. */
+export const NATIVE_PUSH_NOTICE_KINDS = ["clear"] as const;
+export type NativePushNoticeKind = (typeof NATIVE_PUSH_NOTICE_KINDS)[number];
+
+/** How strongly an alert may interrupt, by iOS's interruption level names. */
+export type NativePushInterruption = "time-sensitive" | "active";
+
 /**
- * What a phone opens and shows: plain copy, and the Control UI path a tap opens. `subtitle` is
- * optional and was added within version 1, so an app that does not read it still shows the
- * title and body.
+ * What a phone opens and shows: plain copy, and the Control UI path a tap opens. `subtitle`,
+ * `thread` and `interruption` are optional and were added within version 1, so an app that
+ * does not read them still shows the title and body.
  */
 export type NativePushNotice = {
   v: 1;
@@ -63,6 +73,24 @@ export type NativePushNotice = {
   tag: string;
   path: string;
   sessionKey?: string;
+  /**
+   * The alert's thread: its session key, or its category when it is about no one session. A new
+   * alert in a thread replaces the one shown before it, and a clear notice names the thread.
+   */
+  thread?: string;
+  /** `time-sensitive` for approvals and questions, which block work; `active` otherwise. */
+  interruption?: NativePushInterruption;
+};
+
+/**
+ * Removes a thread's delivered notifications, because its session is now viewed. It has no copy
+ * and is never shown; only a shell whose registration accepts `clear` is sent one, because an
+ * older shell cannot open a notice without a title and would show the relay's placeholder.
+ */
+export type NativePushClearNotice = {
+  v: 1;
+  kind: "clear";
+  thread: string;
 };
 
 export function isNativePushToken(value: string): boolean {
@@ -103,14 +131,24 @@ export function nativePushNotice(params: Omit<NativePushNotice, "v">): NativePus
     tag: params.tag,
     path: params.path,
     ...(params.sessionKey ? { sessionKey: params.sessionKey } : {}),
+    ...(params.thread ? { thread: params.thread } : {}),
+    ...(params.interruption ? { interruption: params.interruption } : {}),
   };
+}
+
+/** The notice that clears a thread's delivered notifications. */
+export function nativePushClearNotice(thread: string): NativePushClearNotice {
+  return { v: 1, kind: "clear", thread };
 }
 
 /**
  * The sealed form the phone opens with its key: base64url of a 12-byte nonce, the ciphertext and
  * the 16-byte tag, which is CryptoKit's combined AES-GCM form.
  */
-export function sealNativePushNotice(key: string, notice: NativePushNotice): string {
+export function sealNativePushNotice(
+  key: string,
+  notice: NativePushNotice | NativePushClearNotice,
+): string {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", Buffer.from(key, "base64url"), iv);
   const sealed = Buffer.concat([cipher.update(JSON.stringify(notice), "utf8"), cipher.final()]);
@@ -186,6 +224,8 @@ export type NativePushSendResult = "sent" | "gone" | "failed";
 export async function sendNativePushThroughRelay(params: {
   registration: Pick<NativePushRegistration, "relayUrl" | "token" | "ticket">;
   sealed: string;
+  /** A clear notice, which a relay may deliver as a background push. */
+  kind?: NativePushNoticeKind;
   fetchImpl?: NativePushRelayFetch;
 }): Promise<{ result: NativePushSendResult; status?: number; detail?: string }> {
   try {
@@ -196,6 +236,7 @@ export async function sendNativePushThroughRelay(params: {
         token: params.registration.token,
         ticket: params.registration.ticket,
         sealed: params.sealed,
+        ...(params.kind ? { kind: params.kind } : {}),
       },
       params.fetchImpl ?? fetch,
     );
@@ -227,7 +268,17 @@ function readRegistration(value: unknown): NativePushRegistration | undefined {
   if (!isRecord(value)) {
     return undefined;
   }
-  const { deviceId, userProfileId, platform, token, key, ticket, relayUrl, registeredAtMs } = value;
+  const {
+    deviceId,
+    userProfileId,
+    platform,
+    token,
+    key,
+    ticket,
+    relayUrl,
+    registeredAtMs,
+    accepts,
+  } = value;
   if (
     typeof deviceId !== "string" ||
     !deviceId ||
@@ -244,7 +295,20 @@ function readRegistration(value: unknown): NativePushRegistration | undefined {
   ) {
     return undefined;
   }
-  return { deviceId, userProfileId, platform, token, key, ticket, relayUrl, registeredAtMs };
+  const kinds = Array.isArray(accepts)
+    ? NATIVE_PUSH_NOTICE_KINDS.filter((kind) => accepts.includes(kind))
+    : [];
+  return {
+    deviceId,
+    userProfileId,
+    platform,
+    token,
+    key,
+    ticket,
+    relayUrl,
+    registeredAtMs,
+    ...(kinds.length > 0 ? { accepts: kinds } : {}),
+  };
 }
 
 async function readStore(baseDir?: string): Promise<Map<string, NativePushRegistration>> {

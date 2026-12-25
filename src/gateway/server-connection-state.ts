@@ -130,6 +130,7 @@ export function createGatewayConnectionState(params: {
             sessionViewers?.isViewedOnDevice(deviceId, sessionKey) === true,
         },
         () => sessionRowProjection,
+        () => clients,
       ),
       createLocalAttentionDestination({
         getRuntimeConfig: loadRuntimeConfig,

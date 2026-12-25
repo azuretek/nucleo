@@ -19,6 +19,7 @@ import type { HumanMentionNotification } from "./notification-intent.js";
 import { captureNotificationRunFacts } from "./notification-run-facts.js";
 import { invalidateOperatorRolePolicy } from "./operator-role-policy.js";
 import type { GatewayBroadcastOpts } from "./server-broadcast-types.js";
+import type { GatewayClient } from "./server-methods/client-types.js";
 import { GatewayClientRegistry } from "./server/client-registry.js";
 import type { GatewayWsClient } from "./server/ws-types.js";
 import {
@@ -718,6 +719,48 @@ describe("event Web Push classification", () => {
     },
   );
 
+  it("decides each browser by its page's session report, and sends one that reports none", async () => {
+    const devices = ["reader", "elsewhere", "hidden", "older"];
+    setSubscriptions(...devices.map((device) => makeSubscription(device)));
+    setPaired(...devices.map((device) => pairedOperator(device)));
+    const page = (deviceId: string, presence?: Record<string, unknown>) =>
+      ({
+        connId: `conn-${deviceId}`,
+        connect: { role: "operator", device: { id: deviceId } },
+        ...(presence ? { attentionPresence: { atMs: Date.now(), ...presence } } : {}),
+        lastInboundFrameAt: Date.now(),
+      }) as unknown as GatewayClient;
+    const clients = [
+      page("reader", { visible: true, sessionKey: "agent:research:thread.1", atLatest: false }),
+      page("elsewhere", { visible: true, sessionKey: "agent:research:other", atLatest: true }),
+      page("hidden", { visible: false, sessionKey: "agent:research:thread.1" }),
+      // An older page that reports only its visibility keeps today's behaviour.
+      page("older", { visible: true }),
+    ];
+    createEventWebPushDelivery(
+      () => ({}),
+      undefined,
+      undefined,
+      () => clients,
+    ).handleEvent(
+      "chat",
+      { state: "final", runId: "viewed-run", message: REPLY },
+      { ...researchContext, notificationRun: captureNotificationRunFacts("viewed-run") },
+    );
+    await authorityCompleted.promise;
+    await vi.waitFor(() => expect(mocks.send).toHaveBeenCalled());
+    const sent = mocks.send.mock.calls.flatMap(([call]) =>
+      call.subscriptions.map(({ deviceId }: BoundWebPushSubscription) => deviceId),
+    );
+    expect(sent.toSorted((left, right) => left.localeCompare(right))).toEqual(["hidden", "older"]);
+    expectSend({
+      payload: expect.objectContaining({
+        thread: "agent:research:thread.1",
+        interruption: "active",
+      }),
+    });
+  });
+
   it("does not treat injected transcript updates as agent completion", async () => {
     finishAgent(undefined, {
       runId: "inject-message-1",
@@ -1069,6 +1112,9 @@ describe("event Web Push classification", () => {
             tag: expect.stringMatching(/^openclaw-mention-[\w-]{43}$/u),
             renotify: false,
             url: "chat/research/thread%2E1#gatewayUrl=wss%3A%2F%2Fgateway.example.test%2Foperator",
+            // The thread names the session the URL already opens; the copy stays label-only.
+            thread: "agent:research:thread.1",
+            interruption: "active",
           },
         });
       },

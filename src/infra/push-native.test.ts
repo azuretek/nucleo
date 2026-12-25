@@ -10,6 +10,7 @@ import {
   deleteNativePushRegistration,
   isNativePushKey,
   listNativePushRegistrations,
+  nativePushClearNotice,
   nativePushNotice,
   registerNativePushWithRelay,
   resolveNativePushRelayUrl,
@@ -114,6 +115,39 @@ describe("sealing", () => {
     expect(nativePushNotice({ ...base, subtitle: "w".repeat(200) }).subtitle).toHaveLength(80);
   });
 
+  it("names the session's thread and how strongly it interrupts, within version 1", () => {
+    const base = {
+      category: "approval-requested",
+      title: "Taxes 2026",
+      body: "Approval needed",
+      tag: "openclaw-approval-appr-1",
+      path: "approve/appr-1",
+      sessionKey: "agent:research:taxes",
+    };
+    expect(
+      nativePushNotice({ ...base, thread: base.sessionKey, interruption: "time-sensitive" }),
+    ).toEqual({ v: 1, ...base, thread: base.sessionKey, interruption: "time-sensitive" });
+    // Without them the notice is exactly what an older shell has always opened.
+    expect(nativePushNotice(base)).toEqual({ v: 1, ...base });
+  });
+
+  it("seals a clear notice that carries no copy, only the thread to clear", () => {
+    const sealed = sealNativePushNotice(KEY, nativePushClearNotice("agent:research:taxes"));
+    const bytes = Buffer.from(sealed, "base64url");
+    const decipher = createDecipheriv(
+      "aes-256-gcm",
+      Buffer.from(KEY, "base64url"),
+      bytes.subarray(0, 12),
+    );
+    decipher.setAuthTag(bytes.subarray(-16));
+    const plain = Buffer.concat([decipher.update(bytes.subarray(12, -16)), decipher.final()]);
+    expect(JSON.parse(plain.toString("utf8"))).toEqual({
+      v: 1,
+      kind: "clear",
+      thread: "agent:research:taxes",
+    });
+  });
+
   it("bounds the copy so the sealed notice fits the relay's limit", () => {
     const notice = nativePushNotice({
       category: "agent-finished",
@@ -184,6 +218,22 @@ describe("relay calls", () => {
       }),
     ).resolves.toMatchObject({ result: "gone" });
   });
+
+  it("tells the relay a clear notice is one, so it can be sent as a background push", async () => {
+    const fetchImpl = relay(200, { ok: true });
+    await sendNativePushThroughRelay({
+      registration: registration(),
+      sealed: "c2VhbGVk",
+      kind: "clear",
+      fetchImpl,
+    });
+    expect(JSON.parse(fetchImpl.mock.calls[0]?.[1].body as string)).toEqual({
+      token: "token:abc",
+      ticket: "v1.ticket",
+      sealed: "c2VhbGVk",
+      kind: "clear",
+    });
+  });
 });
 
 describe("registration store", () => {
@@ -198,6 +248,18 @@ describe("registration store", () => {
     ]);
     const mode = (await stat(path.join(stateDir, "push", "native-registrations.json"))).mode;
     expect(mode & 0o077).toBe(0);
+  });
+
+  it("keeps the notices a shell accepts, and drops a kind this Gateway does not send", async () => {
+    await upsertNativePushRegistration(registration({ accepts: ["clear"] }), stateDir);
+    await expect(listNativePushRegistrations(stateDir)).resolves.toEqual([
+      registration({ accepts: ["clear"] }),
+    ]);
+    await upsertNativePushRegistration(
+      { ...registration(), accepts: ["dance"] as unknown as NativePushRegistration["accepts"] },
+      stateDir,
+    );
+    await expect(listNativePushRegistrations(stateDir)).resolves.toEqual([registration()]);
   });
 
   it("never lets a stale token remove a registration the phone has renewed", async () => {

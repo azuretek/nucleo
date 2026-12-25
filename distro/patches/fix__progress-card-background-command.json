@@ -1,0 +1,12 @@
+{
+  "branch": "fix/progress-card-background-command",
+  "carriedSince": "2026-12-24",
+  "pr": null,
+  "runner": "repo",
+  "subject": "say a background command is still running instead of no task running",
+  "featureOrFix": "the chat progress card (desktop Details and the mobile Details sheet) names the session's running background commands (\"1 background command running\", \"2 background commands running\") from the session row's backgroundProcessCount whenever the turn itself is not working, in place of \"No task running in this session\" and after any helper, delegated, outcome or queued label; an unfinished step and the mobile progress pill keep their spinner only while the Gateway marks the session waitingForBackgroundProcess, so a command the turn does not await leaves the step paused; the cached Details snapshot keeps both facts",
+  "tests": [
+    "ui/src/pages/chat/components/chat-activity-pills.test.tsx",
+    "ui/src/pages/chat/components/chat-details-arrival.test.tsx"
+  ]
+}
