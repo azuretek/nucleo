@@ -401,7 +401,7 @@ describe("personal navigation rail", () => {
       const originalLocation = window.location.href;
       onTestFinished(() => window.history.replaceState(null, "", originalLocation));
       const { sidebar, gateway } = await fixture({
-        sidebarEntries: ["route:cron", "portal:notes"],
+        sidebarEntries: ["route:dashboards", "portal:notes"],
       });
       const navigate = vi.fn();
       sidebar.onNavigate = navigate;
@@ -419,7 +419,7 @@ describe("personal navigation rail", () => {
         "/portals?portal=notes&view=expanded",
       );
       // A portal pin sits with the page pins, before the Pages ("more") control.
-      expect(railOrder(sidebar)).toEqual(["route:cron", "portal:notes", "more"]);
+      expect(railOrder(sidebar)).toEqual(["route:dashboards", "portal:notes", "more"]);
       link(sidebar, "portal:notes").click();
       expect(navigate).toHaveBeenCalledWith("portals", { search: "?portal=notes&view=expanded" });
       window.history.replaceState(null, "", "/portals?portal=notes&view=expanded");
@@ -436,20 +436,20 @@ describe("personal navigation rail", () => {
       );
       await sidebar.updateComplete;
       await removePin(sidebar);
-      expect(sidebar.sidebarEntries).toEqual(["route:cron"]);
+      expect(sidebar.sidebarEntries).toEqual(["route:dashboards"]);
       expect(rail(sidebar, "portal:notes")).toBeNull();
     },
   );
 
   it("orders portal pins among page pins by menu and drag, keeps the order, and re-pins at the end", async () => {
     const { sidebar, gateway } = await fixture({
-      sidebarEntries: ["route:cron", "route:plugins", "route:usage", "portal:notes"],
+      sidebarEntries: ["route:dashboards", "route:plugins", "route:usage", "portal:notes"],
     });
     await vi.dynamicImportSettled();
     gateway.publishEvent("portal.changed", { portals: [notesPortal] });
     await sidebar.updateComplete;
     expect(railOrder(sidebar)).toEqual([
-      "route:cron",
+      "route:dashboards",
       "route:plugins",
       "route:usage",
       "portal:notes",
@@ -465,13 +465,13 @@ describe("personal navigation rail", () => {
       await click(sidebar, '.sidebar-rail-pin-menu [data-value="before"]');
     }
     expect(sidebar.sidebarEntries).toEqual([
-      "route:cron",
+      "route:dashboards",
       "portal:notes",
       "route:plugins",
       "route:usage",
     ]);
     expect(railOrder(sidebar)).toEqual([
-      "route:cron",
+      "route:dashboards",
       "portal:notes",
       "route:plugins",
       "route:usage",
@@ -479,7 +479,7 @@ describe("personal navigation rail", () => {
     ]);
     // A built-in pin dragged past the portal pin lands after it.
     const transfer = createDataTransferStub();
-    drag(link(sidebar, "route:cron"), "dragstart", transfer);
+    drag(link(sidebar, "route:dashboards"), "dragstart", transfer);
     const target = rail(sidebar, "route:plugins")!;
     vi.spyOn(target, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 40, 40));
     drag(target, "dragover", transfer, 30);
@@ -488,7 +488,7 @@ describe("personal navigation rail", () => {
     expect(sidebar.sidebarEntries).toEqual([
       "portal:notes",
       "route:plugins",
-      "route:cron",
+      "route:dashboards",
       "route:usage",
     ]);
     // The order is the saved preference: a fresh rail draws the same order.
@@ -496,7 +496,7 @@ describe("personal navigation rail", () => {
     expect(railOrder(reloaded.sidebar)).toEqual([
       "portal:notes",
       "route:plugins",
-      "route:cron",
+      "route:dashboards",
       "route:usage",
       "more",
     ]);
@@ -520,7 +520,7 @@ describe("personal navigation rail", () => {
     await sidebar.updateComplete;
     expect(railOrder(sidebar)).toEqual([
       "route:plugins",
-      "route:cron",
+      "route:dashboards",
       "route:usage",
       "portal:notes",
       "more",

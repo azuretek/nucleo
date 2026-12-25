@@ -421,7 +421,7 @@ suite.define(() => {
           {
             key: controlUiBundledSettingsStorageKey(suite.server.baseUrl),
             gatewayUrl: controlUiBundledGatewayUrl(suite.server.baseUrl),
-            railShortcuts: ["route:cron", "route:sessions", "plugin:reports/reports"],
+            railShortcuts: ["route:dashboards", "route:sessions", "plugin:reports/reports"],
           },
         );
         await page.goto(controlUiSessionUrl(suite.server.baseUrl, groupedKey));

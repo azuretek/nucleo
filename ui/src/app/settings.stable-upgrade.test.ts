@@ -24,7 +24,7 @@ const stableSettings = {
   chatPersistCommentary: true,
   navWidth: 320,
   sidebarAgentsMode: "chip",
-  sidebarEntries: ["session:agent:main:saved", "route:cron"],
+  sidebarEntries: ["session:agent:main:saved", "route:dashboards"],
   pinnedAgentIds: ["research"],
   sessionsByGateway: {
     [scope]: { sessionKey: "agent:main:saved", lastActiveSessionKey: "agent:main:saved" },
@@ -76,7 +76,7 @@ it("preserves stable browser settings without reviving retired navigation when s
   // retirement. Settings writes must neither delete its recoverable value nor promote
   // the old shared-navigation mirror into private pins.
   expect(JSON.parse(localStorage.getItem(settingsKey)!)).toMatchObject({
-    sidebarEntries: ["session:agent:main:saved", "route:cron"],
+    sidebarEntries: ["session:agent:main:saved", "route:dashboards"],
     personalSessionGroups: [group],
   });
   expect(loadSettings().sidebarEntries).toEqual(DEFAULT_SIDEBAR_ENTRIES);
@@ -95,7 +95,7 @@ it.each(["stable", "personal-pins"])(
         settingsKey,
         JSON.stringify({
           ...stableSettings,
-          railShortcuts: ["route:cron"],
+          railShortcuts: ["route:dashboards"],
           navigationByProfile: {
             a: { railShortcuts: existingPins.toReversed(), personalSessionGroups: [group] },
           },

@@ -182,10 +182,9 @@ suite.define(() => {
       await page.evaluate((url) => {
         history.pushState(null, "", url);
         window.dispatchEvent(new PopStateEvent("popstate"));
-      }, `${suite.server.baseUrl}cron?from=synthetic-link`);
-      // A search without a job target keeps the open editor but retires its action feedback.
+      }, `${suite.server.baseUrl}cron?activity`);
+      // Leaving the automation for another view of the page retires its action feedback.
       await expect.poll(() => notice.count()).toBe(0);
-      expect(await page.locator(".cron-detail-title").textContent()).toContain(alpha.name);
     });
   });
 

@@ -168,6 +168,28 @@ describe("connection bootstrap coordinator", () => {
     await replacement.task;
   });
 
+  it("holds work queued after the first screen until that screen is drawn", async () => {
+    const coordinator = createConnectionBootstrapCoordinator();
+    coordinator.synchronize({ client: {}, connected: true });
+    coordinator.setFirstScreenDrawn(false);
+    const roster = vi.fn(async () => {});
+    const questions = vi.fn(async () => {});
+    const background = coordinator.run("roster", roster, { background: true });
+    const afterFirstScreen = coordinator.run("questions", questions, { afterFirstScreen: true });
+    await background;
+    expect(roster).toHaveBeenCalledOnce();
+    expect(questions).not.toHaveBeenCalled();
+
+    // A drawn screen still waits for the background hold to lift.
+    coordinator.setForegroundScreen("usage");
+    coordinator.setFirstScreenDrawn(true);
+    await Promise.resolve();
+    expect(questions).not.toHaveBeenCalled();
+    coordinator.setForegroundScreen(null);
+    await afterFirstScreen;
+    expect(questions).toHaveBeenCalledOnce();
+  });
+
   it("runs connected bootstrap work queued by an earlier subscription", async () => {
     const coordinator = createConnectionBootstrapCoordinator();
     const hydrate = vi.fn(async () => {});

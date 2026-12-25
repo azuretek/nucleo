@@ -493,7 +493,8 @@ suite.define(() => {
         await page.goto(new URL("/automations", browserUrl).href);
         await waitForControlUiGatewayReady(page);
         const automations = page.locator("openclaw-cron-page");
-        await automations.waitFor({ state: "visible" });
+        const watching = page.locator("#activity-watching-panel");
+        await watching.waitFor({ state: "visible" });
 
         providerMode = "failed";
         const failed = await refresh();
@@ -506,8 +507,8 @@ suite.define(() => {
           expect.objectContaining({ provider: "ollama", id: "refresh-fixture:latest" }),
         );
         expect(JSON.stringify(failed)).not.toContain("private upstream error body");
-        // Without an automation, the page's empty state offers New automation.
-        const create = automations.locator('[data-test-id="cron-new-task"]');
+        // /automations opens Activity, Watching, which offers New automation.
+        const create = watching.getByRole("link", { name: "New automation", exact: true });
         const editorError = automations.locator('.callout[role="alert"]');
         const openEditorAndSelectRetainedModel = async () => {
           await create.click();
@@ -526,7 +527,7 @@ suite.define(() => {
           .locator(".cron-editor-actions")
           .getByRole("button", { name: "Cancel", exact: true })
           .click();
-        await automations.locator(".cron-overview-empty").waitFor({ state: "visible" });
+        await watching.waitFor({ state: "visible" });
         expect(await editorError.count()).toBe(0);
         await openEditorAndSelectRetainedModel();
         await page.keyboard.press("ControlOrMeta+K");

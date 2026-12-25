@@ -35,6 +35,34 @@ const enActivity = {
       watching: "Watching",
       history: "History",
     },
+    watching: {
+      columns: {
+        purpose: "Keeping an eye on",
+        next: "Next check",
+        last: "Last time",
+      },
+      groups: {
+        attention: "Needs attention",
+        active: "Active",
+        paused: "Paused",
+      },
+      next: {
+        running: "Checking now",
+        paused: "Paused",
+        stopped: "Stopped after failures",
+        change: "When something changes",
+        none: "No check scheduled",
+      },
+      outcome: {
+        ok: "Succeeded",
+        error: "Failed",
+        skipped: "Skipped",
+        notDelivered: "Not delivered",
+        none: "Not run yet",
+      },
+      pause: "Pause",
+      resume: "Resume",
+    },
     needsYou: {
       title: "Needs you",
       countOne: "1 item",

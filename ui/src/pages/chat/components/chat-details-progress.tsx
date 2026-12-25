@@ -16,6 +16,7 @@ import { PanelEmptyState } from "../../../components/solid/panel-empty-state.tsx
 import { PanelLoadingSkeleton } from "../../../components/solid/panel-loading-skeleton.tsx";
 import { SwitchIndicator } from "../../../components/solid/switch.tsx";
 import { registerChatSessionEnglish } from "../../../i18n/locales/en-chat-session.ts";
+import { handleNavigationClick } from "../../../lib/navigation-click.ts";
 import { registerEnglishCatalog, t } from "../../../lib/reactive/i18n.ts";
 import { projectProgressCardRuntime } from "../chat-progress-card-runtime.ts";
 import { hasLoadedDetailsSubagents } from "../chat-spawned-subagent.ts";
@@ -31,6 +32,19 @@ type Props = {
   menuRef?: (menu: MenuHandle) => void;
   onHideProgress?: () => void;
 };
+
+export function ActivityNowLink(props: { href: string; onOpen: () => void }) {
+  return (
+    <a
+      class="chat-details-activity-now"
+      href={props.href}
+      onClick={(event) => handleNavigationClick(event, () => props.onOpen())}
+    >
+      <Icon name="activity" />
+      <span>{t("chat.sessionDetails.activityNow")}</span>
+    </a>
+  );
+}
 
 /** The pane owns the durable card, lifetime and all actions. */
 export function ChatDetailsProgress(props: Props) {

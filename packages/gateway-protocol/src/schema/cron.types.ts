@@ -30,6 +30,7 @@ export type CronCompactJob = Pick<
   | "name"
   | "declarationKey"
   | "displayName"
+  | "description"
   | "labels"
   | "owner"
   | "agentId"

@@ -129,6 +129,38 @@ it("lists an unread automation result until it is read", () => {
   ).toEqual([]);
 });
 
+it("titles an automation row as Watching does: description, else display name, else name", () => {
+  const items = composeNeedsYou(
+    sources({
+      automations: [
+        job({
+          id: "job-bills",
+          description: "The electric bill going up",
+          lastRunStatus: "error",
+          lastRunError: "Login rejected",
+        }),
+        job({
+          id: "job-brief",
+          displayName: "Morning brief",
+          lastDeliveryStatus: "not-delivered",
+          lastDeliveryError: "Messages channel offline",
+        }),
+        job({
+          id: "job-prices",
+          name: "price-drops",
+          displayName: undefined,
+          lastMeaningfulResult: { outcome: "done", summary: "One refund is possible", atMs: at },
+        }),
+      ],
+    }),
+  );
+  expect(items.map((item) => [item.kind, item.title])).toEqual([
+    ["automationAttention", "The electric bill going up"],
+    ["deliveryFailed", "Morning brief"],
+    ["automationResult", "price-drops"],
+  ]);
+});
+
 it("lists a session paused for review that opens the conversation", () => {
   const paused = {
     key: "agent:main:taxes",

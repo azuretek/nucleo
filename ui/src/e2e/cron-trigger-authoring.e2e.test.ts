@@ -35,7 +35,12 @@ const triggerToggle = (page: Page) =>
 const field = (page: Page, name: string) => page.locator(`#cron-${name}`);
 const submit = (page: Page) => page.locator('[data-test-id="cron-submit"]');
 async function newTask(page: Page, message: string) {
-  await page.locator('[data-test-id="cron-new-task"]').click();
+  await page
+    .locator(
+      '#activity-watching-panel a[href$="?new"]:visible, [data-test-id="cron-new-task"]:visible',
+    )
+    .first()
+    .click();
   await field(page, "payload-text").fill(message);
 }
 const advanced = (page: Page) => page.locator("details.cron-advanced > summary").click();

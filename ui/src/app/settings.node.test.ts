@@ -339,13 +339,13 @@ describe("gateway settings and layout persistence", () => {
     const gwUrl = expectedGatewayUrl("");
     saveSettings(
       makeUiSettings(gwUrl, {
-        sidebarEntries: ["route:tasks", "route:cron"],
+        sidebarEntries: ["route:tasks", "route:dashboards"],
         textScale: 100,
         navCollapsed: true,
       }),
     );
-    expect(loadSettings().sidebarEntries).toEqual(["route:cron"]);
-    expect(readStored().railShortcuts).toEqual(["route:tasks", "route:cron"]);
+    expect(loadSettings().sidebarEntries).toEqual(["route:dashboards"]);
+    expect(readStored().railShortcuts).toEqual(["route:tasks", "route:dashboards"]);
     expect(readStored()).not.toHaveProperty("sidebarEntries");
     expect(loadSettings().navWidth).toBe(258);
     expect(readStored()).not.toHaveProperty("navCollapsed");
@@ -369,7 +369,7 @@ describe("gateway settings and layout persistence", () => {
       const sessionsByGateway = {
         [gatewayUrl]: { sessionKey: "agent:main:work", lastActiveSessionKey: "agent:main:work" },
       };
-      const sidebarEntries = ["route:chat", "route:activity", "route:usage", "route:cron"];
+      const sidebarEntries = ["route:chat", "route:activity", "route:usage", "route:dashboards"];
       const sidebarPinnedRoutes = ["workboard", "usage", "tasks", "usage", "worktrees", 7];
       writeStored({
         gatewayUrl,

@@ -34,6 +34,7 @@ const enChatSession = {
       collapseDefault: "Collapse task progress by default",
       settings: "Task progress settings",
       progressHidden: "Task progress hidden in this browser.",
+      activityNow: "See what is running now",
       automationError: en.chat.sessionDetails.automationError,
       automationShowMore: "Show more",
       automationUnavailable: en.chat.sessionDetails.automationUnavailable,

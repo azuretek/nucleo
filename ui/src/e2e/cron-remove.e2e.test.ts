@@ -100,7 +100,9 @@ suite.define(() => {
       await expect.poll(async () => gateway.getRequests("cron.remove")).toHaveLength(1);
       expect((await gateway.getRequests("cron.remove"))[0]?.params).toEqual({ id: job.id });
       await detail.waitFor({ state: "detached" });
-      await expect.poll(() => new URL(page.url()).search).toBe("");
+      await expect
+        .poll(() => new URL(page.url()).pathname + new URL(page.url()).search)
+        .toBe("/activity?view=watching");
       // The Gateway announces the removal; the sidebar list follows it.
       await gateway.emitGatewayEvent("cron.inventory.changed", undefined);
       await expect.poll(() => row.count()).toBe(0);

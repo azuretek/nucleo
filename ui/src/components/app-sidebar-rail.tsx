@@ -19,7 +19,6 @@ import { useApplication } from "../lib/reactive/context.ts";
 import { elementRef } from "../lib/reactive/element-ref.ts";
 import { t } from "../lib/reactive/i18n.ts";
 import { listen } from "../lib/reactive/listener.ts";
-import { forgetSectionLocation } from "../lib/section-navigation.ts";
 import { nativeListener } from "../lib/solid-native-listener.ts";
 import { navigationItemCurrent } from "../plugins/navigation-sections.ts";
 import { isSidebarRouteActive } from "./app-sidebar-nav-menus.tsx";
@@ -44,6 +43,11 @@ import {
   SessionMessageWaitIcon,
   renderSessionUnreadBadge,
 } from "./solid/session-presentation.tsx";
+
+// The People button's Needs you count loads after the rail, off the boot path.
+const RailNeedsYou = lazy(() => import("./app-sidebar-rail-needs-you.tsx"), {
+  export: "RailNeedsYou",
+});
 
 // Portal pin links load with the first portal pin, off the boot path.
 const PortalPinLink = lazy(() => import("./app-sidebar-portal-entry.tsx"), {
@@ -156,8 +160,7 @@ function attachRailPeek(host: AppSidebarRenderHost, rail: HTMLElement): () => vo
 }
 
 export function renderSidebarRail(host: AppSidebarRenderHost): JSX.Element {
-  // An explicit section choice reopens a collapsed sidebar. Choosing Automations again
-  // clears its remembered page before navigation.
+  // An explicit section choice reopens a collapsed sidebar.
   function revealDestination(entry: SidebarZoneEntry | null) {
     if (host.onExitSettings) {
       return;
@@ -165,9 +168,6 @@ export function renderSidebarRail(host: AppSidebarRenderHost): JSX.Element {
     const section = entry?.type === "route" ? sidebarSectionForRoute(entry.route) : undefined;
     if (!section) {
       return;
-    }
-    if (host.navigationView === section && section === "automations") {
-      forgetSectionLocation(section);
     }
     if (!isMobileNavLayout() && sidebarCollapsedByChoice(host)) {
       host.onToggleSidebar?.();
@@ -232,20 +232,43 @@ export function renderSidebarRail(host: AppSidebarRenderHost): JSX.Element {
       }
       host.invalidate();
     };
-    return (
-      <openclaw-tooltip prop:content={title()}>
-        <button
-          ref={registerView(view)}
-          type="button"
-          class="sidebar-rail__button"
-          data-navigation-view={view}
-          aria-label={title()}
-          aria-pressed={viewPressed(view) ? "true" : "false"}
-          onClick={open}
-        >
-          <Icon name={sessions ? "sessions" : "users"} filled={viewPressed(view)} />
-        </button>
-      </openclaw-tooltip>
+    const button = (needsYou: () => number) => {
+      const label = () => {
+        const count = needsYou();
+        return count === 0
+          ? title()
+          : count === 1
+            ? t("presence.peopleNeedsYouOne")
+            : t("presence.peopleNeedsYou", { count: String(count) });
+      };
+      return (
+        <openclaw-tooltip prop:content={title()}>
+          <button
+            ref={registerView(view)}
+            type="button"
+            class="sidebar-rail__button"
+            data-navigation-view={view}
+            aria-label={label()}
+            aria-pressed={viewPressed(view) ? "true" : "false"}
+            onClick={open}
+          >
+            <Icon name={sessions ? "sessions" : "users"} filled={viewPressed(view)} />
+            <Show when={needsYou() > 0}>
+              <span class="sidebar-rail__count" aria-hidden="true">
+                {needsYou() > 9 ? "9+" : needsYou()}
+              </span>
+            </Show>
+          </button>
+        </openclaw-tooltip>
+      );
+    };
+    // People carries the Needs you count, so it stays visible while the People view is closed.
+    return sessions ? (
+      button(() => 0)
+    ) : (
+      <Loading fallback={button(() => 0)}>
+        <RailNeedsYou render={button} />
+      </Loading>
     );
   };
   let pagesMenu: PopoverHandle | undefined;

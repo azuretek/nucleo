@@ -110,6 +110,7 @@ export type ChatDetailsProps = ChatSessionProgressProps &
     progressCardError?: "access-denied" | "unavailable";
     progressCardRefreshReserved?: boolean;
     showTaskProgress?: boolean;
+    activityNow?: { href: string; onOpen: () => void };
     onShowTaskProgressChange?: (shown: boolean) => void;
     onSessionSelect?: (sessionKey: string) => void;
     detailsWorkspace?: ChatDetailsWorkspace;

@@ -142,7 +142,7 @@ describe("first screen background hold", () => {
     expect(roster).toHaveBeenCalledOnce();
   });
 
-  it("does not hold a route drawn from the shell's own background reads", async () => {
+  it("releases the shell's background reads to a route drawn from them, holding later work until it draws", async () => {
     const coordinator = createConnectionBootstrapCoordinator();
     const router = createRouterFixture({
       status: "loading",
@@ -150,18 +150,34 @@ describe("first screen background hold", () => {
       pendingMatches: [{ routeId: "dashboards" }],
     });
     const gateway = createGatewayFixture();
-    holdBackgroundUntilFirstScreen({
+    const paints: Array<() => void> = [];
+    const stop = holdBackgroundUntilFirstScreen({
       coordinator,
       gateway,
       router,
-      afterPaint: () => {},
+      afterPaint: (callback) => paints.push(callback),
       settlePresentation: presented,
+      isDrawn: () => true,
     });
     coordinator.synchronize({ client: gateway.client, connected: true });
     const roster = vi.fn(async () => {});
+    const questions = vi.fn(async () => {});
     await coordinator.run("roster", roster, { background: true });
+    const afterFirstScreen = coordinator.run("questions", questions, { afterFirstScreen: true });
     expect(roster).toHaveBeenCalledOnce();
     expect(coordinator.foregroundScreen).toBeNull();
+    expect(questions).not.toHaveBeenCalled();
+
+    gateway.connect();
+    router.set({ status: "success", matches: [{ routeId: "dashboards" }], pendingMatches: [] });
+    gateway.settled.resolve();
+    await vi.waitFor(() => expect(paints).toHaveLength(1));
+    expect(questions).not.toHaveBeenCalled();
+    paints[0]?.();
+    await afterFirstScreen;
+    expect(questions).toHaveBeenCalledOnce();
+    expect(coordinator.firstScreenDrawn).toBe(true);
+    stop();
   });
 
   it("holds a bare chat route that is still resolving its session", () => {
@@ -180,8 +196,10 @@ describe("first screen background hold", () => {
       settlePresentation: presented,
     });
     expect(coordinator.foregroundScreen).toBe("chat");
+    expect(coordinator.firstScreenDrawn).toBe(false);
     stop();
     expect(coordinator.foregroundScreen).toBeNull();
+    expect(coordinator.firstScreenDrawn).toBe(true);
   });
 
   it.each(["reconnect", "navigation", "generation", "hello"] as const)(

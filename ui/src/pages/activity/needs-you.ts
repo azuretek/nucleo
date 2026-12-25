@@ -12,6 +12,7 @@ import {
   automationListGroup,
   isAutomationFailedOrStopped,
 } from "../../lib/cron/automation-groups.ts";
+import { automationTitle } from "../../lib/cron/automation-title.ts";
 import { resolveSessionDisplayName } from "../../lib/session-display.ts";
 
 export const needsYouKinds = [
@@ -72,7 +73,7 @@ function automationItem(
   return {
     id: JSON.stringify([kind, job.id]),
     kind,
-    title: job.displayName ?? job.name,
+    title: automationTitle(job).title,
     ...(detail?.trim() ? { detail: detail.trim() } : {}),
     ...(atMs != null ? { atMs } : {}),
     href: `${pathForRoute("cron", sources.basePath)}${search}`,

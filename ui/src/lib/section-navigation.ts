@@ -50,8 +50,7 @@ export function rememberSectionLocation(
   });
 }
 
-/** Choosing a section again starts it over, whichever Gateway it was opened on. */
-export function forgetSectionLocation(section: ListingSection): void {
+function forgetSectionLocation(section: ListingSection): void {
   setOpened((current) => {
     if (!current.has(section)) {
       return current;

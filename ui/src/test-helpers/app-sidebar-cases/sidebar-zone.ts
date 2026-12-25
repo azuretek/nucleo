@@ -205,7 +205,7 @@ it.each([
     ],
   };
   gateway.publish({ hello });
-  sidebar.sidebarEntries = ["route:cron"];
+  sidebar.sidebarEntries = ["route:dashboards"];
   await selectSidebarView(sidebar, "pages");
 
   const plugin = () => pluginEntry(sidebar, "logbook/logbook");
@@ -218,15 +218,17 @@ it.each([
     sidebar.sidebarEntries = entries;
   });
   sidebar.onUpdateSidebarEntries = onUpdate;
-  const target = zoneEntry(sidebar, "route:cron");
+  const target = zoneEntry(sidebar, "route:dashboards");
   vi.spyOn(target, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 10, 200, 30));
   drag(source, target);
   await sidebar.updateComplete;
   expect(onUpdate).toHaveBeenCalled();
   // The saved order follows the drop; plugin pins still render below section pins.
-  expect(sidebar.sidebarEntries).toEqual(["plugin:logbook/logbook", "route:cron"]);
+  expect(sidebar.sidebarEntries).toEqual(["plugin:logbook/logbook", "route:dashboards"]);
   const ordered = entryOrder(sidebar, ".sidebar-rail [data-sidebar-entry]");
-  expect(ordered.indexOf("route:cron")).toBeLessThan(ordered.indexOf("plugin:logbook/logbook"));
+  expect(ordered.indexOf("route:dashboards")).toBeLessThan(
+    ordered.indexOf("plugin:logbook/logbook"),
+  );
   zoneEntry(sidebar, "plugin:logbook/logbook").querySelector<HTMLAnchorElement>("a")?.click();
   const location = new URL(href, window.location.origin);
   expect(navigate).toHaveBeenCalledWith("plugin", {

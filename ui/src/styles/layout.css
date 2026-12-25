@@ -2940,6 +2940,20 @@ a:is(
   white-space: nowrap;
 }
 
+.nav-item__count {
+  min-width: 18px;
+  margin-inline-start: auto;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: var(--danger-subtle);
+  color: var(--danger);
+  font-size: calc(11px * var(--control-ui-text-scale));
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
 .settings-sidebar__item:hover,
 .nav-item:hover,
 .sidebar-automations__row--menu-open {

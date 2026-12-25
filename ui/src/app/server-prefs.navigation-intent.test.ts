@@ -11,7 +11,7 @@ import { loadSettings, patchSettings } from "./settings.ts";
 const scope = "ws://navigation";
 const pinsKey = "ui.railShortcuts";
 const usage = "route:usage",
-  cron = "route:cron",
+  cron = "route:dashboards",
   plugins = "route:plugins",
   systems = "route:systems";
 const pair = [usage, cron];

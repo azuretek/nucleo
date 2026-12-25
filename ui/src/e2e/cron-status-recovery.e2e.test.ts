@@ -47,6 +47,7 @@ suite.define(() => {
             featureMethods: [...cronSidebarFeatureMethods, method],
             methodResponses: {
               "cron.list": cronList([job], "status-recovery"),
+              "cron.runs": { entries: [], total: 0, offset: 0, limit: 50, hasMore: false },
               [method]: {
                 __mockError: {
                   code: "FORBIDDEN",
@@ -61,7 +62,7 @@ suite.define(() => {
               },
             },
           });
-          const navigate = await page.goto(suite.server.baseUrl + "cron");
+          const navigate = await page.goto(suite.server.baseUrl + "automations?activity");
           expect(navigate?.ok()).toBe(true);
           const denied = page.getByRole("alert").filter({ hasText: denial });
           const unavailable = page.getByRole("alert").filter({ hasText: failed });
@@ -109,7 +110,9 @@ suite.define(() => {
           expect(sameDocument).toBe(true);
           const methods = (await gateway.getRequests()).map((request) => request.method);
           const writes = methods.filter((m) =>
-            /^(cron[.](add|update|run|remove)|config[.](apply|set|patch)|device[.]pair[.])/.test(m),
+            /^(cron[.](add|update|run|remove)$|config[.](apply|set|patch)$|device[.]pair[.])/.test(
+              m,
+            ),
           );
           expect(writes).toEqual([]);
           expect(await page.locator(".app-toast--error").count()).toBe(0);

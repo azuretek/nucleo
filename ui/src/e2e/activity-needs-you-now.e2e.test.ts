@@ -81,6 +81,7 @@ const automations = cronListResponseFixture(
   cronList(
     [
       cronJob("bill-watch", "Bill watch", {
+        description: "The electric bill going up",
         state: {
           lastRunStatus: "error",
           lastError: "Login rejected",
@@ -230,6 +231,16 @@ suite.define(() => {
         await showText(kind("question"), "Which weekend for the camping trip?");
         await showText(kind("sessionReview"), "The provider paused this reply for review.");
         await showText(kind("automationAttention"), "Login rejected");
+        // An automation row is titled as on Watching: description, else display name, else name.
+        expect(
+          await rows
+            .locator(".activity-needs-you__title")
+            .evaluateAll((titles) => titles.slice(3).map((title) => title.textContent)),
+        ).toEqual([
+          "The electric bill going up",
+          "Your day, every morning",
+          "Price drops on things you bought",
+        ]);
 
         const current = page.getByRole("region", { name: "Active sessions", exact: true });
         const parent = current.locator(

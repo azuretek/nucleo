@@ -84,7 +84,6 @@ suite.define(() => {
         });
         const response = await page.goto(`${suite.server.baseUrl}cron`);
         expect(response?.status()).toBe(200);
-        await page.getByRole("button", { name: "Expand sidebar" }).click();
         await openAutomationActivity(page);
 
         for (const scope of ["all", "job"] as const) {

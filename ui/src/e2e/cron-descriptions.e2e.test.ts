@@ -162,7 +162,7 @@ suite.define(() => {
         featureMethods: cronSidebarFeatureMethods,
         methodResponses: durationResponses(jobs),
       });
-      await page.goto(`${suite.server.baseUrl}cron`);
+      await page.goto(`${suite.server.baseUrl}cron?activity`);
       for (const [index, job] of jobs.entries()) {
         const row = await openAutomation(page, job.id);
         const rowText = (await row.locator(".sidebar-automations__byline").textContent())?.trim();

@@ -1,9 +1,11 @@
 import { merge, type Element } from "solid-js";
 import type { GatewaySessionRow } from "../../api/types.ts";
+import { pathForRoute } from "../../app-route-paths.ts";
 import { gatewayPresentationScope } from "../../app/gateway-presentation-scope.ts";
 import { t } from "../../i18n/index.ts";
 import { registerChatSessionEnglish } from "../../i18n/locales/en-chat-session.ts";
 import type { PresentationValue } from "../../lib/presentation.ts";
+import { resolveUiConfiguredMainKey } from "../../lib/sessions/session-key.ts";
 import { captureChatDetailsSnapshot } from "./chat-details-snapshot.ts";
 import { chatGoalPresentation } from "./chat-goals.ts";
 import {
@@ -34,6 +36,7 @@ import {
 } from "./components/chat-session-workspace-state.ts";
 import { resolveSessionDiffSidebarContent } from "./components/chat-session-workspace.ts";
 import type { SidebarPanelDefinition } from "./components/chat-sidebar-region-types.ts";
+import { isHomeConversation } from "./home-details.ts";
 import {
   sidebarActivePanel,
   sidebarMainPanel,
@@ -388,6 +391,18 @@ export abstract class ChatPaneHeaderLayout extends ChatPaneBrowserAnnotationRend
             progressCardInitialLoading: this.detailsProgressCardInitialLoading,
             progressCardError: this.detailsProgressCardError ?? undefined,
             showTaskProgress: this.showTaskProgress,
+            activityNow: isHomeConversation(
+              state.sessionKey,
+              resolveUiConfiguredMainKey({
+                agentsList: this.context.agents.state.agentsList,
+                hello: this.context.gateway.snapshot.hello,
+              }),
+            )
+              ? {
+                  href: `${pathForRoute("activity", this.context.basePath)}?view=now`,
+                  onOpen: () => this.context.navigate("activity", { search: "?view=now" }),
+                }
+              : undefined,
             desktopPresentation: {
               peopleLabel: t("chat.mobileDetails.people"),
               outputsLabel: t("chat.mobileDetails.outputs"),

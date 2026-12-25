@@ -137,7 +137,8 @@ export const ROUTE_FIRST_SCREEN_CALLS: Readonly<Record<RouteId, RouteFirstScreen
   "skill-settings": [...SHELL, "skills.library.list", "skills.status"],
   plugins: [...SHELL, "plugins.catalog.browse", "plugins.list", "plugins.catalog.categories"],
   "plugin-settings": [...SHELL, "plugins.list"],
-  cron: [...SHELL, "users.list", "cron.status", "cron.list"],
+  // /automations redirects to Activity's Watching tab, which draws before its automation read.
+  cron: SHELL,
   devices: [
     ...SHELL,
     "system-presence",
@@ -152,7 +153,8 @@ export const ROUTE_FIRST_SCREEN_CALLS: Readonly<Record<RouteId, RouteFirstScreen
 
 /**
  * Routes whose first screen is drawn from the shell's own background reads. Holding
- * those reads would hold the screen itself, so these routes are not held.
+ * those reads would hold the screen itself, so these routes release them at once;
+ * work queued to run after the first screen still waits for the screen to be drawn.
  */
 export const ROUTES_DRAWN_FROM_SHELL_READS: ReadonlySet<string> = new Set<RouteId>(["dashboards"]);
 

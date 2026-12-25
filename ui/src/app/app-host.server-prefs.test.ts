@@ -178,7 +178,7 @@ describe("profile preference ACK publication across browser realms", () => {
         a.settings.patchSettings({ gatewayUrl: scope });
         await a.refresh(aWriter);
         const aAfterCommit = vi.fn(beforeCommit ? undefined : () => a.apply());
-        const wantedA = a.publish(aWriter, ["route:usage", "route:cron"], true, aAfterCommit);
+        const wantedA = a.publish(aWriter, ["route:usage", "route:dashboards"], true, aAfterCommit);
         await held.started;
         b = await loadPreferenceRealm(scope);
         const bWriter = b.writer(serverFixture.connect("profile-a").request);

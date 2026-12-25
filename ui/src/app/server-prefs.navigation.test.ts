@@ -20,7 +20,7 @@ import { loadSettings, patchSettings, settingsKeyForGateway } from "./settings.t
 const scope = "ws://navigation";
 const pinsKey = "ui.railShortcuts";
 const usage = "route:usage",
-  cron = "route:cron",
+  cron = "route:dashboards",
   plugins = "route:plugins",
   systems = "route:systems";
 const pendingKey = "openclaw.control.serverPrefs.pending.v1:" + scope + ":profile:a";

@@ -22,7 +22,7 @@ suite.define(() => {
         { colorScheme: "dark", viewport: { width: 1280, height: 900 }, serviceWorkers: "block" },
         async ({ page }) => {
           const profileId = "synthetic-pending-viewer";
-          const config = { ui: { prefs: { sidebarEntries: ["route:cron"] } } };
+          const config = { ui: { prefs: { sidebarEntries: ["route:dashboards"] } } };
           // Operator config read after hello; it must apply whether or not identity resolves.
           const liveConfig = { ui: { prefs: { ...config.ui.prefs, locale: "de" } } };
           const entries = { "ui.theme": "phosphor", "ui.themeMode": "dark" };

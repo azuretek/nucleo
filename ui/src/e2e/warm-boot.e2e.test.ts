@@ -627,7 +627,7 @@ suite.define(() => {
             await sidebar
               .locator(".sidebar-rail__pin")
               .evaluateAll((pins) => pins.map((pin) => pin.getAttribute("data-sidebar-entry"))),
-          ).toEqual(["route:cron", "route:plugins", "route:usage"]);
+          ).toEqual(["route:plugins", "route:usage"]);
           expect(await sidebar.locator("aside.sidebar").getAttribute("data-snapshot-state")).toBe(
             "live",
           );
