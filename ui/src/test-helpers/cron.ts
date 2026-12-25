@@ -49,6 +49,7 @@ export function compactCronJobFixture(job: CronJob): CronCompactJob {
   return {
     id: job.id,
     name: job.name,
+    ...(job.description ? { description: job.description } : {}),
     agentId: job.agentId,
     enabled: job.enabled,
     updatedAtMs: job.updatedAtMs,

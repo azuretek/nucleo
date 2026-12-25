@@ -51,10 +51,13 @@ export function singleJobRunHistoryResponses(
 /** The Automations sidebar lists automations only when the Gateway advertises cron.list. */
 export const cronSidebarFeatureMethods = [...defaultControlUiFeatureMethods, "cron.list"];
 
-/** An automation's Automations sidebar row, once listed, expanding the collapsed Paused group
-    when the automation is paused. */
+/** An automation's row in Activity, Watching or in the sidebar beside an open automation, once
+    listed, expanding the collapsed Paused group when the automation is paused. */
 export async function automationRow(page: Page, id: string) {
-  const row = page.locator(`.sidebar-automations a[href*="?job=${encodeURIComponent(id)}"]`);
+  const job = `?job=${encodeURIComponent(id)}`;
+  const row = page.locator(
+    `.sidebar-automations a[href*="${job}"], #activity-watching-panel a.activity-watching__open[href*="${job}"]`,
+  );
   const collapsed = page.locator(
     '.sidebar-automations .sidebar-session-group-toggle[aria-expanded="false"]',
   );
@@ -72,10 +75,15 @@ export async function automationRow(page: Page, id: string) {
   return row;
 }
 
-/** Opens an automation as a person does: from its Automations sidebar row. */
+/** Opens an automation as a person does: from its row. */
 export async function openAutomation(page: Page, id: string) {
   const row = await automationRow(page, id);
-  const name = (await row.locator(".sidebar-automations__name").textContent())?.trim();
+  const jobName = row.locator(".sidebar-automations__name, .activity-watching__name");
+  const name = (
+    await ((await jobName.count()) > 0 ? jobName : row.locator(".activity-watching__title"))
+      .first()
+      .textContent()
+  )?.trim();
   await row.click();
   // The page has opened this automation once its header names it.
   await expect
@@ -102,9 +110,14 @@ export async function chooseScheduleKind(page: Page, kind: "at" | "every" | "cro
     .click();
 }
 
-/** Opens every automation's runs from the Automations sidebar. */
+/** Opens every automation's runs from Watching or the sidebar beside an open automation. */
 export async function openAutomationActivity(page: Page) {
-  await page.locator('.sidebar-automations a[href$="?activity"]').click();
+  await page
+    .locator(
+      '.sidebar-automations a[href$="?activity"], .activity-watching__toolbar a[href$="?activity"]',
+    )
+    .first()
+    .click();
   await page.locator('.cron-page[data-panel-mode="activity"]').waitFor({ state: "visible" });
 }
 

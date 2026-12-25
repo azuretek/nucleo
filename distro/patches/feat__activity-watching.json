@@ -1,0 +1,18 @@
+{
+  "branch": "feat/activity-watching",
+  "carriedSince": "2026-12-25",
+  "pr": null,
+  "issue": 288,
+  "runner": "repo",
+  "subject": "see every automation by what it watches on Activity, Watching",
+  "featureOrFix": "Activity's Watching tab lists every caller-visible automation grouped Needs attention, Active and Paused from automation-groups.ts, each row titled by its description (else display name, else job name) with the job name under it, its next check and cadence, its last result with outcome and time, Pause or Resume against the current definition and the existing row menu, opening the unchanged automation page; compact cron.list rows carry description; /automations and /cron redirect to /activity?view=watching while ?job=, ?job=&tab=settings, ?new and ?activity links still open the automation page; the sidebar drops its Automations entry, default rail shortcut and automation dot, and its Activity entry shows the Needs you count from one owner shared with the strip; Home's Details links to Now instead of listing task progress; at 390 px Watching rows keep only title, last result and next check",
+  "tests": [
+    "ui/src/pages/activity/watching.test.ts",
+    "ui/src/pages/cron/route.test.ts",
+    "ui/src/components/app-sidebar-activity-entry.test.ts",
+    "ui/src/pages/chat/home-details.test.ts",
+    "ui/src/pages/chat/components/chat-details-home.test.tsx",
+    "src/gateway/server-methods/cron.list-compact.test.ts",
+    "ui/src/e2e/activity-watching.e2e.test.ts"
+  ]
+}

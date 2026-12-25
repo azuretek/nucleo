@@ -137,7 +137,8 @@ export const ROUTE_FIRST_SCREEN_CALLS: Readonly<Record<RouteId, RouteFirstScreen
   "skill-settings": [...SHELL, "skills.library.list", "skills.status"],
   plugins: [...SHELL, "plugins.catalog.browse", "plugins.list", "plugins.catalog.categories"],
   "plugin-settings": [...SHELL, "plugins.list"],
-  cron: [...SHELL, "users.list", "cron.status", "cron.list"],
+  // /automations redirects to Activity's Watching tab, which draws before its automation read.
+  cron: SHELL,
   devices: [
     ...SHELL,
     "system-presence",

@@ -134,21 +134,10 @@ export function createCronInventory(agentId: () => string | null = () => null) {
   return { app, inventory, retry: () => setRevision((value) => value + 1) };
 }
 
-function AutomationsSectionItems(props: { listed: () => boolean | undefined }) {
-  createSectionItemsSource("automations", () => props.listed());
-  return null;
-}
-
-/** The Automations sidebar also serves as the list in the native embed. */
-export function SidebarAutomations(props: {
-  host: Pick<AppSidebarRenderHost, "basePath" | "activeRouteId" | "onNavigate">;
-  /** Whether this list answers the sidebar section's item count; Activity's copy does not. */
-  sectionItems?: boolean;
-}): JSX.Element {
+/** The automations of the filter's agent. Unset follows the agent selected now; automations
+    without one run on the default agent. */
+export function createScopedCronInventory() {
   const { app, inventory, retry } = createCronInventory();
-  const gateway = projectGateway(app.gateway);
-  // The automations of the filter's agent. Unset follows the agent selected now; automations
-  // without one run on the default agent.
   const scoped = createMemo(() => {
     const filterAgentId = automationsFilter().agentId;
     const agentId =
@@ -161,6 +150,20 @@ export function SidebarAutomations(props: {
         agentId === null || normalizeAgentId(job.agentId ?? defaultAgentId ?? agentId) === agentId,
     );
   });
+  return { app, inventory, retry, scoped };
+}
+
+function AutomationsSectionItems(props: { listed: () => boolean | undefined }) {
+  createSectionItemsSource("automations", () => props.listed());
+  return null;
+}
+
+/** The Automations sidebar also serves as the list in the native embed. */
+export function SidebarAutomations(props: {
+  host: Pick<AppSidebarRenderHost, "basePath" | "activeRouteId" | "onNavigate">;
+}): JSX.Element {
+  const { app, inventory, retry, scoped } = createScopedCronInventory();
+  const gateway = projectGateway(app.gateway);
   // With no automation in its agent's scope the section shows only the rail and the page's empty
   // state. An agent picked in the filter keeps the sidebar, so the filter stays in reach.
   const listed = createMemo(
@@ -362,9 +365,7 @@ export function SidebarAutomations(props: {
   };
   return (
     <nav class="sidebar-automations" aria-label={t("tabs.cron")}>
-      <Show when={props.sectionItems !== false}>
-        <AutomationsSectionItems listed={() => latest(listed)} />
-      </Show>
+      <AutomationsSectionItems listed={() => latest(listed)} />
       <Show when={inventory().error}>
         {(error) => (
           <InlineAlert

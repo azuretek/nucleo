@@ -8,7 +8,6 @@ import "../../styles/identity-avatar.css";
 import "../../styles/agent-row-chip.css";
 import { createMemo, createSignal, Match, onSettled, Show, Switch } from "solid-js";
 import { pathForRoute } from "../../app-route-paths.ts";
-import { SidebarAutomations } from "../../components/app-sidebar-automations.tsx";
 import { HubPageHeader } from "../../components/solid/hub-page-header.tsx";
 import { HubTabs } from "../../components/solid/hub-tabs.tsx";
 import { Icon } from "../../components/solid/icon.tsx";
@@ -33,6 +32,7 @@ import { renderRunInspector as RunInspector } from "./run-inspector-view.tsx";
 import { ACTIVITY_SUMMARY_ENSURE_METHOD } from "./session-activity-owner.ts";
 import "../../styles/activity.css";
 import { renderSessionActivityView as SessionActivityView } from "./session-activity-view.tsx";
+import { Watching } from "./watching-view.tsx";
 
 registerEnglishCatalog(registerActivityEnglish);
 
@@ -253,14 +253,10 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
               </div>
             </Match>
             <Match when={route()?.mode === "watching"}>
-              <div id="activity-watching-panel" class="activity-watching">
-                <SidebarAutomations
-                  host={{
-                    basePath: state().context.basePath,
-                    activeRouteId: "activity",
-                    onNavigate: (routeId, options) => state().context.navigate(routeId, options),
-                  }}
-                  sectionItems={false}
+              <div id="activity-watching-panel">
+                <Watching
+                  basePath={state().context.basePath}
+                  navigate={(routeId, options) => state().context.navigate(routeId, options)}
                 />
               </div>
             </Match>

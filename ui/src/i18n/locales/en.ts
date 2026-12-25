@@ -875,7 +875,8 @@ const startupEnglish = {
   skillsPage: {},
   skillStatus: {},
   nav: {
-    automationFailure: "An automation needs attention",
+    needsYouCountOne: "1 item needs you",
+    needsYouCount: "{count} items need you",
     gateway: {
       sectionLabel: "Gateway",
       primaryTag: "primary",

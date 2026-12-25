@@ -154,7 +154,7 @@ it.each([
 });
 
 const opaqueIds = ["plugin:reports/daily/team:summary", "plugin:reports/日报 summary"];
-const validEntries = ["route:usage", "session:agent:main:test", "route:cron"];
+const validEntries = ["route:usage", "session:agent:main:test", "route:dashboards"];
 const invalidEntries = ["route:tasks", "route:worktrees", "session:", "usage", 7];
 it.each([
   [

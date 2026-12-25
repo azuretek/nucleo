@@ -11,7 +11,9 @@ import {
 import { projectApplicationConfig } from "../lib/reactive/application.ts";
 import { useOptionalApplication } from "../lib/reactive/context.ts";
 import { t } from "../lib/reactive/i18n.ts";
+import { projectOwner } from "../lib/reactive/projection.ts";
 import { showToast } from "../lib/toast.ts";
+import { needsYouSource } from "../pages/activity/needs-you-source.ts";
 import type { AppSidebarRenderHost } from "./app-sidebar-render.tsx";
 import { OpenClawIdAccessNavigation } from "./openclaw-id/access-navigation.tsx";
 import { personActivityLink, personActivityRouting } from "./person-activity-link.ts";
@@ -24,7 +26,22 @@ import { ViewerAvatar } from "./solid/viewer-facepile.tsx";
 export function AppSidebarOnline(props: { host: AppSidebarRenderHost }) {
   const host = props.host;
   const sectionId = "online";
-  const config = useOptionalApplication()?.config;
+  const app = useOptionalApplication();
+  const config = app?.config;
+  const needsYou =
+    app && projectOwner(needsYouSource(app), (source) => source.items.length, Object.is);
+  const needsYouCount = () => {
+    const value = needsYou?.read() ?? 0;
+    return value > 0
+      ? {
+          value,
+          label:
+            value === 1
+              ? t("nav.needsYouCountOne")
+              : t("nav.needsYouCount", { count: String(value) }),
+        }
+      : undefined;
+  };
   const applicationConfig = config && projectApplicationConfig(config);
   const openclawIdEnabled = () => applicationConfig?.read().openclawIdEnabled === true;
   const snapshot = () => host.sidebarSnapshot;
@@ -54,7 +71,7 @@ export function AppSidebarOnline(props: { host: AppSidebarRenderHost }) {
       )}
       {/* The Users section opens on Activity, its overview, above the people. */}
       <div class="sidebar-online__overview">
-        {host.sidebarMenus.renderRoute("activity", host)}
+        {host.sidebarMenus.renderRoute("activity", host, undefined, { count: needsYouCount })}
         <Show when={openclawIdEnabled()}>
           <Loading>
             <OpenClawIdAccessNavigation host={host} />

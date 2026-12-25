@@ -1,7 +1,4 @@
-import { writeFile } from "node:fs/promises";
-import path from "node:path";
 import { expect, it } from "vitest";
-import { takeControlUiViewportScreenshot } from "../test-helpers/control-ui-e2e-screenshot.ts";
 import { installMockGateway, waitForControlUiRoute } from "../test-helpers/control-ui-e2e.ts";
 import { navigationDrawerToggle } from "../test-helpers/control-ui-navigation.ts";
 import { installNativePluginMockGateway } from "../test-helpers/control-ui-plugin-e2e.ts";
@@ -12,13 +9,11 @@ import {
   cronJobsListResponse,
   cronListResponseFixture,
 } from "../test-helpers/cron.ts";
-import { seedChatSettings } from "./chat-layout-fixtures.test-support.ts";
 import { createControlUiE2eSuite } from "./control-ui-e2e-suite.test-support.ts";
 import { cronSidebarFeatureMethods } from "./cron-fixtures.test-support.ts";
 import { openSidebarPages } from "./sidebar-customization.test-support.ts";
 
 const suite = createControlUiE2eSuite({ name: "Mobile web sidebar section navigation" });
-const capture = process.env.OPENCLAW_CAPTURE_UI_PROOF === "1";
 const phone = {
   viewport: { width: 390, height: 844 },
   isMobile: true,
@@ -30,7 +25,7 @@ const phone = {
 
 suite.define(() => {
   it.each([false, true])(
-    "keeps Automations open until a destination is chosen (has job: %s)",
+    "opens an automation or creates one from Activity, Watching on a phone (has job: %s)",
     (hasJob) =>
       suite.withPage(phone, async ({ page }) => {
         const job = createCronJob("report", "Weekly report");
@@ -43,34 +38,20 @@ suite.define(() => {
             "cron.status": { enabled: true, jobs: hasJob ? 1 : 0, nextWakeAtMs: null },
           },
         });
-        await seedChatSettings(page, suite.server.baseUrl, { railShortcuts: ["route:cron"] });
-        await page.goto(suite.server.baseUrl + "chat");
-        const toggle = navigationDrawerToggle(page);
-        await toggle.tap();
-        const rail = page.locator(".sidebar-rail");
-        await rail.getByRole("link", { name: "Automations", exact: true }).tap();
-        await waitForControlUiRoute(page, { routeId: "cron", pathname: "/automations" });
-        const shell = page.locator(".shell");
-        const list = page.locator(".sidebar-automations");
-        const create = list.getByRole("link", { name: "New automation", exact: true });
-        if (capture && !hasJob) {
-          const open = (await toggle.getAttribute("aria-expanded")) === "true";
-          await writeFile(
-            path.join(suite.artifactDir, open ? "after.png" : "before.png"),
-            await takeControlUiViewportScreenshot(page, shell, [open ? create : toggle]),
-          );
-        }
-        expect(await toggle.getAttribute("aria-expanded")).toBe("true");
+        await page.goto(suite.server.baseUrl + "automations");
+        await waitForControlUiRoute(page, { routeId: "activity", search: "?view=watching" });
+        const watching = page.locator("#activity-watching-panel");
+        const create = watching.getByRole("link", { name: "New automation", exact: true });
+        await create.waitFor();
         expect(await page.locator(".cron-page--create").count()).toBe(0);
         if (hasJob) {
-          await list.getByRole("link", { name: /Weekly report/ }).tap();
+          await watching.getByRole("link", { name: /Weekly report/ }).tap();
           await waitForControlUiRoute(page, { routeId: "cron", search: "?job=report" });
           await page.locator(".cron-detail-title", { hasText: "Weekly report" }).waitFor();
         } else {
           await create.tap();
           await page.locator(".cron-page--create").waitFor();
         }
-        expect(await toggle.getAttribute("aria-expanded")).toBe("false");
       }),
   );
 

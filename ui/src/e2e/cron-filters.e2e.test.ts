@@ -172,8 +172,8 @@ suite.define(() => {
       );
 
       await page.goto(`${suite.server.baseUrl}cron`);
-      await page.locator(".cron-overview-empty").waitFor();
-      await expectCount(page, '[data-test-id="cron-new-task"]', 0);
+      await page.locator("#activity-watching-panel .activity-watching__row").first().waitFor();
+      await expectCount(page, '#activity-watching-panel a[href*="?new"]', 0);
       await expectCount(page, '.sidebar-automations a[href*="?new"]', 0);
 
       await openAutomation(page, readOnlyJob.id);
@@ -464,7 +464,10 @@ suite.define(() => {
       });
 
       await page.goto(`${suite.server.baseUrl}cron`);
-      await page.locator('[data-test-id="cron-new-task"]').click();
+      await page
+        .locator("#activity-watching-panel")
+        .getByRole("link", { name: "New automation" })
+        .click();
       await page.locator("#cron-payload-text").fill("Continue until the new task finishes");
       await page.locator("details.cron-advanced > summary").click();
       await page.locator("#cron-timeout-seconds").fill("0");
@@ -501,8 +504,8 @@ suite.define(() => {
         "cron.runs": { entries: [], total: 0, offset: 0, limit: 50, hasMore: false },
       });
 
-      await page.goto(`${suite.server.baseUrl}cron`);
-      await page.locator(".cron-overview-empty").waitFor();
+      await page.goto(`${suite.server.baseUrl}cron?activity`);
+      await page.locator('.cron-page[data-panel-mode="activity"]').waitFor();
 
       await page.keyboard.press("Tab");
       await expect
@@ -515,15 +518,14 @@ suite.define(() => {
     });
   });
 
-  it("opens run history when no saved automation shows in the sidebar", async () => {
+  it("opens run history from Watching when there are no automations", async () => {
     await suite.withPage(contextOptions, async ({ page }) => {
       await installCronGateway(page, {});
 
       await page.goto(`${suite.server.baseUrl}cron`);
-      await page.locator(".cron-overview-empty").getByText("No automations yet").waitFor();
-      await page.locator(".shell--nav-page-hidden").waitFor({ state: "attached" });
-      expect(await page.locator(".sidebar-automations").isVisible()).toBe(false);
-      await page.getByRole("link", { name: "All runs", exact: true }).click();
+      const watching = page.locator("#activity-watching-panel");
+      await watching.getByText("No automations yet").waitFor();
+      await watching.getByRole("link", { name: "All runs", exact: true }).click();
       await page.locator('.cron-page[data-panel-mode="activity"]').waitFor();
     });
   });

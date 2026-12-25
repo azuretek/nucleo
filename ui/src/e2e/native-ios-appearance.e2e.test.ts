@@ -75,7 +75,7 @@ suite.define(() => {
         methodResponses: createNativeEmbedLayoutMethodResponses(),
       });
       await page.goto(new URL("automations", suite.server.baseUrl).toString());
-      await waitForControlUiRoute(page, { routeId: "cron" });
+      await waitForControlUiRoute(page, { routeId: "activity", search: "?view=watching" });
       // Wait for the real worker to finish preparing its cache, not just to register.
       await expect
         .poll(
@@ -157,7 +157,7 @@ suite.define(() => {
             methodResponses: createNativeEmbedLayoutMethodResponses(),
           });
           await page.goto(new URL("automations", suite.server.baseUrl).toString());
-          await waitForControlUiRoute(page, { routeId: "cron" });
+          await waitForControlUiRoute(page, { routeId: "activity", search: "?view=watching" });
           const job = page.getByText("Healthy automation", { exact: true }).first();
           await job.waitFor();
           const frame = await takeControlUiScreenshotFrame(page, page.locator(".shell"), [job], {

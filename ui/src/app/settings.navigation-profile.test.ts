@@ -53,13 +53,13 @@ it("ignores retired scope preferences in browser and profile storage", async () 
     key,
     JSON.stringify({
       gatewayUrl: scope,
-      railShortcuts: ["route:cron"],
+      railShortcuts: ["route:dashboards"],
       navigationScope: "all",
       navigationByProfile: { a: { railShortcuts: ["route:usage"], navigationScope: "all" } },
     }),
   );
   expect(loadSettings()).not.toHaveProperty("navigationScope");
-  expect(loadSettings().sidebarEntries).toEqual(["route:cron"]);
+  expect(loadSettings().sidebarEntries).toEqual(["route:dashboards"]);
 
   const a = createProfilePrefsServer(
     { a: { [pinsKey]: ["route:usage"], "ui.navigationScope": "all" } },
@@ -102,21 +102,21 @@ it.each([false, true])(
     const changed = vi.fn();
     const stop = navigation.subscribe(changed);
     try {
-      const key = siblingSave("a", ["route:cron"]);
+      const key = siblingSave("a", ["route:dashboards"]);
       if (eventFirst) {
         events.dispatchEvent(Object.assign(new Event("storage"), { key }));
         expect(changed).toHaveBeenCalledWith(
-          expect.objectContaining({ sidebarEntries: ["route:cron"] }),
+          expect.objectContaining({ sidebarEntries: ["route:dashboards"] }),
         );
       }
       navigation.update({ navWidth: 320 });
       expect(navigation.snapshot).toMatchObject({
         navWidth: 320,
-        sidebarEntries: ["route:cron"],
+        sidebarEntries: ["route:dashboards"],
       });
       expect(loadSettings()).toMatchObject({
         navWidth: 320,
-        sidebarEntries: ["route:cron"],
+        sidebarEntries: ["route:dashboards"],
       });
       changed.mockClear();
       siblingSave("b", ["session:private-b"]);
@@ -126,7 +126,7 @@ it.each([false, true])(
       expect(JSON.parse(localStorage.getItem(key)!).navigationByProfile.b).toEqual({
         railShortcuts: ["session:private-b"],
       });
-      expect(navigation.snapshot.sidebarEntries).toEqual(["route:cron"]);
+      expect(navigation.snapshot.sidebarEntries).toEqual(["route:dashboards"]);
     } finally {
       stop();
       theme.dispose();
@@ -173,11 +173,11 @@ it.each([false, true])(
     await refresh("a", a.writer);
     expect(loadSettings()).toMatchObject({ sidebarEntries: [] });
     expect(onApplied).toHaveBeenCalledWith(expect.objectContaining({ sidebarEntries: [] }));
-    backend.profiles.a![pinsKey] = ["route:cron"];
+    backend.profiles.a![pinsKey] = ["route:dashboards"];
     invalidateUserPreferences(a.writer.state.client!);
     await refresh("a", a.writer);
     expect(loadSettings()).toMatchObject({
-      sidebarEntries: ["route:cron"],
+      sidebarEntries: ["route:dashboards"],
     });
     expect(a.request.mock.calls.some(([method]) => method === "users.prefs.set")).toBe(false);
   },
@@ -229,15 +229,15 @@ it("keeps dirty local navigation through storage failures without replaying unch
   });
   const writes = vi.spyOn(localStorage, "setItem");
   expect(loadSettings().sidebarEntries).toEqual([]);
-  patchSettings({ sidebarEntries: ["route:cron"] });
+  patchSettings({ sidebarEntries: ["route:dashboards"] });
   expect(writes).not.toHaveBeenCalled();
-  expect(loadSettings()).toMatchObject({ sidebarEntries: ["route:cron"] });
+  expect(loadSettings()).toMatchObject({ sidebarEntries: ["route:dashboards"] });
   deniedRead.mockRestore();
   writes.mockRestore();
   siblingSave("b", ["route:usage"]);
   patchSettings({ navWidth: 340 });
   expect(JSON.parse(localStorage.getItem(key)!).navigationByProfile).toEqual({
-    a: { railShortcuts: ["route:cron"] },
+    a: { railShortcuts: ["route:dashboards"] },
     b: { railShortcuts: ["route:usage"] },
   });
 });
@@ -301,7 +301,7 @@ it("does not promote private pins into a never-saved profileless browser snapsho
   expect(request).not.toHaveBeenCalled();
 });
 
-it.each([{ localPins: ["route:cron"] }])(
+it.each([{ localPins: ["route:dashboards"] }])(
   "preserves profileless shortcuts on upgrade from shared last-seen navigation (%j)",
   ({ localPins }) => {
     patchSettings({ sidebarEntries: localPins });
@@ -358,14 +358,14 @@ it.each(["reload", "profile-switch"])(
     } else {
       await backend.connect("b").refresh();
     }
-    backend.profiles.a![pinsKey] = ["route:cron"];
+    backend.profiles.a![pinsKey] = ["route:dashboards"];
     invalidateUserPreferences(a.writer.state.client!);
     await refresh();
     expect(loadSettings(scope)).toMatchObject({
-      sidebarEntries: ["route:cron"],
+      sidebarEntries: ["route:dashboards"],
     });
     await refresh();
-    expect(loadSettings(scope).sidebarEntries).toEqual(["route:cron"]);
+    expect(loadSettings(scope).sidebarEntries).toEqual(["route:dashboards"]);
     expect(a.request.mock.calls.some(([method]) => method === "users.prefs.set")).toBe(false);
   },
 );

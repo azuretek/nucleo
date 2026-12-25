@@ -420,10 +420,8 @@ suite.define(() => {
         '.sidebar-rail__pin[data-sidebar-entry^="route:"] .nav-item',
       );
       // A rail without saved shortcuts starts with the default pins; clear them to start empty.
-      await expect
-        .poll(() => trimmedTextContents(pinnedItems))
-        .toEqual(["Automations", "Customize", "Usage"]);
-      for (const entry of ["route:cron", "route:plugins", "route:usage"]) {
+      await expect.poll(() => trimmedTextContents(pinnedItems)).toEqual(["Customize", "Usage"]);
+      for (const entry of ["route:plugins", "route:usage"]) {
         const menu = await openSidebarPinMenu(page, entry);
         await menu.getByRole("menuitem", { name: "Unpin", exact: true }).click();
       }
@@ -918,9 +916,7 @@ suite.define(() => {
         const sidebarUpdate = sidebar.locator(
           'openclaw-sidebar-update-card[data-attention-kind="updateAvailable"]',
         );
-        const automationDot = sidebar.locator(".sidebar-rail .sidebar-automations__failed");
         await expect.poll(() => sidebar.locator(".sidebar-issues-button__count").count()).toBe(1);
-        await automationDot.waitFor();
         await sidebar.locator(".sidebar-issues-button").click();
         await expect.poll(() => sidebarUpdate.count()).toBe(1);
         expect(
@@ -953,7 +949,6 @@ suite.define(() => {
           .toContain("shell--nav-drawer-open");
         await sidebar.locator(".sidebar-issues-button").click();
         await expect.poll(() => sidebarUpdate.isVisible()).toBe(true);
-        await automationDot.waitFor();
         expect(
           await sidebar
             .locator("#sidebar-issues-panel")

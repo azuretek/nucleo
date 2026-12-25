@@ -27,7 +27,7 @@ it.each(["empty", "order"])(
   async (mode) => {
     const backend = createProfilePrefsServer({
       a: {
-        [pins]: mode === "order" ? ["route:cron", "route:usage"] : ["route:usage"],
+        [pins]: mode === "order" ? ["route:dashboards", "route:usage"] : ["route:usage"],
       },
     });
     const b = backend.connect("a");
@@ -39,12 +39,12 @@ it.each(["empty", "order"])(
     localStorage.setItem(
       pendingKey,
       JSON.stringify({
-        railShortcuts: ["route:usage", "route:cron"],
-        railShortcutsBase: mode === "order" ? ["route:usage", "route:cron"] : ["route:usage"],
+        railShortcuts: ["route:usage", "route:dashboards"],
+        railShortcutsBase: mode === "order" ? ["route:usage", "route:dashboards"] : ["route:usage"],
         ...(mode === "order" ? { railShortcutsOrder: true } : {}),
       }),
     );
-    patchSettings({ sidebarEntries: ["route:usage", "route:cron"] });
+    patchSettings({ sidebarEntries: ["route:usage", "route:dashboards"] });
     const before = loadSettings();
     const next = patchSettings({ sidebarEntries: [...before.sidebarEntries, "route:plugins"] });
     pushServerUiPrefs(b.writer, changedServerUiPrefs(before, next)!, hooks);
@@ -53,10 +53,14 @@ it.each(["empty", "order"])(
     Object.assign(b.writer.state, { connected: true });
     flushServerUiPrefs(b.writer, hooks);
     await vi.dynamicImportSettled();
-    expect(backend.profiles.a?.[pins]).toEqual(["route:usage", "route:cron", "route:plugins"]);
+    expect(backend.profiles.a?.[pins]).toEqual([
+      "route:usage",
+      "route:dashboards",
+      "route:plugins",
+    ]);
     expect(queued).toMatchObject({
-      railShortcuts: ["route:usage", "route:cron", "route:plugins"],
-      railShortcutsBase: mode === "order" ? ["route:usage", "route:cron"] : ["route:usage"],
+      railShortcuts: ["route:usage", "route:dashboards", "route:plugins"],
+      railShortcutsBase: mode === "order" ? ["route:usage", "route:dashboards"] : ["route:usage"],
       ...(mode === "order" ? { railShortcutsOrder: true } : {}),
     });
     expect(localStorage.getItem(pendingKey)).toBeNull();
@@ -72,14 +76,14 @@ it("flushes a sibling's new pool after the same adopted writer reconnects", asyn
   localStorage.setItem(
     pendingKey,
     JSON.stringify({
-      railShortcuts: ["route:usage", "route:cron"],
+      railShortcuts: ["route:usage", "route:dashboards"],
       railShortcutsBase: ["route:usage"],
     }),
   );
   Object.assign(b.writer.state, { connected: true });
   flushServerUiPrefs(b.writer, hooks);
   await vi.dynamicImportSettled();
-  expect(backend.profiles.a?.[pins]).toEqual(["route:usage", "route:cron"]);
+  expect(backend.profiles.a?.[pins]).toEqual(["route:usage", "route:dashboards"]);
   expect(localStorage.getItem(pendingKey)).toBeNull();
 });
 

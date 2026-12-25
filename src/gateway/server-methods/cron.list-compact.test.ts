@@ -98,6 +98,7 @@ it("lists compact attention facts without automation definitions", async () => {
     };
     const job = createCronJob({
       agentId: "ops",
+      description: "Tells you when a refund is possible",
       updatedAtMs: 1_788_587_495_278,
       payload: { kind: "agentTurn", message: "Synthetic scheduled instructions. ".repeat(200) },
       state: {
@@ -147,6 +148,7 @@ it("lists compact attention facts without automation definitions", async () => {
         jobs: [
           expect.objectContaining({
             agentId: "ops",
+            description: "Tells you when a refund is possible",
             updatedAtMs: 1_788_587_495_278,
             runningAtMs: 0,
             lastTriggerEvalAtMs: 1_788_587_495_500,

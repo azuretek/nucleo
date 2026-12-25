@@ -352,11 +352,17 @@ describe("sidebar rail pin menu", () => {
           (element.hasAttribute("data-rail-more") ? "pages" : "separator"),
       );
     await sidebar.updateComplete;
-    // A new rail: Automations, Customize and Usage, then the "more" menu.
-    expect(order()).toEqual(["route:cron", "route:plugins", "route:usage", "pages"]);
-    sidebar.sidebarEntries = ["person:ada", "route:usage", "route:cron"];
+    // A new rail: Customize and Usage, then the "more" menu.
+    expect(order()).toEqual(["route:plugins", "route:usage", "pages"]);
+    sidebar.sidebarEntries = ["person:ada", "route:usage", "route:dashboards"];
     await sidebar.updateComplete;
-    expect(order()).toEqual(["route:usage", "route:cron", "pages", "separator", "person:ada"]);
+    expect(order()).toEqual([
+      "route:usage",
+      "route:dashboards",
+      "pages",
+      "separator",
+      "person:ada",
+    ]);
     // Search lives with the footer controls, not above the pins.
     expect(sidebar.querySelector(".sidebar-rail__bottom .sidebar-brand__search")).not.toBeNull();
     sidebar.sidebarEntries = ["route:usage"];

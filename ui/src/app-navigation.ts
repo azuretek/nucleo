@@ -32,7 +32,6 @@ type NavigationPresentation = readonly [icon: IconName, titleKey: string, subtit
 export const SIDEBAR_NAV_ROUTES = [
   "dashboards",
   "usage",
-  "cron",
   "sessions",
   "systems",
   "meetings",
@@ -125,8 +124,8 @@ export type SidebarZoneEntry =
   | { type: "person"; profileId: string }
   | { type: "portal"; key: string };
 
-// Below the fixed Users item, the rail starts with Automations, Customize and
-// Usage; every other page waits in the "more" menu until it is pinned.
+// Below the fixed Users item, the rail starts with Customize and Usage; every
+// other page waits in the "more" menu until it is pinned.
 export const DEFAULT_SIDEBAR_ENTRIES = DEFAULT_RAIL_SHORTCUTS;
 
 /**

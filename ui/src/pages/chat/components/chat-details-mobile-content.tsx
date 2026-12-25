@@ -27,6 +27,7 @@ import {
   type ChatDetailsMobileRootProps,
 } from "./chat-details-mobile-root.tsx";
 import {
+  ActivityNowLink,
   MobileTaskProgressContent,
   MobileTaskProgressControls,
   type MobileTaskProgressProps,
@@ -257,7 +258,7 @@ function MobileRoot(
       {...props.content.entries}
       presented={props.presented}
       taskProgress={
-        progress()?.counts || progressNote()
+        !props.details.activityNow && (progress()?.counts || progressNote())
           ? {
               label: (progress()?.counts ? progress()?.stepLabel : undefined) ?? progressNote(),
               truncateDescription: !progress()?.counts,
@@ -280,7 +281,12 @@ function MobileRoot(
           : undefined
       }
       taskProgressNotice={
-        props.details.progressCardError === "access-denied" ? (
+        props.details.activityNow ? (
+          <ActivityNowLink
+            href={props.details.activityNow.href}
+            onOpen={() => props.details.activityNow?.onOpen()}
+          />
+        ) : props.details.progressCardError === "access-denied" ? (
           <div class="chat-details-mobile-root__notice" role="status">
             {t("sessionProgressCard.widgetAccessDenied")}
           </div>

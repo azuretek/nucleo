@@ -30,7 +30,7 @@ import {
   getButtonByText,
 } from "./view.test-support.ts";
 
-it("renders the empty Automations page when its Solid route host is attached", async () => {
+it("renders the Automations page when its Solid route host is attached", async () => {
   const context = createContext(createGateway(createTestGatewayClient(createRequest()), true));
   const router = createApplicationRouter();
   const provider = createSolidApplicationContextProvider(context);
@@ -38,9 +38,16 @@ it("renders the empty Automations page when its Solid route host is attached", a
     wrapper: provider.wrapper,
   });
   try {
-    await router.navigate("cron", context);
+    await router.navigate(
+      "cron",
+      context,
+      { history: "none" },
+      { pathname: "/automations", search: "?activity", hash: "" },
+    );
     await waitForSolid(() => {
-      expect(mounted.container.querySelector(testId("cron-new-task"))).not.toBeNull();
+      expect(
+        mounted.container.querySelector('.cron-page[data-panel-mode="activity"]'),
+      ).not.toBeNull();
     });
   } finally {
     mounted.unmount();

@@ -26,7 +26,7 @@ import "../../../styles/chat/details-desktop.css";
 import { currentDetailsSharing, desktopDetailsPeopleState } from "./chat-details-people-data.ts";
 import { ChatDetailsPeopleSummary } from "./chat-details-people.tsx";
 import { ChatDetailsProcesses } from "./chat-details-processes.tsx";
-import { ChatDetailsProgress } from "./chat-details-progress.tsx";
+import { ActivityNowLink, ChatDetailsProgress } from "./chat-details-progress.tsx";
 import type {
   ChatDetailsDesktopSectionId,
   ChatDetailsOutputs,
@@ -684,19 +684,32 @@ export function ChatDetailsDesktopComposition(props: ChatDetailsDesktopCompositi
         environmentObserved={Boolean(props.observers)}
         desktop
       />
-      <Show when={props.props?.progressCard}>
-        <ChatDetailsProgress
-          desktop
-          props={props.props}
-          presented={props.presented}
-          menuRef={props.progressMenuRef}
-          onHideProgress={props.onHideProgress}
-        />
-      </Show>
-      <Show when={!props.props?.progressCard && props.props?.progressCardError === "access-denied"}>
-        <div class="chat-details__muted" role="status">
-          {t("sessionProgressCard.widgetAccessDenied")}
-        </div>
+      <Show
+        when={props.props?.activityNow}
+        fallback={
+          <>
+            <Show when={props.props?.progressCard}>
+              <ChatDetailsProgress
+                desktop
+                props={props.props}
+                presented={props.presented}
+                menuRef={props.progressMenuRef}
+                onHideProgress={props.onHideProgress}
+              />
+            </Show>
+            <Show
+              when={
+                !props.props?.progressCard && props.props?.progressCardError === "access-denied"
+              }
+            >
+              <div class="chat-details__muted" role="status">
+                {t("sessionProgressCard.widgetAccessDenied")}
+              </div>
+            </Show>
+          </>
+        }
+      >
+        {(link) => <ActivityNowLink href={link().href} onOpen={() => link().onOpen()} />}
       </Show>
       {/* Keep the automation slot after Progress while its inventory revalidates. */}
       <Show when={!props.observers || inventory()}>

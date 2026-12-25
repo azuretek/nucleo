@@ -19,7 +19,6 @@ import { useApplication } from "../lib/reactive/context.ts";
 import { elementRef } from "../lib/reactive/element-ref.ts";
 import { t } from "../lib/reactive/i18n.ts";
 import { listen } from "../lib/reactive/listener.ts";
-import { forgetSectionLocation } from "../lib/section-navigation.ts";
 import { nativeListener } from "../lib/solid-native-listener.ts";
 import { navigationItemCurrent } from "../plugins/navigation-sections.ts";
 import { isSidebarRouteActive } from "./app-sidebar-nav-menus.tsx";
@@ -156,8 +155,7 @@ function attachRailPeek(host: AppSidebarRenderHost, rail: HTMLElement): () => vo
 }
 
 export function renderSidebarRail(host: AppSidebarRenderHost): JSX.Element {
-  // An explicit section choice reopens a collapsed sidebar. Choosing Automations again
-  // clears its remembered page before navigation.
+  // An explicit section choice reopens a collapsed sidebar.
   function revealDestination(entry: SidebarZoneEntry | null) {
     if (host.onExitSettings) {
       return;
@@ -165,9 +163,6 @@ export function renderSidebarRail(host: AppSidebarRenderHost): JSX.Element {
     const section = entry?.type === "route" ? sidebarSectionForRoute(entry.route) : undefined;
     if (!section) {
       return;
-    }
-    if (host.navigationView === section && section === "automations") {
-      forgetSectionLocation(section);
     }
     if (!isMobileNavLayout() && sidebarCollapsedByChoice(host)) {
       host.onToggleSidebar?.();

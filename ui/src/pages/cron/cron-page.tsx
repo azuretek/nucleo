@@ -106,7 +106,7 @@ export function CronPageContent(props: { page: ReturnType<typeof createCronPage>
           listsJobs={listsJobs}
           runsInProgress={running()}
           onClosePanel={() => {
-            // Closing the automation leaves Automations on its empty state for this tab.
+            // Closing the automation returns to the automations list in Activity, Watching.
             viewProps().onClosePanel();
             const context = props.page.context();
             rememberSectionLocation(context.gateway, "automations", null);

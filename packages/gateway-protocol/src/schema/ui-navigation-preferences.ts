@@ -15,7 +15,7 @@ export function parseSidebarSessionReference(value: unknown): string | null {
 }
 
 /** Missing preferences retain the same default rail as a newly signed-in browser. */
-export const DEFAULT_RAIL_SHORTCUTS = ["route:cron", "route:plugins", "route:usage"];
+export const DEFAULT_RAIL_SHORTCUTS = ["route:plugins", "route:usage"];
 
 /** Sidebar-only session references, in display order; a rail shortcut is independent. */
 export function personalSessionPinKeys(entries: readonly unknown[]): Set<string> {
