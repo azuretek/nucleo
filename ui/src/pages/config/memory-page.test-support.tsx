@@ -112,6 +112,8 @@ export function createMemoryPage(params: {
   scopes?: string[];
   methods?: string[];
   lookupSchemaPath?: (call: number) => Promise<unknown>;
+  /** The runtime config owner hears Gateway changes before the page does, as on hello in the app. */
+  runtimeConfigFollowsGateway?: boolean;
 }) {
   const settingsViews: Array<{
     context: ControlUiSettingsContext;
@@ -164,6 +166,17 @@ export function createMemoryPage(params: {
     }),
   );
   const gateway = gatewayHarness.gateway;
+  if (params.runtimeConfigFollowsGateway) {
+    gateway.subscribe(() => {
+      runtimeConfig.state = {
+        ...runtimeConfig.state,
+        connected: gateway.snapshot.phase === "connected",
+      };
+      for (const notify of runtimeListeners) {
+        notify();
+      }
+    });
+  }
   let mutationQueue = Promise.resolve();
   const runtimeConfig = {
     state: {

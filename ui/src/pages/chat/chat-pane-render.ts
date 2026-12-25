@@ -1,5 +1,6 @@
 import { merge } from "solid-js";
 import { isIncognitoSessionKey } from "../../../../src/shared/incognito-session-key.js";
+import { registerAttentionLatestReader } from "../../app/attention-view.ts";
 import { gatewayPresentationScope } from "../../app/gateway-presentation-scope.ts";
 import {
   canSuggestInSession,
@@ -241,6 +242,12 @@ export class ChatPaneRuntime extends ChatPaneLayoutRender {
     // Above out-of-memory rows the transcript draws only the reader's history;
     // the live end, its stream and its typing return when the rows are read back.
     const away = !catalog && isChatHistoryDetached(state);
+    // Whether this pane is at its latest message, read live when an alert or a report needs it.
+    registerAttentionLatestReader(
+      state.sessionKey,
+      () =>
+        state.chatUserNearBottom && !state.chatNewMessagesBelow && !isChatHistoryDetached(state),
+    );
     const messages = catalog
       ? this.history.catalogMessages
       : away
@@ -621,6 +628,9 @@ export class ChatPaneRuntime extends ChatPaneLayoutRender {
         : undefined,
       get showNewMessages() {
         return state.chatNewMessagesBelow || away;
+      },
+      get newMessagesBelow() {
+        return state.chatNewMessagesBelow;
       },
       onScrollToBottom: state.scrollToBottom,
       ...this.chatState.attachmentInputProps(state),

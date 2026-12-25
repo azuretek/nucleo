@@ -192,6 +192,9 @@ export function MemorySettingsPage(props: MemorySettingsPageProps) {
 
   let pageSupportProbe: {
     pluginId: string;
+    /** The connection and plugin publication the probe reads support for. */
+    client: ApplicationGatewaySnapshot["client"];
+    generation: number | undefined;
   } | null = null;
 
   const addonNoticeOperations = new Map<string, object>();
@@ -237,6 +240,8 @@ export function MemorySettingsPage(props: MemorySettingsPageProps) {
     });
     retireSettingsReads();
     if (!client || !readable) {
+      // A probe started on a connection this page cannot read is abandoned.
+      pageSupportProbe = null;
       catalogState.value = { kind: "unavailable" };
       catalogState.read = catalogState.value;
       catalogSource.publish();
@@ -260,8 +265,15 @@ export function MemorySettingsPage(props: MemorySettingsPageProps) {
   function refreshPluginReads(client: GatewayClient, connection: CatalogConnection) {
     // Publication supersedes reads, not the connection or a mutation waiting on its receipt.
     retireSettingsReads();
-    pageSupportPluginId = null;
-    pageSupportProbe = null;
+    // On hello the config owner can announce the connection before this page admits it, and a
+    // probe it started then already reads this connection and plugin publication.
+    if (
+      pageSupportProbe?.client !== client ||
+      pageSupportProbe.generation !== pagePluginGeneration
+    ) {
+      pageSupportPluginId = null;
+      pageSupportProbe = null;
+    }
     syncSupport(application.runtimeConfig);
     void loadCatalog(client, connection);
   }
@@ -517,6 +529,8 @@ export function MemorySettingsPage(props: MemorySettingsPageProps) {
     }
     const probe = {
       pluginId,
+      client: application.gateway.snapshot.client,
+      generation: application.gateway.snapshot.pluginCapabilities?.generation,
     };
     pageSupportProbe = probe;
     const read = resolveDreamingConfigPathSupport(runtimeConfig, pluginId).then((resolved) =>

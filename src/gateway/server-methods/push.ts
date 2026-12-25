@@ -20,6 +20,7 @@ import {
   shouldClearStoredApnsRegistration,
 } from "../../infra/push-apns.js";
 import {
+  NATIVE_PUSH_NOTICE_KINDS,
   deleteNativePushRegistration,
   isNativePushKey,
   isNativePushPlatform,
@@ -57,6 +58,7 @@ import {
 } from "../../state/user-preferences.js";
 import { prepareUserProfileCatalog } from "../../state/user-profile-list.js";
 import { recordAttentionPresence } from "../attention-presence.js";
+import { clearViewedSessionNotices } from "../native-attention-clear.js";
 import { prepareDeviceTokenBindingLookup } from "../openclaw-id/device-token-binding.js";
 import { isNamedOperatorRoleEnforcementEnabled } from "../operator-role-enforcement.js";
 import { resolveNodePushTransport } from "./node-push-transport.js";
@@ -491,6 +493,7 @@ export const pushHandlers = {
           ticket = relay.ticket;
         }
         requester.assertCurrent();
+        const accepts = NATIVE_PUSH_NOTICE_KINDS.filter((kind) => params.accepts?.includes(kind));
         await upsertNativePushRegistration({
           deviceId,
           userProfileId: userProfileId ?? null,
@@ -500,24 +503,34 @@ export const pushHandlers = {
           ticket,
           relayUrl,
           registeredAtMs: Date.now(),
+          ...(accepts.length > 0 ? { accepts } : {}),
         });
         respond(true, { registered: true, platform }, undefined);
       });
     },
   ),
 
-  // The page's own report of whether its document is visible, kept on this connection only. It
-  // decides whether the person is looking at this device (attention-presence.ts).
+  // The page's own report of whether it is in front, and of the session it shows, kept on this
+  // connection only. It decides whether the person is looking at this device and at what
+  // (attention-presence.ts). A session in front is viewed, so its delivered native notices are
+  // cleared on the viewer's phones.
   "push.presence.set": defineValidatedGatewayHandler(
     "push.presence.set",
     validatePushPresenceSetParams,
-    ({ params, respond, client }) => {
+    ({ params, respond, client, context }) => {
       if (!client?.connId) {
         respondError(respond, ErrorCodes.INVALID_REQUEST, "presence needs a connection");
         return;
       }
-      recordAttentionPresence(client, params.visible);
+      recordAttentionPresence(client, params);
       respond(true, { visible: params.visible }, undefined);
+      if (params.visible && params.sessionKey) {
+        void clearViewedSessionNotices({
+          viewer: client,
+          sessionKey: params.sessionKey,
+          getRuntimeConfig: context.getRuntimeConfig,
+        });
+      }
     },
   ),
 

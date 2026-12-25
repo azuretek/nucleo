@@ -283,6 +283,7 @@ export async function startGatewayCoreRuntime(input: {
       getNativeApprovalRouteCoordinator: () =>
         runtime.gatewayInstanceRuntimeRef.current?.nativeApprovals.routeCoordinator,
       isSessionViewedByProfile: runtime.isSessionViewedByProfile,
+      listAttentionClients: () => clients,
       // Grant terms freeze at mint. This reads the live config so a policy
       // change applies to grants minted after it, never retroactively.
       resolveGrantDefaultExpiresAtMs: (nowMs) => {

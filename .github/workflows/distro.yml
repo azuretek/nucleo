@@ -312,6 +312,14 @@ jobs:
           node --test scripts/docs-site/brand.test.mjs
           # Núcleo's pages, Chela's pages (from azuretek/chela main) and the carried changes.
           git clone --depth 1 https://github.com/azuretek/chela.git ../../.chela
+          # nucleoctl's install scripts, served at the site root so the Install page's one-liners work.
+          git clone --depth 1 https://github.com/azuretek/nucleoctl.git ../../.nucleoctl
+          add_installers() {
+            for f in install.sh install.ps1; do
+              test -s "../../.nucleoctl/$f" || { echo "::error::azuretek/nucleoctl main has no $f"; exit 1; }
+              cp "../../.nucleoctl/$f" "$1/$f"
+            done
+          }
           node scripts/docs-site/assemble.mjs --chela ../../.chela
           mkdir -p .openclaw-sync
           jq -n --arg sha "${{ github.sha }}" \
@@ -327,6 +335,7 @@ jobs:
           npm run docs:build
           test -f dist/docs-site/index.html
           refuse_openclaw dist/docs-site
+          add_installers dist/docs-site
           mkdir -p ../../out/root
           tar -C dist/docs-site -czf ../../out/root/docs-site.tar.gz .
           jq -n --arg nucleo "${{ github.sha }}" --arg docs "${{ steps.scope.outputs.docs_tree }}" \
@@ -339,6 +348,7 @@ jobs:
           DOCS_SITE_BASE_PATH=/nucleo npm run docs:build
           grep -q 'href="/nucleo/' dist/docs-site/install/index.html
           refuse_openclaw dist/docs-site
+          add_installers dist/docs-site
           touch dist/docs-site/.nojekyll
       - if: steps.scope.outputs.build == 'true' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

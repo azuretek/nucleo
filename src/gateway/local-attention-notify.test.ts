@@ -249,6 +249,8 @@ describe("local attention notifications", () => {
       tag: "openclaw-agent-finished-run-7",
       path: "chat/research/taxes?run=run-7",
       sessionKey: SESSION,
+      thread: SESSION,
+      interruption: "active",
     });
   });
 
@@ -437,6 +439,8 @@ describe("local attention notifications", () => {
       tag: "openclaw-approval-appr-1",
       path: "approve/appr-1",
       sessionKey: SESSION,
+      thread: SESSION,
+      interruption: "time-sensitive",
     });
   });
 
@@ -459,5 +463,74 @@ describe("local attention notifications", () => {
     });
     await expect(destination.handleApprovalRequested(approvalRecord())).resolves.toBe(0);
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe("local attention notifications, per session", () => {
+  const reporting = (
+    params: Parameters<typeof client>[0],
+    report: { visible: boolean; sessionKey: string | null; atLatest?: boolean },
+  ) =>
+    ({
+      ...client(params),
+      attentionPresence: { ...report, atMs: Date.now() },
+    }) as unknown as GatewayClient;
+  const decisions = () =>
+    mocks.logs
+      .filter(({ message }) => message === "local notification decision")
+      .map(({ meta }) => meta);
+
+  it("sends nothing to a page showing the alert's session, at its latest message or scrolled up", async () => {
+    for (const atLatest of [true, false]) {
+      mocks.logs.length = 0;
+      const { send, destination } = setup([
+        reporting(
+          { connId: "desk", deviceId: "device-desk", profileId: "profile-ana" },
+          { visible: true, sessionKey: SESSION, atLatest },
+        ),
+      ]);
+      await deliver(destination, finished());
+      expect(send).not.toHaveBeenCalled();
+      expect(decisions()).toEqual([
+        expect.objectContaining({ decision: "skipped", reason: "viewing" }),
+      ]);
+    }
+  });
+
+  it("hands a phone's page in front on another session the alert for its in-app banner", async () => {
+    const { send, destination } = setup([
+      reporting(
+        { connId: "phone", deviceId: "device-phone", profileId: "profile-ana", caps: [] },
+        { visible: true, sessionKey: "agent:research:other", atLatest: true },
+      ),
+    ]);
+    await deliver(destination, question());
+    expect(send).toHaveBeenCalledWith(
+      ["phone"],
+      expect.objectContaining({ path: "ask/q-1", thread: SESSION, interruption: "time-sensitive" }),
+    );
+  });
+
+  it("skips a banner-only page that is not in front, which its device's push covers", async () => {
+    const { send, destination } = setup([
+      reporting(
+        { connId: "phone", deviceId: "device-phone", profileId: "profile-ana", caps: [] },
+        { visible: false, sessionKey: SESSION },
+      ),
+    ]);
+    await deliver(destination, finished());
+    expect(send).not.toHaveBeenCalled();
+    expect(decisions()).toEqual([expect.objectContaining({ decision: "skipped", reason: "away" })]);
+  });
+
+  it("still notifies a desktop window that is not in front, even on that very session", async () => {
+    const { send, destination } = setup([
+      reporting(
+        { connId: "desk", deviceId: "device-desk", profileId: "profile-ana" },
+        { visible: false, sessionKey: SESSION, atLatest: true },
+      ),
+    ]);
+    await deliver(destination, finished());
+    expect(send).toHaveBeenCalledTimes(1);
   });
 });

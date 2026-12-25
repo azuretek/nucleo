@@ -4,7 +4,11 @@
 // own overrides, the producer's visibility rule and the session scope, all through
 // notification-target-gate. The copy and path are Web Push's. Only a device nobody is looking at is
 // sent anything, by the presence rule every transport shares (attention-presence.ts): an open
-// connection alone is not presence, because iOS keeps a suspended app's socket open. Every device
+// connection alone is not presence, because iOS keeps a suspended app's socket open. A device whose
+// page shows the alert's session is skipped as `viewing`, and one in front on anything else as
+// `present`, since its Control UI shows an in-app banner (src/shared/attention-rules.ts). Each
+// notice names its session's thread and how strongly it may interrupt, and a delivered thread is
+// cleared once that session is viewed (native-attention-clear.ts). Every device
 // considered gets one decision: an info log line (a failure is a warning), and a diagnostic
 // event the exporters trace and count (notification-decision-telemetry.ts).
 import { normalizeOptionalString } from "@openclaw/normalization-core";
@@ -31,11 +35,18 @@ import {
   normalizeWebPushDevicePreferences,
 } from "../infra/push-web-preferences.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
+import {
+  attentionInterruption,
+  attentionItem,
+  attentionSkipReason,
+  attentionThread,
+} from "../shared/attention-rules.js";
 import { getUserPreferenceValues } from "../state/user-preferences.js";
 import { prepareUserProfileCatalog } from "../state/user-profile-list.js";
-import { isDevicePresent } from "./attention-presence.js";
+import { deviceAttention } from "./attention-presence.js";
 import { readNotificationSessionLabel } from "./event-web-push.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
+import { noteNativeThreadDelivered } from "./native-attention-clear.js";
 import {
   currentNotificationRecipientProfileId,
   prepareNotificationAgentName,
@@ -96,15 +107,24 @@ function logDeviceId(deviceId: string): string {
 
 export function createNativeAttentionPushDestination(params: {
   getRuntimeConfig: () => OpenClawConfig;
-  /** Open connections; a device with a present one (attention-presence.ts) is not sent native push. */
+  /**
+   * Open connections; a device whose page is in front, or shows the alert's session
+   * (attention-presence.ts), is not sent native push.
+   */
   listClients: () => Iterable<GatewayClient>;
   getSessionRowProjection?: () => Pick<SessionRowProjection, "readCapabilityEntry"> | undefined;
   baseDir?: string;
   fetchImpl?: NativePushRelayFetch;
 }): NativeAttentionPushDestination {
   const { getRuntimeConfig } = params;
-  const present = (registration: Pick<NativePushRegistration, "deviceId">) =>
-    isDevicePresent(params.listClients(), registration.deviceId);
+  /** `viewing` or `present` when someone looks at the device, else undefined. */
+  const lookingAt = (
+    registration: Pick<NativePushRegistration, "deviceId">,
+    intent: NotificationIntent,
+  ) =>
+    attentionSkipReason(
+      deviceAttention(params.listClients(), registration.deviceId, attentionItem(intent)),
+    );
 
   /** A device that is no longer paired, or whose operator token was revoked, is forgotten. */
   const forget = (registration: NativePushRegistration, reason: string) => {
@@ -342,8 +362,9 @@ export function createNativeAttentionPushDestination(params: {
       return 0;
     }
     const registrations = all.filter((registration) => {
-      if (present(registration)) {
-        decide(registration, "skipped", "present");
+      const looking = lookingAt(registration, intent);
+      if (looking) {
+        decide(registration, "skipped", looking);
         return false;
       }
       return true;
@@ -382,11 +403,14 @@ export function createNativeAttentionPushDestination(params: {
       return 0;
     }
     const agentLabels = readNotificationAgentLabels(intent, cfg, preparedName);
+    const thread = attentionThread(intent);
+    const interruption = attentionInterruption(intent.category);
     const sends = recipients.flatMap(({ target, sessionLabel }) => {
       const { registration } = target.subscription;
       // A device someone started looking at while this was prepared shows the source itself.
-      if (present(registration)) {
-        decide(registration, "skipped", "present");
+      const looking = lookingAt(registration, intent);
+      if (looking) {
+        decide(registration, "skipped", looking);
         return [];
       }
       const { preferences } = target;
@@ -407,6 +431,8 @@ export function createNativeAttentionPushDestination(params: {
           tag: intent.tag,
           path,
           ...(intent.sessionKeys.length === 1 ? { sessionKey: intent.sessionKeys[0] } : {}),
+          thread,
+          interruption,
         }),
       );
       if (!sealed) {
@@ -423,6 +449,7 @@ export function createNativeAttentionPushDestination(params: {
         }).then((outcome) => {
           const sendDurationMs = Date.now() - sendStartedAtMs;
           if (outcome.result === "sent") {
+            noteNativeThreadDelivered(registration, thread);
             decide(registration, "sent", undefined, { sendDurationMs });
           } else if (outcome.result === "gone") {
             forget(registration, "relay-gone");

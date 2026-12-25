@@ -56,6 +56,8 @@ export const detailsSnapshotSchema = json.optional(
           lastRunError: json.optionalText,
           childError: json.optionalText,
           waitingOn: json.optionalText,
+          backgroundProcesses: json.optionalNonnegative,
+          awaitingBackgroundProcess: json.optionalBoolean,
           children: json.optional(
             json.object({
               running: json.nonnegative,

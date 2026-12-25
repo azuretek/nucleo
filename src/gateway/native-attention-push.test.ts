@@ -18,9 +18,15 @@ import {
   localNotificationDevicePreferencesKey,
 } from "../infra/push-web-preferences.js";
 import { flushLogger, resetLogger, setLoggerOverride } from "../logging/logger.js";
+import { ATTENTION_RULE_CASES } from "../shared/attention-rules.test-fixtures.js";
 import { resolveAssistantIdentity } from "./assistant-identity.js";
 import { ATTENTION_PRESENCE_FRESH_MS, type AttentionPresenceReport } from "./attention-presence.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
+import {
+  clearViewedSessionNotices,
+  readNativeDeliveredThreads,
+  resetNativeDeliveredThreadsForTest,
+} from "./native-attention-clear.js";
 import { createNativeAttentionPushDestination } from "./native-attention-push.js";
 import { resolveEventNotificationIntent, type NotificationIntent } from "./notification-intent.js";
 import type { GatewayClient } from "./server-methods/client-types.js";
@@ -338,6 +344,8 @@ describe("native attention push", () => {
       tag: "openclaw-agent-finished-run-7",
       path: "chat/research/taxes?run=run-7",
       sessionKey: SESSION,
+      thread: SESSION,
+      interruption: "active",
     });
   });
 
@@ -700,6 +708,8 @@ describe("native attention push", () => {
       tag: "openclaw-approval-appr-1",
       path: "approve/appr-1",
       sessionKey: SESSION,
+      thread: SESSION,
+      interruption: "time-sensitive",
     });
   });
 
@@ -786,5 +796,117 @@ describe("native attention push", () => {
     });
     await deliver(destination, finished());
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("native attention push, per session", () => {
+  beforeEach(() => resetNativeDeliveredThreadsForTest());
+
+  // The shared cases, with the alert about this file's session: a page that shows the case's own
+  // session shows SESSION, and one that shows another shows a different session.
+  for (const rule of ATTENTION_RULE_CASES.filter((testCase) => testCase.sessionKey)) {
+    it(`rule ${rule.rule}: ${rule.name}`, async () => {
+      await upsertNativePushRegistration(registration("phone", 1), stateDir);
+      pair("phone");
+      const shown = (key: string | null | undefined) =>
+        key === undefined || key === null
+          ? key
+          : key === rule.sessionKey
+            ? SESSION
+            : "agent:research:other";
+      const clients = rule.view
+        ? [
+            openClient("phone", {
+              attentionPresence: {
+                visible: rule.view.inFront,
+                atMs: Date.now(),
+                ...(rule.view.sessionKey !== undefined
+                  ? { sessionKey: shown(rule.view.sessionKey) }
+                  : {}),
+                ...(rule.view.atLatest !== undefined ? { atLatest: rule.view.atLatest } : {}),
+              },
+            }),
+          ]
+        : [];
+      const { calls, destination } = setup({ clients });
+      await deliver(destination, finished());
+      expect(calls).toHaveLength(rule.outcome === "system" ? 1 : 0);
+      const decision = mocks.logs.find(({ message }) => message === "native push decision");
+      expect(decision?.meta).toMatchObject(
+        rule.skip ? { decision: "skipped", reason: rule.skip } : { decision: "sent" },
+      );
+    });
+  }
+
+  it("keeps today's rule for a page that reports no session: in front means no push", async () => {
+    await upsertNativePushRegistration(registration("phone", 1), stateDir);
+    pair("phone");
+    const { calls, destination } = setup({
+      clients: [openClient("phone", { attentionPresence: { visible: true, atMs: Date.now() } })],
+    });
+    await deliver(destination, finished());
+    expect(calls).toHaveLength(0);
+    expect(
+      mocks.logs.find(({ message }) => message === "native push decision")?.meta,
+    ).toMatchObject({ decision: "skipped", reason: "present" });
+  });
+
+  it("clears a viewed session's alert once, on each of the viewer's phones that accepts a clear", async () => {
+    await upsertNativePushRegistration(
+      { ...registration("phone", 1), accepts: ["clear"] },
+      stateDir,
+    );
+    await upsertNativePushRegistration(registration("tablet", 2), stateDir);
+    await upsertNativePushRegistration(
+      { ...registration("other", 3, "profile-bo"), accepts: ["clear"] },
+      stateDir,
+    );
+    mocks.profiles.add("profile-bo");
+    accountDefaults("profile-bo");
+    pair("phone");
+    pair("tablet");
+    pair("other");
+    const { calls, destination } = setup();
+    await deliver(destination, finished());
+    expect(calls).toHaveLength(3);
+    expect(readNativeDeliveredThreads("phone")).toEqual([SESSION]);
+
+    const viewer = {
+      ...openClient("desk"),
+      authenticatedUserProfile: { profileId: "profile-ana" },
+    } as unknown as GatewayClient;
+    const clears: RelayCall[] = [];
+    const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
+      clears.push({ url, body: JSON.parse(init.body as string) as Record<string, unknown> });
+      return new Response("{}", { status: 200 });
+    });
+    const clear = () =>
+      clearViewedSessionNotices({
+        viewer,
+        sessionKey: SESSION,
+        getRuntimeConfig: () =>
+          ({ gateway: { push: { native: { relayUrl: RELAY } } } }) as OpenClawConfig,
+        baseDir: stateDir,
+        fetchImpl,
+      });
+    await expect(clear()).resolves.toBe(1);
+    // Only the viewer's own phone that accepts clears is sent one; the other person's is not.
+    expect(clears.map(({ body }) => body.token)).toEqual(["token-phone"]);
+    expect(clears[0]?.body.kind).toBe("clear");
+    expect(open(String(clears[0]?.body.sealed), deviceKey(1))).toEqual({
+      v: 1,
+      kind: "clear",
+      thread: SESSION,
+    });
+    expect(mocks.logs).toContainEqual(
+      expect.objectContaining({
+        message: "native push clear",
+        meta: expect.objectContaining({ decision: "skipped", reason: "clear-unsupported" }),
+      }),
+    );
+    expect(readNativeDeliveredThreads("other")).toEqual([SESSION]);
+    // A page that stays on the session repeats its report; the clear went out once.
+    await expect(clear()).resolves.toBe(0);
+    expect(clears).toHaveLength(1);
   });
 });

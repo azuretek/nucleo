@@ -24,6 +24,8 @@ const enSidebarAttention = {
     dismissShown: "Dismiss shown",
     emptyTitle: "No requests or alerts yet.",
     issues: "Notifications",
+    // The in-app banner's action, which the shell shows before this catalog loads.
+    bannerOpen: "Open",
     issueCount: "{count} notification",
     issueCountPlural: "{count} notifications",
     tabs: {
