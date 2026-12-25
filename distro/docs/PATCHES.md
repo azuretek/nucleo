@@ -46,6 +46,7 @@ The tables below are generated from the patch files and from `retired` in `nucle
 | 2026-12-21    | ours, fork issue #231 | `nucleo/local-attention-notifications`     | notify a desktop window that cannot hold a push subscription                        |
 | 2026-12-21    | ours, fork issue #231 | `nucleo/native-attention-push`             | notify a phone app that is closed through native push                               |
 | 2026-12-24    | ours                  | `fix/progress-card-background-command`     | say a background command is still running instead of no task running                |
+| 2026-12-25    | ours, fork issue #260 | `fix/route-call-census-shell-background`   | count a route's first screen before the shell's held reads go out                   |
 
 ## Retired when the pin moved to v2026.12.12
 
