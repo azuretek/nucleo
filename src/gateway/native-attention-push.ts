@@ -5,7 +5,8 @@
 // notification-target-gate. The copy and path are Web Push's. Only a device nobody is looking at is
 // sent anything, by the presence rule every transport shares (attention-presence.ts): an open
 // connection alone is not presence, because iOS keeps a suspended app's socket open. Every device
-// considered gets one log line saying whether it was sent the alert or why not.
+// considered gets one decision: an info log line (a failure is a warning), and a diagnostic
+// event the exporters trace and count (notification-decision-telemetry.ts).
 import { normalizeOptionalString } from "@openclaw/normalization-core";
 import { formatErrorMessage } from "@openclaw/normalization-core/error-coercion";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
@@ -42,6 +43,7 @@ import {
   resolveNotificationPath,
   withNotificationSessionFacts,
 } from "./notification-authority.js";
+import { recordNotificationDecision } from "./notification-decision-telemetry.js";
 import type { NotificationDestination } from "./notification-delivery.js";
 import {
   approvalNotificationIntent,
@@ -112,11 +114,13 @@ export function createNativeAttentionPushDestination(params: {
     })
       .then((removed) => {
         if (removed) {
-          log.info("native push registration removed", { reason, platform: registration.platform });
+          // Important, but needs no action: the device is gone, revoked or unpaired.
+          log.warn("native push registration removed", { reason, platform: registration.platform });
         }
       })
       .catch((error: unknown) => {
-        log.warn("native push registration could not be removed", {
+        // The registration store could not be written.
+        log.error("native push registration could not be removed", {
           reason,
           error: formatErrorMessage(error),
         });
@@ -275,14 +279,16 @@ export function createNativeAttentionPushDestination(params: {
   };
 
   /**
-   * Resolves with the number of devices the relay accepted the intent for. Logs one line per
-   * registered device: sent, failed, or skipped with the reason. The line carries no token, key,
-   * copy or session key.
+   * Resolves with the number of devices the relay accepted the intent for. Decides once per
+   * registered device: sent, failed, or skipped with the reason, logged at info (a failure at
+   * warn) and emitted as a diagnostic event. Neither carries a token, key, copy or session key,
+   * and the event carries no device id either.
    */
   const deliverIntent = async (
     intent: NotificationIntent,
     isCurrent?: () => boolean,
   ): Promise<number> => {
+    const startedAtMs = Date.now();
     const decided = new Set<string>();
     const decide = (
       registration: NativePushRegistration,
@@ -302,11 +308,27 @@ export function createNativeAttentionPushDestination(params: {
         device: logDeviceId(registration.deviceId),
         ...extra,
       };
-      if (decision === "failed") {
-        log.warn("native push decision", fields);
-      } else {
-        log.info("native push decision", fields);
-      }
+      // A lost alert is an error; a token the relay reports gone (the registration is then
+      // removed) and native push switched off by config are warnings; every other decision is info.
+      const level =
+        decision === "failed"
+          ? reason === "relay-gone"
+            ? "warn"
+            : "error"
+          : reason === "relay-off"
+            ? "warn"
+            : "info";
+      log[level]("native push decision", fields);
+      recordNotificationDecision({
+        transport: "native",
+        category: intent.category,
+        outcome: decision,
+        ...(reason ? { reason } : {}),
+        startedAtMs,
+        ...(typeof extra.sendDurationMs === "number"
+          ? { sendDurationMs: extra.sendDurationMs }
+          : {}),
+      });
     };
     const all = await listNativePushRegistrations(params.baseDir);
     if (all.length === 0) {
@@ -388,22 +410,26 @@ export function createNativeAttentionPushDestination(params: {
         }),
       );
       if (!sealed) {
-        decide(registration, "skipped", "too-large");
+        // The notice could not be sealed within the relay's limit: this alert is lost.
+        decide(registration, "failed", "too-large");
         return [];
       }
+      const sendStartedAtMs = Date.now();
       return [
         sendNativePushThroughRelay({
           registration,
           sealed,
           ...(params.fetchImpl ? { fetchImpl: params.fetchImpl } : {}),
         }).then((outcome) => {
+          const sendDurationMs = Date.now() - sendStartedAtMs;
           if (outcome.result === "sent") {
-            decide(registration, "sent");
+            decide(registration, "sent", undefined, { sendDurationMs });
           } else if (outcome.result === "gone") {
             forget(registration, "relay-gone");
-            decide(registration, "failed", "relay-gone");
+            decide(registration, "failed", "relay-gone", { sendDurationMs });
           } else {
             decide(registration, "failed", "relay-error", {
+              sendDurationMs,
               ...(outcome.status !== undefined ? { status: outcome.status } : {}),
               ...(outcome.detail ? { error: outcome.detail } : {}),
             });
@@ -420,7 +446,7 @@ export function createNativeAttentionPushDestination(params: {
   return {
     deliver(intent) {
       void deliverIntent(intent).catch((error: unknown) => {
-        log.warn("native push delivery could not complete", {
+        log.error("native push delivery could not complete", {
           category: intent.category,
           error: formatErrorMessage(error),
           retry: false,

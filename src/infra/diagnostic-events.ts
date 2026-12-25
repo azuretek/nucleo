@@ -274,6 +274,26 @@ type DiagnosticTalkEvent = DiagnosticBaseEvent & {
   byteLength?: number;
 };
 
+/** Where an attention notification goes: native push, a live Control UI window, or Web Push. */
+export type DiagnosticNotificationPushTransport = "native" | "local" | "web";
+
+/**
+ * One attention notification decision for one device or subscription. It carries no device or
+ * subscription id, token, key, notification text or session key.
+ */
+type DiagnosticNotificationPushDecisionEvent = DiagnosticBaseEvent & {
+  type: "notification.push.decision";
+  transport: DiagnosticNotificationPushTransport;
+  category: string;
+  outcome: "sent" | "skipped" | "failed";
+  /** Why it was skipped or failed, as a short code such as "present" or "quiet-hours". */
+  reason?: string;
+  /** From the start of the delivery to this decision. */
+  durationMs: number;
+  /** The push relay or push service call, when one was made. */
+  sendDurationMs?: number;
+};
+
 type DiagnosticSessionStateEvent = DiagnosticSessionEvent & {
   type: "session.state";
   prevState?: DiagnosticSessionState;
@@ -675,6 +695,7 @@ export type DiagnosticEventPayload =
   | DiagnosticMessageDeliveryCompletedEvent
   | DiagnosticMessageDeliveryErrorEvent
   | DiagnosticTalkEvent
+  | DiagnosticNotificationPushDecisionEvent
   | DiagnosticSessionStateEvent
   | DiagnosticSessionLongRunningEvent
   | DiagnosticSessionStalledEvent

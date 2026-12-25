@@ -46,6 +46,7 @@ const mocks = vi.hoisted(() => ({
   canReceive: vi.fn(),
   mentionCurrent: vi.fn(),
   warn: vi.fn(),
+  error: vi.fn(),
 }));
 
 vi.mock("../logging/subsystem.js", async (importOriginal) => {
@@ -54,7 +55,9 @@ vi.mock("../logging/subsystem.js", async (importOriginal) => {
     ...actual,
     createSubsystemLogger: (subsystem: string) => {
       const logger = actual.createSubsystemLogger(subsystem);
-      return subsystem === "gateway/web-push" ? { ...logger, warn: mocks.warn } : logger;
+      return subsystem === "gateway/web-push"
+        ? { ...logger, warn: mocks.warn, error: mocks.error }
+        : logger;
     },
   };
 });
@@ -611,16 +614,16 @@ describe("event Web Push classification", () => {
     try {
       await pairingEntered.promise;
       await Promise.race([publicationJoined.promise, authorityCompleted.promise]);
-      expect(mocks.warn).not.toHaveBeenCalled();
+      expect(mocks.error).not.toHaveBeenCalled();
       expect(mocks.send).not.toHaveBeenCalled();
       publication.settle(undefined, unknown);
       await authorityCompleted.promise;
       if (unknown) {
-        await vi.waitFor(() => expect(mocks.warn).toHaveBeenCalled());
+        await vi.waitFor(() => expect(mocks.error).toHaveBeenCalled());
         expect(mocks.send).not.toHaveBeenCalled();
       } else {
         expect(mocks.send).toHaveBeenCalledOnce();
-        expect(mocks.warn).not.toHaveBeenCalled();
+        expect(mocks.error).not.toHaveBeenCalled();
       }
     } finally {
       publication.settle(undefined, false);
@@ -901,7 +904,7 @@ describe("event Web Push classification", () => {
       });
     });
 
-    it("records one safe default-logger warning for partial delivery failures across copy groups", async () => {
+    it("records one safe default-logger error for partial delivery failures across copy groups", async () => {
       const browser = makeSubscription("bob-browser", "bob");
       const phone = makeSubscription("bob-phone", "bob", { detailLevel: "private" });
       setRecipients(browser, phone);
@@ -914,8 +917,8 @@ describe("event Web Push classification", () => {
           })),
       );
       createDelivery().deliverMention(humanMention());
-      await vi.waitFor(() => expect(mocks.warn).toHaveBeenCalledOnce());
-      expect(mocks.warn).toHaveBeenCalledWith("event Web Push delivery failed", {
+      await vi.waitFor(() => expect(mocks.error).toHaveBeenCalledOnce());
+      expect(mocks.error).toHaveBeenCalledWith("event Web Push delivery failed", {
         category: "human-mentioned",
         attempted: 2,
         failed: 1,
@@ -929,8 +932,8 @@ describe("event Web Push classification", () => {
       });
       mocks.sender.mockRejectedValueOnce(failure);
       finishAgent(createDelivery(), { runId: "failure-run" });
-      await vi.waitFor(() => expect(mocks.warn).toHaveBeenCalledOnce());
-      expect(mocks.warn).toHaveBeenCalledWith("event Web Push delivery could not complete", {
+      await vi.waitFor(() => expect(mocks.error).toHaveBeenCalledOnce());
+      expect(mocks.error).toHaveBeenCalledWith("event Web Push delivery could not complete", {
         category: "agent-finished",
         stage: "sender",
         error: "synthetic invalid VAPID key | invalid key length",

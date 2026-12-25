@@ -379,6 +379,26 @@ function recordDiagnosticEvent(
       );
       return;
     }
+    case "notification.push.decision": {
+      const labels = {
+        transport: normalizeDiagnosticValue(evt.transport),
+        category: normalizeDiagnosticValue(evt.category),
+        outcome: normalizeDiagnosticValue(evt.outcome),
+        reason: normalizeDiagnosticValue(evt.reason, "none"),
+      };
+      store.counter(
+        "openclaw_notification_push_decision_total",
+        "Attention notification decisions by transport, category, outcome and reason.",
+        labels,
+      );
+      store.histogram(
+        "openclaw_notification_push_send_duration_seconds",
+        "Attention notification push relay or push service send latency in seconds.",
+        { transport: labels.transport, outcome: labels.outcome },
+        seconds(evt.sendDurationMs),
+      );
+      return;
+    }
     case "session.recovery.requested":
     case "session.recovery.completed":
       recordSessionDiagnosticEvent(store, evt);

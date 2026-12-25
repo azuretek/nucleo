@@ -285,6 +285,8 @@ IDs, or session keys enter the labels. Existing event counter labels stay unchan
 - `openclaw.talk.event` (counter, attrs: `openclaw.talk.event_type`, `openclaw.talk.mode`, `openclaw.talk.transport`, `openclaw.talk.brain`, `openclaw.talk.provider`)
 - `openclaw.talk.event.duration_ms` (histogram, attrs: same as `openclaw.talk.event`; emitted when a Talk event reports duration)
 - `openclaw.talk.audio.bytes` (histogram, attrs: same as `openclaw.talk.event`; emitted for Talk audio frame events that report byte length)
+- `openclaw.notification.push.decision` (counter, attrs: `openclaw.notification.transport` (`native`, `local` or `web`), `openclaw.notification.category`, `openclaw.outcome` (`sent`, `skipped` or `failed`), `openclaw.reason`; one per device or subscription an attention notification considered, with a span of the same name when traces are on)
+- `openclaw.notification.push.send.duration_ms` (histogram, attrs: `openclaw.notification.transport`, `openclaw.outcome`; the push relay or push service call, when one was made)
 
 ### Queues and sessions
 
