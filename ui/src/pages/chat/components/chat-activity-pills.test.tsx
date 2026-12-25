@@ -256,3 +256,39 @@ it("follows the current pill order after pull requests move or leave the strip",
   button(4).click();
   expect(onOpen).toHaveBeenCalledExactlyOnceWith(fourth, button(4));
 });
+
+it("keeps the progress pill running only while the turn awaits its background command", () => {
+  const session = {
+    key: "agent:main:test",
+    kind: "direct" as const,
+    status: "done" as const,
+    startedAt: 1,
+    endedAt: 2,
+    backgroundProcessCount: 1,
+  };
+  const progress: NonNullable<ChatActivityPillsProps["progress"]> = {
+    card: {
+      sessionKey: session.key,
+      revision: 1,
+      updatedAt: 1,
+      steps: [{ step: "Copy the files off-site", status: "in_progress" }],
+    },
+    pane: { selectedSession: session, connected: true },
+    hasActiveRun: false,
+    onOpen: vi.fn(),
+  };
+  const name = (status: string) =>
+    `Task progress, Copy the files off-site, 0 of 1 completed, ${status}`;
+  const view = mountPills({ progress });
+  expect(view.button(name("Paused"))).toBeTruthy();
+  view.update({
+    progress: {
+      ...progress,
+      pane: {
+        ...progress.pane,
+        selectedSession: { ...session, waitingForBackgroundProcess: true },
+      },
+    },
+  });
+  expect(view.button(name("Running"))).toBeTruthy();
+});

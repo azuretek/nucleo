@@ -160,6 +160,17 @@ export function ProgressRuntime(props: {
     if (runtime.known === false) {
       return t("sessionProgressCard.runtime.unknown");
     }
+    const working = props.hasActiveRun && props.sessionStatus !== "done";
+    const commands = working ? 0 : (runtime.backgroundProcesses ?? 0);
+    const background = commands
+      ? t(
+          commands === 1
+            ? "sessionProgressCard.runtime.backgroundCommand"
+            : "sessionProgressCard.runtime.backgroundCommands",
+          { count: String(commands) },
+        )
+      : undefined;
+    const withBackground = (text: string) => (background ? `${text} · ${background}` : text);
     const parts = runtime.children
       ? (["running", "queued", "waiting", "failed", "stopped"] as const).flatMap((state) =>
           runtime.children?.[state]
@@ -177,22 +188,20 @@ export function ProgressRuntime(props: {
       if (props.terminalOutcome) {
         parts.unshift(t(`sessionProgressCard.outcome.${props.terminalOutcome}`));
       }
-      return parts.join(" · ");
+      return withBackground(parts.join(" · "));
     }
     if (runtime.hasActiveSubagentRun) {
-      return t("sessionProgressCard.runtime.delegated");
+      return withBackground(t("sessionProgressCard.runtime.delegated"));
     }
     if (props.terminalOutcome) {
-      return t(`sessionProgressCard.outcome.${props.terminalOutcome}`);
+      return withBackground(t(`sessionProgressCard.outcome.${props.terminalOutcome}`));
     }
     if (props.sessionStatus === "queued") {
-      return t("sessionProgressCard.runtime.queuedSelf");
+      return withBackground(t("sessionProgressCard.runtime.queuedSelf"));
     }
-    return t(
-      props.hasActiveRun && props.sessionStatus !== "done"
-        ? "sessionProgressCard.runtime.working"
-        : "sessionProgressCard.runtime.idle",
-    );
+    return working
+      ? t("sessionProgressCard.runtime.working")
+      : (background ?? t("sessionProgressCard.runtime.idle"));
   });
   const detail = () =>
     unavailable()
