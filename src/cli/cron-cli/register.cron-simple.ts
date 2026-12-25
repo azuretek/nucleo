@@ -4,6 +4,7 @@ import { normalizeOptionalString } from "@openclaw/normalization-core/string-coe
 import { Option, type Command } from "commander";
 import { sanitizeTerminalText } from "../../../packages/terminal-core/src/safe-text.js";
 import { resolveCronCompletionStatus } from "../../cron/completion-status.js";
+import { parseAbsoluteTimeMs } from "../../cron/parse.js";
 import type { CronRunLogEntry } from "../../cron/run-log-types.js";
 import { danger } from "../../globals.js";
 import { defaultRuntime } from "../../runtime.js";
@@ -54,6 +55,23 @@ function parseCronRunWaitDuration(raw: unknown): number {
     throw error;
   }
   return resolveTimerTimeoutMs(durationMs, 0, 0);
+}
+
+function parseCronRunsTime(value: unknown, flag: string, nowMs: number): number | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+  const absolute = parseAbsoluteTimeMs(value);
+  if (absolute !== null) {
+    return absolute;
+  }
+  try {
+    return Math.max(0, nowMs - parseDurationMs(value));
+  } catch {
+    throw new CronCliError(
+      `Invalid ${flag}: use a duration such as 24h, an ISO time, or epoch milliseconds.`,
+    );
+  }
 }
 
 async function waitForCronRunCompletion(params: {
@@ -202,6 +220,14 @@ export function registerCronSimpleCommands(cron: Command) {
       )
       .option("--query <text>", "Filter by run summary or error text")
       .option("--offset <n>", "Entries to skip before returning results")
+      .option(
+        "--since <time>",
+        "Only runs started at or after this time (a duration ago such as 24h, an ISO time, or epoch ms)",
+      )
+      .option(
+        "--until <time>",
+        "Only runs started before this time (a duration ago such as 1h, an ISO time, or epoch ms)",
+      )
       .addOption(new Option("--sort <direction>", "Sort by run time").choices(["asc", "desc"]))
       .option("--limit <n>", "Max entries (default 50)", "50")
       .action(async (idArg, opts) => {
@@ -221,6 +247,9 @@ export function registerCronSimpleCommands(cron: Command) {
             : requireCronJobId(argId ?? flagId, "Pass it positionally or with --id.");
           const limit = parseCronIntegerOption(opts.limit ?? "50", "--limit");
           const offset = parseCronIntegerOption(opts.offset, "--offset", "non-negative");
+          const now = Date.now();
+          const sinceMs = parseCronRunsTime(opts.since, "--since", now);
+          const untilMs = parseCronRunsTime(opts.until, "--until", now);
           if (typeof opts.runId === "string" && !opts.runId.trim()) {
             throw new CronCliError("--run-id must not be blank");
           }
@@ -233,6 +262,8 @@ export function registerCronSimpleCommands(cron: Command) {
               : {}),
             ...(typeof opts.query === "string" ? { query: opts.query } : {}),
             ...(offset !== undefined ? { offset } : {}),
+            ...(sinceMs !== undefined ? { sinceMs } : {}),
+            ...(untilMs !== undefined ? { untilMs } : {}),
             ...(typeof opts.sort === "string" ? { sortDir: opts.sort } : {}),
             limit,
           });

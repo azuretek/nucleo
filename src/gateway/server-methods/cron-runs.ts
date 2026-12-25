@@ -20,6 +20,7 @@ import {
   readCronRunHistoryCandidates,
   readCronRunHistoryRecords,
 } from "../../cron/store/read-only.js";
+import type { CronRunRecord } from "../../cron/store/run-history.types.js";
 import { cronJobMatchesCallerScope, readCronCallerScope } from "./cron-caller-scope.js";
 import {
   assertCronReadCurrent,
@@ -39,6 +40,14 @@ export const cronRunsHandler: GatewayRequestHandler = async (options) => {
     return;
   }
   const p = params;
+  if (p.sinceMs !== undefined && p.untilMs !== undefined && p.sinceMs >= p.untilMs) {
+    respondInvalidCronParams(respond, "cron.runs", "sinceMs must be less than untilMs");
+    return;
+  }
+  const window =
+    p.sinceMs === undefined && p.untilMs === undefined
+      ? undefined
+      : { sinceMs: p.sinceMs, untilMs: p.untilMs };
   const hasJobSelector = p.id !== undefined || p.jobId !== undefined;
   const jobId = resolveCronJobId(p);
   const scope = p.scope ?? (hasJobSelector ? "job" : "all");
@@ -135,12 +144,15 @@ export const cronRunsHandler: GatewayRequestHandler = async (options) => {
       scope === "all" ? undefined : jobId,
       p.query,
       p.query ? initialOptions.jobNameById : undefined,
+      window,
     );
     const { records } = candidates;
+    const readJobRecords = async (): Promise<CronRunRecord[]> =>
+      window ? (await readCronRunHistoryCandidates(storeKey, jobId)).records : records;
     if (
       scope !== "all" &&
       !context.cron.getJob(jobId!) &&
-      projectCronRunHistoryPage(records, { storeKey, jobId, limit: 1 }).total === 0
+      projectCronRunHistoryPage(await readJobRecords(), { storeKey, jobId, limit: 1 }).total === 0
     ) {
       assertCurrent(storeKey);
       respondCronJobNotFound(respond, jobId!);
@@ -181,7 +193,7 @@ export const cronRunsHandler: GatewayRequestHandler = async (options) => {
     let scriptOffer: CronScriptOffer | undefined;
     if (job?.payload.kind === "agentTurn") {
       const visible = pageOptions.entryFilter;
-      const recent = selectCronRunHistoryPage(records, {
+      const recent = selectCronRunHistoryPage(await readJobRecords(), {
         storeKey,
         jobId,
         limit: MAX_COMPARED_RUNS,

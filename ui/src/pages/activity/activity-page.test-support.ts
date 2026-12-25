@@ -3,6 +3,7 @@ import { createComponent, createEffect, createSignal } from "solid-js";
 import { vi } from "vitest";
 import type { GatewayBrowserClient, GatewayHelloOk } from "../../api/gateway.ts";
 import type { GatewaySessionRow, SessionsListResult } from "../../api/types.ts";
+import { createConnectionBootstrapCoordinator } from "../../app/connection-bootstrap.ts";
 import type { ApplicationContext } from "../../app/context.ts";
 import { loadSettings } from "../../app/settings.ts";
 import { ApplicationProvider } from "../../lib/reactive/context.ts";
@@ -42,25 +43,45 @@ class UnavailableActivityCapabilities {
   chatAttachmentHandoff!: never;
 }
 
+/** A shell capability the fixture provides in part: its members are typed, the rest are absent. */
+function partOf<T>(members: Partial<T>): T {
+  return members as T;
+}
+
 export function createActivityContext(
   source: ApplicationContext["gateway"],
   capabilities: Pick<ApplicationContext, "sessions" | "agents" | "agentIdentity">,
   basePath = "",
 ): ApplicationContext {
+  // Needs you queues its reads on the shell coordinator, which follows the fixture connection.
+  const connectionBootstrap = createConnectionBootstrapCoordinator();
+  const synchronizeBootstrap = (snapshot: ApplicationContext["gateway"]["snapshot"]) =>
+    connectionBootstrap.synchronize({
+      client: snapshot.client,
+      connected: snapshot.phase === "connected",
+    });
+  synchronizeBootstrap(source.snapshot);
+  source.subscribe(synchronizeBootstrap);
   const context = Object.assign(new UnavailableActivityCapabilities(), {
     gateway: source,
     ...capabilities,
     basePath,
     resourceBasePath: "",
     // Needs you reads the shell's approvals, Inbox and agent scope; these fixtures hold none.
-    connectionBootstrap: { run: (_key: unknown, task: () => Promise<unknown>) => task() },
-    agentSelection: { state: { scopeId: null, selectedId: null }, subscribe: () => () => {} },
-    overlays: { snapshot: { approvalQueue: [] }, subscribe: () => () => {} },
-    sidebarAttention: {
+    connectionBootstrap,
+    agentSelection: partOf<ApplicationContext["agentSelection"]>({
+      state: { scopeId: null, selectedId: null },
+      subscribe: () => () => {},
+    }),
+    overlays: partOf<ApplicationContext["overlays"]>({
+      snapshot: partOf<ApplicationContext["overlays"]["snapshot"]>({ approvalQueue: [] }),
+      subscribe: () => () => {},
+    }),
+    sidebarAttention: partOf<ApplicationContext["sidebarAttention"]>({
       entries: [],
       isAutomationResultRead: () => true,
       subscribe: () => () => {},
-    },
+    }),
     replace: vi.fn(),
     navigate: vi.fn(),
     navigateAndWait: vi.fn(async () => {}),

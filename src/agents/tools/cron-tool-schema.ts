@@ -595,6 +595,12 @@ function buildCronToolSchema(options?: CronToolSchemaOptions): TSchema {
         description:
           "Use nextOffset for the next list, runs, or scratch_get page (scratch_get also requires expectedRevision).",
       }),
+      sinceMs: optionalNonNegativeIntegerSchema({
+        description: 'action="runs": only runs that started at or after this Unix time in ms',
+      }),
+      untilMs: optionalNonNegativeIntegerSchema({
+        description: 'action="runs": only runs that started before this Unix time in ms',
+      }),
       job,
       toolsAllowMode: Type.Optional(
         Type.Literal("exact", {

@@ -202,7 +202,7 @@ it("lists a failed delivery from an automation and from a message that could not
           lastDeliveryError: "Messages channel offline",
         }),
       ],
-      outbox: [{ id: "item-1", sessionKey: "agent:main:roof", held: false, command: false }],
+      outbox: [{ id: "item-1", sessionKey: "agent:main:roof", held: false }],
     }),
   );
   expect(items.map((item) => [item.kind, item.title ?? null, item.href])).toEqual([

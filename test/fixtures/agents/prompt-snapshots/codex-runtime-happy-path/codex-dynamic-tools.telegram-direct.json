@@ -1691,6 +1691,11 @@
               "description": "Wake target override for `action: \"wake\"`: route the event to another session owned by the calling agent. Defaults to the resolved calling-session key when omitted.",
               "type": "string"
             },
+            "sinceMs": {
+              "description": "action=\"runs\": only runs that started at or after this Unix time in ms",
+              "minimum": 0,
+              "type": "integer"
+            },
             "slotId": {
               "description": "Optional explicit slot binding; not needed with names and position.",
               "type": "string"
@@ -1739,6 +1744,11 @@
               "const": "exact",
               "description": "Add/update: use \"exact\" to keep the requested toolsAllow without configured default tools. Omitted adds cron.defaultTools before policy checks. An explicit [] always stays tool-less.",
               "type": "string"
+            },
+            "untilMs": {
+              "description": "action=\"runs\": only runs that started before this Unix time in ms",
+              "minimum": 0,
+              "type": "integer"
             }
           },
           "required": [

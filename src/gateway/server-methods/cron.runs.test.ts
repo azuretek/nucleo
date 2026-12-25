@@ -570,6 +570,15 @@ describe("cron.runs session visibility", () => {
           }),
         }),
       );
+      expectReply(
+        await query({ id: jobId, sinceMs: Date.now() + 86_400_000 }),
+        expect.objectContaining({
+          total: 0,
+          scriptOffer: expect.objectContaining({
+            configRevision: resolveCronJobConfigRevision(job),
+          }),
+        }),
+      );
 
       await cron.update(jobId, { trigger: { script: "return true" } });
       await expectNoOffer(query, jobId);
