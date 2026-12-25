@@ -14,6 +14,7 @@ import {
   localNotificationDevicePreferencesKey,
 } from "../infra/push-web-preferences.js";
 import { resolveAssistantIdentity } from "./assistant-identity.js";
+import { ATTENTION_PRESENCE_FRESH_MS, type AttentionPresenceReport } from "./attention-presence.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
 import { createNativeAttentionPushDestination } from "./native-attention-push.js";
 import { resolveEventNotificationIntent, type NotificationIntent } from "./notification-intent.js";
@@ -25,7 +26,32 @@ const mocks = vi.hoisted(() => ({
   sessions: new Map<string, unknown>(),
   paired: [] as unknown[],
   approvalVisible: vi.fn(() => true),
+  logs: [] as Array<{ level: string; message: string; meta: unknown }>,
 }));
+
+// Captures this destination's own log lines; every other subsystem logs as usual.
+vi.mock("../logging/subsystem.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../logging/subsystem.js")>();
+  return {
+    ...actual,
+    createSubsystemLogger: (name: string) => {
+      const logger = actual.createSubsystemLogger(name);
+      if (name !== "gateway/native-push") {
+        return logger;
+      }
+      return new Proxy(logger, {
+        get(target, property, receiver) {
+          if (property === "info" || property === "warn") {
+            return (message: string, meta?: unknown) => {
+              mocks.logs.push({ level: property, message, meta });
+            };
+          }
+          return Reflect.get(target, property, receiver) as unknown;
+        },
+      });
+    },
+  };
+});
 
 // mock-isolation: profiles come from the test table, not the shared state database.
 vi.mock("../state/user-profile-list.js", () => ({
@@ -130,9 +156,18 @@ function pair(deviceId: string, scopes = [READ, APPROVALS, QUESTIONS], revoked =
   });
 }
 
-function openClient(deviceId: string): GatewayClient {
+/**
+ * An open connection of a paired device. `attentionPresence` is its page's last visibility
+ * report; a connection without one is an older client, judged by `lastInboundFrameAt`.
+ */
+function openClient(
+  deviceId: string,
+  state: { attentionPresence?: AttentionPresenceReport; lastInboundFrameAt?: number } = {},
+  connId = `conn-${deviceId}`,
+): GatewayClient {
   return {
-    connId: `conn-${deviceId}`,
+    ...state,
+    connId,
     connect: {
       minProtocol: 1,
       maxProtocol: 1,
@@ -256,6 +291,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   stateDir = await mkdtemp(path.join(os.tmpdir(), "native-push-"));
+  mocks.logs.length = 0;
   mocks.preferences.clear();
   mocks.profiles = new Set(["profile-ana"]);
   mocks.sessions.clear();
@@ -291,12 +327,141 @@ describe("native attention push", () => {
     });
   });
 
-  it("sends nothing to a device that has an open connection", async () => {
+  describe("whether someone is looking at the phone", () => {
+    const sent = async (clients: GatewayClient[]) => {
+      await upsertNativePushRegistration(registration("phone", 1), stateDir);
+      pair("phone");
+      const { calls, destination } = setup({ clients });
+      await deliver(destination, finished());
+      return calls.length;
+    };
+    const ago = (ms: number) => Date.now() - ms;
+    const STALE = ATTENTION_PRESENCE_FRESH_MS + 1_000;
+
+    it("alerts a locked phone whose suspended app still holds its connection open", async () => {
+      // iOS suspends the web view without closing its socket: it stays open and silent.
+      await expect(
+        sent([openClient("phone", { lastInboundFrameAt: ago(5 * 60_000) })]),
+      ).resolves.toBe(1);
+    });
+
+    it("alerts a phone whose open connection reported its page hidden", async () => {
+      await expect(
+        sent([openClient("phone", { attentionPresence: { visible: false, atMs: ago(0) } })]),
+      ).resolves.toBe(1);
+    });
+
+    it("sends nothing while a connection of the phone reports its page visible", async () => {
+      await expect(
+        sent([
+          // An earlier connection the suspended app never closed does not decide it either way.
+          openClient("phone", { attentionPresence: { visible: false, atMs: ago(STALE) } }, "old"),
+          openClient("phone", { attentionPresence: { visible: true, atMs: ago(1_000) } }, "new"),
+        ]),
+      ).resolves.toBe(0);
+    });
+
+    it("alerts once a visible report has gone stale, because a suspended page cannot repeat it", async () => {
+      await expect(
+        sent([openClient("phone", { attentionPresence: { visible: true, atMs: ago(STALE) } })]),
+      ).resolves.toBe(1);
+    });
+
+    it("lets a hidden report win over the connection's later frames", async () => {
+      await expect(
+        sent([
+          openClient("phone", {
+            attentionPresence: { visible: false, atMs: ago(STALE) },
+            lastInboundFrameAt: ago(0),
+          }),
+        ]),
+      ).resolves.toBe(1);
+    });
+
+    it("counts an older client that never reports only for a short grace after its last frame", async () => {
+      await expect(sent([openClient("phone", { lastInboundFrameAt: ago(1_000) })])).resolves.toBe(
+        0,
+      );
+      mocks.paired = [];
+      await expect(sent([openClient("phone", { lastInboundFrameAt: ago(STALE) })])).resolves.toBe(
+        1,
+      );
+    });
+
+    it("ignores a present connection of another device", async () => {
+      await expect(
+        sent([openClient("desk", { attentionPresence: { visible: true, atMs: ago(0) } })]),
+      ).resolves.toBe(1);
+    });
+  });
+
+  it("logs one decision per device, sent or why not, with no token, key, copy or session key", async () => {
     await upsertNativePushRegistration(registration("phone", 1), stateDir);
     pair("phone");
-    const { calls, destination } = setup({ clients: [openClient("phone")] });
-    await deliver(destination, finished());
-    expect(calls).toHaveLength(0);
+    const decisions = () =>
+      mocks.logs
+        .filter((line) => line.message === "native push decision")
+        .map((line) => Object.assign({ level: line.level }, line.meta as Record<string, unknown>));
+    const run = async (
+      options: Parameters<typeof setup>[0] = {},
+      intent: NotificationIntent = finished(),
+    ) => {
+      mocks.logs.length = 0;
+      await deliver(setup(options).destination, intent);
+      return decisions();
+    };
+    const line = { category: "agent-finished", platform: "ios", device: "phone" };
+
+    await expect(run()).resolves.toEqual([{ level: "info", decision: "sent", ...line }]);
+    await expect(
+      run({
+        clients: [openClient("phone", { attentionPresence: { visible: true, atMs: Date.now() } })],
+      }),
+    ).resolves.toEqual([{ level: "info", decision: "skipped", reason: "present", ...line }]);
+    await expect(
+      run({ cfg: { gateway: { push: { native: { relayUrl: null } } } } as OpenClawConfig }),
+    ).resolves.toEqual([{ level: "info", decision: "skipped", reason: "relay-off", ...line }]);
+    await expect(run({ status: 500 })).resolves.toEqual([
+      { level: "warn", decision: "failed", reason: "relay-error", status: 500, ...line },
+    ]);
+
+    accountDefaults("profile-ana", {
+      quietHours: { enabled: true, startMinute: 0, endMinute: 1439, timeZone: "UTC" },
+    });
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 0, 1, 12) });
+    try {
+      await expect(run()).resolves.toEqual([
+        { level: "info", decision: "skipped", reason: "quiet-hours", ...line },
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+    accountDefaults("profile-ana", { categories: { agentFinished: false } });
+    await expect(run()).resolves.toEqual([
+      { level: "info", decision: "skipped", reason: "category-off", ...line },
+    ]);
+
+    // A device without the approval scope is not a current target for an approval.
+    accountDefaults("profile-ana");
+    mocks.paired = [];
+    pair("phone", [READ]);
+    mocks.logs.length = 0;
+    await setup().destination.handleApprovalRequested(approvalRecord());
+    expect(decisions()).toEqual([
+      {
+        level: "info",
+        decision: "skipped",
+        reason: "scope",
+        category: "approval-requested",
+        platform: "ios",
+        device: "phone",
+      },
+    ]);
+
+    const written = JSON.stringify(mocks.logs);
+    for (const secret of ["token-phone", "v1.ticket-phone", deviceKey(1), SESSION, "Taxes 2026"]) {
+      expect(written).not.toContain(secret);
+    }
   });
 
   it("opens a question at its own page and titles an unnamed session by its generated title", async () => {

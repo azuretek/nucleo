@@ -2,7 +2,9 @@
 // subscription, such as a desktop shell. A client that declares `notifications.local` is its own
 // target, keyed by its paired device: the decision, copy and path are Web Push's, read from the
 // same intent with the same preferences, scopes and session visibility, and the client decides
-// only whether its window already shows the source.
+// only whether its window already shows the source, from its own document visibility and focus,
+// the same reading it reports for native push presence (attention-presence.ts). Every connection
+// considered gets one log line saying whether it was sent the event or why not.
 import { normalizeOptionalString } from "@openclaw/normalization-core";
 import { formatErrorMessage } from "@openclaw/normalization-core/error-coercion";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
@@ -37,7 +39,7 @@ import {
   renderPushNotificationCopy,
   type NotificationIntent,
 } from "./notification-intent.js";
-import { canNotificationTargetReceive } from "./notification-target-gate.js";
+import { notificationTargetSkipReason } from "./notification-target-gate.js";
 import { isApprovalRecordVisibleToClient } from "./server-methods/approval-record-lookup.js";
 import type { GatewayClient } from "./server-methods/client-types.js";
 import { getSessionRowProjection } from "./session-row-projection-access.js";
@@ -90,19 +92,32 @@ export function createLocalAttentionDestination(params: {
 }): LocalAttentionDestination {
   const { getRuntimeConfig } = params;
 
+  const hasScopes = (intent: NotificationIntent, client: GatewayClient) =>
+    roleScopesAllow({
+      role: OPERATOR_ROLE,
+      requestedScopes: intent.requiredScopes,
+      allowedScopes: client.connect.scopes ?? [],
+    });
+
   /** Connections whose current scopes grant the intent; rechecked right before sending. */
   const listCandidates = (intent: NotificationIntent) =>
     [...params.listClients()].filter(
-      (client) =>
-        isLocalNotificationClient(client) &&
-        roleScopesAllow({
-          role: OPERATOR_ROLE,
-          requestedScopes: intent.requiredScopes,
-          allowedScopes: client.connect.scopes ?? [],
-        }),
+      (client) => isLocalNotificationClient(client) && hasScopes(intent, client),
     );
 
-  const prepareRecipients = async (intent: NotificationIntent, listed: GatewayClient[]) => {
+  /** Recipients that pass every gate; `skipped` gains the reason for each client that does not. */
+  const prepareRecipients = async (
+    intent: NotificationIntent,
+    listed: GatewayClient[],
+    skipped: Map<GatewayClient, string>,
+  ) => {
+    const skipAll = (reason: string) => {
+      for (const client of listed) {
+        if (!skipped.has(client)) {
+          skipped.set(client, reason);
+        }
+      }
+    };
     const catalog = await prepareUserProfileCatalog();
     try {
       const readProfileId = (id: string) => {
@@ -136,10 +151,12 @@ export function createLocalAttentionDestination(params: {
           const snapshot = { cfg, sessions: facts.read(cfg) };
           const path = resolveNotificationPath(intent, cfg);
           if (path === undefined) {
+            skipAll("no-source");
             return undefined;
           }
           const recipientProfileId = currentNotificationRecipientProfileId(intent, catalog);
           if (intent.recipient && !recipientProfileId) {
+            skipAll("recipient");
             return undefined;
           }
           // A connection that closed or lost scope while settings loaded is not a target.
@@ -148,13 +165,16 @@ export function createLocalAttentionDestination(params: {
           const recipients: LocalRecipient[] = [];
           for (const client of listed) {
             if (!current.has(client)) {
+              skipped.set(client, "closed");
               continue;
             }
             const profileId = profileOf(client);
             if (client.authenticatedUserProfile?.profileId && !profileId) {
+              skipped.set(client, "profile-gone");
               continue;
             }
             if (intent.recipient && profileId !== recipientProfileId) {
+              skipped.set(client, "recipient");
               continue;
             }
             const deviceKey = localNotificationDevicePreferencesKey(
@@ -164,17 +184,17 @@ export function createLocalAttentionDestination(params: {
               user: profileId ? accountDefaults.get(profileId) : undefined,
               device: profileId ? deviceOverrides.get(deviceKey)?.get(profileId) : undefined,
             });
-            if (
-              !canNotificationTargetReceive({
-                intent,
-                snapshot,
-                client,
-                profileId,
-                preferences,
-                readProjection: () => params.getSessionRowProjection?.(),
-                readProfileId,
-              })
-            ) {
+            const reason = notificationTargetSkipReason({
+              intent,
+              snapshot,
+              client,
+              profileId,
+              preferences,
+              readProjection: () => params.getSessionRowProjection?.(),
+              readProfileId,
+            });
+            if (reason) {
+              skipped.set(client, reason);
               continue;
             }
             if (preferences.detailLevel !== "private") {
@@ -196,17 +216,50 @@ export function createLocalAttentionDestination(params: {
     }
   };
 
-  /** Resolves with the number of connections the intent reached. */
+  /**
+   * Resolves with the number of connections the intent reached. Logs one line per declaring
+   * connection: sent, or skipped with the reason. The line carries no copy or session key.
+   */
   const deliverIntent = async (
     intent: NotificationIntent,
     isCurrent?: () => boolean,
   ): Promise<number> => {
-    const listed = listCandidates(intent);
+    const decided = new Set<GatewayClient>();
+    const decide = (client: GatewayClient, decision: "sent" | "skipped", reason?: string) => {
+      if (decided.has(client)) {
+        return;
+      }
+      decided.add(client);
+      log.info("local notification decision", {
+        category: intent.category,
+        decision,
+        ...(reason ? { reason } : {}),
+        device: (client.connect.device?.id ?? "").slice(0, 12),
+      });
+    };
+    const listed: GatewayClient[] = [];
+    for (const client of params.listClients()) {
+      if (!isLocalNotificationClient(client)) {
+        continue;
+      }
+      if (hasScopes(intent, client)) {
+        listed.push(client);
+      } else {
+        decide(client, "skipped", "scope");
+      }
+    }
     if (listed.length === 0) {
       return 0;
     }
-    const prepared = await prepareRecipients(intent, listed);
+    const skipped = new Map<GatewayClient, string>();
+    const finish = () => {
+      for (const client of listed) {
+        decide(client, "skipped", skipped.get(client) ?? "closed");
+      }
+    };
+    const prepared = await prepareRecipients(intent, listed, skipped);
     if (!prepared || prepared.recipients.length === 0) {
+      finish();
       return 0;
     }
     const { cfg, path, recipients } = prepared;
@@ -219,11 +272,15 @@ export function createLocalAttentionDestination(params: {
       ? await intent.readSummary?.()
       : undefined;
     if ((intent.recipient && !intent.recipient.isCurrent()) || (isCurrent && !isCurrent())) {
+      for (const { client } of recipients) {
+        decide(client, "skipped", "stale");
+      }
+      finish();
       return 0;
     }
     const agentLabels = readNotificationAgentLabels(intent, cfg, preparedName);
     const current = new Set(listCandidates(intent));
-    const groups = new Map<string, { payload: AttentionNotifyPayload; connIds: Set<string> }>();
+    const groups = new Map<string, { payload: AttentionNotifyPayload; clients: GatewayClient[] }>();
     for (const { client, preferences, sessionLabel } of recipients) {
       if (!current.has(client) || !client.connId) {
         continue;
@@ -246,15 +303,19 @@ export function createLocalAttentionDestination(params: {
         ...(intent.sessionKeys.length === 1 ? { sessionKey: intent.sessionKeys[0] } : {}),
       };
       const key = JSON.stringify(payload);
-      const group = groups.get(key) ?? { payload, connIds: new Set<string>() };
-      group.connIds.add(client.connId);
+      const group = groups.get(key) ?? { payload, clients: [] };
+      group.clients.push(client);
       groups.set(key, group);
     }
     let reached = 0;
-    for (const { payload, connIds } of groups.values()) {
-      params.send(connIds, payload);
-      reached += connIds.size;
+    for (const { payload, clients } of groups.values()) {
+      params.send(new Set(clients.map((client) => client.connId ?? "")), payload);
+      for (const client of clients) {
+        decide(client, "sent");
+      }
+      reached += clients.length;
     }
+    finish();
     return reached;
   };
 

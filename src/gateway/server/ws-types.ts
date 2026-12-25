@@ -69,6 +69,10 @@ export type GatewayWsClient = PluginNodeCapabilityClient & {
   watchedSessions?: readonly string[];
   /** Accepted interaction on this exact connection, never copied from another client. */
   connectionLastActivityAt?: number;
+  /** The page's own latest visibility report on this connection (attention-presence.ts). */
+  attentionPresence?: import("../attention-presence.js").AttentionPresenceReport;
+  /** When this connection last sent a frame; an older client's presence grace runs from it. */
+  lastInboundFrameAt?: number;
   authenticatedUserId?: string;
   /** Configured Enterprise account verified by trusted-proxy handshake admission. */
   authenticatedFactoryGitHubAccountId?: number;

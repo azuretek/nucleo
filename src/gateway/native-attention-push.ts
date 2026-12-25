@@ -2,8 +2,10 @@
 // Android app). Each registration belongs to one paired device. The decision is the one every
 // transport shares: the device's current pairing and scopes, the account defaults with that device's
 // own overrides, the producer's visibility rule and the session scope, all through
-// notification-target-gate. The copy and path are Web Push's. Only a device with no open connection
-// is sent anything: an open one is the app in front, which needs no alert.
+// notification-target-gate. The copy and path are Web Push's. Only a device nobody is looking at is
+// sent anything, by the presence rule every transport shares (attention-presence.ts): an open
+// connection alone is not presence, because iOS keeps a suspended app's socket open. Every device
+// considered gets one log line saying whether it was sent the alert or why not.
 import { normalizeOptionalString } from "@openclaw/normalization-core";
 import { formatErrorMessage } from "@openclaw/normalization-core/error-coercion";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
@@ -30,6 +32,7 @@ import {
 import { createSubsystemLogger } from "../logging/subsystem.js";
 import { getUserPreferenceValues } from "../state/user-preferences.js";
 import { prepareUserProfileCatalog } from "../state/user-profile-list.js";
+import { isDevicePresent } from "./attention-presence.js";
 import { readNotificationSessionLabel } from "./event-web-push.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
 import {
@@ -46,7 +49,7 @@ import {
   renderPushNotificationCopy,
   type NotificationIntent,
 } from "./notification-intent.js";
-import { canNotificationTargetReceive } from "./notification-target-gate.js";
+import { notificationTargetSkipReason } from "./notification-target-gate.js";
 import { prepareDeviceTokenBindingLookup } from "./openclaw-id/device-token-binding.js";
 import { prepareOpenClawIdTunnelPrincipalLookup } from "./openclaw-id/tunnel-principal.js";
 import { isApprovalRecordVisibleToClient } from "./server-methods/approval-record-lookup.js";
@@ -81,27 +84,25 @@ type NativeRecipient = {
   sessionLabel?: string;
 };
 
-/** True while the device holds an open connection to this Gateway. */
-export function hasOpenDeviceConnection(clients: Iterable<GatewayClient>, deviceId: string) {
-  for (const client of clients) {
-    if (client.connId && !client.invalidated && client.connect.device?.id === deviceId) {
-      return true;
-    }
-  }
-  return false;
+/** Why a device was not sent an alert, as its decision log line says. */
+type NativeSkipReason = string;
+
+/** Enough of a device id to tell devices apart in a log, and nothing a token or key is made of. */
+function logDeviceId(deviceId: string): string {
+  return deviceId.slice(0, 12);
 }
 
 export function createNativeAttentionPushDestination(params: {
   getRuntimeConfig: () => OpenClawConfig;
-  /** Open connections; a device with one is not sent native push. */
+  /** Open connections; a device with a present one (attention-presence.ts) is not sent native push. */
   listClients: () => Iterable<GatewayClient>;
   getSessionRowProjection?: () => Pick<SessionRowProjection, "readCapabilityEntry"> | undefined;
   baseDir?: string;
   fetchImpl?: NativePushRelayFetch;
 }): NativeAttentionPushDestination {
   const { getRuntimeConfig } = params;
-  const offline = (registration: Pick<NativePushRegistration, "deviceId">) =>
-    !hasOpenDeviceConnection(params.listClients(), registration.deviceId);
+  const present = (registration: Pick<NativePushRegistration, "deviceId">) =>
+    isDevicePresent(params.listClients(), registration.deviceId);
 
   /** A device that is no longer paired, or whose operator token was revoked, is forgotten. */
   const forget = (registration: NativePushRegistration, reason: string) => {
@@ -122,10 +123,19 @@ export function createNativeAttentionPushDestination(params: {
       });
   };
 
+  /** Recipients that pass every gate; `skipped` gains the reason for each device that does not. */
   const prepareRecipients = async (
     intent: NotificationIntent,
     registrations: NativePushRegistration[],
+    skipped: Map<string, NativeSkipReason>,
   ) => {
+    const skipAll = (reason: NativeSkipReason) => {
+      for (const { deviceId } of registrations) {
+        if (!skipped.has(deviceId)) {
+          skipped.set(deviceId, reason);
+        }
+      }
+    };
     const [devicePeer, principal] = await Promise.all([
       prepareDeviceTokenBindingLookup(),
       prepareOpenClawIdTunnelPrincipalLookup(),
@@ -183,16 +193,20 @@ export function createNativeAttentionPushDestination(params: {
               const device = paired.get(registration.deviceId);
               if (!device) {
                 forget(registration, "device-removed");
+                skipped.set(registration.deviceId, "device-removed");
               } else if (device.tokens?.[OPERATOR_ROLE]?.revokedAtMs) {
                 forget(registration, "device-revoked");
+                skipped.set(registration.deviceId, "device-revoked");
               }
             }
             const path = resolveNotificationPath(intent, cfg);
             if (path === undefined) {
+              skipAll("no-source");
               return undefined;
             }
             const recipientProfileId = currentNotificationRecipientProfileId(intent, catalog);
             if (intent.recipient && !recipientProfileId) {
+              skipAll("recipient");
               return undefined;
             }
             const targets = listCurrentWebPushTargets({
@@ -210,20 +224,22 @@ export function createNativeAttentionPushDestination(params: {
             let sessionLabel: { value: string | undefined } | undefined;
             const recipients: NativeRecipient[] = [];
             for (const target of targets) {
+              const { deviceId } = target.subscription;
               if (intent.recipient && target.userProfileId !== recipientProfileId) {
+                skipped.set(deviceId, "recipient");
                 continue;
               }
-              if (
-                !canNotificationTargetReceive({
-                  intent,
-                  snapshot,
-                  client: webPushTargetClient(target),
-                  profileId: target.userProfileId,
-                  preferences: target.preferences,
-                  readProjection: () => params.getSessionRowProjection?.(),
-                  readProfileId,
-                })
-              ) {
+              const reason = notificationTargetSkipReason({
+                intent,
+                snapshot,
+                client: webPushTargetClient(target),
+                profileId: target.userProfileId,
+                preferences: target.preferences,
+                readProjection: () => params.getSessionRowProjection?.(),
+                readProfileId,
+              });
+              if (reason) {
+                skipped.set(deviceId, reason);
                 continue;
               }
               if (target.preferences.detailLevel !== "private") {
@@ -258,21 +274,71 @@ export function createNativeAttentionPushDestination(params: {
     return shorter.length <= NATIVE_PUSH_SEALED_MAX ? shorter : undefined;
   };
 
-  /** Resolves with the number of devices the relay accepted the intent for. */
+  /**
+   * Resolves with the number of devices the relay accepted the intent for. Logs one line per
+   * registered device: sent, failed, or skipped with the reason. The line carries no token, key,
+   * copy or session key.
+   */
   const deliverIntent = async (
     intent: NotificationIntent,
     isCurrent?: () => boolean,
   ): Promise<number> => {
-    const relayUrl = resolveNativePushRelayUrl(getRuntimeConfig());
-    if (!relayUrl) {
+    const decided = new Set<string>();
+    const decide = (
+      registration: NativePushRegistration,
+      decision: "sent" | "skipped" | "failed",
+      reason?: NativeSkipReason,
+      extra: Record<string, unknown> = {},
+    ) => {
+      if (decided.has(registration.deviceId)) {
+        return;
+      }
+      decided.add(registration.deviceId);
+      const fields = {
+        category: intent.category,
+        decision,
+        ...(reason ? { reason } : {}),
+        platform: registration.platform,
+        device: logDeviceId(registration.deviceId),
+        ...extra,
+      };
+      if (decision === "failed") {
+        log.warn("native push decision", fields);
+      } else {
+        log.info("native push decision", fields);
+      }
+    };
+    const all = await listNativePushRegistrations(params.baseDir);
+    if (all.length === 0) {
       return 0;
     }
-    const registrations = (await listNativePushRegistrations(params.baseDir)).filter(offline);
+    const relayUrl = resolveNativePushRelayUrl(getRuntimeConfig());
+    if (!relayUrl) {
+      for (const registration of all) {
+        decide(registration, "skipped", "relay-off");
+      }
+      return 0;
+    }
+    const registrations = all.filter((registration) => {
+      if (present(registration)) {
+        decide(registration, "skipped", "present");
+        return false;
+      }
+      return true;
+    });
     if (registrations.length === 0) {
       return 0;
     }
-    const prepared = await prepareRecipients(intent, registrations);
+    const skipped = new Map<string, NativeSkipReason>();
+    // A device the shared target list left out is not a current target: unpaired or lacking scope.
+    const finish = () => {
+      for (const registration of registrations) {
+        decide(registration, "skipped", skipped.get(registration.deviceId) ?? "scope");
+      }
+    };
+    const prepared = await prepareRecipients(intent, registrations, skipped);
     if (!prepared || prepared.recipients.length === 0) {
+      finish();
       return 0;
     }
     const { cfg, path, recipients } = prepared;
@@ -287,13 +353,18 @@ export function createNativeAttentionPushDestination(params: {
       ? await intent.readSummary?.()
       : undefined;
     if ((intent.recipient && !intent.recipient.isCurrent()) || (isCurrent && !isCurrent())) {
+      for (const { target } of recipients) {
+        decide(target.subscription.registration, "skipped", "stale");
+      }
+      finish();
       return 0;
     }
     const agentLabels = readNotificationAgentLabels(intent, cfg, preparedName);
     const sends = recipients.flatMap(({ target, sessionLabel }) => {
       const { registration } = target.subscription;
-      // A device that connected while this was prepared shows the source itself.
-      if (!offline(registration)) {
+      // A device someone started looking at while this was prepared shows the source itself.
+      if (present(registration)) {
+        decide(registration, "skipped", "present");
         return [];
       }
       const { preferences } = target;
@@ -317,6 +388,7 @@ export function createNativeAttentionPushDestination(params: {
         }),
       );
       if (!sealed) {
+        decide(registration, "skipped", "too-large");
         return [];
       }
       return [
@@ -325,12 +397,13 @@ export function createNativeAttentionPushDestination(params: {
           sealed,
           ...(params.fetchImpl ? { fetchImpl: params.fetchImpl } : {}),
         }).then((outcome) => {
-          if (outcome.result === "gone") {
+          if (outcome.result === "sent") {
+            decide(registration, "sent");
+          } else if (outcome.result === "gone") {
             forget(registration, "relay-gone");
-          } else if (outcome.result === "failed") {
-            log.warn("native push send failed", {
-              category: intent.category,
-              platform: registration.platform,
+            decide(registration, "failed", "relay-gone");
+          } else {
+            decide(registration, "failed", "relay-error", {
               ...(outcome.status !== undefined ? { status: outcome.status } : {}),
               ...(outcome.detail ? { error: outcome.detail } : {}),
             });
@@ -340,6 +413,7 @@ export function createNativeAttentionPushDestination(params: {
       ];
     });
     const sent = await Promise.all(sends);
+    finish();
     return sent.reduce<number>((total, count) => total + count, 0);
   };
 

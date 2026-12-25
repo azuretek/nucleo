@@ -70,6 +70,18 @@ export type AttentionView = {
   sessionKey: string | null;
 };
 
+/**
+ * What this document shows now, read the same way for a local notification and for the visibility
+ * this page reports to the Gateway (attention-presence.ts).
+ */
+export function readDocumentAttentionView(sessionKey: string | null): AttentionView {
+  return {
+    hidden: document.visibilityState === "hidden",
+    focused: document.hasFocus(),
+    sessionKey,
+  };
+}
+
 /** Notify unless the focused, visible window is already showing the notification's session. */
 export function shouldShowAttentionNotification(
   payload: AttentionNotifyPayload,

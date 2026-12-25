@@ -154,8 +154,18 @@ export const PushNativeRegisterParamsSchema = closedObject({
 /** Removes the requesting paired device's native push registration. */
 export const PushNativeUnregisterParamsSchema = closedObject({});
 
+/**
+ * A page's report, on its own connection, of whether its document is visible. A visible report
+ * counts for a short while and is repeated while the page stays visible; a hidden one, or none
+ * for that while, lets attention alerts reach the device.
+ */
+export const PushPresenceSetParamsSchema = closedObject({
+  visible: Type.Boolean(),
+});
+
 export type PushNativeRegisterParams = Static<typeof PushNativeRegisterParamsSchema>;
 export type PushNativeUnregisterParams = Static<typeof PushNativeUnregisterParamsSchema>;
+export type PushPresenceSetParams = Static<typeof PushPresenceSetParamsSchema>;
 export type WebPushVapidPublicKeyParams = Record<string, never>;
 /** Browser PushSubscription subset persisted by the gateway. */
 export type WebPushSubscribeParams = Static<typeof WebPushSubscribeParamsSchema>;

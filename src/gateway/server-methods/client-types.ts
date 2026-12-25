@@ -45,6 +45,8 @@ export type GatewayClient = Pick<
   | "browserOrigin"
   | "presenceKey"
   | "presenceSnapshot"
+  | "attentionPresence"
+  | "lastInboundFrameAt"
   | "includeSessionMessageBodies"
   | "clientIp"
   | "pairedClientId"

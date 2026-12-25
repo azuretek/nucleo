@@ -3,6 +3,7 @@ import {
   ErrorCodes,
   validatePushNativeRegisterParams,
   validatePushNativeUnregisterParams,
+  validatePushPresenceSetParams,
   validatePushTestParams,
   validateWebPushSubscribeParams,
   validateWebPushPreferencesGetParams,
@@ -55,6 +56,7 @@ import {
   setCanonicalUserPreferences,
 } from "../../state/user-preferences.js";
 import { prepareUserProfileCatalog } from "../../state/user-profile-list.js";
+import { recordAttentionPresence } from "../attention-presence.js";
 import { prepareDeviceTokenBindingLookup } from "../openclaw-id/device-token-binding.js";
 import { isNamedOperatorRoleEnforcementEnabled } from "../operator-role-enforcement.js";
 import { resolveNodePushTransport } from "./node-push-transport.js";
@@ -501,6 +503,21 @@ export const pushHandlers = {
         });
         respond(true, { registered: true, platform }, undefined);
       });
+    },
+  ),
+
+  // The page's own report of whether its document is visible, kept on this connection only. It
+  // decides whether the person is looking at this device (attention-presence.ts).
+  "push.presence.set": defineValidatedGatewayHandler(
+    "push.presence.set",
+    validatePushPresenceSetParams,
+    ({ params, respond, client }) => {
+      if (!client?.connId) {
+        respondError(respond, ErrorCodes.INVALID_REQUEST, "presence needs a connection");
+        return;
+      }
+      recordAttentionPresence(client, params.visible);
+      respond(true, { visible: params.visible }, undefined);
     },
   ),
 

@@ -4,6 +4,7 @@ import * as S from "../schema-modules.js";
 import type {
   PushNativeRegisterParams,
   PushNativeUnregisterParams,
+  PushPresenceSetParams,
   WebPushSubscribeParams,
   WebPushPreferencesGetParams,
   WebPushPreferencesSetParams,
@@ -54,6 +55,10 @@ export const validatePushNativeUnregisterParams =
     S.PushNativeUnregisterParamsSchema,
     Checks.isPushNativeUnregisterParams,
   );
+export const validatePushPresenceSetParams = createProtocolValidator<PushPresenceSetParams>(
+  S.PushPresenceSetParamsSchema,
+  Checks.isPushPresenceSetParams,
+);
 export const validateTalkModeParams = createProtocolValidator(
   S.TalkModeParamsSchema,
   Checks.isTalkModeParams,

@@ -282,6 +282,26 @@ automatically retried; `retry=false` records that decision. A cleanup warning
 means removal failed, so the stale subscription may be attempted on the next
 event. Correct the reported storage problem before testing again.
 
+### A phone app gets no alert while it is in the background
+
+A phone app such as an iPhone shell gets an alert through native push unless
+someone is looking at it. The app's page reports on its connection whether it is
+visible, repeats that every 10 seconds while it stays visible, and reports hidden
+when the app goes to the background. The Gateway counts a visible report for 25
+seconds, so a phone that was locked without saying so gets its alerts after that.
+An open connection alone does not count: iOS keeps a suspended app's connection
+open. An older app page that never reports counts as looked at for 25 seconds
+after its last message.
+
+Check the Gateway's `gateway/native-push` logs. Each alert logs one
+`native push decision` line per registered phone with `decision` (`sent`,
+`skipped` or `failed`), the category, the platform, the start of the device
+ID, and for a skip or failure the `reason`: `present`, `category-off`,
+`quiet-hours`, `agent-filtered`, `not-visible`, `out-of-scope`, `scope`,
+`relay-off`, `relay-error` or `relay-gone`. Open desktop windows log
+`local notification decision` lines under `gateway/local-notifications` the
+same way. The lines carry no token, key, notification text or session key.
+
 ### A chat app account says Not delivered
 
 The reason comes from the chat app. For Telegram:

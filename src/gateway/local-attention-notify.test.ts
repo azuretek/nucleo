@@ -15,7 +15,32 @@ const mocks = vi.hoisted(() => ({
   profiles: new Set<string>(),
   sessions: new Map<string, unknown>(),
   approvalVisible: vi.fn(() => true),
+  logs: [] as Array<{ level: string; message: string; meta: unknown }>,
 }));
+
+// Captures this destination's own log lines; every other subsystem logs as usual.
+vi.mock("../logging/subsystem.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../logging/subsystem.js")>();
+  return {
+    ...actual,
+    createSubsystemLogger: (name: string) => {
+      const logger = actual.createSubsystemLogger(name);
+      if (name !== "gateway/local-notifications") {
+        return logger;
+      }
+      return new Proxy(logger, {
+        get(target, property, receiver) {
+          if (property === "info" || property === "warn") {
+            return (message: string, meta?: unknown) => {
+              mocks.logs.push({ level: property, message, meta });
+            };
+          }
+          return Reflect.get(target, property, receiver) as unknown;
+        },
+      });
+    },
+  };
+});
 
 // mock-isolation: profiles come from the test table, not the shared state database.
 vi.mock("../state/user-profile-list.js", () => ({
@@ -199,6 +224,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
+  mocks.logs.length = 0;
   mocks.preferences.clear();
   mocks.profiles = new Set(["profile-ana"]);
   mocks.sessions.clear();
@@ -291,6 +317,31 @@ describe("local attention notifications", () => {
     ]);
     await deliver(destination, question());
     expect(send.mock.calls[0]?.[1].body).toBe("Which year?");
+  });
+
+  it("logs one decision per declaring connection, sent or why not, with no copy or session key", async () => {
+    mocks.profiles.add("profile-ben");
+    accountDefaults("profile-ben", { categories: { agentFinished: false } });
+    const { destination } = setup([
+      client({ connId: "desk", deviceId: "device-desk", profileId: "profile-ana" }),
+      client({ connId: "laptop", deviceId: "device-laptop", profileId: "profile-ben" }),
+      client({ connId: "narrow", deviceId: "device-narrow", profileId: "profile-ana", scopes: [] }),
+      client({ connId: "plain", deviceId: "device-plain", profileId: "profile-ana", caps: [] }),
+    ]);
+    await deliver(destination, finished());
+    const decisions = mocks.logs
+      .filter((line) => line.message === "local notification decision")
+      .map((line) => Object.assign({ level: line.level }, line.meta as Record<string, unknown>));
+    const line = { level: "info", category: "agent-finished" };
+    expect(decisions.toSorted((a, b) => String(a.device).localeCompare(String(b.device)))).toEqual([
+      { ...line, decision: "sent", device: "device-desk" },
+      { ...line, decision: "skipped", reason: "category-off", device: "device-lapto" },
+      { ...line, decision: "skipped", reason: "scope", device: "device-narro" },
+    ]);
+    const written = JSON.stringify(mocks.logs);
+    for (const text of [SESSION, "Taxes 2026", "Reply ready"]) {
+      expect(written).not.toContain(text);
+    }
   });
 
   it("stops a category turned off in account defaults", async () => {

@@ -14,18 +14,25 @@ import { rememberSessionPanelToggle } from "../components/session-panel-toggle-b
 import { i18n, isSupportedLocale, t } from "../i18n/index.ts";
 import { storedChatOutboxScopeKey } from "../lib/chat/outbox-store-scope.ts";
 import { currentDisplayConfig } from "../lib/config/config-state-model.ts";
+import { isGatewayMethodAdvertised } from "../lib/gateway-methods.ts";
 import { areUiSessionKeysEquivalent } from "../lib/sessions/session-key.ts";
 import { showToast } from "../lib/toast.ts";
 import { retireSessionPaneHandoffs } from "../pages/chat/chat-pane-handoff-lifecycle.ts";
 import type { ShellRouteState } from "./app-host-route-state.ts";
 import { handleShellMetadataEvent } from "./app-shell-metadata.ts";
 import type { ShellNavigationCapability } from "./app-shell-navigation.ts";
+import { ATTENTION_PRESENCE_METHOD, startAttentionPresence } from "./attention-presence.ts";
 import type { ApplicationContext } from "./context.ts";
 import {
   ATTENTION_NOTIFY_EVENT,
   handleAttentionNotifyEvent,
+  readDocumentAttentionView,
 } from "./local-attention-notifications.ts";
-import { installAttentionPathHandler, registerNativePush } from "./native-push-registration.ts";
+import {
+  hasNativePushShell,
+  installAttentionPathHandler,
+  registerNativePush,
+} from "./native-push-registration.ts";
 import { isNativeMobileHost } from "./native-web-chrome.ts";
 import { hasOperatorWriteAccess } from "./operator-access.ts";
 import {
@@ -92,6 +99,8 @@ export class ShellGatewayOwner {
   private runtimeConfigClient: GatewayBrowserClient | null = null;
   private runtimeConfigSource: ApplicationContext["runtimeConfig"] | null = null;
   private previousGatewayPhase: ApplicationContext["gateway"]["snapshot"]["phase"] | null = null;
+  /** This connection's visibility reports, which decide whether the phone gets native push. */
+  private attentionPresence: { client: GatewayBrowserClient; stop: () => void } | null = null;
   private agentRosterRefreshTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
   private runtimeConfigProfileId: string | null = null;
   private runtimeConfigReady: Promise<void> | null = null;
@@ -307,13 +316,13 @@ export class ShellGatewayOwner {
       return;
     }
     if (event.event === ATTENTION_NOTIFY_EVENT) {
-      void handleAttentionNotifyEvent(event.payload, () => ({
-        hidden: document.visibilityState === "hidden",
-        focused: document.hasFocus(),
-        sessionKey: isSessionRouteId(this.host.routeState.routeId)
-          ? (this.host.activeSessionKey ?? null)
-          : null,
-      })).catch(() => undefined);
+      void handleAttentionNotifyEvent(event.payload, () =>
+        readDocumentAttentionView(
+          isSessionRouteId(this.host.routeState.routeId)
+            ? (this.host.activeSessionKey ?? null)
+            : null,
+        ),
+      ).catch(() => undefined);
       return;
     }
     if (event.event === "users.prefs.changed") {
@@ -520,6 +529,7 @@ export class ShellGatewayOwner {
       // A reconnect can retain the client; retire its completed preference read now.
       void this.ensureRuntimeConfig(snapshot, context?.runtimeConfig);
     }
+    this.synchronizeAttentionPresence(snapshot);
     if (previousPhase !== "connected" && snapshot.phase === "connected") {
       i18n.retryPendingLocale();
       // A native shell registers this device's push once per connection; the Gateway keeps one.
@@ -527,6 +537,25 @@ export class ShellGatewayOwner {
         void registerNativePush(snapshot.client).catch(() => undefined);
       }
     }
+  }
+
+  /**
+   * A native push shell reports this page's visibility on each connection, so the Gateway alerts
+   * the phone when nobody is looking rather than whenever a socket happens to stay open.
+   */
+  private synchronizeAttentionPresence(snapshot: ApplicationContext["gateway"]["snapshot"]): void {
+    const client =
+      snapshot.phase === "connected" &&
+      snapshot.client &&
+      hasNativePushShell() &&
+      isGatewayMethodAdvertised(snapshot, ATTENTION_PRESENCE_METHOD) === true
+        ? snapshot.client
+        : null;
+    if (this.attentionPresence?.client === client) {
+      return;
+    }
+    this.attentionPresence?.stop();
+    this.attentionPresence = client ? { client, stop: startAttentionPresence(client) } : null;
   }
 
   ensureRuntimeConfig(
@@ -763,6 +792,8 @@ export class ShellGatewayOwner {
     globalThis.clearTimeout(this.profileAppearanceSource?.retryTimer);
     this.profileAppearanceSource = null;
     this.previousGatewayPhase = null;
+    this.attentionPresence?.stop();
+    this.attentionPresence = null;
     if (this.agentRosterRefreshTimer !== null) {
       globalThis.clearTimeout(this.agentRosterRefreshTimer);
       this.agentRosterRefreshTimer = null;

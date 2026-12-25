@@ -49,4 +49,5 @@ export const CORE_GATEWAY_METHOD_SPECS_APPENDED = [
   ["chat.failedTurn", "chat", "operator.write", "2026.12", OWN_SESSION_WRITE],
   ["push.native.register", "push", "operator.write", "2026.12"],
   ["push.native.unregister", "push", "operator.write", "2026.12"],
+  ["push.presence.set", "push", "operator.write", "2026.12"],
 ] as const satisfies readonly CoreGatewayMethodSpecRow[];
