@@ -98,6 +98,11 @@ jobs:
       - name: generate what install would have
         run: node scripts/prepare-git-hooks.mjs
       - name: lint
+        # The types part checks only the test graphs the change reaches. A pull request is compared
+        # with its base, the main created above; a push with the commit main held before it, so a
+        # merge checks what it brought instead of everything carried over the pin.
+        env:
+          NUCLEO_TYPES_BASE: ${{ github.event_name == 'push' && github.event.before || '' }}
         run: node distro/scripts/nucleo.mjs gate lint
       - name: only the checks we chose
         if: contains(matrix.part, 'rest')

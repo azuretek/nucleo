@@ -19,29 +19,35 @@
 //   extensions[:k/n]  upstream's plugin oxlint Programs, or the k-th of n stripes
 //   rest              upstream's lint without those: the Control UI i18n check, the scripts
 //                     oxlint Program and stylelint
-//   types[:k/n]       upstream's core test type-check graphs (tsgo:core:test), or the k-th of n
-//                     stripes, with the flags upstream's hosted test-types jobs pass
-//   typesother        the other graphs of upstream's check:test-types: the plugin test graph
-//                     (tsgo:extensions:test) and the root test graphs (tsgo:test:root)
+//   types             upstream's test type-check, only the test graphs the change can affect;
+//                     planTestTypes below says which, and test-types.mjs runs them
 //
-// With no part set, as on the assembly host, the lint step runs upstream's lint and then its
-// check:test-types, each in one process.
+// With no part set, as on the assembly host, the lint step runs upstream's lint and then the same
+// scoped test type-check, each in one process.
 //
 // Usage: node scripts/gate-parts.mjs --matrix <lint|tests>   print the parts as JSON, or exit 1
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const KINDS = {
   tests: { sliced: ["vitest", "repo"], whole: ["node", "e2e"] },
-  lint: { sliced: ["core", "extensions", "types"], whole: ["rest", "typesother"] },
+  lint: { sliced: ["core", "extensions"], whole: ["rest", "types"] },
 };
 
 // ★ Bounded per command. A type-check command that hangs would otherwise hold its job until the
-// workflow's own job limit, with no line saying which command it was. The slower part, types:1/2,
-// took 8.5 minutes on a 16-core work host, 6.5 of them the typed runtime dist build its agents-root
-// graph needs first; the bound leaves room for a slower hosted runner.
+// workflow's own job limit, with no line saying which command it was. Every test graph at once,
+// which a change to the compiler configuration or to this tooling selects, took 14 minutes on a
+// 16-core work host with a cold compiler cache, about 6 of them the typed runtime dist its
+// agents-root graph builds first; the bound leaves room for a slower hosted runner.
 export const TYPES_MS = 30 * 60 * 1000;
+
+// Graphs one upstream runner checks at a time: the overlap upstream's hosted test-types jobs ask
+// for. Upstream checks its root partitions one at a time whatever is asked, to bound their heap.
+export const TYPES_CONCURRENCY = 2;
+
+// The script that plans and runs the types part, beside this module, so a gate runs its own copy.
+export const TEST_TYPES_SCRIPT = fileURLToPath(new URL("./test-types.mjs", import.meta.url));
 
 // Returns one key per selector of the step: a whole kind is true or false, a sliced kind is null
 // (not in this part) or { k, n }.
@@ -171,31 +177,174 @@ export function lintCommands(text) {
     commands.push(["pnpm", ["run", "lint", "--only=scripts", "--threads=1"]]);
   }
   if (part.types) {
-    commands.push([
-      "node",
-      [
-        "scripts/run-tsgo-core-test-shards.mjs",
-        "--stripe",
-        part.types.k + "/" + part.types.n,
-        "--concurrency",
-        "2",
-      ],
-      { timeoutMs: TYPES_MS },
-    ]);
-  }
-  if (part.typesother) {
-    commands.push(["pnpm", ["run", "tsgo:extensions:test"], { timeoutMs: TYPES_MS }]);
-    commands.push(["pnpm", ["run", "tsgo:test:root"], { timeoutMs: TYPES_MS }]);
+    commands.push(testTypesCommand(TYPES_MS));
   }
   return commands;
 }
 
-// The commands the lint step runs with no part set: upstream's lint, then its test type-check.
+// Under tsx, because the plan reads upstream's graph registry and file listing, which are TypeScript.
+function testTypesCommand(timeoutMs) {
+  return ["node", ["--import", "tsx", TEST_TYPES_SCRIPT], { timeoutMs }];
+}
+
+// The commands the lint step runs with no part set: upstream's lint, then the scoped test
+// type-check, with room for a slower host than CI's.
 export function wholeLintCommands() {
-  return [
-    ["pnpm", ["run", "lint"]],
-    ["pnpm", ["run", "check:test-types"], { timeoutMs: 4 * TYPES_MS }],
-  ];
+  return [["pnpm", ["run", "lint"]], testTypesCommand(4 * TYPES_MS)];
+}
+
+// ★ Which test graphs a change can affect. The owner's rule: the gate tests only what a change
+// touches. A graph is affected when a changed file is one of its compiler inputs, which upstream's
+// own file listing (tsgo --listFilesOnly) names with every file it imports, transitively. Never
+// under-select: a change whose reach the listing cannot show selects every graph.
+//
+// Upstream's changed-path planner (createChangedCiTypeCheckPlan) does the same over the same
+// listing, but sends any path that is not TypeScript source to every graph, so a docs-only or
+// distro-only change would check all 34; this keeps its admission rules and adds the paths it
+// cannot place: documentation and fork-owned files reach no graph, a data file reaches the graphs
+// that list it.
+
+// Compiler configuration, dependencies and ambient declarations: they change every graph's
+// resolution or global types without being an import of any one file.
+const COMPILER_CONFIG =
+  /(?:^|\/)(?:tsconfig[^/]*\.json|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc)$|\.d\.[cm]?ts$|^patches\//u;
+
+// Runtime source the typed runtime dist is built from, and the build scripts. A graph whose test
+// imports that dist reads its declarations, which no file listing traces back to their source. A
+// test file is never in the runtime build.
+const DIST_SOURCE = /^(?:src|packages|scripts)\//u;
+const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/u;
+
+// Fork-owned files that decide which graphs run or how: the gate, this plan and the workflow.
+export const FORK_TYPE_TOOLING = [
+  ".github/workflows/distro.yml",
+  "distro/nucleo.json",
+  "distro/scripts/gate-parts.mjs",
+  "distro/scripts/nucleo.mjs",
+  "distro/scripts/test-types.mjs",
+];
+
+// Upstream's type-check runner and graph registry; every file they load is tooling too.
+export const UPSTREAM_TYPE_TOOLING_ENTRIES = [
+  "scripts/run-tsgo-core-test-shards.mjs",
+  "scripts/check-tsgo-core-boundary.mts",
+  "scripts/run-tsgo.mjs",
+];
+
+// Every file the entries load, following each relative module path they name. A path written as a
+// string, as tsx shims name their implementation, counts too: this may take in more than runs,
+// never less. read(file) returns the file's text, or null when it does not exist.
+export function importClosure(entries, read) {
+  const seen = new Set();
+  const queue = [...entries];
+  while (queue.length) {
+    const file = queue.shift();
+    if (seen.has(file)) {
+      continue;
+    }
+    const text = read(file);
+    if (text === null || text === undefined) {
+      continue;
+    }
+    seen.add(file);
+    for (const m of text.matchAll(/["'`](\.{1,2}\/[^"'`\s]+?\.[cm]?[jt]sx?)["'`]/gu)) {
+      queue.push(posix.normalize(posix.join(posix.dirname(file), m[1])));
+    }
+  }
+  return seen;
+}
+
+// Sorts each changed path into one of three: reaches no graph (neutral), may reach any graph (all),
+// or reaches the graphs whose file listing names it (members).
+export function classifyTestTypePaths(paths, { forkOwnedPaths = [], tooling = new Set(), exists }) {
+  const out = { neutral: [], all: [], members: [] };
+  for (const file of new Set(paths)) {
+    const forkOwned = forkOwnedPaths.some(
+      (owned) => file === owned || file.startsWith(owned + "/"),
+    );
+    if (tooling.has(file)) {
+      out.all.push({ file, why: "type-check tooling" });
+    } else if (/\.mdx?$/u.test(file)) {
+      out.neutral.push({ file, why: "documentation" });
+    } else if (/^ui\/.+\.css$/u.test(file)) {
+      out.neutral.push({ file, why: "Control UI style" });
+    } else if (forkOwned) {
+      out.neutral.push({ file, why: "fork-owned, in no upstream graph" });
+    } else if (!exists(file)) {
+      out.all.push({ file, why: "deleted or renamed, so a file that imported it may break" });
+    } else if (COMPILER_CONFIG.test(file)) {
+      out.all.push({ file, why: "compiler configuration, dependencies or declarations" });
+    } else if (!file.includes("/")) {
+      out.all.push({ file, why: "a root file, which may configure the compiler or the build" });
+    } else {
+      out.members.push(file);
+    }
+  }
+  return out;
+}
+
+// The plan for one change. testGraphs lists every test graph name in upstream's order;
+// distDependent names the graphs whose test imports the typed runtime dist; inventory() returns
+// [{ name, files }] for every test graph and is called only when a path needs it.
+export async function planTestTypes({
+  paths,
+  forkOwnedPaths = [],
+  tooling = new Set(),
+  exists,
+  testGraphs,
+  distDependent = [],
+  inventory,
+}) {
+  const classified = classifyTestTypePaths(paths, { forkOwnedPaths, tooling, exists });
+  const plan = (mode, graphs, extra = {}) => ({ mode, graphs, classified, ...extra });
+  if (classified.all.length) {
+    return plan("all", [...testGraphs]);
+  }
+  if (!classified.members.length) {
+    return plan("none", []);
+  }
+  let listed;
+  try {
+    listed = await inventory();
+  } catch (error) {
+    return plan("all", [...testGraphs], { why: "the file listing failed: " + error.message });
+  }
+  const files = new Map(listed.map((graph) => [graph.name, new Set(graph.files)]));
+  const missing = testGraphs.filter((name) => !files.has(name));
+  if (missing.length) {
+    return plan("all", [...testGraphs], { why: "no file listing for " + missing.join(", ") });
+  }
+  // Fork-owned files are neutral only while no graph lists one; a patch that made upstream code
+  // import one would otherwise hide every later change to it.
+  for (const [name, set] of files) {
+    for (const file of set) {
+      if (forkOwnedPaths.some((owned) => file === owned || file.startsWith(owned + "/"))) {
+        return plan("all", [...testGraphs], { why: name + " lists the fork-owned " + file });
+      }
+    }
+  }
+  const reasons = new Map();
+  const unowned = [];
+  const add = (name, file) => {
+    if (!reasons.has(name)) {
+      reasons.set(name, []);
+    }
+    reasons.get(name).push(file);
+  };
+  for (const file of classified.members) {
+    const owners = testGraphs.filter((name) => files.get(name).has(file));
+    if (DIST_SOURCE.test(file) && !TEST_FILE.test(file)) {
+      owners.push(...distDependent);
+    }
+    for (const name of new Set(owners)) {
+      add(name, file);
+    }
+    if (!owners.length) {
+      unowned.push(file);
+    }
+  }
+  const graphs = testGraphs.filter((name) => reasons.has(name));
+  return plan(graphs.length ? "changed" : "none", graphs, { reasons, unowned });
 }
 
 const MANIFEST_KEY = { lint: "lintParts", tests: "testParts" };
