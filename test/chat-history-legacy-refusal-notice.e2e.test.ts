@@ -36,7 +36,12 @@ it(
         await replaceSessionEntry(scope, { sessionId: SESSION_ID, updatedAt: 1 });
         const error = formatProviderRefusalText({ errorCode: "misalignment_policy_violation" });
         expect(error).toBe(LEGACY_NOTICE);
-        await recordGatewaySessionRunFailure({ target: scope, runId: RUN_ID, error });
+        await recordGatewaySessionRunFailure({
+          target: scope,
+          runId: RUN_ID,
+          error,
+          source: "session-lifecycle",
+        });
 
         await instance.startGateway();
         client = await connectProofClient(instance);

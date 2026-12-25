@@ -1,4 +1,4 @@
-import type { RouterState } from "@openclaw/uirouter";
+import type { RouteMatch, RouterState } from "@openclaw/uirouter";
 import { isSessionRouteId } from "../app-route-paths.ts";
 import type { ConnectionBootstrapCoordinator } from "./connection-bootstrap.ts";
 import type { ControlUiReadinessOutlet } from "./control-ui-readiness.ts";
@@ -19,8 +19,15 @@ type FirstScreenGateway<TClient extends FirstScreenClient | null> = {
   ) => () => void;
 };
 
+/** The hold reads a match's route and data, and compares the committed match by identity. */
+type FirstScreenRouteMatch = Pick<RouteMatch, "routeId" | "data">;
+
 type FirstScreenRouter = {
-  getState: () => Pick<RouterState, "status" | "matches" | "pendingMatches">;
+  getState: () => {
+    readonly status: RouterState["status"];
+    readonly matches: readonly FirstScreenRouteMatch[];
+    readonly pendingMatches: readonly FirstScreenRouteMatch[];
+  };
   subscribe: (listener: () => void) => () => unknown;
 };
 
