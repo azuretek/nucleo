@@ -191,7 +191,7 @@ openclaw plugins install .
 
 Installation applies the plugin in the running local Gateway. If the Gateway is stopped, start it to load the saved installation.
 
-Native UI is available by default once the plugin is enabled, with no Labs opt-in. An existing advanced native UI opt-out remains honored; see https://docs.azuretek.com/plugins/feature-plugins#enable-custom-plugin-ui.
+Native UI is available by default once the plugin is enabled, with no Labs opt-in. An existing advanced native UI opt-out remains honored; see https://docs.openclaw.ai/plugins/feature-plugins#enable-custom-plugin-ui.
 
 Select ${params.name} in the Control UI sidebar. Open **Plugins > Customize UI** and choose Draft composer to try the replacement; choose Built-in to restore it.
 

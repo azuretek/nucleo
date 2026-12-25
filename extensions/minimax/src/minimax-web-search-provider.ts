@@ -34,7 +34,7 @@ export function createMiniMaxWebSearchProvider(): WebSearchProviderPlugin {
     envVars: [...MINIMAX_WEB_SEARCH_ENV_VARS],
     placeholder: "sk-cp-...",
     signupUrl: "https://platform.minimax.io/user-center/basic-information/interface-key",
-    docsUrl: "https://docs.azuretek.com/tools/minimax-search",
+    docsUrl: "https://docs.openclaw.ai/tools/minimax-search",
     autoDetectOrder: 15,
     credentialPath: MINIMAX_CREDENTIAL_PATH,
     ...createWebSearchProviderContractFields({

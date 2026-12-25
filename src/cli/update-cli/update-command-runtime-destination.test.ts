@@ -255,7 +255,7 @@ it.each([
         failedStep: { failureFacts: [{ code: refusal, destination: destinationFacts }] },
       });
       expect(JSON.stringify(result)).toContain(
-        "https://docs.azuretek.com/install/update-troubleshooting#node-and-global-install-permissions",
+        "https://docs.openclaw.ai/install/update-troubleshooting#node-and-global-install-permissions",
       );
     } else {
       expect(result).toMatchObject({ dryRun: true, root: oldRoot });

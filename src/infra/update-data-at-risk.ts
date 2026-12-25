@@ -19,7 +19,7 @@ import {
 import { UpdateRecoveryRequiredError } from "./update-run-recovery-schema.js";
 
 const UPDATE_INTERRUPTED_RESTORE_DOCS_URL =
-  "https://docs.azuretek.com/cli/update/repair-and-recovery#interrupted-state-restore";
+  "https://docs.openclaw.ai/cli/update/repair-and-recovery#interrupted-state-restore";
 
 /**
  * Owns the answer to "is the state on disk consistent with the installed version?" for

@@ -645,8 +645,7 @@ suite.define(() => {
                       hint: "Sign in with your ChatGPT account using a one-time code",
                       kind: "device-code",
                       featured: true,
-                      docsUrl:
-                        "https://github.com/azuretek/nucleo/blob/main/docs/providers/openai/authentication.md",
+                      docsUrl: "https://docs.openclaw.ai/providers/openai/authentication",
                     },
                     {
                       id: "openai-token-sharing",
@@ -711,9 +710,7 @@ suite.define(() => {
         expect(await dialog.locator("[data-models-login-api-key]").isVisible()).toBe(true);
         expect(await dialog.locator("select, openclaw-select-picker").count()).toBe(0);
         await dialog
-          .locator(
-            'a[href="https://github.com/azuretek/nucleo/blob/main/docs/providers/openai/authentication.md"]',
-          )
+          .locator('a[href="https://docs.openclaw.ai/providers/openai/authentication"]')
           .waitFor();
         expect(await gateway.getRequests("models.authLogin")).toHaveLength(0);
         expect(await gateway.getRequests("models.authSetApiKey")).toHaveLength(0);

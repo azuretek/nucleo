@@ -146,7 +146,7 @@ export async function prepareInternalHooks(
           `Hook '${safeLogValue(entry.hook.name)}' subscribes to event${unknownEvents.length === 1 ? "" : "s"} ` +
             `${unknownEvents.map((event) => safeLogValue(event)).join(", ")} not emitted by OpenClaw core — ` +
             `likely a typo; unless a plugin emits it, the hook never fires. ` +
-            `Known events: https://docs.azuretek.com/automation/hooks`,
+            `Known events: https://docs.openclaw.ai/automation/hooks`,
         );
       }
       registrations.push(...events.map((event) => ({ event, handler })));

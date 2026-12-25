@@ -9,7 +9,7 @@ const color = {
   accent: "#ef674c",     // --brand
 };
 const hero = fs.readFileSync(new URL("./assets/home-hero-diagonal-dark.svg", import.meta.url), "utf8");
-const mark = fs.readFileSync(new URL("./assets/openclaw.svg", import.meta.url), "utf8");
+const mark = fs.readFileSync(new URL("./assets/nucleo-dark.svg", import.meta.url), "utf8");
 const really = fs.readFileSync(new URL("./assets/og-really.svg", import.meta.url), "utf8");
 const PAD_X = 64;
 const CONTENT_WIDTH = 1072;
@@ -56,7 +56,7 @@ function frame(label, content) {
   // Reuse Vyctor's actual homepage artwork, not a separate approximation. Inline
   // the SVG so card bytes (and their cache keys) include every artwork change.
   const artwork = hero.replace("<svg ", '<svg x="0" y="0" width="1200" height="360" ');
-  const logo = mark.replace("<svg ", '<svg x="64" y="54" width="44" height="44" ');
+  const logo = mark.replace(/\s(width|height)="\d+"/gu, "").replace("<svg ", '<svg x="64" y="54" width="44" height="44" ');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="${escapeXml(label)}">
   <rect width="1200" height="630" fill="${color.page}"/>
   <g opacity="0.6">${artwork}</g>

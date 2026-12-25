@@ -406,13 +406,13 @@ suite.define(() => {
           uiHints: {
             messages: {
               label: "Messages",
-              docsUrl: "https://github.com/azuretek/nucleo/blob/main/docs/concepts/messages.md",
+              docsUrl: "https://docs.openclaw.ai/concepts/messages",
             },
             "messages.queueLimit": { advanced: false },
             "messages.responsePrefix": { advanced: true },
             tts: {
               label: "Voice",
-              docsUrl: "https://github.com/azuretek/nucleo/blob/main/docs/tools/tts.md",
+              docsUrl: "https://docs.openclaw.ai/tools/tts",
             },
           },
           version: "communications-layout",

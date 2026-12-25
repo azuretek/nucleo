@@ -342,7 +342,7 @@ it.each(["displaced", "replacement", "both", "unreadable"] as const)(
     const refusal = admitUpdateCommandRun({ env: process.env, opts: {}, root });
     await expect(refusal).rejects.toThrow(`Interrupted shared-database publication left ${family}`);
     await expect(refusal).rejects.toThrow(
-      "https://docs.azuretek.com/cli/update/repair-and-recovery#interrupted-state-restore",
+      "https://docs.openclaw.ai/cli/update/repair-and-recovery#interrupted-state-restore",
     );
     expect(fs.existsSync(file)).toBe(false);
     expect(snapshot()).toEqual(before);

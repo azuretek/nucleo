@@ -240,7 +240,7 @@ export async function executeGeminiSearch(
       error: "missing_gemini_api_key",
       message:
         "web_search (gemini) needs a Google AI Ultra plan sign-in or Gemini API key. Sign in with Google, set GEMINI_API_KEY, or configure plugins.entries.google.config.webSearch.apiKey or models.providers.google.apiKey. Without search credentials, use web_fetch for a known URL or the browser tool if available.",
-      docs: "https://docs.azuretek.com/tools/web",
+      docs: "https://docs.openclaw.ai/tools/web",
     };
   }
 

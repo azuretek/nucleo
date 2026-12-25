@@ -62,7 +62,7 @@ describe("X guest turns", () => {
     );
     const test = completedMonitor({
       cfg,
-      replyText: "[[x_success]] See https://docs.azuretek.com/",
+      replyText: "[[x_success]] See https://docs.openclaw.ai/",
       posts: [mention],
     });
     const guest = { id: "99", username: "visitor", name: "A Visitor" };
@@ -97,7 +97,7 @@ describe("X guest turns", () => {
         deny: ["skills_read"],
       });
       expect(turn.route.sessionKey).toBe("agent:maintainer:x:group:500:guest:501");
-      expect(test.replies).toEqual([{ parent: "501", text: "See https://docs.azuretek.com/" }]);
+      expect(test.replies).toEqual([{ parent: "501", text: "See https://docs.openclaw.ai/" }]);
     });
   });
 

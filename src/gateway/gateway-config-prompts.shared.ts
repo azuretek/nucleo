@@ -35,8 +35,8 @@ export const TAILSCALE_MISSING_BIN_NOTE_LINES = [
 
 export const TAILSCALE_DOCS_LINES = [
   "Docs:",
-  "https://docs.azuretek.com/gateway/tailscale",
-  "https://docs.azuretek.com/web",
+  "https://docs.openclaw.ai/gateway/tailscale",
+  "https://docs.openclaw.ai/web",
 ] as const;
 
 function buildTailnetHttpsOrigin(rawHost: string): string | null {

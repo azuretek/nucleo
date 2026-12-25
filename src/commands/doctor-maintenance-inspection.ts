@@ -174,7 +174,7 @@ export async function reportDoctorReadOnlyFilesystemError(
     typeof failure.path === "string" ? quote(failure.path) : "an unreported target path";
   const outputRuntime = runtime ?? (await import("../runtime.js")).defaultRuntime;
   outputRuntime.error(
-    `Doctor encountered a read-only filesystem (EROFS): ${quote(operation)} at ${target}.\nProvide a writable mount covering the affected path; changing ownership or file modes alone cannot fix a read-only mount. Docker writable-storage layout: https://docs.azuretek.com/install/docker#read-only-container-root`,
+    `Doctor encountered a read-only filesystem (EROFS): ${quote(operation)} at ${target}.\nProvide a writable mount covering the affected path; changing ownership or file modes alone cannot fix a read-only mount. Docker writable-storage layout: https://docs.openclaw.ai/install/docker#read-only-container-root`,
   );
 }
 

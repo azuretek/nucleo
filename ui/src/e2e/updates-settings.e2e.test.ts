@@ -107,7 +107,7 @@ suite.define(() => {
         const troubleshoot = page.getByRole("link", { name: "Troubleshoot updates", exact: true });
         expect(await troubleshoot.isVisible()).toBe(true);
         expect(await troubleshoot.getAttribute("href")).toBe(
-          "https://github.com/azuretek/nucleo/blob/main/docs/install/update-troubleshooting.md",
+          "https://docs.openclaw.ai/install/update-troubleshooting",
         );
       },
     );

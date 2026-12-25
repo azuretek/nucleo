@@ -262,7 +262,7 @@ export function createMemoryOverview(
     return (
       <a
         class="learn-more-link"
-        href="https://docs.azuretek.com/concepts/dreaming"
+        href="https://docs.openclaw.ai/concepts/dreaming"
         target="_blank"
         rel="noreferrer noopener"
       >

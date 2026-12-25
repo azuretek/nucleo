@@ -37,7 +37,7 @@ export function createDeepSeekWebSearchProvider(): WebSearchProviderPlugin {
     envVars: ["DEEPSEEK_API_KEY"],
     placeholder: "sk-...",
     signupUrl: "https://platform.deepseek.com/api_keys",
-    docsUrl: "https://docs.azuretek.com/providers/deepseek#web-search",
+    docsUrl: "https://docs.openclaw.ai/providers/deepseek#web-search",
     autoDetectOrder: 80,
     credentialPath: CREDENTIAL_PATH,
     ...createWebSearchProviderContractFields({

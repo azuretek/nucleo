@@ -9,7 +9,7 @@ import { resolveSandboxPathMapping } from "./path-policy.js";
 import { resolveSandboxReferencePath } from "./sandbox/fs-bridge.js";
 import type { SandboxContext } from "./sandbox/types.js";
 
-export const OPENCLAW_DOCS_URL = "https://docs.azuretek.com";
+export const OPENCLAW_DOCS_URL = "https://docs.openclaw.ai";
 export const OPENCLAW_SOURCE_URL = "https://github.com/azuretek/nucleo";
 
 type ResolveOpenClawReferencePathParams = {

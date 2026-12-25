@@ -1,10 +1,12 @@
-// ★ The one owner of every link Núcleo shows people: its repository, releases, issue forms, docs and
-// the Chela client's downloads. Links go to Núcleo, never to OpenClaw; a resource Núcleo does not have
-// (a website, Discord, X) has no constant here, so nothing can link to it.
+// ★ The one owner of every link Núcleo shows people: its repository, releases, issue forms, its own
+// site, and the Chela client. A resource Núcleo does not have (a website beyond its docs, Discord, X)
+// has no constant here, so nothing can link to it.
 //
-// Docs links go to Núcleo's docs website, which renders this repo's docs/ with the same page paths
-// (gateway/remote, channels). ui/src/lib/nucleo-links.test.ts proves every page and anchor the Control UI
-// links to exists in docs/.
+// Núcleo's site (nucleo.azuretek.com, built from distro/docs/site and Chela's docs/site) carries only
+// what is ours: installing and running Núcleo, what it changes, its configuration, and Chela. For
+// everything else Núcleo behaves as OpenClaw does, so nucleoDocsUrl sends any other page to the same
+// page in OpenClaw's documentation. ui/src/lib/nucleo-links.test.ts holds NUCLEO_SITE_ROUTES equal to
+// the site's navigation, and checks every docs link the Control UI makes against a real page.
 
 /** `owner/name`, for the GitHub API and `gh`. */
 export const NUCLEO_REPO_SLUG = "azuretek/nucleo";
@@ -18,33 +20,36 @@ export const NUCLEO_SUGGEST_FEATURE_URL = `${NUCLEO_REPO_URL}/issues/new?templat
 export const CHELA_REPO_URL = "https://github.com/azuretek/chela";
 export const CHELA_RELEASES_URL = `${CHELA_REPO_URL}/releases`;
 
-/** Núcleo's docs website, built from this repo's docs/ by distro/docs-site; page paths match docs/. */
-export const NUCLEO_DOCS_ORIGIN = "https://docs.azuretek.com";
+/** Núcleo's own site. */
+export const NUCLEO_SITE_ORIGIN = "https://nucleo.azuretek.com";
+/** OpenClaw's documentation, for every page that is not Núcleo's own. */
+export const OPENCLAW_DOCS_ORIGIN = "https://docs.openclaw.ai";
 
-/** Sections that are folders with an `index.md`; held equal to `docs/` by the links test. */
-export const NUCLEO_DOCS_INDEX_PAGES: ReadonlySet<string> = new Set([
-  "automation",
-  "channels",
-  "cli",
-  "gateway",
-  "gateway/security",
-  "help",
+/** The pages Núcleo's site renders; held equal to distro/docs/site/docs.json by the links test. */
+export const NUCLEO_SITE_ROUTES: ReadonlySet<string> = new Set([
+  "",
   "install",
-  "nodes",
-  "platforms",
-  "providers",
+  "update",
+  "manage",
+  "design",
+  "changes",
+  "configuration",
   "releases",
-  "tools",
-  "web",
+  "help",
+  "chela",
+  "chela/install",
+  "chela/pairing",
 ]);
 
 /**
- * A Núcleo docs page on GitHub, from the page path the docs use: `docsUrl("gateway/remote")`,
- * `docsUrl("web/control-ui#insecure-http")`, or `docsUrl()` for the docs home.
+ * A documentation page by its path: Núcleo's site for a page it renders, and OpenClaw's
+ * documentation for any other. `nucleoDocsUrl()` is Núcleo's home, `nucleoDocsUrl("update")` its
+ * update page, and `nucleoDocsUrl("gateway/remote#tunnels")` OpenClaw's remote-access page.
  */
 export function nucleoDocsUrl(page = ""): string {
   const hashAt = page.indexOf("#");
   const path = (hashAt === -1 ? page : page.slice(0, hashAt)).replace(/^\/+|\/+$/g, "");
   const hash = hashAt === -1 ? "" : page.slice(hashAt);
-  return `${NUCLEO_DOCS_ORIGIN}/${path}${hash}`;
+  const origin = NUCLEO_SITE_ROUTES.has(path) ? NUCLEO_SITE_ORIGIN : OPENCLAW_DOCS_ORIGIN;
+  return path ? `${origin}/${path}${hash}` : `${origin}${hash ? `/${hash}` : ""}`;
 }

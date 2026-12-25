@@ -273,7 +273,7 @@ it("offers setup instructions until a supported coding app is detected", async (
   const guide = () => page.querySelector<HTMLAnchorElement>(`${section} a`);
   await waitForSolid(() =>
     expect(guide()?.href).toBe(
-      "https://github.com/azuretek/nucleo/blob/main/docs/tools/acp-agents-setup.md#set-up-a-coding-app",
+      "https://docs.openclaw.ai/tools/acp-agents-setup#set-up-a-coding-app",
     ),
   );
 

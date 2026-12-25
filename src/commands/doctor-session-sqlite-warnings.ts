@@ -251,8 +251,7 @@ export function collectSessionSqliteMigrationFindings(
   const historicalExamples: { storePath: string; message: string }[] = [];
   const historicalPaths = new Set<string>();
   let historicalCount = 0;
-  const docsUrl =
-    "https://docs.azuretek.com/cli/doctor/sqlite-maintenance#session-sqlite-migration";
+  const docsUrl = "https://docs.openclaw.ai/cli/doctor/sqlite-maintenance#session-sqlite-migration";
   for (const target of targets) {
     const current: DoctorSessionSqliteTargetReport["issues"][number][] = [];
     for (const issue of target.issues) {

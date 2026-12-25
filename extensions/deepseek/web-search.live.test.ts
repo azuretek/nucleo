@@ -26,7 +26,7 @@ describeLive("DeepSeek search live API", () => {
       results.some(
         (entry) =>
           typeof entry.url === "string" &&
-          entry.url.startsWith("https://docs.azuretek.com/") &&
+          entry.url.startsWith("https://docs.openclaw.ai/") &&
           typeof entry.snippet === "string" &&
           entry.snippet.length > 0,
       ),

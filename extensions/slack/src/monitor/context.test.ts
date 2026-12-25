@@ -481,7 +481,7 @@ describe("Slack monitor context", () => {
     }
     expect(log).toHaveBeenCalledExactlyOnceWith(
       expect.stringContaining(
-        "https://docs.azuretek.com/channels/slack#additional-manifest-settings",
+        "https://docs.openclaw.ai/channels/slack#additional-manifest-settings",
       ),
     );
   });

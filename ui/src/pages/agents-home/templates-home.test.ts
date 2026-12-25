@@ -154,7 +154,7 @@ describe("Templates discovery", () => {
     const subtitle = page.querySelector(".hub-page-header .page-subtitle");
     expect(subtitle?.textContent).toBe("Ready-made Claws that get the job done Learn more");
     expect(subtitle?.querySelector("a")?.getAttribute("href")).toBe(
-      "https://github.com/azuretek/nucleo/blob/main/docs/concepts/agents-and-templates.md",
+      "https://docs.openclaw.ai/concepts/agents-and-templates",
     );
     expect(page.querySelector(".settings-page [data-templates-search]")).not.toBeNull();
     expect(page.querySelector(".settings-page .hub-page-header")).toBeNull();

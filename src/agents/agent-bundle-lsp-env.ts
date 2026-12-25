@@ -3,7 +3,7 @@ import { getDefaultEnvironment } from "@modelcontextprotocol/client/stdio";
 import { inspectHostExecEnvOverrides, sanitizeHostExecEnv } from "../infra/host-env-security.js";
 
 export const LSP_ENV_PASSTHROUGH_DOCS_URL =
-  "https://docs.azuretek.com/plugins/bundles#lsp-server-environment";
+  "https://docs.openclaw.ai/plugins/bundles#lsp-server-environment";
 
 // Locale, temp, XDG, and toolchain locations language servers read. None is a
 // credential. Bundle authors, not operators, write a server's `env`, and the exec

@@ -5,20 +5,26 @@ import { describe, expect, it } from "vitest";
 import { PR_ATTRIBUTION_FOOTER } from "../../../packages/gateway-protocol/src/schema/user-profile-constants.ts";
 import { listDirectoryTreeStrictSync } from "../../../src/infra/directory-walk.js";
 import {
-  NUCLEO_DOCS_INDEX_PAGES,
-  NUCLEO_DOCS_ORIGIN,
   NUCLEO_REPO_URL,
+  NUCLEO_SITE_ORIGIN,
+  NUCLEO_SITE_ROUTES,
+  OPENCLAW_DOCS_ORIGIN,
   nucleoDocsUrl,
 } from "../../../src/shared/nucleo-links.ts";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const DOCS = path.join(REPO, "docs");
-const DOCS_BASE = `${NUCLEO_DOCS_ORIGIN}/`;
+/** OpenClaw's docs, as this repository carries them; the same pages docs.openclaw.ai renders. */
+const OPENCLAW_DOCS = path.join(REPO, "docs");
+/** Núcleo's own pages; Chela's live in azuretek/chela and are pulled in under chela/. */
+const SITE = path.join(REPO, "distro/docs/site");
 
-// Running services Núcleo has no equivalent of; every other OpenClaw link is a regression.
-const ALLOWED_OPENCLAW_HOSTS = new Set(["mcp.openclaw.ai", "team.openclaw.ai"]);
-const OPENCLAW_LINK =
-  /https?:\/\/((?:[a-z0-9-]+\.)*openclaw\.ai)\b|github\.com\/openclaw\/|x\.com\/openclaw\b/giu;
+// Links to OpenClaw that are not documentation: its site, community and socials. A link to OpenClaw's
+// docs is expected for every page that is not Núcleo's own; a link to these is a regression.
+const OPENCLAW_NON_DOCS =
+  /https?:\/\/(?:www\.)?openclaw\.(?:ai|org)(?:[/"'\x60\s)]|$)|community\.openclaw\.ai|openclaw\.ai\/(?:showcase|discord)|x\.com\/openclaw\b|github\.com\/openclaw\/openclaw\b/u;
+// docs.azuretek.com was Núcleo's first docs address; it now only redirects.
+const RETIRED_SITE = /docs\.azuretek\.com/u;
+const SITE_LINK = /https:\/\/nucleo\.azuretek\.com((?:\/[a-z0-9/-]*)?)/gu;
 
 function sourceFiles(dir: string): string[] {
   return listDirectoryTreeStrictSync(dir)
@@ -34,12 +40,13 @@ function sourceFiles(dir: string): string[] {
 
 const SHIPPED = [
   ...sourceFiles(path.join(REPO, "ui/src")),
+  path.join(REPO, "ui/index.html"),
   path.join(REPO, "src/gateway/control-ui-public-session-render.ts"),
   path.join(REPO, "src/shared/public-session-copy.ts"),
   path.join(REPO, "packages/gateway-protocol/src/schema/user-profile-constants.ts"),
 ];
 
-/** The site's heading id: markdown-it-anchor's default, which the docs renderer uses. */
+/** The site's heading id: markdown-it-anchor's default, which both docs sites render. */
 function headingId(heading: string): string {
   return encodeURIComponent(heading.trim().toLowerCase().replace(/\s+/gu, "-"));
 }
@@ -49,7 +56,7 @@ function anchorsOf(file: string): Set<string> {
   const anchors = new Set<string>();
   let fenced = false;
   for (const line of readFileSync(file, "utf8").split("\n")) {
-    if (/^\s*(```|~~~)/u.test(line)) {
+    if (/^\s*(\x60\x60\x60|~~~)/u.test(line)) {
       fenced = !fenced;
       continue;
     }
@@ -65,53 +72,99 @@ function anchorsOf(file: string): Set<string> {
   return anchors;
 }
 
-describe("Núcleo links", () => {
-  it("sends nobody to OpenClaw from anything the Control UI or the gateway's public pages show", () => {
-    const offenders: string[] = [];
-    for (const file of SHIPPED) {
-      const lines = readFileSync(file, "utf8").split("\n");
-      lines.forEach((line, index) => {
-        for (const match of line.matchAll(OPENCLAW_LINK)) {
-          if (match[1] && ALLOWED_OPENCLAW_HOSTS.has(match[1].toLowerCase())) {
-            continue;
-          }
-          offenders.push(`${path.relative(REPO, file)}:${index + 1}: ${match[0]}`);
+/** The file a route names in a docs folder: <route>.md, or <route>/index.md for a section. */
+function pageFile(root: string, route: string): string | null {
+  const candidates = route ? [`${route}.md`, `${route}/index.md`] : ["index.md"];
+  for (const candidate of candidates) {
+    if (existsSync(path.join(root, candidate))) {
+      return path.join(root, candidate);
+    }
+  }
+  return null;
+}
+
+function linesMatching(files: string[], re: RegExp): string[] {
+  const hits: string[] = [];
+  for (const file of files) {
+    readFileSync(file, "utf8")
+      .split("\n")
+      .forEach((line, index) => {
+        if (re.test(line)) {
+          hits.push(`${path.relative(REPO, file)}:${index + 1}: ${line.trim().slice(0, 140)}`);
         }
       });
+  }
+  return hits;
+}
+
+function unknownSiteLinks(files: string[]): string[] {
+  const hits: string[] = [];
+  for (const file of files) {
+    for (const match of readFileSync(file, "utf8").matchAll(SITE_LINK)) {
+      const route = (match[1] ?? "").replace(/^\/+|\/+$/gu, "");
+      if (!NUCLEO_SITE_ROUTES.has(route)) {
+        hits.push(`${path.relative(REPO, file)}: ${match[0]}`);
+      }
     }
-    expect(offenders).toEqual([]);
+  }
+  return hits;
+}
+
+describe("Núcleo links", () => {
+  it("knows exactly the pages Núcleo's site renders", () => {
+    const nav = JSON.parse(readFileSync(path.join(SITE, "docs.json"), "utf8"));
+    const pages: string[] = [];
+    const walk = (entries: unknown[]) => {
+      for (const entry of entries) {
+        if (typeof entry === "string") {
+          pages.push(entry === "index" ? "" : entry.replace(/\/index$/u, ""));
+        } else if (entry && typeof entry === "object" && "pages" in entry) {
+          walk((entry as { pages: unknown[] }).pages);
+        }
+      }
+    };
+    for (const lang of nav.navigation.languages) {
+      for (const tab of lang.tabs) {
+        for (const group of tab.groups) {
+          walk(group.pages);
+        }
+      }
+    }
+    expect([...NUCLEO_SITE_ROUTES].toSorted()).toEqual(pages.toSorted());
+    for (const route of NUCLEO_SITE_ROUTES) {
+      if (!route.startsWith("chela")) {
+        expect(pageFile(SITE, route), route).not.toBeNull();
+      }
+    }
   });
 
-  it("knows every docs section that is a folder", () => {
-    const folders = listDirectoryTreeStrictSync(DOCS)
-      .map((entry) => entry.relativePath)
-      .filter((file) => file.endsWith(`${path.sep}index.md`))
-      .map((file) => file.slice(0, -"/index.md".length).split(path.sep).join("/"))
-      .toSorted();
-    expect([...NUCLEO_DOCS_INDEX_PAGES].toSorted()).toEqual(folders);
+  it("sends Núcleo's own pages to its site and every other page to OpenClaw's docs", () => {
+    expect(nucleoDocsUrl()).toBe(NUCLEO_SITE_ORIGIN);
+    expect(nucleoDocsUrl("update")).toBe(`${NUCLEO_SITE_ORIGIN}/update`);
+    expect(nucleoDocsUrl("/chela/pairing/")).toBe(`${NUCLEO_SITE_ORIGIN}/chela/pairing`);
+    expect(nucleoDocsUrl("gateway/remote#tunnels")).toBe(
+      `${OPENCLAW_DOCS_ORIGIN}/gateway/remote#tunnels`,
+    );
+    expect(nucleoDocsUrl("channels")).toBe(`${OPENCLAW_DOCS_ORIGIN}/channels`);
   });
 
-  it("links only to docs pages and anchors that exist", () => {
+  it("links only to docs pages and anchors that exist, on whichever site renders them", () => {
     const broken: string[] = [];
     const call = /nucleoDocsUrl\(\s*"([^"]*)"\s*\)|nucleoDocsUrl\(\s*\)/gu;
     let checked = 0;
     for (const file of SHIPPED) {
       for (const match of readFileSync(file, "utf8").matchAll(call)) {
-        const url = nucleoDocsUrl(match[1] ?? "");
-        const [route, anchor] = url.slice(DOCS_BASE.length).split("#");
-        const target = !route
-          ? "index.md"
-          : NUCLEO_DOCS_INDEX_PAGES.has(route!)
-            ? `${route}/index.md`
-            : `${route}.md`;
-        const page = path.join(DOCS, target);
+        const [route = "", anchor] = (match[1] ?? "").replace(/^\/+|\/+$/gu, "").split("#");
+        const ours = NUCLEO_SITE_ROUTES.has(route);
         checked += 1;
-        if (!existsSync(page)) {
-          broken.push(`${path.relative(REPO, file)}: ${match[0]} -> missing docs/${target}`);
+        if (ours && route.startsWith("chela")) {
+          continue;
+        }
+        const page = pageFile(ours ? SITE : OPENCLAW_DOCS, route);
+        if (!page) {
+          broken.push(`${path.relative(REPO, file)}: ${match[0]} -> no page ${route || "index"}`);
         } else if (anchor && !anchorsOf(page).has(anchor)) {
-          broken.push(
-            `${path.relative(REPO, file)}: ${match[0]} -> no heading #${anchor} in docs/${target}`,
-          );
+          broken.push(`${path.relative(REPO, file)}: ${match[0]} -> no heading #${anchor}`);
         }
       }
     }
@@ -119,13 +172,10 @@ describe("Núcleo links", () => {
     expect(broken).toEqual([]);
   });
 
-  it("maps a page path onto its page on the site, keeping the anchor", () => {
-    expect(nucleoDocsUrl()).toBe(DOCS_BASE);
-    expect(nucleoDocsUrl("gateway/remote")).toBe(`${DOCS_BASE}gateway/remote`);
-    expect(nucleoDocsUrl("/channels/")).toBe(`${DOCS_BASE}channels`);
-    expect(nucleoDocsUrl("web/control-ui#insecure-http")).toBe(
-      `${DOCS_BASE}web/control-ui#insecure-http`,
-    );
+  it("sends nobody to OpenClaw's site, community or socials from the Control UI", () => {
+    expect(linesMatching(SHIPPED, OPENCLAW_NON_DOCS)).toEqual([]);
+    expect(linesMatching(SHIPPED, RETIRED_SITE)).toEqual([]);
+    expect(unknownSiteLinks(SHIPPED)).toEqual([]);
   });
 
   it("credits Núcleo in pull requests", () => {
@@ -133,16 +183,13 @@ describe("Núcleo links", () => {
   });
 });
 
-// Gateway, CLI, plugin and package text a person reads. The three exceptions are services, not links:
-// the hosted docs search the CLI queries, the doctor's network probe host, and the QA lab's fixtures.
+// Gateway, CLI, plugin and package text a person reads. The QA lab's fixtures are test data.
+// Git remotes, package repository fields, provider attribution headers and the web-push contact are
+// identifiers services read, not links a person follows, so only OpenClaw's community and socials count.
+const SERVER_NON_DOCS =
+  /community\.openclaw\.ai|openclaw\.ai\/(?:showcase|discord)|x\.com\/openclaw\b/u;
 const SERVER_ROOTS = ["src", "extensions", "packages", "scripts/lib"];
-const SERVER_EXCEPTIONS = [
-  /^src\/cli\/docs-cli\.ts$/u,
-  /^src\/commands\/doctor-web-fetch-proxy\.ts$/u,
-  /^extensions\/qa-lab\//u,
-];
-const SERVER_OPENCLAW_LINK =
-  /docs\.openclaw\.ai|community\.openclaw\.ai|openclaw\.ai\/(?:showcase|discord)|x\.com\/openclaw\b/u;
+const SERVER_EXCEPTIONS = [/^extensions\/qa-lab\//u];
 
 function serverFiles(): string[] {
   const files: string[] = [];
@@ -162,26 +209,25 @@ function serverFiles(): string[] {
       if (SERVER_EXCEPTIONS.some((pattern) => pattern.test(rel))) {
         continue;
       }
-      files.push(rel);
+      files.push(path.join(REPO, rel));
     }
   }
   return files;
 }
 
-describe("Núcleo links outside the Control UI", () => {
-  it("sends nobody to OpenClaw from the repo's root scripts", () => {
-    for (const entry of listDirectoryTreeStrictSync(REPO, { skipDirectory: () => true })) {
-      if (!entry.dirent.isFile() || !/\.(mjs|js|ts)$/u.test(entry.relativePath)) {
-        continue;
-      }
-      const text = readFileSync(path.join(REPO, entry.relativePath), "utf8");
-      expect(text.match(SERVER_OPENCLAW_LINK), entry.relativePath).toBeNull();
-    }
-  });
+function rootScripts(): string[] {
+  return listDirectoryTreeStrictSync(REPO, { skipDirectory: () => true })
+    .filter((entry) => entry.dirent.isFile() && /\.(mjs|js|ts)$/u.test(entry.relativePath))
+    .map((entry) => path.join(REPO, entry.relativePath));
+}
 
-  it("links the Control UI's boot page to Núcleo", () => {
-    const page = readFileSync(path.join(REPO, "ui/index.html"), "utf8");
-    expect(page.match(SERVER_OPENCLAW_LINK)).toBeNull();
+describe("Núcleo links outside the Control UI", () => {
+  it("sends nobody to OpenClaw's site, community or socials from gateway, CLI, plugin or root scripts", () => {
+    const files = [...serverFiles(), ...rootScripts()];
+    expect(files.length).toBeGreaterThan(1000);
+    expect(linesMatching(files, SERVER_NON_DOCS)).toEqual([]);
+    expect(linesMatching(files, RETIRED_SITE)).toEqual([]);
+    expect(unknownSiteLinks(files)).toEqual([]);
   });
 
   it("names Núcleo's source in the agent's instructions when no checkout is found", () => {
@@ -190,21 +236,5 @@ describe("Núcleo links outside the Control UI", () => {
       "utf8",
     );
     expect(prompt).not.toMatch(/github\.com\/openclaw\/openclaw/u);
-  });
-
-  it("sends nobody to OpenClaw's docs, forum, showcase or socials from gateway, CLI or plugin text", () => {
-    const offenders: string[] = [];
-    const files = serverFiles();
-    expect(files.length).toBeGreaterThan(1000);
-    for (const file of files) {
-      readFileSync(path.join(REPO, file), "utf8")
-        .split("\n")
-        .forEach((line, index) => {
-          if (SERVER_OPENCLAW_LINK.test(line)) {
-            offenders.push(`${file}:${index + 1}: ${line.trim().slice(0, 140)}`);
-          }
-        });
-    }
-    expect(offenders).toEqual([]);
   });
 });

@@ -181,7 +181,7 @@ describe("configureProgramHelp", () => {
       expect(text).not.toContain("status *");
       expect(text).toContain("BANNER-LINE");
       expect(text).toContain("openclaw setup --baseline");
-      expect(text).toContain("https://docs.azuretek.com/cli");
+      expect(text).toContain("https://docs.openclaw.ai/cli");
       expect(text).toContain("Support: https://github.com/azuretek/nucleo/issues/new/choose");
     });
 

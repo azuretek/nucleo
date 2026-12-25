@@ -280,7 +280,7 @@ export function showDoctorHealthSummary(
       ctx.runtime.log(`  Next step: ${finding.fixHint}`);
     }
     ctx.runtime.log(
-      `  Docs: ${finding.docsUrl ?? "https://docs.azuretek.com/cli/doctor/running#understanding-findings"}`,
+      `  Docs: ${finding.docsUrl ?? "https://docs.openclaw.ai/cli/doctor/running#understanding-findings"}`,
     );
   }
 }

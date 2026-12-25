@@ -396,7 +396,7 @@ describe("ChannelWizard", () => {
       "Guided channel setup View docs",
     );
     expect(subtitle?.querySelector<HTMLAnchorElement>(".channels-wizard__link")?.href).toBe(
-      "https://github.com/azuretek/nucleo/blob/main/docs/channels/slack.md",
+      "https://docs.openclaw.ai/channels/slack",
     );
     expect(container.querySelector(".channels-wizard__links")).toBeNull();
   });

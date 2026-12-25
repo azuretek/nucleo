@@ -219,7 +219,7 @@ suite.define(() => {
   });
 
   it.each([
-    fallbackCase("settings/about", "https://github.com/azuretek/nucleo/blob/main/docs/index.md"),
+    fallbackCase("settings/about", "https://nucleo.azuretek.com"),
     fallbackCase("chat", url),
     fallbackCase("chat", pullUrl, true),
     fallbackCase("chat", pullUrl, true, "focus"),

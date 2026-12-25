@@ -95,8 +95,8 @@ export async function runGatewayHealthCheck(params: {
     note(
       [
         "Docs:",
-        "https://docs.azuretek.com/gateway/health",
-        "https://docs.azuretek.com/gateway/troubleshooting",
+        "https://docs.openclaw.ai/gateway/health",
+        "https://docs.openclaw.ai/gateway/troubleshooting",
       ].join("\n"),
       "Health check help",
     );

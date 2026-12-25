@@ -163,7 +163,7 @@ describe("candidate admission for a system unit run by another account", () => {
       `sudo systemctl stop openclaw-gateway.service && sudo npm i -g --allow-scripts=openclaw --prefix ${path.join(home, "prefix")} openclaw@latest --no-fund --no-audit --loglevel=error --min-release-age=0 && (sudo systemctl reset-failed openclaw-gateway.service || true) && sudo systemctl start openclaw-gateway.service`,
     );
     expect(verdict.reasons[0]?.message).toContain(
-      "https://docs.azuretek.com/install/updating#linux-system-service-run-by-another-account",
+      "https://docs.openclaw.ai/install/updating#linux-system-service-run-by-another-account",
     );
     expect(verdict.reasons[0]?.nextAction).toBeTruthy();
     expect(verdict.reasons[0]?.message).toContain(verdict.reasons[0]?.nextAction);
@@ -245,7 +245,7 @@ describe("candidate admission for a system unit run by another account", () => {
     } else {
       expect(message).toContain("sudo systemctl stop openclaw-gateway.service");
       expect(message).toContain(
-        "https://docs.azuretek.com/install/updating#linux-system-service-run-by-another-account",
+        "https://docs.openclaw.ai/install/updating#linux-system-service-run-by-another-account",
       );
       expect(message).toContain("sudo systemctl start openclaw-gateway.service");
       expect(message).not.toContain(`sudo ${row.manager}`);
@@ -294,7 +294,7 @@ describe("candidate admission for a system unit run by another account", () => {
     expect(process.exitCode).toBe(3);
     expect(message).toContain("sudo systemctl stop openclaw-gateway.service");
     expect(message).toContain(
-      "https://docs.azuretek.com/install/updating#linux-system-service-run-by-another-account",
+      "https://docs.openclaw.ai/install/updating#linux-system-service-run-by-another-account",
     );
     expect(message).toContain("sudo systemctl start openclaw-gateway.service");
     expect(message).not.toContain("sudo npm");

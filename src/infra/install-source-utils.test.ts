@@ -228,7 +228,7 @@ describe("packNpmSpecToArchive", () => {
     expectPackError(await runPack("@openclaw/whatsapp"), [
       "Package not found on npm",
       "@openclaw/whatsapp",
-      "docs.azuretek.com/tools/plugin",
+      "docs.openclaw.ai/tools/plugin",
     ]);
   });
 

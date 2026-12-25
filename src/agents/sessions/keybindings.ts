@@ -154,7 +154,7 @@ function parseKeybindingsConfig(
       `Retired keybinding names: ${retired.join("; ")}. ` +
         "Preserve the original file and replace the retired names, keeping bindings that already use the current names when both names occur. " +
         "OpenClaw 2026.9.7 retains the former keybinding reader for a staged upgrade. " +
-        "See https://docs.azuretek.com/gateway/doctor/config-migrations#session-settings.",
+        "See https://docs.openclaw.ai/gateway/doctor/config-migrations#session-settings.",
       { recovery: "manual" },
     );
   }

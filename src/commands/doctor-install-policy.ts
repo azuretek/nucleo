@@ -32,7 +32,7 @@ async function collectInstallPolicyHealthLines(
       category: severity === "error" ? "fix-now" : "recommended",
       path: "security.installPolicy.exec",
       fixHint,
-      docsUrl: "https://docs.azuretek.com/gateway/security/tool-permissions#plugins",
+      docsUrl: "https://docs.openclaw.ai/gateway/security/tool-permissions#plugins",
     };
     if (options.onFinding) {
       options.onFinding(finding);

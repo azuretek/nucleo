@@ -236,7 +236,7 @@ export function registerVoiceCallCli(params: {
   const root = program
     .command("voicecall")
     .description("Voice call utilities")
-    .addHelpText("after", () => `\nDocs: https://docs.azuretek.com/cli/voicecall\n`);
+    .addHelpText("after", () => `\nDocs: https://docs.openclaw.ai/cli/voicecall\n`);
   const managerAction = (
     command: Pick<
       Parameters<typeof runGatewayManagerCommand>[0],

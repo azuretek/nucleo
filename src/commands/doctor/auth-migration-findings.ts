@@ -12,7 +12,7 @@ export function createAuthMigrationWarningRecorder(
     fixHint: string,
     target?: string,
     category: NonNullable<HealthFinding["category"]> = "fix-now",
-    docsUrl = "https://docs.azuretek.com/cli/doctor/running#auth-migration-recovery",
+    docsUrl = "https://docs.openclaw.ai/cli/doctor/running#auth-migration-recovery",
   ): void => {
     warnings.push(message);
     const finding: HealthFinding = {

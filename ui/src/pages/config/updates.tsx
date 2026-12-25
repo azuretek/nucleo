@@ -1021,11 +1021,7 @@ function GatewayUpdates(props: UpdatesViewProps & { full: boolean; historyHref: 
               {t("updates.history.facts.earlierVersion")}
               <Icon name="externalLink" />
             </a>
-            <a
-              href={nucleoDocsUrl("install/update-troubleshooting")}
-              target="_blank"
-              rel="noreferrer"
-            >
+            <a href={nucleoDocsUrl("update")} target="_blank" rel="noreferrer">
               {t("updates.page.troubleshoot")}
               <Icon name="externalLink" />
             </a>

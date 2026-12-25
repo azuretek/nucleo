@@ -38,8 +38,7 @@ suite.define(() => {
                 approvals: {
                   label: "Approvals",
                   help: "Choose where approval requests are delivered.",
-                  docsUrl:
-                    "https://github.com/azuretek/nucleo/blob/main/docs/tools/exec-approvals.md",
+                  docsUrl: "https://docs.openclaw.ai/tools/exec-approvals",
                 },
               },
             ),

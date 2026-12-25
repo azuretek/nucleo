@@ -146,17 +146,17 @@ async function expectHeaderCopy(page: Page, active: "plugins" | "skills" | "skil
     plugins: {
       title: "Plugins",
       subtitle: "Add capabilities with plugins.",
-      docs: "https://github.com/azuretek/nucleo/blob/main/docs/plugins/manage-plugins.md",
+      docs: "https://docs.openclaw.ai/plugins/manage-plugins",
     },
     skills: {
       title: "Skills",
       subtitle: "Manage your agent skills",
-      docs: "https://github.com/azuretek/nucleo/blob/main/docs/tools/skills.md",
+      docs: "https://docs.openclaw.ai/tools/skills",
     },
     "skill-workshop": {
       title: "Skill workshop",
       subtitle: "Drafts, recent changes, and skills your agent learned.",
-      docs: "https://github.com/azuretek/nucleo/blob/main/docs/tools/skill-workshop.md",
+      docs: "https://docs.openclaw.ai/tools/skill-workshop",
     },
   }[active];
   const header = page.locator(".plugins-hub-header");

@@ -85,7 +85,7 @@ it("names Núcleo in a browser, links only to Núcleo, and keeps the license", (
   );
   expect(links.map((link) => link.getAttribute("href"))).toEqual([
     "https://github.com/azuretek/nucleo/issues/new/choose",
-    "https://github.com/azuretek/nucleo/blob/main/docs/index.md",
+    "https://nucleo.azuretek.com",
     "https://github.com/azuretek/nucleo/releases",
     "https://github.com/azuretek/nucleo",
   ]);

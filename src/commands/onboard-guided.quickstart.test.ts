@@ -104,7 +104,7 @@ describe("runGuidedOnboarding quick start", () => {
     const securityNotes = vi
       .mocked(prompter.note)
       .mock.calls.filter(([message]) =>
-        message.includes("https://docs.azuretek.com/gateway/security"),
+        message.includes("https://docs.openclaw.ai/gateway/security"),
       );
     expect(securityNotes).toHaveLength(1);
     expect(prompter.note).not.toHaveBeenCalledWith(

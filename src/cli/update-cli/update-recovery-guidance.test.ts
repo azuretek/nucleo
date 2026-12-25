@@ -244,7 +244,7 @@ it.each([true, false])(
         verificationFailure: "readyz-unhealthy",
       },
     );
-    expect(output).toContain("https://docs.azuretek.com/cli/update#runtime-retention-failures");
+    expect(output).toContain("https://docs.openclaw.ai/cli/update#runtime-retention-failures");
     expect(output).toContain("Do not skip runtime retention");
     if (healthy) {
       expect(output).toContain("Your Gateway is still serving 2026.9.6; nothing to restore.");

@@ -18,7 +18,7 @@ export function buildDocumentationSection(params: {
       ? "`session_status` with `capabilities=true`"
       : undefined,
     webRetrieval
-      ? "the docs index https://docs.azuretek.com/llms.txt"
+      ? "the docs index https://docs.openclaw.ai/llms.txt"
       : docsPath
         ? "the local docs"
         : undefined,
@@ -26,8 +26,8 @@ export function buildDocumentationSection(params: {
   return [
     "## Documentation",
     docsPath
-      ? `Docs: ${docsPath} (mirror: https://docs.azuretek.com)`
-      : "Docs: https://docs.azuretek.com",
+      ? `Docs: ${docsPath} (mirror: https://docs.openclaw.ai)`
+      : "Docs: https://docs.openclaw.ai",
     sourcePath ? `Source: ${sourcePath}` : `Source: ${OPENCLAW_SOURCE_URL}`,
     "Support: https://github.com/azuretek/nucleo/issues/new/choose (Núcleo's issue forms: bugs, docs problems and feature requests).",
     docsPath

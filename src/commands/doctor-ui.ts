@@ -99,7 +99,7 @@ export function uiProtocolFreshnessIssueToHealthFinding(
     checkId: "core/doctor/ui-protocol-freshness",
     severity: "warning",
     category: "fix-now",
-    docsUrl: "https://docs.azuretek.com/web/control-ui",
+    docsUrl: "https://docs.openclaw.ai/web/control-ui",
     message: formatUiProtocolFreshnessIssue(issue),
     path: issue.uiIndexPath,
     fixHint: issue.installOwner

@@ -206,7 +206,7 @@ suite.define(() => {
       const docsLink = page.getByRole("link", { name: "Docs", exact: true });
       await docsLink.waitFor();
       expect(await docsLink.getAttribute("href")).toBe(
-        "https://github.com/azuretek/nucleo/blob/main/docs/gateway/cloud-workers.md",
+        "https://docs.openclaw.ai/gateway/cloud-workers",
       );
       await page.locator(".settings-disclosure > summary").click();
       await gateway.waitForRequest("environments.list");

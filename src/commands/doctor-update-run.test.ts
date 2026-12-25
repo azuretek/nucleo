@@ -178,7 +178,7 @@ it("keeps foreign-destination remediation visible until a later successful updat
     before: { version: "2026.7.1-2" },
     origin: {
       nextAction:
-        "https://docs.azuretek.com/install/update-troubleshooting#node-and-global-install-permissions",
+        "https://docs.openclaw.ai/install/update-troubleshooting#node-and-global-install-permissions",
     },
     steps: [{ step: "global-install-foreign-destination", status: "failed" }],
   });
@@ -188,7 +188,7 @@ it("keeps foreign-destination remediation visible until a later successful updat
   expect(note).toHaveBeenCalledOnce();
   expectHistoryNote("(global-install-foreign-destination).");
   expectHistoryNote(
-    "https://docs.azuretek.com/install/update-troubleshooting#node-and-global-install-permissions",
+    "https://docs.openclaw.ai/install/update-troubleshooting#node-and-global-install-permissions",
   );
 
   latest = {

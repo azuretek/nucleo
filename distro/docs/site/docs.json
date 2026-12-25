@@ -1,0 +1,51 @@
+{
+  "name": "Núcleo",
+  "description": "Núcleo, the nucleus of your agent platform: a distribution of OpenClaw, and Chela, the client to talk to it.",
+  "navigation": {
+    "languages": [
+      {
+        "language": "en",
+        "tabs": [
+          {
+            "tab": "Núcleo",
+            "groups": [
+              {
+                "group": "Get started",
+                "pages": [
+                  "index",
+                  "install",
+                  "update",
+                  "manage"
+                ]
+              },
+              {
+                "group": "About Núcleo",
+                "pages": [
+                  "design",
+                  "changes",
+                  "configuration",
+                  "releases",
+                  "help"
+                ]
+              }
+            ]
+          },
+          {
+            "tab": "Chela",
+            "groups": [
+              {
+                "group": "Use Chela",
+                "pages": [
+                  "chela/index",
+                  "chela/install",
+                  "chela/pairing"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "redirects": []
+}

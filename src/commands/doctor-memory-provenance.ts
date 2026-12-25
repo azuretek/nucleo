@@ -11,7 +11,7 @@ import { classifyActiveMemoryWorkspacePaths } from "../plugins/memory-runtime.js
 import { shortenHomePath } from "../utils.js";
 
 const MEMORY_PROVENANCE_CHECK_ID = "core/doctor/memory-provenance";
-const DOCS_URL = "https://docs.azuretek.com/concepts/memory-provenance";
+const DOCS_URL = "https://docs.openclaw.ai/concepts/memory-provenance";
 const FIX_HINT =
   "Review the file. It stays excluded while its content is exactly what an untrusted write produced. Save any edit in the Control UI or an editor to restore it; saving identical content does not.";
 // Matches the opaque profile ids accepted for personal USER.md bootstrap files.

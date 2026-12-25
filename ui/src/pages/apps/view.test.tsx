@@ -13,10 +13,10 @@ const EXPECTED_EXTERNAL_HREFS = [
   "https://github.com/azuretek/chela/releases",
   "https://github.com/azuretek/chela/releases",
   "https://chromewebstore.google.com/detail/openclaw/kcdjddhmeafeomebliikmbpblkmkfoig",
-  "https://github.com/azuretek/nucleo/blob/main/docs/tools/chrome-extension.md",
+  "https://docs.openclaw.ai/tools/chrome-extension",
   "https://clawhub.ai",
   "https://github.com/azuretek/nucleo/issues/new/choose",
-  "https://github.com/azuretek/nucleo/blob/main/docs/index.md",
+  "https://nucleo.azuretek.com",
 ];
 
 beforeEach(() => i18n.setLocale("en"));

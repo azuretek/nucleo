@@ -16,7 +16,7 @@ import {
 } from "../plugins/status.js";
 
 const WORKSPACE_STATUS_CHECK_ID = "core/doctor/workspace-status";
-const PLUGIN_DIAGNOSTICS_DOCS = "https://docs.azuretek.com/cli/plugins/inspect-and-diagnose#doctor";
+const PLUGIN_DIAGNOSTICS_DOCS = "https://docs.openclaw.ai/cli/plugins/inspect-and-diagnose#doctor";
 
 type WorkspacePluginDiagnostic = ReturnType<
   typeof buildPluginRegistrySnapshotReport

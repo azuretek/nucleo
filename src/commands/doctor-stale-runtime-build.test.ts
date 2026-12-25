@@ -72,7 +72,7 @@ it.each([
     severity: "warning",
     message: expect.stringContaining("without an isolated build account"),
     details: immutableBuild,
-    fixHint: expect.stringContaining("https://docs.azuretek.com/cli/update"),
+    fixHint: expect.stringContaining("https://docs.openclaw.ai/cli/update"),
   });
   expect(findings).toEqual(warns ? [warning] : []);
 });

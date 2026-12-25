@@ -27,7 +27,7 @@ export function buildPluginSdkDeprecationNotices(pluginId: string): DeprecatedSd
         ? `Uses older OpenClaw APIs. Migration date: ${formattedDate}. Check for a plugin update.`
         : "Uses older OpenClaw APIs. It keeps working for now; check for a plugin update.",
       ...(removalDate ? { removalDate } : {}),
-      migrationGuideUrl: "https://docs.azuretek.com/plugins/sdk-migration/how-to-migrate",
+      migrationGuideUrl: "https://docs.openclaw.ai/plugins/sdk-migration/how-to-migrate",
       apis: apis.toSorted((left, right) => left.displayName.localeCompare(right.displayName)),
     },
   ];

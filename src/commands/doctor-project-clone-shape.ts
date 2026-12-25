@@ -59,7 +59,7 @@ export async function collectProjectCloneShapeHealthFindings(
     findings.push({
       checkId: CHECK_ID,
       category: "recommended",
-      docsUrl: "https://docs.azuretek.com/cli/doctor/checks",
+      docsUrl: "https://docs.openclaw.ai/cli/doctor/checks",
       ...finding,
     });
   let projects;
