@@ -10,6 +10,7 @@ const MAX_CONNECTION_BOOTSTRAP_CONCURRENCY = 2;
 type QueuedBootstrapTask = {
   promise: Promise<void>;
   background: boolean;
+  afterFirstScreen: boolean;
   started: boolean;
   resolve: () => void;
   run: () => Promise<unknown>;
@@ -21,6 +22,11 @@ type QueuedBootstrapTask = {
  * Background work waits while the foreground destination is still being drawn:
  * a chat route until its transcript pane is ready, and any other route until its
  * first screen is drawn. Prerequisite (non-background) work always runs.
+ *
+ * A route drawn from the shell's background reads releases them before its
+ * screen is drawn, so work that must never reach the wire before a first screen
+ * waits for that screen itself: it runs only once the screen is drawn and the
+ * background hold has lifted.
  */
 export function createConnectionBootstrapCoordinator() {
   let client: object | null = null;
@@ -30,6 +36,8 @@ export function createConnectionBootstrapCoordinator() {
     | { owner: object; sessionKey: string; client: object | null; ready: boolean }
     | undefined;
   let foregroundScreen: string | null = null;
+  // No first-screen hold installed means nothing is waiting to be drawn.
+  let firstScreenDrawn = true;
   const tasks = new Map<string | object, QueuedBootstrapTask>();
   const foregroundPending = () =>
     foregroundScreen !== null ||
@@ -44,7 +52,11 @@ export function createConnectionBootstrapCoordinator() {
       if (!client || active >= MAX_CONNECTION_BOOTSTRAP_CONCURRENCY) {
         return;
       }
-      if (task.started || (foregroundPending() && task.background)) {
+      if (
+        task.started ||
+        (foregroundPending() && task.background) ||
+        (task.afterFirstScreen && !firstScreenDrawn)
+      ) {
         continue;
       }
       task.started = true;
@@ -114,6 +126,14 @@ export function createConnectionBootstrapCoordinator() {
     get foregroundScreen() {
       return foregroundScreen;
     },
+    /** Holds work queued to run after the first screen until that screen is drawn. */
+    setFirstScreenDrawn(this: void, drawn: boolean) {
+      firstScreenDrawn = drawn;
+      drain();
+    },
+    get firstScreenDrawn() {
+      return firstScreenDrawn;
+    },
     setForegroundPane(
       this: void,
       owner: object,
@@ -130,7 +150,8 @@ export function createConnectionBootstrapCoordinator() {
       this: void,
       key: string | object,
       task: () => Promise<unknown>,
-      options?: { background?: boolean },
+      /** afterFirstScreen work is background work that also waits for the first screen to be drawn. */
+      options?: { background?: boolean; afterFirstScreen?: boolean },
     ) {
       const current = tasks.get(key);
       if (current) {
@@ -141,7 +162,8 @@ export function createConnectionBootstrapCoordinator() {
         ...completion,
         run: task,
         started: false,
-        background: options?.background === true,
+        background: options?.background === true || options?.afterFirstScreen === true,
+        afterFirstScreen: options?.afterFirstScreen === true,
       });
       drain();
       return completion.promise;

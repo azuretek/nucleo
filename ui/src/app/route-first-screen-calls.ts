@@ -153,7 +153,8 @@ export const ROUTE_FIRST_SCREEN_CALLS: Readonly<Record<RouteId, RouteFirstScreen
 
 /**
  * Routes whose first screen is drawn from the shell's own background reads. Holding
- * those reads would hold the screen itself, so these routes are not held.
+ * those reads would hold the screen itself, so these routes release them at once;
+ * work queued to run after the first screen still waits for the screen to be drawn.
  */
 export const ROUTES_DRAWN_FROM_SHELL_READS: ReadonlySet<string> = new Set<RouteId>(["dashboards"]);
 

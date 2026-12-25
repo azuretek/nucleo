@@ -97,10 +97,11 @@ function afterNextPaint(callback: () => void): void {
  * the outlet has committed it, the browser has painted, and the routed view shows
  * no loading placeholder. A deadline bounds the hold. A chat route that names its
  * session is handed to the coordinator's transcript priority instead, and a route
- * drawn from those background reads is not held at all.
+ * drawn from those background reads releases them at once while work queued to run
+ * after the first screen still waits for that screen to be drawn.
  */
 export function holdBackgroundUntilFirstScreen<TClient extends FirstScreenClient | null>(params: {
-  coordinator: Pick<ConnectionBootstrapCoordinator, "setForegroundScreen">;
+  coordinator: Pick<ConnectionBootstrapCoordinator, "setForegroundScreen" | "setFirstScreenDrawn">;
   gateway: FirstScreenGateway<TClient>;
   router: FirstScreenRouter;
   /** Installs transcript priority before this hold hands a chat route to its pane. */
@@ -124,7 +125,13 @@ export function holdBackgroundUntilFirstScreen<TClient extends FirstScreenClient
   const stops: Array<() => unknown> = [];
   const routeIdOf = (state: ReturnType<FirstScreenRouter["getState"]>) =>
     (state.pendingMatches[0] ?? state.matches[0])?.routeId ?? "";
-  params.coordinator.setForegroundScreen(routeIdOf(params.router.getState()));
+  // A screen drawn from the shell's own background reads cannot hold them.
+  const heldScreenOf = (state: ReturnType<FirstScreenRouter["getState"]>) => {
+    const routeId = routeIdOf(state);
+    return ROUTES_DRAWN_FROM_SHELL_READS.has(routeId) ? null : routeId;
+  };
+  params.coordinator.setFirstScreenDrawn(false);
+  params.coordinator.setForegroundScreen(heldScreenOf(params.router.getState()));
   const deadline = setTimeout(
     () => release(),
     params.deadlineMs ?? FIRST_SCREEN_BACKGROUND_DEADLINE_MS,
@@ -149,6 +156,7 @@ export function holdBackgroundUntilFirstScreen<TClient extends FirstScreenClient
     released = true;
     stop();
     params.coordinator.setForegroundScreen(null);
+    params.coordinator.setFirstScreenDrawn(true);
   };
   const check = () => {
     if (released) {
@@ -163,16 +171,11 @@ export function holdBackgroundUntilFirstScreen<TClient extends FirstScreenClient
       release();
       return;
     }
-    // A screen drawn from the shell's own background reads cannot wait for them.
-    if (match && ROUTES_DRAWN_FROM_SHELL_READS.has(match.routeId)) {
-      release();
-      return;
-    }
     if (currentIntent?.()) {
       return;
     }
     retireIntent();
-    params.coordinator.setForegroundScreen(routeIdOf(state));
+    params.coordinator.setForegroundScreen(heldScreenOf(state));
     const committed =
       state.pendingMatches.length === 0 && state.status !== "idle" && state.status !== "loading";
     if (!committed || params.gateway.snapshot.phase !== "connected") {
@@ -236,6 +239,7 @@ export function holdBackgroundUntilFirstScreen<TClient extends FirstScreenClient
     if (!released) {
       released = true;
       params.coordinator.setForegroundScreen(null);
+      params.coordinator.setFirstScreenDrawn(true);
     }
   };
 }

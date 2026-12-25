@@ -95,7 +95,7 @@ class NeedsYouSource {
               }
             })
             .catch(() => undefined),
-        { background: true },
+        { afterFirstScreen: true },
       );
     };
     const syncQuestions = () => {
@@ -110,7 +110,8 @@ class NeedsYouSource {
         void context.connectionBootstrap.run(
           {},
           async () => refreshPendingQuestionsWithRetry(questions, client),
-          { background: true },
+          // The rail counts Needs you on every route, so its reads wait for the first screen.
+          { afterFirstScreen: true },
         );
       }
     };
