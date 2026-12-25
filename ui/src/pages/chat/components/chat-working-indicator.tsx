@@ -46,6 +46,12 @@ type WorkingProps = { part: ReadingIndicator; options: ChatWorkingIndicatorOptio
 const CONTINUED_CLAW_WINDOW_MS = 400;
 let clawRetiredAt = Number.NEGATIVE_INFINITY;
 
+export function runningSubagentsLabel(count: number) {
+  return count === 1
+    ? t("chat.subagentsRunningOne")
+    : t("chat.subagentsRunning", { count: String(count) });
+}
+
 function WorkingStatus(props: WorkingProps & { branding: ThemeBranding }) {
   const continued = performance.now() - clawRetiredAt < CONTINUED_CLAW_WINDOW_MS;
   onSettled(() => () => {
@@ -63,10 +69,7 @@ function WorkingStatus(props: WorkingProps & { branding: ThemeBranding }) {
         : "claw"
       : props.branding.workingIndicator);
   const runningSubagents = () => props.options.runningSubagents ?? 0;
-  const runningLabel = () =>
-    runningSubagents() === 1
-      ? t("chat.subagentsRunningOne")
-      : t("chat.subagentsRunning", { count: String(runningSubagents()) });
+  const runningLabel = () => runningSubagentsLabel(runningSubagents());
   const statusLabel = () =>
     waitingApproval()
       ? t("chat.waitingForApproval")
@@ -185,10 +188,20 @@ function WorkingStatus(props: WorkingProps & { branding: ThemeBranding }) {
 }
 
 /** A wait owned by the session, independent of any individual reply. */
-export function ChatTranscriptStatus(props: { label: string }) {
+export function ChatTranscriptStatus(props: { label: string; onOpenSubagents?: () => void }) {
   return (
     <div class="chat-working-indicator" role="status" aria-live="off">
-      <span class="chat-working-indicator__status">{props.label}</span>
+      <span class="chat-working-indicator__status">
+        <Show when={props.onOpenSubagents} fallback={props.label}>
+          <button
+            class="chat-working-indicator__subagents"
+            type="button"
+            onClick={() => props.onOpenSubagents?.()}
+          >
+            {props.label}
+          </button>
+        </Show>
+      </span>
     </div>
   );
 }

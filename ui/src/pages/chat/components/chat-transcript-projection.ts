@@ -70,6 +70,7 @@ import {
 import type { NativeTranscriptView } from "./chat-transcript-rows.ts";
 import type { ChatTranscriptSession, TranscriptHeader } from "./chat-transcript-session.ts";
 import { createTranscriptStreamSource } from "./chat-transcript-stream-source.ts";
+import { runningSubagentsLabel } from "./chat-working-indicator.tsx";
 
 export function projectChatTranscript(
   props: ChatThreadProps,
@@ -551,6 +552,21 @@ export function projectChatTranscript(
       sessionKey: props.sessionKey,
       wait: subagents.wait,
       options: streamGroupOptions,
+    });
+  }
+  if (
+    subagents.running > 0 &&
+    !subagents.wait &&
+    !workingIndicator &&
+    !searchFiltering &&
+    !props.runActive &&
+    !props.runWorking &&
+    !activeSession?.hasActiveRun
+  ) {
+    appendContent("running-subagents", {
+      kind: "status",
+      label: runningSubagentsLabel(subagents.running),
+      onOpenSubagents: subagents.listed ? actions.onOpenSubagents : undefined,
     });
   }
   if (yieldWaitReasons?.includes("background-command")) {

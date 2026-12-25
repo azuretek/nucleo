@@ -46,6 +46,7 @@ The tables below are generated from the patch files and from `retired` in `nucle
 | 2026-12-21    | ours, fork issue #231 | `nucleo/local-attention-notifications`     | notify a desktop window that cannot hold a push subscription                        |
 | 2026-12-21    | ours, fork issue #231 | `nucleo/native-attention-push`             | notify a phone app that is closed through native push                               |
 | 2026-12-24    | ours                  | `feat/activity-needs-you-and-now`          | show what needs you and what is running now on one Activity page                    |
+| 2026-12-24    | ours                  | `fix/chat-subagent-count-after-reply`      | keep the subagent count in the chat after the reply ends                            |
 | 2026-12-24    | ours                  | `fix/progress-card-background-command`     | say a background command is still running instead of no task running                |
 | 2026-12-25    | ours, fork issue #288 | `feat/activity-watching`                   | see every automation by what it watches on Activity, Watching                       |
 | 2026-12-25    | ours, fork issue #293 | `feat/automation-labels`                   | give automations labels for machine-readable tags                                   |
