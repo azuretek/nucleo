@@ -58,9 +58,12 @@
     "extensions:4/7",
     "extensions:5/7",
     "extensions:6/7",
-    "extensions:7/7"
+    "extensions:7/7",
+    "types:1/3",
+    "types:2/3",
+    "types:3/3"
   ],
-  "gatePartsNote": "CI runs the lint and tests gate steps as one parallel job per entry of lintParts and testParts; scripts/gate-parts.mjs says what each selector runs and refuses a list that leaves work out or runs it twice. The lint split is the one upstream's CI uses on hosted runners.",
+  "gatePartsNote": "CI runs the lint and tests gate steps as one parallel job per entry of lintParts and testParts; scripts/gate-parts.mjs says what each selector runs and refuses a list that leaves work out or runs it twice. The lint split is the one upstream's CI uses on hosted runners, and the types parts are upstream's test type-check in jobs of their own, so a test type error is named by its job; together they check only the test graphs the change can affect (scripts/test-types.mjs), each part a slice of those (sliceTestTypes in scripts/gate-parts.mjs): the graph that builds the typed runtime dist alone in types:1/3, the rest balanced by measured cost, so the type-check is never the gate's slowest job, and a part whose slice is empty checks nothing.",
   "version": "0.0.1",
   "branchModel": {
     "main": "our version of the latest upstream release pin: the pin plus our adapted patches. Dev builds come from here continuously.",
@@ -70,7 +73,7 @@
   "devTagScheme": "v<version>-dev.<build>.<sha>",
   "releaseTagScheme": "v<version>",
   "versioning": "0.0.0 is the starting dev line, not a release. The first release is v0.0.1. A release bumps the version and tags it on main; main itself always carries the next unreleased version.",
-  "gatesNote": "Each name is a pnpm script in the pinned repo, except 'tests', which runs distro/scripts/patch-tests.mjs: every carried patch's own tests, from its upstream PR. Upstream's full suite is not re-run here, because upstream already runs it before every release; we test what our patches change. 'typecheck' does not exist upstream (ERR_PNPM_NO_SCRIPT made a false red), so the aggregate check is 'check'.",
+  "gatesNote": "Each name is a gate step that nucleo.mjs gate runs. 'lint' runs upstream's lint and then upstream's test type-check on the test graphs the change can affect, and on CI runs as the lintParts, the type-check split into slices that each finish before the gate's slowest other job. 'tests' runs distro/scripts/patch-tests.mjs: every carried patch's own tests, from its upstream PR. Upstream's full suite and its aggregate 'check' are not re-run here, because upstream already runs them before every release; we test what our patches change. Test types are checked because a patch or a re-pin can break a test's types without failing it at run time and nothing else type-checks a test, and even then only the graphs a change reaches.",
   "_pathsNote": "This committed manifest is the only copy. Host values (checkout, logs, alert script) live in nucleo.local.json beside it, which is gitignored; these values are shape, not any host paths.",
   "pinnedCommit": "7ee53dbe2ecd10dd503a769da5d1395b4fa25e36",
   "devBuildNumber": "one more than the highest v<version>-dev.<n> tag on the fork, and a commit that already carries a dev tag keeps its number; scripts/build-number.mjs owns the rule, and CI computes it once per run and passes it on as NUCLEO_BUILD_NUMBER",
