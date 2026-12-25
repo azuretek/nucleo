@@ -30,7 +30,7 @@ vi.mock("../logging/subsystem.js", async (importOriginal) => {
       }
       return new Proxy(logger, {
         get(target, property, receiver) {
-          if (property === "info" || property === "warn") {
+          if (property === "info" || property === "warn" || property === "error") {
             return (message: string, meta?: unknown) => {
               mocks.logs.push({ level: property, message, meta });
             };
@@ -342,6 +342,25 @@ describe("local attention notifications", () => {
     for (const text of [SESSION, "Taxes 2026", "Reply ready"]) {
       expect(written).not.toContain(text);
     }
+  });
+
+  it("logs a delivery that could not complete as an error", async () => {
+    const destination = createLocalAttentionDestination({
+      getRuntimeConfig: () => cfg,
+      listClients: () => {
+        throw new Error("synthetic client registry failure");
+      },
+      send: vi.fn(),
+    });
+    destination.deliver(finished());
+    await vi.waitFor(() =>
+      expect(mocks.logs).toContainEqual(
+        expect.objectContaining({
+          level: "error",
+          message: "local notification delivery could not complete",
+        }),
+      ),
+    );
   });
 
   it("stops a category turned off in account defaults", async () => {

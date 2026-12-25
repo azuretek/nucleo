@@ -4,7 +4,8 @@
 // same intent with the same preferences, scopes and session visibility, and the client decides
 // only whether its window already shows the source, from its own document visibility and focus,
 // the same reading it reports for native push presence (attention-presence.ts). Every connection
-// considered gets one log line saying whether it was sent the event or why not.
+// considered gets one decision, logged at info and emitted as a diagnostic event
+// (notification-decision-telemetry.ts).
 import { normalizeOptionalString } from "@openclaw/normalization-core";
 import { formatErrorMessage } from "@openclaw/normalization-core/error-coercion";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
@@ -31,6 +32,7 @@ import {
   resolveNotificationPath,
   withNotificationSessionFacts,
 } from "./notification-authority.js";
+import { recordNotificationDecision } from "./notification-decision-telemetry.js";
 import type { NotificationDestination } from "./notification-delivery.js";
 import {
   approvalNotificationIntent,
@@ -217,13 +219,15 @@ export function createLocalAttentionDestination(params: {
   };
 
   /**
-   * Resolves with the number of connections the intent reached. Logs one line per declaring
-   * connection: sent, or skipped with the reason. The line carries no copy or session key.
+   * Resolves with the number of connections the intent reached. Decides once per declaring
+   * connection: sent, or skipped with the reason, logged at info and emitted as a diagnostic
+   * event. Neither carries copy or a session key, and the event carries no device id either.
    */
   const deliverIntent = async (
     intent: NotificationIntent,
     isCurrent?: () => boolean,
   ): Promise<number> => {
+    const startedAtMs = Date.now();
     const decided = new Set<GatewayClient>();
     const decide = (client: GatewayClient, decision: "sent" | "skipped", reason?: string) => {
       if (decided.has(client)) {
@@ -235,6 +239,13 @@ export function createLocalAttentionDestination(params: {
         decision,
         ...(reason ? { reason } : {}),
         device: (client.connect.device?.id ?? "").slice(0, 12),
+      });
+      recordNotificationDecision({
+        transport: "local",
+        category: intent.category,
+        outcome: decision,
+        ...(reason ? { reason } : {}),
+        startedAtMs,
       });
     };
     const listed: GatewayClient[] = [];
@@ -322,7 +333,7 @@ export function createLocalAttentionDestination(params: {
   return {
     deliver(intent) {
       void deliverIntent(intent).catch((error: unknown) => {
-        log.warn("local notification delivery could not complete", {
+        log.error("local notification delivery could not complete", {
           category: intent.category,
           error: formatErrorMessage(error),
           retry: false,

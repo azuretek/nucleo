@@ -28,13 +28,14 @@ import {
   resolveNotificationPath,
   type NotificationAuthoritySnapshot,
 } from "./notification-authority.js";
+import { recordNotificationDecision } from "./notification-decision-telemetry.js";
 import type { NotificationDestination } from "./notification-delivery.js";
 import {
   foldNotificationSubtitle,
   renderPushNotificationCopy,
   type NotificationIntent,
 } from "./notification-intent.js";
-import { canNotificationTargetReceive } from "./notification-target-gate.js";
+import { notificationTargetSkipReason } from "./notification-target-gate.js";
 import type { SessionRowProjection } from "./session-row-projection.js";
 import type { SessionViewerPresenceDeclarations } from "./session-viewer-presence.js";
 import {
@@ -104,6 +105,58 @@ export function createWebPushNotificationDestination(
   return {
     deliver(intent: NotificationIntent): void {
       let stage = "subscriptions";
+      // One decision per subscription considered: an info line and a diagnostic event, with no
+      // endpoint, subscription id, copy or session key in either.
+      const startedAtMs = Date.now();
+      const skipped = new Map<BoundWebPushSubscription, string>();
+      const skip = (subscription: BoundWebPushSubscription, reason: string) => {
+        if (!skipped.has(subscription)) {
+          skipped.set(subscription, reason);
+        }
+      };
+      const sendDurations = new Map<string, number>();
+      // Sent and skipped decisions are info; a failed send is the error line below, once per
+      // delivery with its counts.
+      const decide = (outcome: "sent" | "skipped" | "failed", reason?: string) => {
+        if (outcome === "failed") {
+          return;
+        }
+        log.info("web push decision", {
+          category: intent.category,
+          decision: outcome,
+          ...(reason ? { reason } : {}),
+        });
+      };
+      const finish = (results: WebPushSendResult[]) => {
+        const reached = new Set(results.map((result) => result.subscriptionId));
+        for (const [subscription, reason] of skipped) {
+          if (reached.has(subscription.subscriptionId)) {
+            continue;
+          }
+          decide("skipped", reason);
+          recordNotificationDecision({
+            transport: "web",
+            category: intent.category,
+            outcome: "skipped",
+            reason,
+            startedAtMs,
+          });
+        }
+        for (const result of results) {
+          const outcome = result.ok ? "sent" : "failed";
+          const reason = result.ok ? undefined : "push-error";
+          decide(outcome, reason);
+          const sendDurationMs = sendDurations.get(result.subscriptionId);
+          recordNotificationDecision({
+            transport: "web",
+            category: intent.category,
+            outcome,
+            ...(reason ? { reason } : {}),
+            startedAtMs,
+            ...(sendDurationMs !== undefined ? { sendDurationMs } : {}),
+          });
+        }
+      };
       void (async () => {
         const { agentId, sessionKeys, recipient } = intent;
         const viewedSessionKey =
@@ -115,6 +168,7 @@ export function createWebPushNotificationDestination(
           viewers?.isViewedOnDevice(subscription.deviceId, viewedSessionKey) === true;
         const eventBindings = await getWebPushEventBindings((subscription) => {
           if (isViewed(subscription)) {
+            skip(subscription, "present");
             return false;
           }
           const known = knownPreferences.get(subscription);
@@ -122,17 +176,28 @@ export function createWebPushNotificationDestination(
             known?.aliasRevision === readUserProfileAliasRevision() && known.isCurrent()
               ? known.preferences
               : subscription.devicePreferences;
-          return (
-            webPushDeviceCategoryMayNotify(
+          if (
+            !webPushDeviceCategoryMayNotify(
               preferences,
               intent.category,
               Boolean(subscription.userProfileId),
-            ) &&
-            !isWebPushQuietHours(preferences) &&
-            (intent.accountWide || webPushAgentAllowed(preferences, agentId))
-          );
+            )
+          ) {
+            skip(subscription, "category-off");
+            return false;
+          }
+          if (isWebPushQuietHours(preferences)) {
+            skip(subscription, "quiet-hours");
+            return false;
+          }
+          if (!intent.accountWide && !webPushAgentAllowed(preferences, agentId)) {
+            skip(subscription, "agent-filtered");
+            return false;
+          }
+          return true;
         });
         if (!eventBindings) {
+          finish([]);
           return;
         }
         const publish = async (summary?: { value: string | undefined }) => {
@@ -183,6 +248,7 @@ export function createWebPushNotificationDestination(
               }> = [];
               for (const target of targets) {
                 if (recipient && target.userProfileId !== recipientProfileId) {
+                  skip(target.subscription, "recipient");
                   continue;
                 }
                 const { preferences } = target;
@@ -191,20 +257,21 @@ export function createWebPushNotificationDestination(
                   isCurrent: authority.preferencesCurrent,
                   aliasRevision,
                 });
-                if (
-                  !canNotificationTargetReceive({
-                    intent,
-                    snapshot: authority,
-                    client: webPushTargetClient(target),
-                    profileId: target.userProfileId,
-                    preferences,
-                    readProjection: () => getSessionRowProjection?.(),
-                    readProfileId: (id) => authority.profile?.readCurrentIdentity(id)?.profileId,
-                  })
-                ) {
+                const reason = notificationTargetSkipReason({
+                  intent,
+                  snapshot: authority,
+                  client: webPushTargetClient(target),
+                  profileId: target.userProfileId,
+                  preferences,
+                  readProjection: () => getSessionRowProjection?.(),
+                  readProfileId: (id) => authority.profile?.readCurrentIdentity(id)?.profileId,
+                });
+                if (reason) {
+                  skip(target.subscription, reason);
                   continue;
                 }
                 if (isViewed(target.subscription)) {
+                  skip(target.subscription, "present");
                   continue;
                 }
                 if (preferences.detailLevel !== "private") {
@@ -282,8 +349,9 @@ export function createWebPushNotificationDestination(
                   }
                   stage = "delivery";
                   return Promise.all(
-                    [...groups.values()].map((group) =>
-                      sender({
+                    [...groups.values()].map((group) => {
+                      const sendStartedAtMs = Date.now();
+                      return sender({
                         subscriptions: group.subscriptions,
                         payload: {
                           title: group.title,
@@ -298,8 +366,14 @@ export function createWebPushNotificationDestination(
                           urgency: intent.urgency,
                           topic,
                         },
-                      }),
-                    ),
+                      }).then((results) => {
+                        const sendDurationMs = Date.now() - sendStartedAtMs;
+                        for (const result of results) {
+                          sendDurations.set(result.subscriptionId, sendDurationMs);
+                        }
+                        return results;
+                      });
+                    }),
                   );
                 },
               };
@@ -311,19 +385,21 @@ export function createWebPushNotificationDestination(
           groupedResults = await publish({ value: await intent.readSummary?.() });
         }
         if (!groupedResults || groupedResults === NEEDS_SUMMARY) {
+          finish([]);
           return;
         }
         const results = groupedResults.flat();
+        finish(results);
         const failed = results.filter((result) => !result.ok).length;
         if (failed > 0) {
-          log.warn("event Web Push delivery failed", {
+          log.error("event Web Push delivery failed", {
             category: intent.category,
             attempted: results.length,
             failed,
           });
         }
       })().catch((error: unknown) => {
-        log.warn("event Web Push delivery could not complete", {
+        log.error("event Web Push delivery could not complete", {
           category: intent.category,
           stage,
           error: formatErrorMessage(error),

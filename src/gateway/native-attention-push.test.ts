@@ -1,9 +1,13 @@
 import { createDecipheriv } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
+import {
+  onInternalDiagnosticEvent,
+  type DiagnosticEventPayload,
+} from "../infra/diagnostic-events.js";
 import {
   listNativePushRegistrations,
   upsertNativePushRegistration,
@@ -13,6 +17,7 @@ import {
   WEB_PUSH_USER_PREFERENCES_KEY,
   localNotificationDevicePreferencesKey,
 } from "../infra/push-web-preferences.js";
+import { flushLogger, resetLogger, setLoggerOverride } from "../logging/logger.js";
 import { resolveAssistantIdentity } from "./assistant-identity.js";
 import { ATTENTION_PRESENCE_FRESH_MS, type AttentionPresenceReport } from "./attention-presence.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
@@ -27,6 +32,8 @@ const mocks = vi.hoisted(() => ({
   paired: [] as unknown[],
   approvalVisible: vi.fn(() => true),
   logs: [] as Array<{ level: string; message: string; meta: unknown }>,
+  /** Also hand the captured lines to the real logger, for the level test. */
+  forwardLogs: false,
 }));
 
 // Captures this destination's own log lines; every other subsystem logs as usual.
@@ -41,9 +48,16 @@ vi.mock("../logging/subsystem.js", async (importOriginal) => {
       }
       return new Proxy(logger, {
         get(target, property, receiver) {
-          if (property === "info" || property === "warn") {
+          if (property === "info" || property === "warn" || property === "error") {
+            const write = Reflect.get(target, property, receiver) as (
+              message: string,
+              meta?: unknown,
+            ) => void;
             return (message: string, meta?: unknown) => {
               mocks.logs.push({ level: property, message, meta });
+              if (mocks.forwardLogs) {
+                write.call(target, message, meta);
+              }
             };
           }
           return Reflect.get(target, property, receiver) as unknown;
@@ -395,6 +409,88 @@ describe("native attention push", () => {
     });
   });
 
+  it("emits one diagnostic decision per device for traces and metrics, with no id or secret", async () => {
+    type Decision = Extract<DiagnosticEventPayload, { type: "notification.push.decision" }>;
+    const events: Decision[] = [];
+    const stop = onInternalDiagnosticEvent((event) => {
+      if (event.type === "notification.push.decision") {
+        events.push(event);
+      }
+    });
+    try {
+      await upsertNativePushRegistration(registration("phone", 1), stateDir);
+      await upsertNativePushRegistration(registration("tablet", 2), stateDir);
+      pair("phone");
+      pair("tablet");
+      const { destination } = setup({
+        clients: [openClient("tablet", { attentionPresence: { visible: true, atMs: Date.now() } })],
+      });
+      await deliver(destination, finished());
+      await vi.waitFor(() => expect(events).toHaveLength(2));
+      const sent = events.find((event) => event.outcome === "sent");
+      const skipped = events.find((event) => event.outcome === "skipped");
+      expect(sent).toMatchObject({
+        transport: "native",
+        category: "agent-finished",
+        durationMs: expect.any(Number),
+        sendDurationMs: expect.any(Number),
+      });
+      expect(sent).not.toHaveProperty("reason");
+      expect(skipped).toMatchObject({
+        transport: "native",
+        category: "agent-finished",
+        reason: "present",
+        durationMs: expect.any(Number),
+      });
+      expect(skipped).not.toHaveProperty("sendDurationMs");
+      const written = JSON.stringify(events);
+      for (const text of [
+        "phone",
+        "tablet",
+        "token-",
+        "v1.ticket",
+        deviceKey(1),
+        SESSION,
+        "Taxes",
+      ]) {
+        expect(written).not.toContain(text);
+      }
+    } finally {
+      stop();
+    }
+  });
+
+  it("writes the decision line only when info is on, and a lost alert as an error at warn", async () => {
+    await upsertNativePushRegistration(registration("phone", 1), stateDir);
+    pair("phone");
+    const dir = await mkdtemp(path.join(os.tmpdir(), "native-push-log-"));
+    const written = async (level: "info" | "warn", status: number) => {
+      const file = path.join(dir, `${level}-${status}.log`);
+      setLoggerOverride({ level, consoleLevel: "silent", file });
+      await deliver(setup({ status }).destination, finished());
+      await flushLogger();
+      const text = await readFile(file, "utf8").catch(() => "");
+      return text
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as { message?: unknown; _meta?: { logLevelName?: string } })
+        .filter((record) => String(record.message).includes("native push decision"))
+        .map((record) => record._meta?.logLevelName);
+    };
+    mocks.forwardLogs = true;
+    try {
+      // The default stream carries warn and above: a sent alert writes nothing there.
+      await expect(written("warn", 200)).resolves.toEqual([]);
+      await expect(written("warn", 500)).resolves.toEqual(["ERROR"]);
+      await expect(written("info", 200)).resolves.toEqual(["INFO"]);
+    } finally {
+      mocks.forwardLogs = false;
+      setLoggerOverride(null);
+      resetLogger();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   it("logs one decision per device, sent or why not, with no token, key, copy or session key", async () => {
     await upsertNativePushRegistration(registration("phone", 1), stateDir);
     pair("phone");
@@ -412,7 +508,9 @@ describe("native attention push", () => {
     };
     const line = { category: "agent-finished", platform: "ios", device: "phone" };
 
-    await expect(run()).resolves.toEqual([{ level: "info", decision: "sent", ...line }]);
+    await expect(run()).resolves.toEqual([
+      { level: "info", decision: "sent", sendDurationMs: expect.any(Number), ...line },
+    ]);
     await expect(
       run({
         clients: [openClient("phone", { attentionPresence: { visible: true, atMs: Date.now() } })],
@@ -420,9 +518,16 @@ describe("native attention push", () => {
     ).resolves.toEqual([{ level: "info", decision: "skipped", reason: "present", ...line }]);
     await expect(
       run({ cfg: { gateway: { push: { native: { relayUrl: null } } } } as OpenClawConfig }),
-    ).resolves.toEqual([{ level: "info", decision: "skipped", reason: "relay-off", ...line }]);
+    ).resolves.toEqual([{ level: "warn", decision: "skipped", reason: "relay-off", ...line }]);
     await expect(run({ status: 500 })).resolves.toEqual([
-      { level: "warn", decision: "failed", reason: "relay-error", status: 500, ...line },
+      {
+        level: "error",
+        decision: "failed",
+        reason: "relay-error",
+        status: 500,
+        sendDurationMs: expect.any(Number),
+        ...line,
+      },
     ]);
 
     accountDefaults("profile-ana", {
@@ -458,10 +563,51 @@ describe("native attention push", () => {
       },
     ]);
 
+    // A token the relay reports gone removes the registration: important, but no action needed.
+    mocks.paired = [];
+    pair("phone");
+    await expect(run({ status: 410 })).resolves.toEqual([
+      {
+        level: "warn",
+        decision: "failed",
+        reason: "relay-gone",
+        sendDurationMs: expect.any(Number),
+        ...line,
+      },
+    ]);
+    await vi.waitFor(() =>
+      expect(mocks.logs).toContainEqual({
+        level: "warn",
+        message: "native push registration removed",
+        meta: { reason: "relay-gone", platform: "ios" },
+      }),
+    );
+
     const written = JSON.stringify(mocks.logs);
     for (const secret of ["token-phone", "v1.ticket-phone", deviceKey(1), SESSION, "Taxes 2026"]) {
       expect(written).not.toContain(secret);
     }
+  });
+
+  it("logs a delivery that could not complete as an error, since its alert is lost", async () => {
+    await upsertNativePushRegistration(registration("phone", 1), stateDir);
+    pair("phone");
+    const destination = createNativeAttentionPushDestination({
+      getRuntimeConfig: () => {
+        throw new Error("synthetic configuration read failure");
+      },
+      listClients: () => [],
+      baseDir: stateDir,
+      fetchImpl: vi.fn(),
+    });
+    await deliver(destination, finished());
+    expect(mocks.logs).toContainEqual(
+      expect.objectContaining({
+        level: "error",
+        message: "native push delivery could not complete",
+        meta: expect.objectContaining({ category: "agent-finished", retry: false }),
+      }),
+    );
   });
 
   it("opens a question at its own page and titles an unnamed session by its generated title", async () => {

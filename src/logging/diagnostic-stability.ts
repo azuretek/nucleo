@@ -287,6 +287,10 @@ function sanitizeDiagnosticEvent(event: DiagnosticEventPayload): DiagnosticStabi
         }
       }
       break;
+    case "notification.push.decision":
+      copy(event, "transport", "durationMs", "outcome");
+      assignReasonCode(record, event.reason);
+      break;
     case "talk.event":
       copy(event, "talkEventType", "mode", "transport", "brain", "provider", "final", "durationMs");
       record.bytes = event.byteLength;

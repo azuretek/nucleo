@@ -117,6 +117,8 @@ export const PROMETHEUS_FAMILY_LIMITS = {
   openclaw_sessions_list_retained_bytes: 128,
   openclaw_sessions_list_retained_refs: 128,
   openclaw_sessions_list_retained_views: 128,
+  openclaw_notification_push_decision_total: 128,
+  openclaw_notification_push_send_duration_seconds: 128,
   openclaw_skill_used_total: 128,
   openclaw_sqlite_cached_statements: 1,
   // The reader metric owner retains 256 operation names plus its overflow bucket.

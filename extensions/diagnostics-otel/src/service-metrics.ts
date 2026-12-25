@@ -271,6 +271,14 @@ export function createDiagnosticsMetrics(
       "Talk audio frame byte lengths",
       "By",
     ),
+    notificationPushDecisionCounter: createCounter(
+      "notification.push.decision",
+      "Attention notification decisions by transport, category, outcome and reason",
+    ),
+    notificationPushSendDurationHistogram: createHistogram(
+      "notification.push.send.duration_ms",
+      "Attention notification push relay or push service send latency",
+    ),
     runAttemptCounter: createCounter("run.attempt", "Run attempts"),
     toolLoopCounter: createCounter("tool.loop", "Detected repetitive tool-call loop events"),
     skillUsedCounter: createCounter("skill.used", "Skills used by agent runs"),

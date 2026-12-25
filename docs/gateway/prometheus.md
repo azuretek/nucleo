@@ -172,6 +172,8 @@ For traces, logs, OTLP push, and OpenTelemetry GenAI semantic attributes, see [O
 | `openclaw_talk_event_total`                               | counter   | `brain`, `event_type`, `mode`, `provider`, `transport`                                    |
 | `openclaw_talk_event_duration_seconds`                    | histogram | `brain`, `event_type`, `mode`, `provider`, `transport`                                    |
 | `openclaw_talk_audio_bytes`                               | histogram | `brain`, `event_type`, `mode`, `provider`, `transport`                                    |
+| `openclaw_notification_push_decision_total`               | counter   | `category`, `outcome`, `reason`, `transport`                                              |
+| `openclaw_notification_push_send_duration_seconds`        | histogram | `outcome`, `transport`                                                                    |
 | `openclaw_queue_lane_size`                                | gauge     | `lane`                                                                                    |
 | `openclaw_queue_lane_wait_seconds`                        | histogram | `lane`                                                                                    |
 | `openclaw_session_state_total`                            | counter   | `reason`, `state`                                                                         |

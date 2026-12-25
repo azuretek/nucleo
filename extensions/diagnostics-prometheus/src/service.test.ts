@@ -533,6 +533,32 @@ openclaw_session_turn_created_total{agent="agent.default",channel="telegram",tri
       ["run-should-not-export"],
     ));
 
+  it("counts attention notification decisions and times their sends", () =>
+    expectRecordedMetrics(
+      [
+        {
+          type: "notification.push.decision",
+          transport: "native",
+          category: "agent-finished",
+          outcome: "sent",
+          durationMs: 40,
+          sendDurationMs: 250,
+        },
+        {
+          type: "notification.push.decision",
+          transport: "web",
+          category: "agent-finished",
+          outcome: "skipped",
+          reason: "quiet-hours",
+          durationMs: 3,
+        },
+      ],
+      `openclaw_notification_push_decision_total{category="agent-finished",outcome="sent",reason="none",transport="native"} 1
+openclaw_notification_push_decision_total{category="agent-finished",outcome="skipped",reason="quiet-hours",transport="web"} 1
+openclaw_notification_push_send_duration_seconds_sum{outcome="sent",transport="native"} 0.25`,
+      [],
+    ));
+
   it("records session recovery and talk metrics without exporting raw ids or content", () =>
     expectRecordedMetrics(
       [

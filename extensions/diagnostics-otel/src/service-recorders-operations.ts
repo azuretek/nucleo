@@ -246,6 +246,40 @@ export function createOperationsRecorders(runtime: DiagnosticsRecorderRuntime) {
         runtime.talkAudioBytesHistogram.record(evt.byteLength, attrs);
       }
     },
+    "notification.push.decision"(evt, metadata) {
+      if (!metadata.trusted) {
+        return;
+      }
+      const attrs = {
+        "openclaw.notification.transport": normalizeDiagnosticValue(evt.transport),
+        "openclaw.notification.category": normalizeDiagnosticValue(evt.category),
+        "openclaw.outcome": normalizeDiagnosticValue(evt.outcome),
+        "openclaw.reason": normalizeDiagnosticValue(evt.reason, "none"),
+      };
+      runtime.notificationPushDecisionCounter.add(1, attrs);
+      if (typeof evt.sendDurationMs === "number") {
+        runtime.notificationPushSendDurationHistogram.record(evt.sendDurationMs, {
+          "openclaw.notification.transport": attrs["openclaw.notification.transport"],
+          "openclaw.outcome": attrs["openclaw.outcome"],
+        });
+      }
+      if (!runtime.tracesEnabled) {
+        return;
+      }
+      const span = runtime.spanWithDuration(
+        "openclaw.notification.push.decision",
+        {
+          ...attrs,
+          "openclaw.duration_ms": evt.durationMs,
+          ...(typeof evt.sendDurationMs === "number"
+            ? { "openclaw.notification.send_ms": evt.sendDurationMs }
+            : {}),
+        },
+        evt.durationMs,
+        { parentContext: runtime.activeInternalOrTrustedContext(evt, metadata), endTimeMs: evt.ts },
+      );
+      span.end(evt.ts);
+    },
     "run.attempt"(evt) {
       runtime.runAttemptCounter.add(1, { "openclaw.attempt": evt.attempt });
     },

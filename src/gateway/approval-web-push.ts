@@ -23,6 +23,7 @@ import {
   readNotificationAgentLabels,
   type PreparedNotificationAgentName,
 } from "./notification-authority.js";
+import { recordNotificationDecision } from "./notification-decision-telemetry.js";
 import {
   approvalNotificationIntent,
   approvalRequestDetail,
@@ -30,7 +31,7 @@ import {
   renderPushNotificationCopy,
   type NotificationIntent,
 } from "./notification-intent.js";
-import { canNotificationTargetReceive } from "./notification-target-gate.js";
+import { notificationTargetSkipReason } from "./notification-target-gate.js";
 import { canAccessOperatorApproval } from "./operator-approval-authorization.js";
 import { getOperatorApprovalDetailed } from "./operator-approval-store.js";
 import {
@@ -157,12 +158,39 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
       }),
   });
   const preparation = { ...params, agentId, sessionKeys: intent.sessionKeys };
+  // One decision per subscription considered, emitted as a diagnostic event once its outcome is
+  // known; it carries no subscription id, endpoint, copy or session key.
+  const startedAtMs = Date.now();
+  const skipped = new Map<string, string>();
+  const finish = (results: Array<{ ok: boolean; subscriptionId: string }>) => {
+    const reached = new Set(results.map((result) => result.subscriptionId));
+    for (const [subscriptionId, reason] of skipped) {
+      if (!reached.has(subscriptionId)) {
+        recordNotificationDecision({
+          transport: "web",
+          category: intent.category,
+          outcome: "skipped",
+          reason,
+          startedAtMs,
+        });
+      }
+    }
+    for (const result of results) {
+      recordNotificationDecision({
+        transport: "web",
+        category: intent.category,
+        outcome: result.ok ? "sent" : "failed",
+        ...(result.ok ? {} : { reason: "push-error" }),
+        startedAtMs,
+      });
+    }
+  };
   const eligibleTargets = (authority: WebPushAuthority) =>
     listCurrentWebPushTargets({
       ...authority,
       requiredScopes: intent.requiredScopes,
-    }).filter((target) =>
-      canNotificationTargetReceive({
+    }).filter((target) => {
+      const reason = notificationTargetSkipReason({
         intent,
         snapshot: authority,
         client: webPushTargetClient(target),
@@ -170,12 +198,17 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
         preferences: target.preferences,
         readProjection: () => undefined,
         readProfileId: (id) => authority.profile?.readCurrentIdentity(id)?.profileId,
-      }),
-    );
+      });
+      if (reason && !skipped.has(target.subscription.subscriptionId)) {
+        skipped.set(target.subscription.subscriptionId, reason);
+      }
+      return reason === undefined;
+    });
   const subscriptions = await withCurrentWebPushAuthority(preparation, (authority) => ({
     start: () => eligibleTargets(authority).map((target) => target.subscription),
   }));
   if (!subscriptions?.length) {
+    finish([]);
     return null;
   }
 
@@ -187,6 +220,7 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
     }),
   );
   if (preparedIds.size === 0) {
+    finish([]);
     return null;
   }
   const preparedById = new Map(
@@ -249,9 +283,11 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
     };
   });
   if (!groupedResults) {
+    finish([]);
     return null;
   }
   const results = groupedResults.flat();
+  finish(results);
   const definitelyRejectedSubscriptionIds = results
     .filter((result) => !result.ok && result.statusCode !== undefined)
     .map((result) => result.subscriptionId);

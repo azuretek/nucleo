@@ -1308,6 +1308,13 @@ describe("diagnostics-otel service", () => {
     "openclaw.loop.paired_tool": "read",
   };
 
+  const decisionAttributes = {
+    "openclaw.notification.transport": "native",
+    "openclaw.notification.category": "agent-finished",
+    "openclaw.outcome": "sent",
+    "openclaw.reason": "none",
+  };
+
   const audioAttributes = {
     "openclaw.talk.brain": "agent-consult",
     "openclaw.talk.event_type": "input.audio.delta",
@@ -1334,6 +1341,33 @@ describe("diagnostics-otel service", () => {
         counter("openclaw.payload.large", 1, payloadAttributes),
         histogram("openclaw.payload.large_bytes", 2048, payloadAttributes),
       ],
+    },
+    {
+      name: "attention notification decision",
+      trusted: true,
+      events: {
+        type: "notification.push.decision",
+        transport: "native",
+        category: "agent-finished",
+        outcome: "sent",
+        durationMs: 40,
+        sendDurationMs: 25,
+      },
+      metrics: [
+        counter("openclaw.notification.push.decision", 1, decisionAttributes),
+        histogram("openclaw.notification.push.send.duration_ms", 25, {
+          "openclaw.notification.transport": "native",
+          "openclaw.outcome": "sent",
+        }),
+      ],
+      span: {
+        name: "openclaw.notification.push.decision",
+        attributes: {
+          ...decisionAttributes,
+          "openclaw.duration_ms": 40,
+          "openclaw.notification.send_ms": 25,
+        },
+      },
     },
     {
       name: "skill usage",
