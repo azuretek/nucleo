@@ -50,6 +50,7 @@ import {
   cancelUnboundRunApprovals,
   cancelWorkerTurnClaimBoundApprovals,
 } from "./server-methods/approval-run-cancellation.js";
+import type { GatewayClient } from "./server-methods/client-types.js";
 import type {
   GatewayRequestContext,
   GatewayRequestHandler,
@@ -86,6 +87,8 @@ export function createGatewayAuxHandlers(
     getNativeApprovalRouteCoordinator: () => ApprovalNativeRouteCoordinator | undefined;
     /** Suppresses chat app approval alerts for a person viewing the session in the Control UI. */
     isSessionViewedByProfile?: (profileId: string, sessionKey: string) => boolean;
+    /** Open connections, whose pages' reports decide whether an approval Web Push is shown. */
+    listAttentionClients?: () => Iterable<GatewayClient>;
     /** Config-driven default expiry stamp for freshly minted standing grants. */
     resolveGrantDefaultExpiresAtMs?: (nowMs: number) => number | null;
     registerWorkerTurnClaimClosedHandler?: (
@@ -165,6 +168,7 @@ export function createGatewayAuxHandlers(
   const approvalWebPushDelivery = createApprovalWebPushDelivery({
     getRuntimeConfig,
     log: params.log,
+    ...(params.listAttentionClients ? { listClients: params.listAttentionClients } : {}),
   });
   const approvalChannelDelivery = createChannelNotificationDestination({
     getRuntimeConfig,

@@ -3,7 +3,10 @@
 // target, keyed by its paired device: the decision, copy and path are Web Push's, read from the
 // same intent with the same preferences, scopes and session visibility, and the client decides
 // only whether its window already shows the source, from its own document visibility and focus,
-// the same reading it reports for native push presence (attention-presence.ts). Every connection
+// the same reading it reports for native push presence (attention-presence.ts). A page that reports
+// the session it shows is a target too, whether or not it can show a system notification, because
+// it shows an in-app banner while it is in front on something else; one that shows the alert's
+// session is skipped as `viewing` (src/shared/attention-rules.ts). Every connection
 // considered gets one decision, logged at info and emitted as a diagnostic event
 // (notification-decision-telemetry.ts).
 import { normalizeOptionalString } from "@openclaw/normalization-core";
@@ -20,9 +23,16 @@ import {
   resolveEffectiveWebPushPreferences,
 } from "../infra/push-web-preferences.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
+import {
+  attentionInterruption,
+  attentionItem,
+  attentionThread,
+  type AttentionInterruption,
+} from "../shared/attention-rules.js";
 import { roleScopesAllow } from "../shared/operator-scope-compat.js";
 import { getUserPreferenceValues } from "../state/user-preferences.js";
 import { prepareUserProfileCatalog } from "../state/user-profile-list.js";
+import { connectionAttention, reportsAttentionSession } from "./attention-presence.js";
 import { readNotificationSessionLabel } from "./event-web-push.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
 import {
@@ -62,6 +72,10 @@ export type AttentionNotifyPayload = {
   path: string;
   /** The one session the notification is about, so a window showing it can stay quiet. */
   sessionKey?: string;
+  /** Its session's thread: a later alert in it replaces this one, and viewing it clears it. */
+  thread: string;
+  /** `time-sensitive` for approvals and questions, which block work. */
+  interruption: AttentionInterruption;
 };
 
 export type LocalAttentionDestination = NotificationDestination & {
@@ -69,14 +83,23 @@ export type LocalAttentionDestination = NotificationDestination & {
   handleApprovalRequested: <TPayload>(record: ExecApprovalRecord<TPayload>) => Promise<number>;
 };
 
-/** An open operator connection from a paired device that shows attention.notify itself. */
-export function isLocalNotificationClient(client: GatewayClient): boolean {
+/** True when the page shows attention.notify as a system notification itself. */
+function showsSystemNotifications(client: GatewayClient): boolean {
+  return hasGatewayClientCap(client.connect.caps, GATEWAY_CLIENT_CAPS.NOTIFICATIONS_LOCAL);
+}
+
+/**
+ * An open operator connection from a paired device whose page shows attention.notify itself: as a
+ * system notification (it declares `notifications.local`), or as an in-app banner (it reports
+ * the session it shows).
+ */
+export function isAttentionEventClient(client: GatewayClient): boolean {
   return Boolean(
     client.connId &&
     !client.invalidated &&
     client.connect.device?.id &&
     (client.connect.role ?? OPERATOR_ROLE) === OPERATOR_ROLE &&
-    hasGatewayClientCap(client.connect.caps, GATEWAY_CLIENT_CAPS.NOTIFICATIONS_LOCAL),
+    (showsSystemNotifications(client) || reportsAttentionSession(client)),
   );
 }
 
@@ -104,7 +127,7 @@ export function createLocalAttentionDestination(params: {
   /** Connections whose current scopes grant the intent; rechecked right before sending. */
   const listCandidates = (intent: NotificationIntent) =>
     [...params.listClients()].filter(
-      (client) => isLocalNotificationClient(client) && hasScopes(intent, client),
+      (client) => isAttentionEventClient(client) && hasScopes(intent, client),
     );
 
   /** Recipients that pass every gate; `skipped` gains the reason for each client that does not. */
@@ -249,15 +272,27 @@ export function createLocalAttentionDestination(params: {
       });
     };
     const listed: GatewayClient[] = [];
+    const item = attentionItem(intent);
     for (const client of params.listClients()) {
-      if (!isLocalNotificationClient(client)) {
+      if (!isAttentionEventClient(client)) {
         continue;
       }
-      if (hasScopes(intent, client)) {
-        listed.push(client);
-      } else {
+      if (!hasScopes(intent, client)) {
         decide(client, "skipped", "scope");
+        continue;
       }
+      const outcome = connectionAttention(client, item);
+      // Rules 1 and 2: the page shows this session, so nothing interrupts it.
+      if (outcome === "none" || outcome === "pill") {
+        decide(client, "skipped", "viewing");
+        continue;
+      }
+      // A banner-only page that is not in front shows nothing; its device's push carries the alert.
+      if (outcome === "system" && !showsSystemNotifications(client)) {
+        decide(client, "skipped", "away");
+        continue;
+      }
+      listed.push(client);
     }
     if (listed.length === 0) {
       return 0;
@@ -291,6 +326,8 @@ export function createLocalAttentionDestination(params: {
     }
     const agentLabels = readNotificationAgentLabels(intent, cfg, preparedName);
     const current = new Set(listCandidates(intent));
+    const thread = attentionThread(intent);
+    const interruption = attentionInterruption(intent.category);
     const groups = new Map<string, { payload: AttentionNotifyPayload; clients: GatewayClient[] }>();
     for (const { client, preferences, sessionLabel } of recipients) {
       if (!current.has(client) || !client.connId) {
@@ -312,6 +349,8 @@ export function createLocalAttentionDestination(params: {
         tag: intent.tag,
         path,
         ...(intent.sessionKeys.length === 1 ? { sessionKey: intent.sessionKeys[0] } : {}),
+        thread,
+        interruption,
       };
       const key = JSON.stringify(payload);
       const group = groups.get(key) ?? { payload, clients: [] };
@@ -378,7 +417,7 @@ export function createRequestLocalAttentionDestination(context: {
     listClients: () => {
       const clients: GatewayClient[] = [];
       context.getClientConnIds?.((client) => {
-        if (isLocalNotificationClient(client)) {
+        if (isAttentionEventClient(client)) {
           clients.push(client);
         }
         return false;

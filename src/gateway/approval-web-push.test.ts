@@ -134,11 +134,14 @@ function deliveryOptions(TTL: number, topic = expect.stringMatching(/^[A-Za-z0-9
   return { TTL, urgency: "high", timeout: 10_000, topic };
 }
 
-function notificationPayload(id: string) {
+function notificationPayload(id: string, interruption = "time-sensitive") {
   return {
     renotify: false,
     tag: `openclaw-approval-${id}`,
     url: `approve/${encodeURIComponent(id)}`,
+    // An approval about no one session has its category's thread; a request blocks work.
+    thread: "approval-requested",
+    interruption,
   };
 }
 
@@ -474,7 +477,8 @@ it.each(["ambiguous", "successful"] as const)(
     expect(mocks.send).toHaveBeenNthCalledWith(2, {
       subscriptions: [retained],
       payload: {
-        ...notificationPayload(record.id),
+        // The settled approval replaces its request, and no longer blocks anything.
+        ...notificationPayload(record.id, "active"),
         title: "Approval updated",
         body: "This approval is no longer pending.",
       },

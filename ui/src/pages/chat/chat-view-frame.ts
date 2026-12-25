@@ -134,6 +134,8 @@ export type ChatProps = Omit<
     onDismissRunError?: () => void;
     chatMessageMaxWidth?: string | null;
     showNewMessages?: boolean;
+    /** Something arrived below while the reader was scrolled up: the affordance is a "new reply" pill. */
+    newMessagesBelow?: boolean;
     onScrollToBottom?: (options?: { smooth?: boolean }) => void;
     onRefresh: () => void | Promise<unknown>;
     onDismissError?: () => void;

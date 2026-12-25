@@ -91,6 +91,15 @@ describe("push.native.register", () => {
     });
   });
 
+  it("keeps the notices a shell accepts beyond alerts, and none for a shell that names none", async () => {
+    await call("push.native.register", { ...params, accepts: ["clear", "clear"] });
+    expect(mocks.stored.get("phone")?.accepts).toEqual(["clear"]);
+    await call("push.native.register", params);
+    expect(mocks.stored.get("phone")).not.toHaveProperty("accepts");
+    const [ok] = await call("push.native.register", { ...params, accepts: ["dance"] });
+    expect(ok).toBe(false);
+  });
+
   it("keeps the ticket when the same token registers again with a new key", async () => {
     await call("push.native.register", params);
     const renewed = Buffer.alloc(32, 3).toString("base64url");
@@ -144,6 +153,33 @@ describe("push.native.register", () => {
 });
 
 describe("push.presence.set", () => {
+  it("keeps the session a page shows and whether its latest message is in view", async () => {
+    const shown = { ...(phone() as object), connId: "conn-1" } as Record<string, unknown>;
+    const session = "agent:main:dashboard:session-a";
+    await call(
+      "push.presence.set",
+      { visible: true, sessionKey: session, atLatest: false },
+      { client: shown },
+    );
+    expect(shown.attentionPresence).toMatchObject({
+      visible: true,
+      sessionKey: session,
+      atLatest: false,
+    });
+    await call("push.presence.set", { visible: true, sessionKey: null }, { client: shown });
+    expect(shown.attentionPresence).toMatchObject({ visible: true, sessionKey: null });
+    expect(shown.attentionPresence).not.toHaveProperty("atLatest");
+    // An older page says only whether it is visible, and is recorded as before.
+    await call("push.presence.set", { visible: true }, { client: shown });
+    expect(shown.attentionPresence).not.toHaveProperty("sessionKey");
+    const [badOk] = await call(
+      "push.presence.set",
+      { visible: true, sessionKey: "" },
+      { client: shown },
+    );
+    expect(badOk).toBe(false);
+  });
+
   it("keeps the page's latest visibility report on its own connection only", async () => {
     const shown = { ...(phone() as object), connId: "conn-1" } as Record<string, unknown>;
     const other = { ...(phone() as object), connId: "conn-2" } as Record<string, unknown>;

@@ -1,0 +1,20 @@
+{
+  "branch": "nucleo/per-session-attention",
+  "carriedSince": "2026-12-25",
+  "pr": null,
+  "issue": 292,
+  "runner": "repo",
+  "subject": "notify only when the session is not on screen, with an in-app banner otherwise",
+  "featureOrFix": "every Control UI page reports with push.presence.set whether it is in front (visible, and focused outside a phone app), which session its chat view shows (sessionKey, null for none) and whether that session's latest message is in view (atLatest), again whenever any of that changes, under the existing 25 second freshness rule; every transport decides by one rule set in src/shared/attention-rules.ts: viewing that session at its latest message is no notification of any kind, viewing it scrolled up is none either and a New reply pill appears above the chat's scroll button and jumps with it (the button keeps its accessible name, size and place), in the app on anything else is an in-app banner the Control UI renders at the top of the window (a toast in the arrivals lane, with an Open action for the exact item, gone after a few seconds or an upward swipe) and no system notification, and not in front is a system notification as before; native push, live desktop notifications, event Web Push and approval Web Push skip a device or browser with the reason viewing (rules 1 and 2) or present (rule 3), and the local destination also hands attention.notify to a page that reports a session without declaring notifications.local, so a phone app shows the banner, skipping it as away when it is not in front; a page that reports no session keeps today's behaviour; each alert names its thread (its session key, else its category) and an interruption level, time-sensitive for approvals and questions and active otherwise, in the native sealed notice (optional thread and interruption fields within v 1), the attention.notify payload and the Web Push payload, whose service worker closes an earlier alert of another tag in the same thread and keeps a time-sensitive one up; a session viewed in front clears its thread: the page closes its banners, its own notifications and the service worker's, and the Gateway sends each of the viewer's phones (same device, same profile, or both without a profile) that holds an alert in that thread one sealed clear notice {v: 1, kind: clear, thread} with kind: clear on the relay send, only when its push.native.register named accepts: [clear], since an older shell cannot open a notice without a title",
+  "tests": [
+    "src/gateway/attention-presence.test.ts",
+    "src/gateway/event-web-push.test.ts",
+    "src/gateway/local-attention-notify.test.ts",
+    "src/gateway/native-attention-push.test.ts",
+    "src/gateway/server-methods/push-native.test.ts",
+    "src/infra/push-native.test.ts",
+    "ui/src/app/attention-presence.test.ts",
+    "ui/src/app/local-attention-notifications.test.ts",
+    "ui/src/pages/chat/chat-view-attention.test.ts"
+  ]
+}
