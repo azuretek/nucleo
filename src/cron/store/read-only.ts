@@ -38,6 +38,7 @@ import type {
   CronRunHistoryCandidates,
   CronRunHistoryBinding,
   CronRunHistorySelector,
+  CronRunHistoryWindow,
 } from "./read-only.types.js";
 import type { CronRunRecord } from "./run-history.types.js";
 import type { LoadedCronStore } from "./types.js";
@@ -253,6 +254,8 @@ async function readCronState({
             Buffer.byteLength(JSON.stringify(history?.jobNameById ?? {})) +
             (history?.taskIds?.reduce((bytes, id) => bytes + Buffer.byteLength(id), 0) ?? 0) +
             Buffer.byteLength(history?.transcript?.runId ?? "") +
+            (history?.window?.sinceMs === undefined ? 0 : 8) +
+            (history?.window?.untilMs === undefined ? 0 : 8) +
             (history?.transcript?.runAtMs === undefined ? 0 : 8) +
             Buffer.byteLength(stagingRoot ?? "") +
             Buffer.byteLength(inspect ?? ""),
@@ -285,13 +288,14 @@ export async function readCronRunHistoryCandidates(
   jobId?: string,
   query?: string,
   jobNameById?: Record<string, string>,
+  window?: CronRunHistoryWindow,
 ): Promise<CronRunHistoryCandidates> {
   return (
     (
       await readCronState({
         storeKey,
         env: process.env,
-        history: { jobId, query, jobNameById },
+        history: { jobId, query, jobNameById, window },
       })
     ).candidates ?? { records: [] }
   );

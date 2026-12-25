@@ -518,6 +518,8 @@ openclaw automations runs <job-id> --run-id <run-id>
 openclaw automations runs <job-id> --status error --query timeout
 openclaw automations runs <job-id> --delivery-status not-delivered
 openclaw automations runs <job-id> --sort asc --offset 200 --limit 50
+openclaw automations runs --all --since 24h
+openclaw automations runs <job-id> --since 2026-12-01T00:00:00Z --until 2026-12-08T00:00:00Z
 ```
 
 `automations runs` is the preferred spelling. `cron runs` and the leaf-local
@@ -528,7 +530,9 @@ with `all`, `ok`, `error`, or `skipped`; use `--delivery-status` with
 `delivered`, `not-delivered`, `unknown`, or `not-requested`. `--query <text>`
 searches run summaries and errors. Matching is case-insensitive and compares
 canonically equivalent Unicode forms as the same text without rewriting stored
-run history. `--sort asc|desc` selects oldest-first or newest-first order, and
+run history. `--since <time>` and `--until <time>` keep runs that started at or
+after `--since` and before `--until`; each takes a duration back from now
+(`24h`, `7d`), an ISO time, or epoch milliseconds. `--sort asc|desc` selects oldest-first or newest-first order, and
 `--offset <n>` advances through the result set using the page metadata returned
 by the previous command.
 
