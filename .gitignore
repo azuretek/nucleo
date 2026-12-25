@@ -260,3 +260,4 @@ extensions/*/probes/
 /distro/docs-site/.cache/
 /out/
 /.chela/
+/.nucleoctl/

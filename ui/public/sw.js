@@ -654,14 +654,40 @@ self.addEventListener("push", (event) => {
     tag: data.tag || "openclaw-notification",
     renotify: data.renotify === true,
     silent: false, // macOS otherwise defaults Web Push to silent.
+    // Approvals and questions block work, so they stay until they are acted on.
+    requireInteraction: data.interruption === "time-sensitive",
     data: {
       url: data.url || self.registration.scope,
       explicitUrl: Boolean(data.url),
+      ...(typeof data.thread === "string" && data.thread ? { thread: data.thread } : {}),
     },
   };
 
-  event.waitUntil(self.registration.showNotification(data.title || "OpenClaw", options));
+  event.waitUntil(
+    replaceAttentionThread(options).then(() =>
+      self.registration.showNotification(data.title || "OpenClaw", options),
+    ),
+  );
 });
+
+// One notification per session thread: a new alert in a thread replaces the one before it. A
+// notification with the same tag is replaced by the browser itself; an earlier alert with another
+// tag in the same thread is closed here. The page closes a thread when its session is viewed.
+async function replaceAttentionThread(options) {
+  const thread = options.data.thread;
+  if (!thread) {
+    return;
+  }
+  try {
+    for (const shown of await self.registration.getNotifications()) {
+      if (shown.data?.thread === thread && shown.tag !== options.tag) {
+        shown.close();
+      }
+    }
+  } catch {
+    // Showing the new alert matters more than closing an old one.
+  }
+}
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();

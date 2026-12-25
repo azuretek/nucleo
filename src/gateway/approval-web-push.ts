@@ -1,5 +1,8 @@
 // Delivers generic approval notifications to Web Push subscriptions whose
-// persisted browser binding still has current approval and visibility access.
+// persisted browser binding still has current approval and visibility access. A request is not
+// sent to a browser whose page reports that it shows the approval's session (`viewing`) or is in
+// front on something else (`present`, its Control UI shows an in-app banner), by the shared
+// attention rules (src/shared/attention-rules.ts).
 import { createHash } from "node:crypto";
 import { normalizeOptionalString } from "@openclaw/normalization-core";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
@@ -13,7 +16,14 @@ import {
   prepareWebPushNotificationSender,
   type BoundWebPushSubscription,
 } from "../infra/push-web.js";
+import {
+  attentionInterruption,
+  attentionItem,
+  attentionSkipReason,
+  attentionThread,
+} from "../shared/attention-rules.js";
 import { getOrCreatePromise } from "../shared/lazy-promise.js";
+import { deviceAttention } from "./attention-presence.js";
 import { resolveControlUiWebPushUrl } from "./control-ui-shared.js";
 import { readNotificationSessionLabel } from "./event-web-push.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
@@ -39,6 +49,7 @@ import {
   isApprovalRecordVisibleToClient,
   readOperatorApprovalRequestSource,
 } from "./server-methods/approval-record-lookup.js";
+import type { GatewayClient } from "./server-methods/client-types.js";
 import {
   listCurrentWebPushTargets,
   webPushTargetClient,
@@ -107,6 +118,8 @@ function sendApprovalNotificationGroups(params: {
   intent: ReturnType<typeof approvalNotificationIntent>;
   ttlSeconds: number;
   groups: Iterable<ApprovalNotificationGroup>;
+  /** A settled approval's replacement, which no longer blocks work. */
+  terminal?: boolean;
 }) {
   return Promise.all(
     [...params.groups].map(({ copy, subscriptions }) =>
@@ -116,6 +129,8 @@ function sendApprovalNotificationGroups(params: {
           ...copy,
           renotify: false,
           tag: params.intent.tag,
+          thread: attentionThread(params.intent),
+          interruption: params.terminal ? "active" : attentionInterruption(params.intent.category),
         },
         deliveryOptions: {
           TTL: params.ttlSeconds,
@@ -131,6 +146,7 @@ function sendApprovalNotificationGroups(params: {
 async function deliverBoundApprovalWebPush<TPayload>(params: {
   record: ExecApprovalRecord<TPayload>;
   getRuntimeConfig: () => OpenClawConfig;
+  listClients?: () => Iterable<GatewayClient>;
 }): Promise<ApprovalRequestWebPushDelivery | null> {
   if (params.record.resolvedAtMs !== undefined || params.record.expiresAtMs <= Date.now()) {
     return null;
@@ -157,7 +173,21 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
         prepared: sessionAccess(),
       }),
   });
-  const preparation = { ...params, agentId, sessionKeys: intent.sessionKeys };
+  const preparation = {
+    record: params.record,
+    getRuntimeConfig: params.getRuntimeConfig,
+    agentId,
+    sessionKeys: intent.sessionKeys,
+  };
+  const item = attentionItem(intent);
+  const lookingAt = (subscription: BoundWebPushSubscription) =>
+    params.listClients
+      ? attentionSkipReason(
+          deviceAttention(params.listClients(), subscription.deviceId, item, {
+            sessionReportsOnly: true,
+          }),
+        )
+      : undefined;
   // One decision per subscription considered, emitted as a diagnostic event once its outcome is
   // known; it carries no subscription id, endpoint, copy or session key.
   const startedAtMs = Date.now();
@@ -199,10 +229,11 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
         readProjection: () => undefined,
         readProfileId: (id) => authority.profile?.readCurrentIdentity(id)?.profileId,
       });
-      if (reason && !skipped.has(target.subscription.subscriptionId)) {
-        skipped.set(target.subscription.subscriptionId, reason);
+      const skip = reason ?? lookingAt(target.subscription);
+      if (skip && !skipped.has(target.subscription.subscriptionId)) {
+        skipped.set(target.subscription.subscriptionId, skip);
       }
-      return reason === undefined;
+      return skip === undefined;
     });
   const subscriptions = await withCurrentWebPushAuthority(preparation, (authority) => ({
     start: () => eligibleTargets(authority).map((target) => target.subscription),
@@ -304,6 +335,8 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
 export function createApprovalWebPushDelivery(params: {
   getRuntimeConfig: () => OpenClawConfig;
   log?: { warn?: (message: string) => void };
+  /** Open connections; a browser whose page shows or is in front of the app is not sent. */
+  listClients?: () => Iterable<GatewayClient>;
 }) {
   const deliveriesByApprovalId = new Map<string, Promise<ApprovalRequestWebPushDelivery | null>>();
   const terminalDeliveriesByApprovalId = new Map<string, Promise<void>>();
@@ -416,6 +449,7 @@ export function createApprovalWebPushDelivery(params: {
                   intent,
                   ttlSeconds: WEB_PUSH_TERMINAL_TTL_SECONDS,
                   groups: terminalGroups.values(),
+                  terminal: true,
                 }),
             };
           },
@@ -448,6 +482,7 @@ export function createApprovalWebPushDelivery(params: {
       const requestPush = deliverBoundApprovalWebPush({
         record,
         getRuntimeConfig: params.getRuntimeConfig,
+        ...(params.listClients ? { listClients: params.listClients } : {}),
       });
       deliveriesByApprovalId.set(record.id, requestPush);
       return requestPush.then(

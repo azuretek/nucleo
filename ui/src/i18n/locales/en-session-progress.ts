@@ -36,6 +36,8 @@ const enSessionProgress = {
       failed: "{count} failed",
       stopped: "{count} stopped",
       delegated: "Waiting for delegated work",
+      backgroundCommand: "{count} background command running",
+      backgroundCommands: "{count} background commands running",
       queuedSelf: "Queued",
       working: "Working",
       idle: "No task running in this session",

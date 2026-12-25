@@ -224,6 +224,13 @@ type WebPushPayload = {
   tag?: string;
   url?: string;
   icon?: string;
+  /**
+   * The alert's session thread: the service worker closes an earlier notification in the same
+   * thread before it shows this one, and a page viewing the session closes the thread.
+   */
+  thread?: string;
+  /** `time-sensitive` keeps an approval or question on screen until it is acted on. */
+  interruption?: "time-sensitive" | "active";
 };
 
 type PreparedWebPushNotificationParams = {

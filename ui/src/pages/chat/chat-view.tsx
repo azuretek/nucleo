@@ -761,6 +761,7 @@ function ChatContent(input: {
                           class="chat-scroll-to-bottom"
                           ref={elementRef(bindScrollToLatestButton)}
                           data-visible={input.props.showNewMessages ? "true" : "false"}
+                          data-new-reply={input.props.newMessagesBelow ? "true" : "false"}
                           type="button"
                           inert={!input.props.showNewMessages}
                           aria-hidden={!input.props.showNewMessages ? "true" : "false"}
@@ -777,6 +778,11 @@ function ChatContent(input: {
                           aria-label={t("chat.actions.scrollToLatest")}
                         >
                           <Icon name="arrowDown" />
+                          <Show when={input.props.newMessagesBelow}>
+                            <span class="chat-scroll-to-bottom__label" aria-hidden="true">
+                              {t("chat.actions.newReply")}
+                            </span>
+                          </Show>
                         </button>
                       </div>
                     </Show>

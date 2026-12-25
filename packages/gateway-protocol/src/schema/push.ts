@@ -149,18 +149,31 @@ export const PushNativeRegisterParamsSchema = closedObject({
   token: Type.String({ minLength: 1, maxLength: 4096, pattern: "^[A-Za-z0-9_:.-]+$" }),
   platform: Type.String({ enum: ["ios", "android"] }),
   key: Type.String({ minLength: 43, maxLength: 43, pattern: "^[A-Za-z0-9_-]+$" }),
+  /**
+   * Notices beyond an alert this shell handles. `clear` asks for a sealed notice that removes a
+   * session's delivered notifications once that session is viewed; a shell that names nothing
+   * is sent alerts only.
+   */
+  accepts: Type.Optional(Type.Array(Type.String({ enum: ["clear"] }), { maxItems: 8 })),
 });
 
 /** Removes the requesting paired device's native push registration. */
 export const PushNativeUnregisterParamsSchema = closedObject({});
 
 /**
- * A page's report, on its own connection, of whether its document is visible. A visible report
- * counts for a short while and is repeated while the page stays visible; a hidden one, or none
- * for that while, lets attention alerts reach the device.
+ * A page's report, on its own connection, of whether it is in front. A visible report counts for
+ * a short while and is repeated while the page stays visible; a hidden one, or none for that
+ * while, lets attention alerts reach the device. A page may also say which session it shows
+ * (null for none) and whether that session's latest message is in view, which decides per
+ * session whether an alert notifies, shows as an in-app banner or stays quiet; a page that says
+ * neither is treated as before.
  */
 export const PushPresenceSetParamsSchema = closedObject({
   visible: Type.Boolean(),
+  sessionKey: Type.Optional(
+    Type.Union([Type.String({ minLength: 1, maxLength: 512 }), Type.Null()]),
+  ),
+  atLatest: Type.Optional(Type.Boolean()),
 });
 
 export type PushNativeRegisterParams = Static<typeof PushNativeRegisterParamsSchema>;

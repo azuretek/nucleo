@@ -509,3 +509,45 @@ it("resets reveals on physical identity changes without reapplying a pending rev
   expect(count()).toBe(10);
   expect(request).toHaveBeenCalledOnce();
 });
+
+it("names running background commands and spins the step only while the turn awaits one", async () => {
+  const progressCard = {
+    sessionKey: "agent:main:arrival",
+    revision: 1,
+    updatedAt: 1,
+    steps: [{ step: "Copy the files off-site", status: "in_progress" as const }],
+  };
+  const session = {
+    key: progressCard.sessionKey,
+    kind: "direct" as const,
+    status: "done" as const,
+    startedAt: 1,
+    endedAt: 2,
+    backgroundProcessCount: 1,
+  };
+  const view = mountDetails({
+    connected: true,
+    progressCardInitialLoading: false,
+    progressCard,
+    runActive: false,
+    selectedSession: session,
+  });
+  const step = () => view.container.querySelector(".session-progress-card__step");
+  await waitForSolid(() =>
+    expect(view.container.textContent).toContain("1 background command running"),
+  );
+  expect(view.container.textContent).not.toContain(t("sessionProgressCard.runtime.idle"));
+  expect(step()?.getAttribute("aria-label")).toBe("Copy the files off-site, paused");
+  view.update({
+    selectedSession: { ...session, backgroundProcessCount: 2, waitingForBackgroundProcess: true },
+  });
+  await waitForSolid(() =>
+    expect(view.container.textContent).toContain("2 background commands running"),
+  );
+  expect(step()?.getAttribute("aria-label")).toBe("Copy the files off-site, in progress");
+  view.update({ selectedSession: { ...session, backgroundProcessCount: undefined } });
+  await waitForSolid(() =>
+    expect(view.container.textContent).toContain(t("sessionProgressCard.runtime.idle")),
+  );
+  expect(step()?.getAttribute("aria-label")).toBe("Copy the files off-site, paused");
+});
