@@ -14,6 +14,7 @@ import { canCallGatewayMethod, isGatewayMethodAdvertised } from "../../lib/gatew
 import { projectPresencePayload } from "../../lib/presence-users.ts";
 import { projectOwner, projectMutableSource } from "../../lib/reactive/projection.ts";
 import { readSessionChangedEvent } from "../../lib/sessions/reconcile.ts";
+import { createHistoryRuns } from "./history-runs.ts";
 import {
   activityRunInspectorSearch,
   mergeDecisionPage,
@@ -65,6 +66,15 @@ export function createActivityPageState(context: ApplicationContext) {
   let active = true;
   let publish = () => {};
   const sessionActivity = createSessionActivity(reconcileSessions);
+  const historyRuns = createHistoryRuns({
+    schedule: (task) => context.connectionBootstrap.run({}, task, { afterFirstScreen: true }),
+    firstScreenDrawn: () => context.connectionBootstrap.firstScreenDrawn,
+    notify: () => {
+      if (active) {
+        publish();
+      }
+    },
+  });
   const projection = projectMutableSource(context, () => ({
     context,
     routeLocation,
@@ -74,6 +84,7 @@ export function createActivityPageState(context: ApplicationContext) {
     inspectorRead,
     presencePayload,
     sessionActivity,
+    historyRuns: historyRuns.state,
   }));
   publish = projection.publish;
   function reconcileSessions() {
@@ -124,7 +135,30 @@ export function createActivityPageState(context: ApplicationContext) {
     }
     syncRunInspector(gateway, snapshot, identityChanged);
     syncSessionActivity(authorityChanged ? "authority" : "query");
+    syncHistoryRuns();
     reconcileSessions();
+  }
+
+  function syncHistoryRuns() {
+    const snapshot = context.gateway.snapshot;
+    const route = routeData ?? presentedRoute?.data;
+    const filters = route?.mode === "sessions" && !route.filters.personId ? route.filters : null;
+    const client =
+      filters &&
+      snapshot.phase === "connected" &&
+      canCallGatewayMethod(snapshot, "cron.runs", "operator.read")
+        ? snapshot.client
+        : null;
+    void historyRuns.load(
+      client,
+      client && filters
+        ? {
+            time: filters.time,
+            query: filters.query,
+            agentId: context.agentSelection.state.scopeId ?? null,
+          }
+        : null,
+    );
   }
 
   function syncSessionActivity(reason: "query" | "retry" | "authority" = "query") {
@@ -137,7 +171,11 @@ export function createActivityPageState(context: ApplicationContext) {
     void sessionActivity.load(
       accessLost ? null : snapshot.client,
       routeData?.mode === "sessions"
-        ? routeData.filters
+        ? {
+            personId: routeData.filters.personId,
+            query: routeData.filters.query,
+            time: routeData.filters.time,
+          }
         : routeData?.mode === "live"
           ? "current"
           : null,
@@ -355,6 +393,9 @@ export function createActivityPageState(context: ApplicationContext) {
     if (event.event === "sessions.changed" || (routeData?.mode === "live" && terminalMessage)) {
       sessionActivity.invalidate(event.payload);
     }
+    if (event.event === "cron" && asRecord(event.payload)?.action === "finished") {
+      historyRuns.invalidate();
+    }
     if (event.event === "presence") {
       const presence = readPresenceEntries(event.payload);
       presencePayload = presence ? { presence } : undefined;
@@ -369,12 +410,15 @@ export function createActivityPageState(context: ApplicationContext) {
   const stopGateway = gateway.subscribe((snapshot) =>
     applyGatewaySnapshot(gateway, snapshot, false),
   );
+  const stopAgentSelection = context.agentSelection.subscribe(() => syncHistoryRuns());
   onCleanup(() => {
     active = false;
     stopGateway();
     stopEvents();
+    stopAgentSelection();
     cancelInspectorRequest();
     sessionActivity.dispose();
+    historyRuns.dispose();
   });
   return {
     agents: projectOwner(context.agents, (source) => source.state),
@@ -398,9 +442,16 @@ export function createActivityPageState(context: ApplicationContext) {
         syncRunInspector(context.gateway, context.gateway.snapshot);
       }
       syncSessionActivity();
+      syncHistoryRuns();
       reconcileSessions();
     },
     syncSessionActivity,
+    loadMoreHistoryRuns() {
+      void historyRuns.loadMore();
+    },
+    retryHistoryRuns() {
+      void historyRuns.retry();
+    },
     syncRunInspector,
     loadMoreInspectorPage(kind: "executions" | "decisions") {
       const route = routeData;

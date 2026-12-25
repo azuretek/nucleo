@@ -27,7 +27,7 @@ suite.define(() => {
           sessionKey: key,
           methodResponses: { "sessions.list": listing },
         });
-        await page.goto(suite.server.baseUrl + "activity");
+        await page.goto(suite.server.baseUrl + "activity?view=history");
         await page.locator('[data-activity-session="' + key + '"]').waitFor();
         await gateway.deferNext("sessions.list", { includePeople: true, search: "release" });
         await page.locator(".activity-feed__search input").fill("release");

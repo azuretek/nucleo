@@ -76,7 +76,7 @@ export function props({
       basePath: "",
       navigate: vi.fn(),
     },
-    filters: { personId: null, query: "", time: "7d" as const },
+    filters: { personId: null, query: "", time: "7d" as const, kind: "all" as const },
     searchInputValue: overrides.filters?.query ?? "",
     presenceViewers: [] as PresenceViewer[],
     result: {

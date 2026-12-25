@@ -2,7 +2,7 @@
 import { expect, it } from "vitest";
 import type { CronCompactJob, GatewaySessionRow } from "../../api/types.ts";
 import type { ExecApprovalRequest } from "../../app/exec-approval.ts";
-import { composeNeedsYou, type NeedsYouSources } from "./needs-you.ts";
+import { composeNeedsYou, needsYouSessionKeys, type NeedsYouSources } from "./needs-you.ts";
 
 const at = 1_800_000_000_000;
 
@@ -208,5 +208,50 @@ it("lists a failed delivery from an automation and from a message that could not
   expect(items.map((item) => [item.kind, item.title ?? null, item.href])).toEqual([
     ["deliveryFailed", null, "/ui/chat/agent%3Amain%3Aroof"],
     ["deliveryFailed", "Morning brief", "/ui/automations?job=job-brief"],
+  ]);
+});
+
+it("names the conversations waiting on a person, for History's Needs you outcome", () => {
+  const keys = needsYouSessionKeys(
+    sources({
+      approvals: [
+        {
+          id: "approval-quote",
+          request: { command: "send-quote", sessionKey: "agent:main:roof" },
+          createdAtMs: at,
+          expiresAtMs: at + 60_000,
+        } as ExecApprovalRequest,
+      ],
+      questions: [
+        {
+          id: "question-camping",
+          questions: [],
+          sessionKey: "agent:main:camping",
+          createdAtMs: at,
+          status: "pending",
+        },
+        {
+          id: "question-answered",
+          questions: [],
+          sessionKey: "agent:main:answered",
+          createdAtMs: at,
+          status: "answered",
+        },
+      ] as NeedsYouSources["questions"],
+      outbox: [
+        { id: "held", sessionKey: "agent:main:held", held: true },
+        { id: "failed", sessionKey: "agent:main:failed", held: false },
+      ],
+      sessions: [
+        { key: "agent:main:review", kind: "direct", providerReview: { id: "r" } },
+        { key: "agent:main:quiet", kind: "direct" },
+      ] as GatewaySessionRow[],
+    }),
+  );
+  expect([...keys].toSorted()).toEqual([
+    "agent:main:camping",
+    "agent:main:held",
+    "agent:main:review",
+    "agent:main:roof",
   ]);
 });

@@ -50,7 +50,7 @@ suite.define(() => {
             },
           },
         });
-        await page.goto(`${suite.server.baseUrl}activity`);
+        await page.goto(`${suite.server.baseUrl}activity?view=history`);
         const rows = page.locator("[data-activity-session]");
         await page.locator(`[data-activity-session="${parent.key}"]`).waitFor();
         await page

@@ -30,6 +30,8 @@ import {
   resolveUiConfiguredMainKey,
   scopedSessionArtifactKey,
 } from "../../lib/sessions/session-key.ts";
+import { HistoryOutcomeLabel, HistorySourceChip } from "./history-run-row.tsx";
+import type { HistoryOutcome, HistorySource } from "./history.ts";
 import { activityRunInspectorHref } from "./run-inspector-model.ts";
 import { ActivitySessionGit } from "./session-activity-git.tsx";
 import { isUnresolvedPerson, UnknownPersonAvatar } from "./session-activity-people.tsx";
@@ -42,6 +44,8 @@ export function SessionLinkView(props: {
   row: GatewaySessionRow;
   onSummaryRetry?: (row: GatewaySessionRow) => void;
   presentationRevision?: number;
+  source?: HistorySource;
+  outcome?: HistoryOutcome | null;
 }) {
   const context = useApplication();
   const phone = createMediaQuery(ACTIVITY_PHONE_QUERY);
@@ -150,6 +154,12 @@ export function SessionLinkView(props: {
     ) : undefined;
   const ChannelScope = () =>
     scope() ? <span class="activity-feed__session-scope">{scope()}</span> : undefined;
+  const SessionTime = () => (
+    <span class="activity-feed__session-time">
+      {headline() ? <span class="activity-feed__session-owner">{ownerName()}</span> : undefined}
+      {activityAt() > 0 ? <span>{relativeTime()}</span> : undefined}
+    </span>
+  );
   const InspectRun = () => (
     <Show when={activeObserverRunId()}>
       {(runId) => (
@@ -209,6 +219,8 @@ export function SessionLinkView(props: {
             <>
               {headline() ? <Headline /> : undefined}
               <span class="activity-feed__session-meta activity-feed__session-meta--line">
+                {props.source ? <HistorySourceChip source={props.source} /> : undefined}
+                {props.outcome ? <HistoryOutcomeLabel outcome={props.outcome} /> : undefined}
                 {/* A raw actor id stays reachable through the person filter. */}
                 {isUnresolvedPerson(owner()) ? undefined : (
                   <span class="activity-feed__session-owner">{ownerName()}</span>
@@ -227,6 +239,7 @@ export function SessionLinkView(props: {
             </>
           ) : (
             <span class="activity-feed__session-meta">
+              {props.source ? <HistorySourceChip source={props.source} /> : undefined}
               {headline() ? <Headline /> : <span>{ownerName()}</span>}
               {source() ? (
                 <span class="activity-feed__session-source" data-activity-created-via="cron">
@@ -239,13 +252,13 @@ export function SessionLinkView(props: {
             </span>
           )}
         </span>
-        {phone() ? undefined : (
-          <span class="activity-feed__session-time">
-            {headline() ? (
-              <span class="activity-feed__session-owner">{ownerName()}</span>
-            ) : undefined}
-            {activityAt() > 0 ? <span>{relativeTime()}</span> : undefined}
+        {phone() ? undefined : props.outcome ? (
+          <span class="activity-feed__session-end">
+            <HistoryOutcomeLabel outcome={props.outcome} />
+            <SessionTime />
           </span>
+        ) : (
+          <SessionTime />
         )}
       </SessionLink>
       <div

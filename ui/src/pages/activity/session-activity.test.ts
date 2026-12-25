@@ -235,7 +235,12 @@ describe("session activity projection", () => {
   });
 
   it("round-trips person paths and query filters under a mounted base path", () => {
-    const filters = { personId: "profile/a", query: "release notes", time: "30d" as const };
+    const filters = {
+      personId: "profile/a",
+      query: "release notes",
+      time: "30d" as const,
+      kind: "all" as const,
+    };
     const { pathname, search } = sessionActivityLocation(filters, "/ui");
     expect(pathname).toBe("/ui/activity/profile%2Fa");
     expect(search).toBe("?time=30d&q=release+notes");
@@ -245,6 +250,19 @@ describe("session activity projection", () => {
     expect(sessionActivityLocation({ ...filters, personId: null }, "/ui").pathname).toBe(
       "/ui/activity",
     );
+  });
+
+  it("keeps every History link on History, since a bare Activity link opens Now", () => {
+    const everyone = { personId: null, query: "", time: "7d" as const, kind: "all" as const };
+    expect(sessionActivityLocation(everyone, "/ui")).toEqual({
+      pathname: "/ui/activity",
+      search: "?view=history",
+    });
+    const runs = { ...everyone, query: "bill", time: "24h" as const, kind: "runs" as const };
+    const location = sessionActivityLocation(runs, "/ui");
+    expect(location.search).toBe("?time=24h&q=bill&kind=runs");
+    expect(parseSessionActivityFilters(location.search)).toEqual(runs);
+    expect(parseSessionActivityFilters("?kind=unknown").kind).toBe("all");
   });
 });
 

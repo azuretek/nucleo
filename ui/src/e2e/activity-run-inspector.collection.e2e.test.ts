@@ -80,7 +80,7 @@ suite.define(() => {
               decisionLimit: 50,
               ...(selector.kind === "run" ? { executionLimit: 50 } : {}),
             });
-            await page.getByRole("link", { name: "Back to sessions" }).click();
+            await page.getByRole("link", { name: "Back to History" }).click();
             await page.getByRole("tab", { name: "History" }).waitFor();
             expect(await inspector.count()).toBe(0);
             await page.goBack();

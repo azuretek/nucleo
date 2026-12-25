@@ -14,7 +14,12 @@ import { isCronInventoryInvalidation } from "../../lib/cron/inventory-connection
 import { readCompactCronInventory } from "../../lib/cron/inventory.ts";
 import { canCallGatewayMethod } from "../../lib/gateway-methods.ts";
 import { sessionNavigationTarget } from "../../lib/sessions/route-navigation.ts";
-import { composeNeedsYou, type NeedsYouItem } from "./needs-you.ts";
+import {
+  composeNeedsYou,
+  needsYouSessionKeys,
+  type NeedsYouItem,
+  type NeedsYouSources,
+} from "./needs-you.ts";
 
 class NeedsYouSource {
   readonly #context: ApplicationContext;
@@ -28,8 +33,20 @@ class NeedsYouSource {
   }
 
   get items(): NeedsYouItem[] {
+    return composeNeedsYou(this.#sources());
+  }
+
+  get automations(): readonly CronCompactJob[] {
+    return this.#automations;
+  }
+
+  get waitingSessionKeys(): ReadonlySet<string> {
+    return needsYouSessionKeys(this.#sources());
+  }
+
+  #sources(): NeedsYouSources {
     const context = this.#context;
-    return composeNeedsYou({
+    return {
       basePath: context.basePath,
       approvals: context.overlays.snapshot.approvalQueue,
       questions: this.#questions ? listQuestionPrompts(this.#questions) : [],
@@ -42,7 +59,7 @@ class NeedsYouSource {
       sessions: context.sessions.state.result?.sessions ?? [],
       session: (sessionKey, agentId) =>
         sessionNavigationTarget({ context, face: "chat", sessionKey, agentId, exactKey: true }),
-    });
+    };
   }
 
   subscribe(listener: () => void): () => void {

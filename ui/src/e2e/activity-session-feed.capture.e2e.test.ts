@@ -46,7 +46,7 @@ suite.define(() => {
           sessionKey: "agent:main:activity-scroll-0",
           methodResponses: { "sessions.list": chatSessionListResponse(sessions) },
         });
-        await page.goto(`${suite.server.baseUrl}activity`);
+        await page.goto(`${suite.server.baseUrl}activity?view=history`);
         await expectCount(page.locator("[data-activity-session]")).toBe(sessions.length);
         const firstRow = page.locator("[data-activity-session]").first();
         const toolbar = page.locator(".activity-feed__toolbar");
@@ -188,7 +188,7 @@ suite.define(() => {
             },
           },
         });
-        await page.goto(`${suite.server.baseUrl}activity`);
+        await page.goto(`${suite.server.baseUrl}activity?view=history`);
         await waitForControlUiRoute(page, { pathname: "/activity", routeId: "activity" });
         await expectAttribute(page.locator("html"), "data-theme").toBe("dash");
         const activity = page.locator("openclaw-activity-page");
@@ -361,7 +361,7 @@ suite.define(() => {
             },
           },
         });
-        await page.goto(`${suite.server.baseUrl}activity`);
+        await page.goto(`${suite.server.baseUrl}activity?view=history`);
         await waitForControlUiRoute(page, { pathname: "/activity", routeId: "activity" });
         const activity = page.locator("openclaw-activity-page");
         await activity.locator(".activity-feed__sessions").waitFor();

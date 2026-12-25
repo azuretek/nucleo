@@ -518,7 +518,7 @@ suite.define(() => {
     });
   });
 
-  it("opens run history from Watching when there are no automations", async () => {
+  it("opens background runs in History from Watching when there are no automations", async () => {
     await suite.withPage(contextOptions, async ({ page }) => {
       await installCronGateway(page, {});
 
@@ -526,7 +526,8 @@ suite.define(() => {
       const watching = page.locator("#activity-watching-panel");
       await watching.getByText("No automations yet").waitFor();
       await watching.getByRole("link", { name: "All runs", exact: true }).click();
-      await page.locator('.cron-page[data-panel-mode="activity"]').waitFor();
+      await expect.poll(() => new URL(page.url()).search).toBe("?view=history&kind=runs");
+      await page.locator("openclaw-activity-page .activity-feed").waitFor();
     });
   });
 });

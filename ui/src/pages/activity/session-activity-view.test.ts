@@ -659,3 +659,61 @@ describe("session activity live status", () => {
     expect(find(sessionSelector("Inactive run", ".activity-feed__run-dot"))).toBeNull();
   });
 });
+
+describe("History timeline while reading", () => {
+  const now = Date.now();
+  const run = (jobId: string, ts: number) => ({
+    jobId,
+    ts,
+    action: "finished" as const,
+    runId: `cron:${jobId}:${ts}`,
+    status: "ok" as const,
+    summary: `${jobId} summary`,
+  });
+  const order = () =>
+    Array.from(
+      all("[data-activity-session], [data-history-run]"),
+      (element) =>
+        element.getAttribute("data-activity-session") ?? element.getAttribute("data-history-run"),
+    );
+
+  it("inserts a new background run only once the reader is back at the top", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const rows = [row("agent:main:roof", { id: "online" }, now - 60_000)];
+    const first = run("bill-watch", now - 120_000);
+    const runs = (entries: ReturnType<typeof run>[]) => ({
+      entries,
+      since: null,
+      complete: true,
+      loading: false,
+      loadingMore: false,
+      holding: false,
+    });
+    show({ rows, runs: runs([first]) });
+    expect(order()).toEqual(["agent:main:roof", `run:bill-watch:${first.runId}`]);
+    const main = find(".activity-feed__main")!;
+    main.scrollTop = 400;
+    main.dispatchEvent(new Event("scroll"));
+    const fresh = run("price-drops", now - 1_000);
+    show({ rows, runs: runs([fresh, first]) });
+    expect(order()).toEqual(["agent:main:roof", `run:bill-watch:${first.runId}`]);
+    main.scrollTop = 0;
+    main.dispatchEvent(new Event("scroll"));
+    await vi.advanceTimersByTimeAsync(200);
+    expect(order()).toEqual([
+      `run:price-drops:${fresh.runId}`,
+      "agent:main:roof",
+      `run:bill-watch:${first.runId}`,
+    ]);
+    vi.useRealTimers();
+  });
+
+  it("keeps the loading placeholder while its first background runs are on the way", () => {
+    show({
+      rows: [row("agent:main:roof", { id: "online" }, now - 60_000)],
+      runs: { since: null, complete: false, loading: true, loadingMore: false, holding: true },
+    });
+    expect(find(".activity-feed__loading")).not.toBeNull();
+    expect(find("[data-activity-session]")).toBeNull();
+  });
+});

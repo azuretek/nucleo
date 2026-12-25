@@ -180,7 +180,7 @@ describe("ActivityPage gateway lifecycle", () => {
         expect(page.container.querySelectorAll(".activity-current-work__row")).toHaveLength(0);
         expect(listReads()).toBe(before);
 
-        page.setRouteLocation({ pathname: "/activity", search: "", hash: "" });
+        page.setRouteLocation({ pathname: "/activity", search: "?view=history", hash: "" });
         await vi.advanceTimersByTimeAsync(0);
         flush();
         const historyReads = listReads();

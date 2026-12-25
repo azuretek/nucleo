@@ -21,11 +21,12 @@ function loadRoute(search: string, pathname = "/activity", basePath = ""): Activ
   return resolveActivityRouteData(loaded.search, activityPersonFromPath(loaded.pathname, basePath));
 }
 
-const sessions = (personId: string | null = null, query = "", time = "7d") => ({
+const sessions = (personId: string | null = null, query = "", time = "7d", kind = "all") => ({
   mode: "sessions",
-  filters: { personId, query, time },
+  filters: { personId, query, time, kind },
   selector: null,
 });
+const now = { mode: "live", selector: null };
 const run = (
   selector: ActivityRouteData["selector"] = null,
   selectorId: string | null = null,
@@ -33,8 +34,8 @@ const run = (
 ) => ({ mode: "run", selector, selectorId, decisionCursor });
 
 it.each([
-  ["", sessions()],
-  ["?view=other&run=ignored", sessions()],
+  ["", now],
+  ["?view=other&run=ignored", now],
   ["?person=alice&time=30d&q=release", sessions("alice", "release", "30d")],
   ["?view=run", run()],
   ["?view=run&run=%20%20", run()],
@@ -76,6 +77,28 @@ it.each([
   ["?view=watching", { mode: "watching", selector: null }],
   ["?view=history", sessions()],
   ["?view=history&q=release&time=30d", sessions(null, "release", "30d")],
+  ["?view=history&kind=runs", sessions(null, "", "7d", "runs")],
+  ["?view=history&kind=conversations", sessions(null, "", "7d", "conversations")],
+  ["?view=sessions", sessions()],
 ] as const)("selects the Activity tab from ?view=: %s", (search, expected) => {
   expect(loadRoute(search)).toEqual(expected);
+});
+
+it.each([
+  ["a bare link", "", now],
+  ["an unknown view", "?view=feed", now],
+  ["a time filter", "?time=30d", sessions(null, "", "30d")],
+  ["a search", "?q=roof", sessions(null, "roof")],
+  ["a person", "?person=alice", sessions("alice")],
+  ["a History kind", "?kind=runs", sessions(null, "", "7d", "runs")],
+] as const)(
+  "opens Now for %s, and History for any link that carries filters",
+  (_name, search, expected) => {
+    expect(loadRoute(search)).toEqual(expected);
+  },
+);
+
+it("opens History for a person path, so people links keep landing on their activity", () => {
+  expect(loadRoute("", "/activity/profile-ada")).toEqual(sessions("profile-ada"));
+  expect(loadRoute("?view=now", "/activity/profile-ada")).toEqual(now);
 });
