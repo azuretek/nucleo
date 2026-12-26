@@ -3546,3 +3546,31 @@ inside the existing `cron_jobs.job_json` definition, beside `description`.
   in `cron.add` and `cron.update` as an unexpected property.
 
 There is no SQL migration, table, column, index, or schema-version change.
+
+## Attention delivery and withdrawal records
+
+Delivery records and the withdrawal log that clear a viewed notification from a
+person's other devices are kept in existing `config_machine_state` rows, laid
+out in [attention delivery records](/reference/database-schemas/layout#attention-delivery-records).
+
+- **Writer:** the Gateway's notification transports record a delivery after a
+  Web Push, desktop window or native push is sent; a page's report that it shows
+  a session withdraws that session's thread in one write transaction that reads
+  the person's row, removes the delivery records it withdraws, appends one log
+  entry per other device, and advances the head cursor. Repeated reports find
+  nothing left to withdraw. Each write runs in the shared-state worker.
+- **Reader:** `attention.withdrawals.since` reads the head and the caller's
+  row in one statement, scoped to the calling person and device, at most 500
+  entries a page. The next Web Push to a browser carries that device's newest
+  16 withdrawals. A process cache of threads that may hold deliveries is a
+  superset fed by the only writer, so it never skips a withdrawal.
+- **Retention:** seven days, 256 deliveries and 1,000 withdrawals per person;
+  every write prunes its person and an hourly sweep prunes the rest, deleting a
+  row that becomes empty.
+- **Upgrade:** nothing existing is rewritten. Notifications delivered before
+  the upgrade were held only in memory, so they are not withdrawn.
+- **Downgrade:** an older Gateway ignores these keys and withdraws only what it
+  delivered since it started, as before. The rows stay until a newer Gateway
+  prunes them.
+
+There is no SQL migration, table, column, index, or schema-version change.

@@ -307,6 +307,24 @@ schema version may read either shape. See the
 [accepted index design](https://github.com/openclaw/openclaw/issues/142244) for
 upgrade, reverse-repair, and performance proof requirements.
 
+### Attention delivery records
+
+Clearing a viewed notification from your other devices uses existing
+`config_machine_state` rows in `state/openclaw.sqlite`.
+`notifications.attention.person.<hash>` holds one person's delivery records
+(device, transport, thread, tags and delivery time) and withdrawal log (device,
+thread, tags, withdrawal time and cursor); `<hash>` is the start of the SHA-256
+of the canonical profile ID, and the person is also kept inside the row.
+`notifications.attention.head` holds the next cursor and the last sweep time.
+Writes use the existing table and primary key, with no new tables, columns,
+indexes, or schema version change.
+
+Records are kept for seven days from delivery or withdrawal, capped at 256
+delivery records and 1,000 withdrawals per person; the oldest go first. Every
+write prunes the person it touches, and an hourly sweep prunes the rest. The
+cursor only increases and is never reused after pruning. Restarts keep both
+records and the cursor. The rows hold no notification text.
+
 ### Mentions Inbox
 
 The [mentions Inbox](/concepts/multi-user#temporary-mentions-inbox) uses existing
