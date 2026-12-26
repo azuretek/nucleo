@@ -77,7 +77,7 @@ export function createSessionAttention(
       client = next;
       setQuestionPromptClient(questions, next);
       if (next) {
-        refreshPendingQuestionsWithRetry(
+        void refreshPendingQuestionsWithRetry(
           questions,
           next,
           () =>

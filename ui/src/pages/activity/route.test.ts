@@ -27,6 +27,7 @@ const sessions = (personId: string | null = null, query = "", time = "7d", kind 
   selector: null,
 });
 const now = { mode: "live", selector: null };
+const landing = { mode: "live", selector: null, landing: true };
 const run = (
   selector: ActivityRouteData["selector"] = null,
   selectorId: string | null = null,
@@ -34,7 +35,7 @@ const run = (
 ) => ({ mode: "run", selector, selectorId, decisionCursor });
 
 it.each([
-  ["", now],
+  ["", landing],
   ["?view=other&run=ignored", now],
   ["?person=alice&time=30d&q=release", sessions("alice", "release", "30d")],
   ["?view=run", run()],
@@ -72,6 +73,7 @@ it("selects one exact execution without also sending the run selector", () => {
 });
 
 it.each([
+  ["?view=needs-you", { mode: "needs-you", selector: null }],
   ["?view=now", { mode: "live", selector: null }],
   ["?view=live", { mode: "live", selector: null }],
   ["?view=watching", { mode: "watching", selector: null }],
@@ -85,14 +87,14 @@ it.each([
 });
 
 it.each([
-  ["a bare link", "", now],
+  ["a bare link", "", landing],
   ["an unknown view", "?view=feed", now],
   ["a time filter", "?time=30d", sessions(null, "", "30d")],
   ["a search", "?q=roof", sessions(null, "roof")],
   ["a person", "?person=alice", sessions("alice")],
   ["a History kind", "?kind=runs", sessions(null, "", "7d", "runs")],
 ] as const)(
-  "opens Now for %s, and History for any link that carries filters",
+  "lands %s on the landing tab, an unknown view on Now, and any link with filters on History",
   (_name, search, expected) => {
     expect(loadRoute(search)).toEqual(expected);
   },

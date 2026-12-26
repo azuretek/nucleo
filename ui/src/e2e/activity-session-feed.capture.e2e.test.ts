@@ -369,7 +369,9 @@ suite.define(() => {
         for (const selector of [".activity-feed__search", ".activity-feed__sessions"]) {
           expect((await activity.locator(selector).first().boundingBox())!.x).toBe(pageEdge);
         }
-        const tabLabelEdge = await activity.getByRole("tab", { name: "Now" }).evaluate((tab) => {
+        const firstTab = activity.getByRole("tab").first();
+        expect(await firstTab.textContent()).toMatch(/^Needs you/u);
+        const tabLabelEdge = await firstTab.evaluate((tab) => {
           const label = document.createRange();
           label.selectNodeContents(tab);
           return label.getBoundingClientRect().left;

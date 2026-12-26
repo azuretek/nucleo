@@ -1,0 +1,18 @@
+{
+  "branch": "feat/activity-needs-you-tab",
+  "carriedSince": "2026-12-25",
+  "pr": null,
+  "issue": 288,
+  "runner": "repo",
+  "subject": "see everything waiting on you in its own Activity tab",
+  "featureOrFix": "Needs you becomes the first of four Activity tabs (Needs you, Now, Watching, History) instead of a strip above them, selected by ?view=needs-you while every earlier ?view= value and History filter link keeps opening what it did; a bare /activity opens Needs you when something waits and Now otherwise, decided once as the page opens from the shared Needs you owner, which now reports when its automation and question reads have answered so the choice never flips after the first screen and the route census is unchanged; the tab lists approvals and questions under Decisions, automations that need attention (the attention rule: failed, turned off after failures, missed one-time run, not delivered) and unread automation results under Automations, and paused-for-review conversations and failed chat messages under Conversations, each row opening its source from anywhere on it; an automation that needs attention shows its plain status line, last error and Fix with agent, Run again, Turn back on when off, Edit and Delete (with its confirmation) as buttons at every width; an empty tab says Nothing needs you right now with a link to Now; the tab label carries the count, read from the same owner as the rail and People entries; Watching lists only Active and Paused, so no automation appears in two places, and its attention-only status line, phone action row and menu Fix with agent entry are gone with the strip's fold, scroll and copy",
+  "tests": [
+    "ui/src/pages/activity/route.test.ts",
+    "ui/src/pages/activity/needs-you.test.ts",
+    "ui/src/pages/activity/watching.test.ts",
+    "ui/src/pages/activity/activity-page.test.ts",
+    "ui/src/e2e/activity-needs-you-now.e2e.test.ts",
+    "ui/src/e2e/activity-tap-targets.e2e.test.ts",
+    "ui/src/e2e/activity-watching.e2e.test.ts"
+  ]
+}

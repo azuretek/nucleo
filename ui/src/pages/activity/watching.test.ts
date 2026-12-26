@@ -49,7 +49,7 @@ it.each([
   expect(automationTitle(job(overrides))).toEqual(expected);
 });
 
-it("groups automations as Needs attention, Active and Paused", () => {
+it("groups automations as Active and Paused, leaving those that need attention to Needs you", () => {
   const failing = job({
     id: "bills",
     name: "bills",
@@ -77,13 +77,12 @@ it("groups automations as Needs attention, Active and Paused", () => {
   const paused = job({ id: "listings", name: "listings", enabled: false });
   const ended = job({ id: "once", name: "once", enabled: false, oneShotEnded: true });
   expect(groupWatching([active, failing, paused, unread, stopped, ended, undelivered])).toEqual({
-    attention: [failing, undelivered, stopped],
     active: [active, unread],
     paused: [paused],
   });
 });
 
-it("keeps one-time automations whose time passed without a successful run in Needs attention", () => {
+it("leaves one-time automations whose time passed without a successful run to Needs you", () => {
   const due = new Date(Date.now() - 14 * 86_400_000).toISOString();
   const once = (overrides: Partial<CronCompactJob>) =>
     job({
@@ -119,7 +118,6 @@ it("keeps one-time automations whose time passed without a successful run in Nee
     nextRunAtMs: Date.now() + 86_400_000,
   });
   expect(groupWatching([succeeded, failedAndOff, neverRan, failedAndEnded, upcoming])).toEqual({
-    attention: [failedAndEnded, neverRan, failedAndOff],
     active: [upcoming],
     paused: [],
   });
@@ -135,14 +133,6 @@ it.each([
   ["a scheduled check", {}, { kind: "scheduled", atMs: at + 3_600_000 }],
   ["a running check", { runningAtMs: at }, { kind: "running" }],
   ["a paused automation", { enabled: false }, { kind: "paused" }],
-  [
-    "an automation stopped by failures",
-    {
-      enabled: false,
-      autoDisabled: { reason: "consecutive-failures", atMs: at, consecutiveErrors: 3 },
-    },
-    { kind: "stopped" },
-  ],
   ["a check that waits for a change", { nextRunAtMs: null, trigger: true }, { kind: "change" }],
   ["no next check", { nextRunAtMs: null }, { kind: "none" }],
 ] as const)("describes the next check for %s", (_case, overrides, expected) => {
@@ -150,35 +140,10 @@ it.each([
 });
 
 it.each([
-  ["a paused automation", { enabled: false }, { kind: "none" }],
-  [
-    "an automation stopped by failures",
-    {
-      enabled: false,
-      autoDisabled: { reason: "consecutive-failures", atMs: at, consecutiveErrors: 3 },
-    },
-    { kind: "none" },
-  ],
-  ["a failing automation that is still on", {}, { kind: "scheduled", atMs: at + 3_600_000 }],
-] as const)(
-  "leaves the off state to the status line on a Needs attention row for %s",
-  (_case, overrides, expected) => {
-    expect(watchingNextCheck(job(overrides as Partial<CronCompactJob>), "attention")).toEqual(
-      expected,
-    );
-  },
-);
-
-it.each([
   [
     "a meaningful result",
     { lastMeaningfulResult: { outcome: "done", summary: "2 new listings", atMs: at - 30_000 } },
     { outcome: "ok", summary: "2 new listings", atMs: at - 30_000 },
-  ],
-  [
-    "a failure with its error",
-    { lastRunStatus: "error", lastRunError: "Login rejected" },
-    { outcome: "error", summary: "Login rejected", atMs: at - 60_000 },
   ],
   [
     "a result that was not delivered",

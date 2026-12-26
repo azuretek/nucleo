@@ -66,6 +66,7 @@ const enActivity = {
       closed: "Closed",
     },
     tabs: {
+      needsYou: "Needs you",
       now: "Now",
       watching: "Watching",
       history: "History",
@@ -77,20 +78,17 @@ const enActivity = {
         last: "Last time",
       },
       groups: {
-        attention: "Needs attention",
         active: "Active",
         paused: "Paused",
       },
       next: {
         running: "Checking now",
         paused: "Paused",
-        stopped: "Stopped after failures",
         change: "When something changes",
         none: "No check scheduled",
       },
       outcome: {
         ok: "Succeeded",
-        error: "Failed",
         skipped: "Skipped",
         notDelivered: "Not delivered",
         none: "Not run yet",
@@ -164,8 +162,13 @@ const enActivity = {
     },
     needsYou: {
       title: "Needs you",
-      countOne: "1 item",
-      count: "{count} items",
+      empty: "Nothing needs you right now.",
+      emptyLink: "See what is running",
+      groups: {
+        decisions: "Decisions",
+        automations: "Automations",
+        conversations: "Conversations",
+      },
       kind: {
         approval: "Approve",
         question: "Question",

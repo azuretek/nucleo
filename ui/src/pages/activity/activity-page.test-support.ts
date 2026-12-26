@@ -52,6 +52,7 @@ export function createActivityContext(
   source: ApplicationContext["gateway"],
   capabilities: Pick<ApplicationContext, "sessions" | "agents" | "agentIdentity">,
   basePath = "",
+  approvals: ApplicationContext["overlays"]["snapshot"]["approvalQueue"] = [],
 ): ApplicationContext {
   // Needs you queues its reads on the shell coordinator, which follows the fixture connection.
   const connectionBootstrap = createConnectionBootstrapCoordinator();
@@ -74,7 +75,7 @@ export function createActivityContext(
       subscribe: () => () => {},
     }),
     overlays: partOf<ApplicationContext["overlays"]>({
-      snapshot: partOf<ApplicationContext["overlays"]["snapshot"]>({ approvalQueue: [] }),
+      snapshot: partOf<ApplicationContext["overlays"]["snapshot"]>({ approvalQueue: approvals }),
       subscribe: () => () => {},
     }),
     sidebarAttention: partOf<ApplicationContext["sidebarAttention"]>({

@@ -610,7 +610,11 @@ export abstract class ChatPaneContext extends ChatPaneLifecycle {
       const questionClient = canUseQuestionPrompts(snapshot) ? startupClient : null;
       setQuestionPromptClient(this.questionPromptState, questionClient);
       if (questionClient) {
-        refreshPendingQuestionsWithRetry(this.questionPromptState, questionClient, clientIsCurrent);
+        void refreshPendingQuestionsWithRetry(
+          this.questionPromptState,
+          questionClient,
+          clientIsCurrent,
+        );
       }
       this.headerPresentation.worktreePaths = new Map();
       this.headerPresentation.branches = new Map();

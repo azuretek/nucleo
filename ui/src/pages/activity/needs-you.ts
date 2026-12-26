@@ -205,3 +205,28 @@ export function composeNeedsYou(sources: NeedsYouSources): NeedsYouItem[] {
       order(left) - order(right) || (right.atMs ?? Infinity) - (left.atMs ?? Infinity),
   );
 }
+
+export const needsYouGroups = ["decisions", "automations", "conversations"] as const;
+export type NeedsYouGroup = (typeof needsYouGroups)[number];
+
+export function groupNeedsYou(
+  items: readonly NeedsYouItem[],
+): { group: NeedsYouGroup; items: NeedsYouItem[] }[] {
+  const groupOf = (item: NeedsYouItem): NeedsYouGroup =>
+    item.kind === "approval" || item.kind === "question"
+      ? "decisions"
+      : item.route?.id === "cron"
+        ? "automations"
+        : "conversations";
+  return needsYouGroups.flatMap((group) => {
+    const members = items.filter((item) => groupOf(item) === group);
+    return members.length > 0 ? [{ group, items: members }] : [];
+  });
+}
+
+export function activityLandingTab(needsYou: {
+  settled: boolean;
+  count: number;
+}): "needs-you" | "now" | undefined {
+  return needsYou.count > 0 ? "needs-you" : needsYou.settled ? "now" : undefined;
+}

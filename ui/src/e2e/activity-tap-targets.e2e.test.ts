@@ -128,7 +128,7 @@ async function visit(page: Page, gateway: MockGatewayControls, search: string) {
 async function press(target: Locator, touch: boolean) {
   const page = target.page();
   await target.scrollIntoViewIfNeeded();
-  // Scrolling the page folds Needs you, so wait for the layout to settle before aiming.
+  // Wait for the layout to settle before aiming.
   let box = await target.boundingBox();
   for (let frame = 0; frame < 30; frame += 1) {
     await page.evaluate(
@@ -185,7 +185,7 @@ suite.define(() => {
           page.locator(`.activity-needs-you__row[data-needs-you-kind="${kind}"]`);
         // The row's own text, not its Open button, is what a reader taps.
         const tapRow = async (kind: string) => {
-          await visit(page, gateway, "?view=now");
+          await visit(page, gateway, "?view=needs-you");
           await expect
             .poll(() =>
               page
@@ -231,13 +231,13 @@ suite.define(() => {
           .locator(".activity-needs-you__row")
           .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-needs-you-kind")));
       const automationKinds = ["automationAttention", "deliveryFailed", "automationResult"];
-      await visit(page, gateway, "?view=now");
+      await visit(page, gateway, "?view=needs-you");
       await expect.poll(kinds).toEqual(expect.arrayContaining(automationKinds));
       // Opening a conversation saves its agent as the selected one, which a reload restores
       // before the Gateway connection is up.
       await page.goto(`${suite.server.baseUrl}chat/main/roof-repair`);
       await waitForControlUiRoute(page, { routeId: "chat" });
-      await visit(page, gateway, "?view=now");
+      await visit(page, gateway, "?view=needs-you");
       await expect.poll(kinds).toEqual(expect.arrayContaining(automationKinds));
       const rail = page.locator(".sidebar-rail [data-rail-activity] .sidebar-rail__count");
       await expect.poll(() => rail.textContent()).toBe("6");
@@ -297,12 +297,13 @@ suite.define(() => {
           page.locator(
             `#activity-watching-panel .activity-watching__row[data-automation-id="${id}"]`,
           );
+        // The failing and the undelivered automation wait on Needs you instead.
         await expectCount(page.locator("#activity-watching-panel .activity-watching__row")).toBe(
-          jobs.length,
+          jobs.length - 2,
         );
 
-        await press(row("bill-watch").locator(".activity-watching__last"), touch);
-        await opensAutomation(page, "?job=bill-watch", "Bill watch");
+        await press(row("backup").locator(".activity-watching__last"), touch);
+        await opensAutomation(page, "?job=backup", "Nightly backup");
         await page.goBack();
         await waitForControlUiRoute(page, { routeId: "activity", search: "?view=watching" });
 
@@ -473,7 +474,9 @@ suite.define(() => {
       expect(await activity.getAttribute("aria-label")).toBe("Activity, 6 items need you");
       await press(activity, touch);
       await waitForControlUiRoute(page, { routeId: "activity" });
-      await page.locator("#activity-live-panel").waitFor();
+      // Something waits, so a bare Activity link opens Needs you, counting what the rail counts.
+      await page.locator("#activity-needs-you-panel").waitFor();
+      await showText(page.locator("#activity-mode-tab-needs-you .hub-tab__badge--count"), "6");
       if (touch) {
         expect(await toggle.getAttribute("aria-expanded")).toBe("false");
       }
