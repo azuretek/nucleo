@@ -218,7 +218,7 @@ describe("store-bound question terminal cleanup", () => {
       throw new Error("connected secret question has no client");
     }
 
-    refreshPendingQuestionsWithRetry(state, client);
+    void refreshPendingQuestionsWithRetry(state, client);
     await waitForFast(() => expect(prompt.status).toBe("unavailable"));
 
     expect(prompt.drafts.has("secret_value")).toBe(false);

@@ -128,7 +128,7 @@ describe("Gateway-client question outcome ownership", () => {
     const client: QuestionClient = { request: vi.fn(async () => ({ questions: [] })) };
     const mount = () => {
       const state = createState(client);
-      refreshPendingQuestionsWithRetry(state, client);
+      void refreshPendingQuestionsWithRetry(state, client);
       return state;
     };
     const sidebar = mount();
@@ -189,7 +189,7 @@ describe("Gateway-client question outcome ownership", () => {
       const submitter = connectQuestionState(client);
       const stalePending = { ...submitter.prompts.get("question-1"), status: "pending" };
       const hydrating = createState(client);
-      refreshPendingQuestionsWithRetry(hydrating, client);
+      void refreshPendingQuestionsWithRetry(hydrating, client);
 
       await resolve(submitter);
 
@@ -237,7 +237,7 @@ describe("Gateway-client question outcome ownership", () => {
       const submission = resolve(submitter);
       await requested.promise;
       const hydrating = createState(client);
-      refreshPendingQuestionsWithRetry(hydrating, client);
+      void refreshPendingQuestionsWithRetry(hydrating, client);
       expect(vi.mocked(client.request).mock.calls.map(([method]) => method)).toEqual([
         "question.resolve",
         "question.list",
@@ -447,7 +447,7 @@ describe("Gateway-client question outcome ownership", () => {
     states.push(hydrated);
     setQuestionPromptClient(hydrated, client);
 
-    refreshPendingQuestionsWithRetry(hydrated, client);
+    void refreshPendingQuestionsWithRetry(hydrated, client);
     await vi.advanceTimersByTimeAsync(0);
 
     expect(onChange).toHaveBeenCalledOnce();
@@ -471,7 +471,7 @@ describe("Gateway-client question outcome ownership", () => {
     for (const projection of [pane, sidebar]) {
       disposeQuestionPromptState(projection);
       setQuestionPromptClient(projection, client);
-      refreshPendingQuestionsWithRetry(projection, client);
+      void refreshPendingQuestionsWithRetry(projection, client);
     }
     expect(client.request).toHaveBeenCalledTimes(1);
 
@@ -498,10 +498,10 @@ describe("Gateway-client question outcome ownership", () => {
       }),
     };
     const remounted = connectQuestionState(client);
-    refreshPendingQuestionsWithRetry(remounted, client);
+    void refreshPendingQuestionsWithRetry(remounted, client);
     disposeQuestionPromptState(remounted);
     setQuestionPromptClient(remounted, client);
-    refreshPendingQuestionsWithRetry(remounted, client);
+    void refreshPendingQuestionsWithRetry(remounted, client);
     expect(pendingLists).toHaveLength(2);
 
     pendingLists[0]?.resolve({
