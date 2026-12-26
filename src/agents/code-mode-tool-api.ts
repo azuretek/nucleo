@@ -90,6 +90,34 @@ function readObjectDeclaration(name: string, schema: unknown): ObjectDeclaration
   return { name, properties, required };
 }
 
+/** A shape shorter than this costs less written out than its alias saves. */
+const MIN_REUSED_SHAPE_CHARS = 64;
+
+/**
+ * Names an object result wherever its exact declaration text is nested whole in another result,
+ * such as one job inside a list of jobs. That text is a complete type expression, so the alias
+ * declares the same type in fewer characters of the shared allowance. Only a strictly shorter
+ * shape is named inside a result, so no alias can refer back to itself.
+ */
+function reuseNestedShapes(
+  output: string,
+  name: string,
+  shapes: ReadonlyArray<{ name: string; text: string }>,
+): string {
+  let reused = output;
+  for (const shape of shapes.toSorted((a, b) => b.text.length - a.text.length)) {
+    if (
+      shape.name !== name &&
+      shape.text.length >= MIN_REUSED_SHAPE_CHARS &&
+      shape.text.length < output.length &&
+      reused.includes(shape.text)
+    ) {
+      reused = reused.split(shape.text).join(shape.name);
+    }
+  }
+  return reused;
+}
+
 function factorObjectDeclaration(
   object: ObjectDeclaration,
   objects: ObjectDeclaration[],
@@ -158,12 +186,16 @@ function createVariantDeclarations(params: {
   }
   const names: string[] = [];
   const objects: ObjectDeclaration[] = [];
+  const rendered: Array<{ name: string; output: string }> = [];
+  // Each object result's complete text, which another result may nest whole.
+  const shapes: Array<{ name: string; text: string }> = [];
   for (const [index, schema] of variants.variants.entries()) {
     const name = `${prefix}Output${index}`;
     // Preserve root shape constraints; unsupported types stay unknown.
     let output = toolSchemaDeclaration({ ...outputSchema, anyOf: [schema] });
     const object = output === "unknown" ? undefined : readObjectDeclaration(name, schema);
     if (object) {
+      shapes.push({ name, text: output });
       output = factorObjectDeclaration(object, objects, outputSchema, output);
       objects.push(object);
     } else if (
@@ -183,10 +215,13 @@ function createVariantDeclarations(params: {
         })
         .join(" | ");
     }
-    if (!append(`type ${name} = ${output};`)) {
+    rendered.push({ name, output });
+    names.push(name);
+  }
+  for (const { name, output } of rendered) {
+    if (!append(`type ${name} = ${reuseNestedShapes(output, name, shapes)};`)) {
       return undefined;
     }
-    names.push(name);
   }
   const mappingName = `${prefix}OutputByInput`;
   if (!append(`type ${mappingName} = {`)) {

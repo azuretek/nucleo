@@ -108,6 +108,55 @@ async function consume() {
   ).toEqual([]);
 });
 
+it("names an object result where another result nests it whole, within the shared allowance", async () => {
+  // Each copy of this record is about 11,000 characters, so three copies exceed the allowance.
+  const record = Type.Object(
+    {
+      id: Type.String(),
+      ...Object.fromEntries(
+        Array.from({ length: 120 }, (_, index) => [
+          `field_${index}_${"x".repeat(85)}`,
+          Type.Optional(Type.String()),
+        ]),
+      ),
+    },
+    { additionalProperties: false },
+  );
+  const file = await createCodeModeToolApiFile("records", {
+    source: "openclaw",
+    parameters: Type.Object({ action: Type.String() }),
+    outputSchema: defineToolOutputSchema({
+      inputProperty: "action",
+      variants: {
+        list: Type.Object(
+          { records: Type.Array(record), total: Type.Number() },
+          { additionalProperties: false },
+        ),
+        get: record,
+        declare: Type.Object({ created: Type.Boolean(), record }, { additionalProperties: false }),
+      },
+    }),
+  });
+  expect(file.content).not.toContain("exceed the shared output allowance");
+  expect(file.content).toContain("records: Array<__OpenClaw_records_Output1>");
+  expect(file.content).toContain("record: __OpenClaw_records_Output1");
+  expect(
+    typeCheckSources({
+      "/records-consumer.ts": `${file.content}
+async function consume() {
+  const listed = await records({ action: "list" });
+  const first: string | undefined = listed.records[0]?.id;
+  const total: number = listed.total;
+  const declared = await records({ action: "declare" });
+  const created: boolean = declared.created;
+  const id: string = declared.record.id;
+  // @ts-expect-error A nested record keeps its closed shape.
+  declared.record.missing;
+}`,
+    }),
+  ).toEqual([]);
+});
+
 it("keeps unmapped output branches in the compact fallback", async () => {
   const branches = Array.from({ length: 8 }, (_, i) => Type.Literal(i));
   const file = await createCodeModeToolApiFile("handoff", {
