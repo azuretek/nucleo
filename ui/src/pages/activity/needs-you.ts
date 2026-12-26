@@ -9,9 +9,10 @@ import type { ApplicationNavigationOptions } from "../../app/context.ts";
 import type { ExecApprovalRequest } from "../../app/exec-approval.ts";
 import type { QuestionPrompt } from "../../app/question-prompt.ts";
 import {
-  automationListGroup,
-  isAutomationFailedOrStopped,
-} from "../../lib/cron/automation-groups.ts";
+  automationAttention,
+  type AutomationAttention,
+} from "../../lib/cron/automation-attention.ts";
+import { automationListGroup } from "../../lib/cron/automation-groups.ts";
 import { automationTitle } from "../../lib/cron/automation-title.ts";
 import { resolveSessionDisplayName } from "../../lib/session-display.ts";
 
@@ -36,6 +37,7 @@ export type NeedsYouItem = {
   atMs?: number;
   href: string;
   route?: { id: "chat" | "cron"; options: ApplicationNavigationOptions };
+  automation?: { job: CronCompactJob; attention: AutomationAttention };
 };
 
 export type NeedsYouSources = {
@@ -68,6 +70,7 @@ function automationItem(
   job: CronCompactJob,
   detail: string | null | undefined,
   atMs: number | null | undefined,
+  attention?: AutomationAttention,
 ): NeedsYouItem {
   const search = `?job=${encodeURIComponent(job.id)}`;
   return {
@@ -78,6 +81,7 @@ function automationItem(
     ...(atMs != null ? { atMs } : {}),
     href: `${pathForRoute("cron", sources.basePath)}${search}`,
     route: { id: "cron", options: { search } },
+    ...(attention ? { automation: { job, attention } } : {}),
   };
 }
 
@@ -172,15 +176,18 @@ export function composeNeedsYou(sources: NeedsYouSources): NeedsYouItem[] {
       ),
     );
   }
+  const nowMs = Date.now();
   for (const job of sources.automations) {
-    const group = automationListGroup(job, sources.isAutomationResultRead);
-    if (group === "attention") {
-      items.push(
-        isAutomationFailedOrStopped(job)
-          ? automationItem(sources, "automationAttention", job, job.lastRunError, job.lastRunAtMs)
-          : automationItem(sources, "deliveryFailed", job, job.lastDeliveryError, job.lastRunAtMs),
-      );
-    } else if (group === "results" && job.lastMeaningfulResult) {
+    const attention = automationAttention(job, nowMs);
+    if (attention) {
+      const kind = attention.reasons.every((reason) => reason === "notDelivered")
+        ? "deliveryFailed"
+        : "automationAttention";
+      items.push(automationItem(sources, kind, job, attention.summary, attention.atMs, attention));
+    } else if (
+      automationListGroup(job, sources.isAutomationResultRead) === "results" &&
+      job.lastMeaningfulResult
+    ) {
       items.push(
         automationItem(
           sources,

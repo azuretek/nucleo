@@ -1,24 +1,16 @@
 import { createMemo, createSignal, onSettled } from "solid-js";
 import type { CronCompactJob } from "../api/types.ts";
-import { gatewayPresentationScope } from "../app/gateway-presentation-scope.ts";
 import { readGatewayOperatorAccess } from "../app/operator-access.ts";
-import { registerChatSessionOptionalEnglish } from "../i18n/locales/en-chat-session-optional.ts";
-import { patchCronJobDefinition } from "../lib/cron/job-definition.ts";
-import { cronRunNotStartedMessage, isCronRunNotStartedNotice } from "../lib/cron/run-feedback.ts";
 import {
   watchCronJobDefinition,
   type CronJobObservation,
 } from "../lib/cron/watch-job-definition.ts";
-import { formatUiError } from "../lib/format-error.ts";
 import { useApplication } from "../lib/reactive/context.ts";
-import { registerEnglishCatalog, t } from "../lib/reactive/i18n.ts";
-import { showToast } from "../lib/toast.ts";
+import { t } from "../lib/reactive/i18n.ts";
 import { SidebarDropdown, renderSidebarMenuAction } from "./app-sidebar-dropdown.tsx";
-import { confirmCronJobRemoval } from "./confirm-cron-job-removal.ts";
+import { performAutomationRowAction, type AutomationRowAction } from "./automation-row-actions.ts";
 import { resolveSidebarAttentionKey } from "./sidebar-attention-dismissals.ts";
 import type { MenuItem } from "./solid/menu.tsx";
-
-registerEnglishCatalog(registerChatSessionOptionalEnglish);
 
 export type AutomationMenuPoint = { id: string; anchor: HTMLElement; x: number; y: number };
 
@@ -32,6 +24,9 @@ export function AutomationRowMenu(props: {
   onClose: () => void;
   onRemoved: () => void;
   navigate: (search: string) => void;
+  onFixWithAgent?: () => void;
+  /** Label re-enabling "Turn back on", as every Activity control does. */
+  turnBackOn?: boolean;
 }) {
   const app = useApplication();
   const [state, publish] = createSignal<CronJobObservation>({ loading: true, writable: false });
@@ -47,18 +42,26 @@ export function AutomationRowMenu(props: {
     const job = observed.job;
     const locked = !observed.writable;
     const enabled = job?.enabled ?? props.job.enabled;
+    const fixing = Boolean(props.onFixWithAgent);
     const item = renderSidebarMenuAction;
     return [
+      ...(fixing ? [item("fix", t("cron.actions.fixWithAgent"), "wandSparkles")] : []),
       ...(enabled || job?.payloadSource?.kind !== "scriptCopy"
         ? [
-            item("run", t("cron.actions.runNow"), "zap", {
+            item("run", t(fixing ? "cron.actions.runAgain" : "cron.actions.runNow"), "zap", {
               disabled: locked || Boolean(observed.running),
             }),
           ]
         : []),
       item(
         "toggle",
-        t(enabled ? "cron.actions.disable" : "cron.actions.enable"),
+        t(
+          enabled
+            ? "cron.actions.disable"
+            : fixing || props.turnBackOn
+              ? "cron.actions.turnBackOn"
+              : "cron.actions.enable",
+        ),
         enabled ? "pause" : "play",
         { disabled: locked },
       ),
@@ -81,72 +84,19 @@ export function AutomationRowMenu(props: {
   });
   async function select(id: string) {
     const row = props.job;
+    if (id === "fix") {
+      props.onFixWithAgent?.();
+      return;
+    }
     if (id === "read" && row.lastMeaningfulResult) {
       app.sidebarAttention.markAutomationResultRead(row.id, row.lastMeaningfulResult.atMs);
       return;
     }
-    const observed = state();
-    const job = observed.job;
-    const client = app.gateway.snapshot.client;
-    if (!client || !job || !observed.writable) {
-      return;
-    }
-    const search = "?job=" + encodeURIComponent(job.id);
-    const scope = gatewayPresentationScope(app.gateway);
-    const isCurrent = () =>
-      scope === gatewayPresentationScope(app.gateway) && client === app.gateway.snapshot.client;
-    try {
-      switch (id) {
-        case "edit":
-          props.navigate(search + "&tab=settings");
-          break;
-        case "clone":
-          props.navigate(search + "&clone");
-          break;
-        case "toggle":
-          await patchCronJobDefinition(client, job, { enabled: !job.enabled });
-          break;
-        case "run": {
-          const result = await watch?.run();
-          if (!result || !isCurrent()) {
-            break;
-          }
-          if (!result.ok || ("ran" in result && !result.ran)) {
-            showToast({
-              severity: isCronRunNotStartedNotice(result) ? "info" : "error",
-              message: cronRunNotStartedMessage(result),
-            });
-          } else {
-            showToast({
-              severity: "success",
-              message:
-                "enqueued" in result && result.enqueued
-                  ? t("cron.runQueued", { runId: result.runId })
-                  : t("chat.sessionAutomation.runStarted", { name: job.displayName ?? job.name }),
-            });
-          }
-          break;
-        }
-        case "remove": {
-          if (
-            !(await confirmCronJobRemoval(job)) ||
-            !isCurrent() ||
-            props.currentJob()?.updatedAtMs !== job.updatedAtMs
-          ) {
-            break;
-          }
-          await client.request("cron.remove", { id: job.id });
-          if (isCurrent()) {
-            props.onRemoved();
-          }
-          break;
-        }
-      }
-    } catch (error) {
-      if (isCurrent()) {
-        showToast({ severity: "error", message: formatUiError(error) });
-      }
-    }
+    await performAutomationRowAction(app, id as AutomationRowAction, state(), () => watch?.run(), {
+      currentJob: props.currentJob,
+      navigate: props.navigate,
+      onRemoved: props.onRemoved,
+    });
   }
   return (
     <SidebarDropdown

@@ -246,6 +246,17 @@ a.activity-current-work__child:hover .activity-current-work__child-name {
   white-space: nowrap;
 }
 
+.activity-needs-you__status {
+  color: var(--text);
+  font-size: var(--control-ui-text-sm);
+}
+
+.activity-needs-you__fix {
+  position: relative;
+  z-index: 1;
+  flex: none;
+}
+
 .activity-needs-you__detail,
 .activity-needs-you__when {
   color: var(--muted);
@@ -1403,6 +1414,17 @@ a.activity-feed__session::after {
   white-space: nowrap;
 }
 
+.activity-watching__status {
+  color: var(--text);
+  font-size: var(--control-ui-text-sm);
+}
+
+.activity-watching__fix {
+  position: relative;
+  z-index: 1;
+  display: none;
+}
+
 .activity-watching__next,
 .activity-watching__last {
   display: flex;
@@ -1489,12 +1511,32 @@ a.activity-feed__session::after {
     gap: var(--space-1) var(--space-3);
   }
 
+  .activity-watching__fix {
+    display: flex;
+    flex-wrap: wrap;
+    grid-area: fix;
+    gap: var(--space-1);
+    padding-top: var(--space-1);
+  }
+
   .activity-watching__open {
     grid-area: open;
   }
 
   .activity-watching__actions {
     grid-area: more;
+  }
+
+  /* An attention row shows its actions as buttons, so it drops the menu. */
+  .activity-watching__row--attention {
+    grid-template-areas:
+      "open open"
+      "last next"
+      "fix fix";
+  }
+
+  .activity-watching__row--attention .activity-watching__actions {
+    display: none;
   }
 
   .activity-watching__last {

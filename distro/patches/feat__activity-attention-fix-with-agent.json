@@ -1,0 +1,16 @@
+{
+  "branch": "feat/activity-attention-fix-with-agent",
+  "carriedSince": "2026-12-25",
+  "pr": null,
+  "issue": 288,
+  "runner": "repo",
+  "subject": "see why an automation needs attention on Activity and draft a fix for the agent",
+  "featureOrFix": "Activity's Watching and Needs you list an automation under Needs attention when its last run failed, it was turned off after repeated failures, its result was not delivered while it is on, or it is a one-time automation whose time passed without a successful run (ended, turned itself off or never ran); a one-time automation that ended after a successful run stays out, and nothing is removed automatically; each attention row shows one plain status line built from the job's own state (when it failed, whether it turned itself off or was turned off after N failures, whether a failure alert was sent, could not be delivered or nobody was alerted) beside its last error, and an attention row that is off shows No check scheduled as its next check instead of Paused; every Activity control that turns an automation back on, the row button and the row menu alike, says Turn back on; the Watching row menu on an attention item starts with Fix with agent, then Run again, Turn back on, Edit, Clone and Delete, and on a phone the same actions are visible buttons under the row, sharing the menu's action code and its delete confirmation; Fix with agent reads the job with cron.get only when pressed and opens a new chat with the default agent through the existing new-session draft handoff, its composer holding an unsent prompt with the title, name, id, schedule, what it runs (argv, script first line or message, secret-shaped values masked like tool details, environment values never included), labels, enabled state, last run and status, last error, diagnostics summary, failures in a row, delivery status and failure alert state, asking the agent to find the cause from the logs and code, say whether the job still needs to exist, propose a fix and change nothing until approved; a seeded prompt wins over an older unsent draft for that new chat. The Automations sidebar grouping is unchanged.",
+  "tests": [
+    "ui/src/lib/cron/automation-attention.test.ts",
+    "ui/src/pages/activity/watching.test.ts",
+    "ui/src/pages/activity/needs-you.test.ts",
+    "ui/src/pages/activity/automation-fix-prompt.test.ts",
+    "ui/src/e2e/activity-watching.e2e.test.ts"
+  ]
+}

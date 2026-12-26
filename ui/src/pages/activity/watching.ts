@@ -1,6 +1,7 @@
 import type { CronCompactJob } from "../../api/types.ts";
 import { hasMissedCronDelivery } from "../../lib/cron-status.ts";
-import { automationListGroup } from "../../lib/cron/automation-groups.ts";
+import { automationAttention } from "../../lib/cron/automation-attention.ts";
+import { automationGroup } from "../../lib/cron/automation-groups.ts";
 import { automationTitle } from "../../lib/cron/automation-title.ts";
 
 export const watchingGroups = ["attention", "active", "paused"] as const;
@@ -16,9 +17,10 @@ export function groupWatching(
   jobs: readonly CronCompactJob[],
 ): Record<WatchingGroup, CronCompactJob[]> {
   const groups: Record<WatchingGroup, CronCompactJob[]> = { attention: [], active: [], paused: [] };
+  const nowMs = Date.now();
   for (const job of jobs) {
-    const group = automationListGroup(job, () => true);
-    if (group !== "history" && group !== "results") {
+    const group = automationAttention(job, nowMs) ? "attention" : automationGroup(job);
+    if (group !== "history") {
       groups[group].push(job);
     }
   }
@@ -32,7 +34,12 @@ export function groupWatching(
   };
 }
 
-export function watchingNextCheck(job: CronCompactJob): WatchingNextCheck {
+/** A Needs attention row's status line already says the job is off, so its next check only says
+ * that none is scheduled rather than repeating Paused or Stopped beside it. */
+export function watchingNextCheck(job: CronCompactJob, group?: WatchingGroup): WatchingNextCheck {
+  if (group === "attention" && (job.autoDisabled || !job.enabled)) {
+    return { kind: "none" };
+  }
   if (job.autoDisabled) {
     return { kind: "stopped" };
   }
