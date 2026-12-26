@@ -8,56 +8,57 @@ The tables below are generated from the patch files and from `retired` in `nucle
 
 ## Carried
 
-| Carried since | Upstream              | Branch                                        | Subject                                                                                  |
-| ------------- | --------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| 2026-10-18    | ours                  | `fix/boundary-dts-timeout-knob`               | let a slow host raise the boundary dts timeout                                           |
-| 2026-10-18    | #162144               | `fix/catalog-startup-phase-trace-pin`         | name the startup phase that overruns the catalog deadline                                |
-| 2026-10-18    | ours                  | `fix/distro-not-upstream-source`              | the fork tooling tree is not scanned as upstream source                                  |
-| 2026-10-18    | #150246               | `fix/e2e-built-runtime-typed-pin`             | run the retry-after e2e against the built runtime                                        |
-| 2026-10-18    | #163964               | `fix/image-draft-snapshot-pin`                | image drafts survive a temporary file disappearing                                       |
-| 2026-10-18    | #161344               | `fix/lobster-llm-adapter-pin`                 | Lobster runs native LLM stages in embedded workflows                                     |
-| 2026-10-18    | #148581               | `fix/openai-nano-platform-route-pin`          | gpt-5.4-nano no longer rejects keys as incompatible                                      |
-| 2026-10-18    | ours                  | `nucleo/docker-build-step-cache`              | keep build-all's step cache across image builds                                          |
-| 2026-10-18    | ours                  | `nucleo/product-name`                         | show Núcleo as the product name people see                                               |
-| 2026-10-18    | #155959               | `nucleo/sqlite-snapshot-staging-reuse`        | reuse one staging directory across snapshot retries                                      |
-| 2026-10-18    | ours                  | `nucleo/update-source`                        | read update notices from Núcleo's own releases                                           |
-| 2026-10-18    | ours                  | `perf/oxlint-extension-chunk-size`            | let any host size serial plugin lint chunks                                              |
-| 2026-10-20    | ours                  | `nucleo/claude-subscription-keeper`           | opt-in Claude CLI subscription credential keeper                                         |
-| 2026-10-20    | fork #138             | `nucleo/control-ui-product-version`           | show the product version in Control UI navigation                                        |
-| 2026-10-20    | ours                  | `nucleo/product-build-metadata`               | persist the separate product version in image build metadata                             |
-| 2026-12-03    | ours                  | `nucleo/control-ui-slow-status`               | tell the user whether the gateway or the network is slow                                 |
-| 2026-12-03    | ours                  | `nucleo/failed-turn-retry-cancel`             | let the user retry or cancel a turn the Gateway was too busy to start                    |
-| 2026-12-03    | ours                  | `nucleo/history-fail-fast`                    | fail a busy history read fast and say why                                                |
-| 2026-12-03    | ours                  | `nucleo/worker-task-observability`            | log every worker task's pool, queue wait and run time                                    |
-| 2026-12-05    | ours                  | `nucleo/attempt-session-store-target`         | read quota resume state from the run's own session store                                 |
-| 2026-12-05    | ours                  | `nucleo/bounded-transcript-loading`           | resume a long chat with one reconnect                                                    |
-| 2026-12-07    | ours                  | `nucleo/chat-sync-status`                     | say when a chat is catching up or the gateway is busy                                    |
-| 2026-12-07    | ours                  | `nucleo/transcript-change-notices`            | never let a newer session notice erase one that says the transcript changed              |
-| 2026-12-08    | ours                  | `nucleo/route-call-budgets`                   | declare each route's first-screen Gateway calls and hold the rest until it is drawn      |
-| 2026-12-08    | ours                  | `perf/chat-history-window`                    | keep a fixed three-page history window while scrolling a long chat                       |
-| 2026-12-15    | fork #198             | `fix/197-cached-chat-first-bubble`            | find a known chat route in the saved roster before the handshake                         |
-| 2026-12-15    | fork #208             | `fix/busy-refusal-logs`                       | log every busy refusal with the path, pool and limit that refused it                     |
-| 2026-12-15    | #229660               | `nucleo/agent-db-growth`                      | release startup-migration backups beyond the newest verified ones                        |
-| 2026-12-15    | #226772               | `nucleo/device-identity-single-connection`    | refuse a second live node that shares a device identity                                  |
-| 2026-12-15    | ours                  | `nucleo/release-notes-changed-patches`        | name only the patches a dev release added, updated or removed                            |
-| 2026-12-17    | #225696               | `perf/plugin-capture-identity-admission`      | admit unchanged plugin captures by identity and copy each plugin once at startup         |
-| 2026-12-20    | ours, fork issue #233 | `fix/233-stop-timeout`                        | size the shutdown from a stop timeout the container's creator declares                   |
-| 2026-12-20    | ours, fork issue #175 | `fix/headless-browser-prewarm-pin`            | skip the browser prewarm when the server option disables Control UI                      |
-| 2026-12-21    | ours, fork issue #231 | `nucleo/local-attention-notifications`        | notify a desktop window that cannot hold a push subscription                             |
-| 2026-12-21    | ours, fork issue #231 | `nucleo/native-attention-push`                | notify a phone app that is closed through native push                                    |
-| 2026-12-24    | ours                  | `feat/activity-needs-you-and-now`             | show what needs you and what is running now on one Activity page                         |
-| 2026-12-24    | ours                  | `fix/chat-subagent-count-after-reply`         | keep the subagent count in the chat after the reply ends                                 |
-| 2026-12-24    | ours                  | `fix/progress-card-background-command`        | say a background command is still running instead of no task running                     |
-| 2026-12-25    | ours, fork issue #288 | `feat/activity-attention-fix-with-agent`      | see why an automation needs attention on Activity and draft a fix for the agent          |
-| 2026-12-25    | ours, fork issue #288 | `feat/activity-history`                       | see conversations and background runs in one Activity History timeline                   |
-| 2026-12-25    | ours, fork issue #288 | `feat/activity-needs-you-tab`                 | see everything waiting on you in its own Activity tab                                    |
-| 2026-12-25    | ours, fork issue #288 | `feat/activity-watching`                      | see every automation by what it watches on Activity, Watching                            |
-| 2026-12-25    | ours, fork issue #293 | `feat/automation-labels`                      | give automations labels for machine-readable tags                                        |
-| 2026-12-25    | ours                  | `feat/cron-runs-time-filter`                  | list automation runs from a chosen time window                                           |
-| 2026-12-25    | ours, fork issue #288 | `fix/activity-phone-nav-and-taps`             | reach Activity in one tap and land where each Activity tap points                        |
-| 2026-12-25    | ours, fork issue #260 | `fix/route-call-census-shell-background`      | count a route's first screen before the shell's held reads go out                        |
-| 2026-12-25    | ours, fork issue #292 | `nucleo/per-session-attention`                | notify only when the session is not on screen, with an in-app banner otherwise           |
-| 2026-12-26    | ours                  | `feat/notify-active-device-and-clear-on-view` | send notifications only to the device you are using, and clear them everywhere once seen |
+| Carried since | Upstream              | Branch                                        | Subject                                                                                     |
+| ------------- | --------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| 2026-10-18    | ours                  | `fix/boundary-dts-timeout-knob`               | let a slow host raise the boundary dts timeout                                              |
+| 2026-10-18    | #162144               | `fix/catalog-startup-phase-trace-pin`         | name the startup phase that overruns the catalog deadline                                   |
+| 2026-10-18    | ours                  | `fix/distro-not-upstream-source`              | the fork tooling tree is not scanned as upstream source                                     |
+| 2026-10-18    | #150246               | `fix/e2e-built-runtime-typed-pin`             | run the retry-after e2e against the built runtime                                           |
+| 2026-10-18    | #163964               | `fix/image-draft-snapshot-pin`                | image drafts survive a temporary file disappearing                                          |
+| 2026-10-18    | #161344               | `fix/lobster-llm-adapter-pin`                 | Lobster runs native LLM stages in embedded workflows                                        |
+| 2026-10-18    | #148581               | `fix/openai-nano-platform-route-pin`          | gpt-5.4-nano no longer rejects keys as incompatible                                         |
+| 2026-10-18    | ours                  | `nucleo/docker-build-step-cache`              | keep build-all's step cache across image builds                                             |
+| 2026-10-18    | ours                  | `nucleo/product-name`                         | show Núcleo as the product name people see                                                  |
+| 2026-10-18    | #155959               | `nucleo/sqlite-snapshot-staging-reuse`        | reuse one staging directory across snapshot retries                                         |
+| 2026-10-18    | ours                  | `nucleo/update-source`                        | read update notices from Núcleo's own releases                                              |
+| 2026-10-18    | ours                  | `perf/oxlint-extension-chunk-size`            | let any host size serial plugin lint chunks                                                 |
+| 2026-10-20    | ours                  | `nucleo/claude-subscription-keeper`           | opt-in Claude CLI subscription credential keeper                                            |
+| 2026-10-20    | fork #138             | `nucleo/control-ui-product-version`           | show the product version in Control UI navigation                                           |
+| 2026-10-20    | ours                  | `nucleo/product-build-metadata`               | persist the separate product version in image build metadata                                |
+| 2026-12-03    | ours                  | `nucleo/control-ui-slow-status`               | tell the user whether the gateway or the network is slow                                    |
+| 2026-12-03    | ours                  | `nucleo/failed-turn-retry-cancel`             | let the user retry or cancel a turn the Gateway was too busy to start                       |
+| 2026-12-03    | ours                  | `nucleo/history-fail-fast`                    | fail a busy history read fast and say why                                                   |
+| 2026-12-03    | ours                  | `nucleo/worker-task-observability`            | log every worker task's pool, queue wait and run time                                       |
+| 2026-12-05    | ours                  | `nucleo/attempt-session-store-target`         | read quota resume state from the run's own session store                                    |
+| 2026-12-05    | ours                  | `nucleo/bounded-transcript-loading`           | resume a long chat with one reconnect                                                       |
+| 2026-12-07    | ours                  | `nucleo/chat-sync-status`                     | say when a chat is catching up or the gateway is busy                                       |
+| 2026-12-07    | ours                  | `nucleo/transcript-change-notices`            | never let a newer session notice erase one that says the transcript changed                 |
+| 2026-12-08    | ours                  | `nucleo/route-call-budgets`                   | declare each route's first-screen Gateway calls and hold the rest until it is drawn         |
+| 2026-12-08    | ours                  | `perf/chat-history-window`                    | keep a fixed three-page history window while scrolling a long chat                          |
+| 2026-12-15    | fork #198             | `fix/197-cached-chat-first-bubble`            | find a known chat route in the saved roster before the handshake                            |
+| 2026-12-15    | fork #208             | `fix/busy-refusal-logs`                       | log every busy refusal with the path, pool and limit that refused it                        |
+| 2026-12-15    | #229660               | `nucleo/agent-db-growth`                      | release startup-migration backups beyond the newest verified ones                           |
+| 2026-12-15    | #226772               | `nucleo/device-identity-single-connection`    | refuse a second live node that shares a device identity                                     |
+| 2026-12-15    | ours                  | `nucleo/release-notes-changed-patches`        | name only the patches a dev release added, updated or removed                               |
+| 2026-12-17    | #225696               | `perf/plugin-capture-identity-admission`      | admit unchanged plugin captures by identity and copy each plugin once at startup            |
+| 2026-12-20    | ours, fork issue #233 | `fix/233-stop-timeout`                        | size the shutdown from a stop timeout the container's creator declares                      |
+| 2026-12-20    | ours, fork issue #175 | `fix/headless-browser-prewarm-pin`            | skip the browser prewarm when the server option disables Control UI                         |
+| 2026-12-21    | ours, fork issue #231 | `nucleo/local-attention-notifications`        | notify a desktop window that cannot hold a push subscription                                |
+| 2026-12-21    | ours, fork issue #231 | `nucleo/native-attention-push`                | notify a phone app that is closed through native push                                       |
+| 2026-12-24    | ours                  | `feat/activity-needs-you-and-now`             | show what needs you and what is running now on one Activity page                            |
+| 2026-12-24    | ours                  | `fix/chat-subagent-count-after-reply`         | keep the subagent count in the chat after the reply ends                                    |
+| 2026-12-24    | ours                  | `fix/progress-card-background-command`        | say a background command is still running instead of no task running                        |
+| 2026-12-25    | ours, fork issue #288 | `feat/activity-attention-fix-with-agent`      | see why an automation needs attention on Activity and draft a fix for the agent             |
+| 2026-12-25    | ours, fork issue #288 | `feat/activity-history`                       | see conversations and background runs in one Activity History timeline                      |
+| 2026-12-25    | ours, fork issue #288 | `feat/activity-needs-you-tab`                 | see everything waiting on you in its own Activity tab                                       |
+| 2026-12-25    | ours, fork issue #288 | `feat/activity-watching`                      | see every automation by what it watches on Activity, Watching                               |
+| 2026-12-25    | ours, fork issue #293 | `feat/automation-labels`                      | give automations labels for machine-readable tags                                           |
+| 2026-12-25    | ours                  | `feat/cron-runs-time-filter`                  | list automation runs from a chosen time window                                              |
+| 2026-12-25    | ours, fork issue #288 | `fix/activity-phone-nav-and-taps`             | reach Activity in one tap and land where each Activity tap points                           |
+| 2026-12-25    | ours, fork issue #260 | `fix/route-call-census-shell-background`      | count a route's first screen before the shell's held reads go out                           |
+| 2026-12-25    | ours, fork issue #292 | `nucleo/per-session-attention`                | notify only when the session is not on screen, with an in-app banner otherwise              |
+| 2026-12-26    | ours                  | `feat/notify-active-device-and-clear-on-view` | send notifications only to the device you are using, and clear them everywhere once seen    |
+| 2026-12-26    | ours                  | `feat/notify-durable-withdraw`                | keep clearing viewed notifications across restarts, missed phone pushes and closed browsers |
 
 ## Retired when the pin moved to v2026.12.12
 
