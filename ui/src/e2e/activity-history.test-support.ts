@@ -188,8 +188,11 @@ function historyPulse(sessions: readonly { lastActivityAt: number }[]) {
   };
 }
 
-export function historyListing(sessions = historySessions) {
-  return { ...chatSessionListResponse(sessions), activityPulse: historyPulse(sessions) };
+export function historyListing(sessions = historySessions, running = 0) {
+  return {
+    ...chatSessionListResponse(sessions),
+    activityPulse: { ...historyPulse(sessions), running },
+  };
 }
 
 export function historyCompactJobs(jobs = historyJobs) {
@@ -205,29 +208,48 @@ export function historyCompactJobs(jobs = historyJobs) {
 
 export async function installHistoryGateway(
   page: Page,
-  options: { runs?: CronRunLogEntry[]; sessions?: typeof historySessions } = {},
+  options: {
+    runs?: CronRunLogEntry[];
+    sessions?: typeof historySessions;
+    jobs?: CronJob[];
+    /** The active-only Now list; the running taxes conversation by default. */
+    active?: Array<
+      Record<string, unknown> & { key: string; kind: string; label: string; updatedAt: number }
+    >;
+    methods?: string[];
+  } = {},
 ) {
+  const jobs = options.jobs ?? historyJobs;
+  const active = options.active ?? [historyRunningSession];
   const gateway = await installMockGateway(page, {
-    sessions: [...(options.sessions ?? historySessions), historyRunningSession],
-    featureMethods: [...cronSidebarFeatureMethods, "cron.runs", "question.list"],
+    sessions: [...(options.sessions ?? historySessions), ...active],
+    featureMethods: [
+      ...cronSidebarFeatureMethods,
+      "cron.runs",
+      "question.list",
+      ...(options.methods ?? []),
+    ],
     methodResponses: {
       "sessions.list": {
         cases: [
           {
             match: { activeOnly: true },
-            response: chatSessionListResponse([historyRunningSession]),
+            response: chatSessionListResponse(active),
           },
-          { match: {}, response: historyListing(options.sessions) },
+          {
+            match: {},
+            response: historyListing(options.sessions, options.active ? active.length : 0),
+          },
         ],
       },
       "cron.list": {
         cases: [
-          { match: { compact: true }, response: historyCompactJobs() },
-          { response: cronList(historyJobs, "history-1") },
+          { match: { compact: true }, response: historyCompactJobs(jobs) },
+          { response: cronList(jobs, "history-1") },
         ],
       },
-      "cron.get": { cases: historyJobs.map((job) => ({ match: { id: job.id }, response: job })) },
-      "cron.status": { enabled: true, triggersEnabled: true, jobs: historyJobs.length },
+      "cron.get": { cases: jobs.map((job) => ({ match: { id: job.id }, response: job })) },
+      "cron.status": { enabled: true, triggersEnabled: true, jobs: jobs.length },
       "question.list": { questions: [historyQuestion] },
     },
   });

@@ -67,7 +67,7 @@ it("shows the Needs you count on the Activity entry", async () => {
   expect(entry()?.getAttribute("aria-description")).toBe("1 item needs you");
 });
 
-it("shows the Needs you count on the rail's People button while the People view is closed", async () => {
+it("puts Activity on the rail with the Needs you count while the People view is closed", async () => {
   const gateway = createGatewayHarness({} as GatewayBrowserClient);
   const { sidebar } = await mountSidebar(
     gateway.gateway,
@@ -79,17 +79,21 @@ it("shows the Needs you count on the rail's People button while the People view 
   sidebar.connected = true;
   await sidebar.updateComplete;
   await vi.dynamicImportSettled();
-  const people = () =>
-    sidebar.querySelector<HTMLButtonElement>('.sidebar-rail [data-navigation-view="online"]');
+  const activity = () =>
+    sidebar.querySelector<HTMLAnchorElement>(".sidebar-rail [data-rail-activity]");
   await waitForSolid(() =>
-    expect(people()?.querySelector(".sidebar-rail__count")?.textContent).toBe("1"),
+    expect(activity()?.querySelector(".sidebar-rail__count")?.textContent).toBe("1"),
   );
-  expect(people()?.getAttribute("aria-label")).toBe("People, 1 item needs you");
-  expect(people()?.getAttribute("aria-pressed")).toBe("false");
+  expect(activity()?.getAttribute("href")).toBe("/activity");
+  expect(activity()?.getAttribute("aria-label")).toBe("Activity, 1 item needs you");
   expect(sidebar.querySelector(".sidebar-online__overview")).toBeNull();
+  // The count moved from People to Activity, so it is not shown twice.
+  const people = sidebar.querySelector('.sidebar-rail [data-navigation-view="online"]');
+  expect(people?.getAttribute("aria-label")).toBe("People");
+  expect(people?.querySelector(".sidebar-rail__count")).toBeNull();
 });
 
-it("labels the rail's People button by name alone when nothing needs you", async () => {
+it("labels the rail's Activity entry by name alone when nothing needs you", async () => {
   const gateway = createGatewayHarness({} as GatewayBrowserClient);
   const { sidebar } = await mountSidebar(
     gateway.gateway,
@@ -98,9 +102,29 @@ it("labels the rail's People button by name alone when nothing needs you", async
   sidebar.connected = true;
   await sidebar.updateComplete;
   await vi.dynamicImportSettled();
-  const people = sidebar.querySelector<HTMLButtonElement>(
-    '.sidebar-rail [data-navigation-view="online"]',
+  const activity = sidebar.querySelector<HTMLAnchorElement>(".sidebar-rail [data-rail-activity]");
+  expect(activity?.getAttribute("aria-label")).toBe("Activity");
+  expect(activity?.querySelector(".sidebar-rail__count")).toBeNull();
+});
+
+it("adds the Activity entry for users with saved shortcuts without changing their pins", async () => {
+  const gateway = createGatewayHarness({} as GatewayBrowserClient);
+  const { sidebar } = await mountSidebar(
+    gateway.gateway,
+    createSessionsHarness("main", []).sessions,
   );
-  expect(people?.getAttribute("aria-label")).toBe("People");
-  expect(people?.querySelector(".sidebar-rail__count")).toBeNull();
+  const saved = ["route:usage", "route:dashboards", "person:ada"];
+  sidebar.sidebarEntries = [...saved];
+  sidebar.connected = true;
+  await sidebar.updateComplete;
+  await vi.dynamicImportSettled();
+  expect(sidebar.querySelector(".sidebar-rail__views [data-rail-activity]")).not.toBeNull();
+  expect(
+    [...sidebar.querySelectorAll(".sidebar-rail [data-sidebar-entry]")].map((pin) =>
+      pin.getAttribute("data-sidebar-entry"),
+    ),
+  ).toEqual(saved);
+  expect(sidebar.sidebarEntries).toEqual(saved);
+  // Activity is fixed on the rail, never a saved shortcut.
+  expect(parseSidebarEntry("route:activity")).toBeNull();
 });

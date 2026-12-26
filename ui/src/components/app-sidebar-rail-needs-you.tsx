@@ -6,8 +6,8 @@ import { needsYouSource } from "../pages/activity/needs-you-source.ts";
 // Loaded once the rail draws, so the Needs you owner and its reads stay off the boot path.
 
 /**
- * Supplies the Needs you count to the rail's People button. It reads the one owner the Activity
- * entry and the Needs you strip share, so it adds no Gateway read of its own.
+ * Supplies the Needs you count to the rail's Activity entry. It reads the one owner the People
+ * view's Activity entry and the Needs you strip share, so it adds no Gateway read of its own.
  */
 export function RailNeedsYou(props: { render: (count: () => number) => JSX.Element }): JSX.Element {
   const app = useOptionalApplication();

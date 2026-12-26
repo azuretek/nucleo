@@ -1,0 +1,17 @@
+{
+  "branch": "fix/activity-phone-nav-and-taps",
+  "carriedSince": "2026-12-25",
+  "pr": null,
+  "issue": 288,
+  "runner": "repo",
+  "subject": "reach Activity in one tap and land where each Activity tap points",
+  "featureOrFix": "The sidebar rail has a fixed Activity entry beside Sessions and People, on the desktop and in the phone drawer, that opens /activity in one tap (closing the phone drawer) and carries the Needs you count from the shared Needs you owner, which moves off the People button so the count shows once; it is not a saved shortcut, so existing pins and their order are unchanged, and the People view keeps its own Activity entry. Every Activity row opens from anywhere on it: a Needs you row opens its item, a Watching row opens its automation from its next check or last result, and a History conversation or run opens its chat or its automation page with the run shown from its recap or summary, while buttons and links inside rows stay tappable above the row link. A background command line under a Now conversation opens that conversation. On a phone a Watching row keeps its row menu, which holds pause or resume, edit and the rest. The History pulse card's running count opens Now. Now lists automations with a run in progress from the compact cron.list the Needs you owner already holds, since sessions.list never returns automation run sessions; an empty Now says Nothing is running right now and lists up to five conversations and automations that finished in the last 30 minutes under Just finished, from the roster and automation list already read, with no new Gateway call; the Needs you owner reads the automation list once the Gateway is connected even when the selected agent was restored before the connection came up, so automations that need attention, their results and the rail count no longer go missing after reopening the app on Activity",
+  "tests": [
+    "ui/src/pages/activity/now.test.ts",
+    "ui/src/pages/activity/view.test.ts",
+    "ui/src/components/app-sidebar-activity-entry.test.ts",
+    "ui/src/e2e/activity-tap-targets.e2e.test.ts",
+    "ui/src/e2e/activity-watching.e2e.test.ts",
+    "ui/src/e2e/activity-current-work.e2e.test.ts"
+  ]
+}
