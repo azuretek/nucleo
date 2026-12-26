@@ -177,6 +177,8 @@ notifications.chatApps.categories.*
 notifications.chatApps.detailLevel.*
 notifications.chatApps.enabled.*
 notifications.chatApps.sessionScope.*
+notifications.delivery.clearWhenViewed
+notifications.delivery.sendTo
 notifications.device.agents
 notifications.device.categories.*
 notifications.device.detailLevel

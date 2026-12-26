@@ -17,6 +17,7 @@ import {
   prepareWebPushNotificationSender,
   type BoundWebPushSubscription,
   type WebPushSendResult,
+  type WebPushWithdrawal,
 } from "../infra/push-web.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
 import {
@@ -27,6 +28,7 @@ import {
 } from "../shared/attention-rules.js";
 import { readUserProfileAliasRevision } from "../state/user-profile-events.js";
 import { deviceAttention } from "./attention-presence.js";
+import { noteAttentionDelivered, takePendingWebPushWithdrawals } from "./attention-withdraw.js";
 import { resolveControlUiWebPushUrl } from "./control-ui-shared.js";
 import {
   currentNotificationRecipientProfileId,
@@ -37,6 +39,7 @@ import {
 } from "./notification-authority.js";
 import { recordNotificationDecision } from "./notification-decision-telemetry.js";
 import type { NotificationDestination } from "./notification-delivery.js";
+import { prepareDeviceInUseGate } from "./notification-device-in-use.js";
 import {
   foldNotificationSubtitle,
   renderPushNotificationCopy,
@@ -130,6 +133,10 @@ export function createWebPushNotificationDestination(
         }
       };
       const sendDurations = new Map<string, number>();
+      const delivering = new Map<
+        string,
+        { subscription: BoundWebPushSubscription; profileId: string | null }
+      >();
       // Sent and skipped decisions are info; a failed send is the error line below, once per
       // delivery with its counts.
       const decide = (outcome: "sent" | "skipped" | "failed", reason?: string) => {
@@ -158,6 +165,15 @@ export function createWebPushNotificationDestination(
           });
         }
         for (const result of results) {
+          const delivered = result.ok ? delivering.get(result.subscriptionId) : undefined;
+          if (delivered) {
+            noteAttentionDelivered({
+              profileId: delivered.profileId,
+              thread: attentionThread(intent),
+              tag: intent.tag,
+              subscription: delivered.subscription,
+            });
+          }
           const outcome = result.ok ? "sent" : "failed";
           const reason = result.ok ? undefined : "push-error";
           decide(outcome, reason);
@@ -174,6 +190,7 @@ export function createWebPushNotificationDestination(
       };
       void (async () => {
         const { agentId, sessionKeys, recipient } = intent;
+        const preparingInUseGate = prepareDeviceInUseGate(listClients?.());
         const viewedSessionKey =
           intent.category === "agent-finished" && sessionKeys.length === 1
             ? sessionKeys[0]
@@ -229,6 +246,7 @@ export function createWebPushNotificationDestination(
           finish([]);
           return;
         }
+        const inUseGate = await preparingInUseGate;
         const publish = async (summary?: { value: string | undefined }) => {
           stage = "sender";
           const sender = await limitPreparation(prepareWebPushNotificationSender);
@@ -308,6 +326,14 @@ export function createWebPushNotificationDestination(
                   skip(target.subscription, looking);
                   continue;
                 }
+                const notInUse = inUseGate({
+                  deviceId: target.subscription.deviceId,
+                  profileId: target.userProfileId,
+                });
+                if (notInUse) {
+                  skip(target.subscription, notInUse);
+                  continue;
+                }
                 if (preferences.detailLevel !== "private") {
                   sessionLabel ??= {
                     value: readNotificationSessionLabel(
@@ -322,6 +348,10 @@ export function createWebPushNotificationDestination(
                   sessionLabel: sessionLabel?.value,
                   subscription: target.subscription,
                   viaOpenClawId: Boolean(target.principal),
+                });
+                delivering.set(target.subscription.subscriptionId, {
+                  subscription: target.subscription,
+                  profileId: target.userProfileId,
                 });
               }
               if (
@@ -348,6 +378,7 @@ export function createWebPushNotificationDestination(
                       body: string;
                       icon?: string;
                       url: string;
+                      withdraw: WebPushWithdrawal[];
                       subscriptions: BoundWebPushSubscription[];
                     }
                   >();
@@ -370,12 +401,14 @@ export function createWebPushNotificationDestination(
                     const body = copy.body;
                     const icon = preferences.detailLevel === "private" ? undefined : agentIcon;
                     const url = resolveControlUiWebPushUrl(cfg, path, viaOpenClawId);
-                    const key = JSON.stringify({ title, body, icon, url });
+                    const withdraw = takePendingWebPushWithdrawals(subscription.subscriptionId);
+                    const key = JSON.stringify({ title, body, icon, url, withdraw });
                     const group = groups.get(key) ?? {
                       title,
                       body,
                       icon,
                       url,
+                      withdraw,
                       subscriptions: [],
                     };
                     group.subscriptions.push(subscription);
@@ -396,6 +429,7 @@ export function createWebPushNotificationDestination(
                           url: group.url,
                           thread: attentionThread(intent),
                           interruption: attentionInterruption(intent.category),
+                          ...(group.withdraw.length > 0 ? { withdraw: group.withdraw } : {}),
                         },
                         deliveryOptions: {
                           TTL: EVENT_PUSH_TTL_SECONDS,

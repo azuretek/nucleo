@@ -33,6 +33,7 @@ import { roleScopesAllow } from "../shared/operator-scope-compat.js";
 import { getUserPreferenceValues } from "../state/user-preferences.js";
 import { prepareUserProfileCatalog } from "../state/user-profile-list.js";
 import { connectionAttention, reportsAttentionSession } from "./attention-presence.js";
+import { noteAttentionDelivered } from "./attention-withdraw.js";
 import { readNotificationSessionLabel } from "./event-web-push.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
 import {
@@ -44,6 +45,7 @@ import {
 } from "./notification-authority.js";
 import { recordNotificationDecision } from "./notification-decision-telemetry.js";
 import type { NotificationDestination } from "./notification-delivery.js";
+import { prepareDeviceInUseGate, type DeviceInUseGate } from "./notification-device-in-use.js";
 import {
   approvalNotificationIntent,
   approvalRequestDetail,
@@ -105,6 +107,7 @@ export function isAttentionEventClient(client: GatewayClient): boolean {
 
 type LocalRecipient = {
   client: GatewayClient;
+  profileId: string | null;
   preferences: ReturnType<typeof resolveEffectiveWebPushPreferences>;
   sessionLabel?: string;
 };
@@ -135,6 +138,7 @@ export function createLocalAttentionDestination(params: {
     intent: NotificationIntent,
     listed: GatewayClient[],
     skipped: Map<GatewayClient, string>,
+    inUseGate: DeviceInUseGate,
   ) => {
     const skipAll = (reason: string) => {
       for (const client of listed) {
@@ -222,6 +226,11 @@ export function createLocalAttentionDestination(params: {
               skipped.set(client, reason);
               continue;
             }
+            const notInUse = inUseGate({ deviceId: client.connect.device?.id ?? "", profileId });
+            if (notInUse) {
+              skipped.set(client, notInUse);
+              continue;
+            }
             if (preferences.detailLevel !== "private") {
               sessionLabel ??= {
                 value: readNotificationSessionLabel(
@@ -231,7 +240,7 @@ export function createLocalAttentionDestination(params: {
                 ),
               };
             }
-            recipients.push({ client, preferences, sessionLabel: sessionLabel?.value });
+            recipients.push({ client, profileId, preferences, sessionLabel: sessionLabel?.value });
           }
           return { cfg, path, recipients };
         },
@@ -303,7 +312,12 @@ export function createLocalAttentionDestination(params: {
         decide(client, "skipped", skipped.get(client) ?? "closed");
       }
     };
-    const prepared = await prepareRecipients(intent, listed, skipped);
+    const prepared = await prepareRecipients(
+      intent,
+      listed,
+      skipped,
+      await prepareDeviceInUseGate(params.listClients()),
+    );
     if (!prepared || prepared.recipients.length === 0) {
       finish();
       return 0;
@@ -357,11 +371,13 @@ export function createLocalAttentionDestination(params: {
       group.clients.push(client);
       groups.set(key, group);
     }
+    const profileOf = new Map(recipients.map(({ client, profileId }) => [client, profileId]));
     let reached = 0;
     for (const { payload, clients } of groups.values()) {
       params.send(new Set(clients.map((client) => client.connId ?? "")), payload);
       for (const client of clients) {
         decide(client, "sent");
+        noteAttentionDelivered({ profileId: profileOf.get(client), thread, tag: intent.tag });
       }
       reached += clients.length;
     }

@@ -21,6 +21,8 @@ import type { GatewayClient } from "./server-methods/client-types.js";
  */
 export const ATTENTION_PRESENCE_FRESH_MS = 25_000;
 
+const visibleSince = new WeakMap<object, number>();
+
 /**
  * A page's own report on one connection: whether it is in front, and when it said so. A page that
  * reports a session also says which one it shows (null for none) and whether its latest message is
@@ -44,12 +46,26 @@ export function recordAttentionPresence(
   report: { visible: boolean; sessionKey?: string | null; atLatest?: boolean },
   nowMs = Date.now(),
 ): void {
+  const previous = client.attentionPresence;
+  if (!report.visible) {
+    visibleSince.delete(client);
+  } else if (
+    !previous?.visible ||
+    nowMs - previous.atMs > ATTENTION_PRESENCE_FRESH_MS ||
+    !visibleSince.has(client)
+  ) {
+    visibleSince.set(client, nowMs);
+  }
   client.attentionPresence = {
     visible: report.visible,
     atMs: nowMs,
     ...(report.sessionKey !== undefined ? { sessionKey: report.sessionKey } : {}),
     ...(report.atLatest !== undefined ? { atLatest: report.atLatest } : {}),
   };
+}
+
+export function attentionVisibleSinceMs(client: object): number | undefined {
+  return visibleSince.get(client);
 }
 
 /**

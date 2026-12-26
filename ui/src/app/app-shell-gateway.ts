@@ -28,7 +28,9 @@ import { subscribeShownAttentionSession } from "./attention-view.ts";
 import type { ApplicationContext } from "./context.ts";
 import {
   ATTENTION_NOTIFY_EVENT,
+  ATTENTION_WITHDRAW_EVENT,
   handleAttentionNotifyEvent,
+  handleAttentionWithdrawEvent,
   installAttentionBannerPresenter,
   watchViewedAttentionThreads,
 } from "./local-attention-notifications.ts";
@@ -329,6 +331,10 @@ export class ShellGatewayOwner {
     }
     if (event.event === ATTENTION_NOTIFY_EVENT) {
       void handleAttentionNotifyEvent(event.payload).catch(() => undefined);
+      return;
+    }
+    if (event.event === ATTENTION_WITHDRAW_EVENT) {
+      void handleAttentionWithdrawEvent(event.payload).catch(() => undefined);
       return;
     }
     if (event.event === "users.prefs.changed") {

@@ -168,6 +168,7 @@ export const gatewayDatabaseWorkerTestFiles = [
   "src/gateway/node-invoke-plugin-policy.test.ts",
   "src/gateway/node-invoke-system-run-approval.test.ts",
   "src/gateway/node-reapproval-coordinator.test.ts",
+  "src/gateway/notification-delivery-preferences.round-trip.test.ts",
   "src/gateway/openai-compatible-agent-run.test.ts",
   "src/gateway/openclaw-id/account-link.persistence.test.ts",
   "src/gateway/openclaw-id/claw-store.persistence.test.ts",

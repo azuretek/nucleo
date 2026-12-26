@@ -217,7 +217,9 @@ export async function clearBoundWebPushSubscription(params: {
   });
 }
 
-type WebPushPayload = {
+export type WebPushWithdrawal = { thread: string; tags: string[] };
+
+type WebPushAlertPayload = {
   title: string;
   body?: string;
   renotify?: boolean;
@@ -231,7 +233,17 @@ type WebPushPayload = {
   thread?: string;
   /** `time-sensitive` keeps an approval or question on screen until it is acted on. */
   interruption?: "time-sensitive" | "active";
+  withdraw?: WebPushWithdrawal[];
 };
+
+type WebPushPayload =
+  | WebPushAlertPayload
+  | ({
+      type: "withdraw";
+      title?: undefined;
+      tag?: undefined;
+      icon?: undefined;
+    } & WebPushWithdrawal);
 
 type PreparedWebPushNotificationParams = {
   subscriptions: readonly WebPushSubscription[];

@@ -58,13 +58,18 @@ import {
 } from "../../state/user-preferences.js";
 import { prepareUserProfileCatalog } from "../../state/user-profile-list.js";
 import { recordAttentionPresence } from "../attention-presence.js";
+import { ATTENTION_WITHDRAW_EVENT, withdrawViewedThread } from "../attention-withdraw.js";
 import { clearViewedSessionNotices } from "../native-attention-clear.js";
 import { prepareDeviceTokenBindingLookup } from "../openclaw-id/device-token-binding.js";
 import { isNamedOperatorRoleEnforcementEnabled } from "../operator-role-enforcement.js";
 import { resolveNodePushTransport } from "./node-push-transport.js";
 import { respondError, respondUnavailableOnThrow } from "./response.js";
 import { readGatewayRequestMutationAuthority } from "./session-mutation-guards.js";
-import type { GatewayRequestHandlers, GatewayRequestHandlerOptions } from "./types.js";
+import type {
+  GatewayClient,
+  GatewayRequestHandlers,
+  GatewayRequestHandlerOptions,
+} from "./types.js";
 import { defineValidatedGatewayHandler } from "./validation.js";
 
 type PushRequestOptions = Omit<GatewayRequestHandlerOptions, "context"> & {
@@ -529,6 +534,20 @@ export const pushHandlers = {
           viewer: client,
           sessionKey: params.sessionKey,
           getRuntimeConfig: context.getRuntimeConfig,
+        });
+        void withdrawViewedThread({
+          viewer: client,
+          sessionKey: params.sessionKey,
+          listClients: () => {
+            const clients: GatewayClient[] = [];
+            context.getClientConnIds?.((entry) => {
+              clients.push(entry);
+              return false;
+            });
+            return clients;
+          },
+          broadcast: (connIds, payload) =>
+            context.broadcastToConnIds(ATTENTION_WITHDRAW_EVENT, payload, connIds),
         });
       }
     },
