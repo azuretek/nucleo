@@ -282,6 +282,18 @@ const question = () =>
     ),
   );
 
+const automationResult = () =>
+  visible(
+    resolveEventNotificationIntent(
+      "cron",
+      { action: "finished", status: "ok", jobId: "brief", runId: "run-9" },
+      {
+        agentId: "research",
+        notificationAutomationResult: { title: "Morning brief", text: "Three meetings today." },
+      },
+    ),
+  );
+
 function approvalRecord(): ExecApprovalRecord<unknown> {
   return {
     id: "appr-1",
@@ -630,6 +642,39 @@ describe("native attention push", () => {
       body: "Answer needed",
       path: "ask/q-1",
     });
+  });
+
+  it("seals an automation's result for each phone that keeps the category on", async () => {
+    await upsertNativePushRegistration(registration("phone", 1), stateDir);
+    await upsertNativePushRegistration(registration("tablet", 2), stateDir);
+    pair("phone");
+    pair("tablet");
+    setPreference(localNotificationDevicePreferencesKey("tablet"), "profile-ana", {
+      categories: { automationResult: false },
+    });
+    setPreference(localNotificationDevicePreferencesKey("phone"), "profile-ana", {
+      detailLevel: "detailed",
+    });
+    const { calls, destination } = setup();
+    await deliver(destination, automationResult());
+    expect(calls.map(({ body }) => body.token)).toEqual(["token-phone"]);
+    expect(open(String(calls[0]?.body.sealed), deviceKey(1))).toMatchObject({
+      category: "automation-result",
+      title: "Morning brief",
+      body: "Three meetings today.",
+      tag: "openclaw-automation-result-brief",
+      path: "automations?job=brief&run=run-9",
+      thread: "automation-result",
+    });
+  });
+
+  it("stops an automation's result turned off in account defaults", async () => {
+    accountDefaults("profile-ana", { categories: { automationResult: false } });
+    await upsertNativePushRegistration(registration("phone", 1), stateDir);
+    pair("phone");
+    const { calls, destination } = setup();
+    await deliver(destination, automationResult());
+    expect(calls).toHaveLength(0);
   });
 
   it("stops a category turned off in account defaults", async () => {

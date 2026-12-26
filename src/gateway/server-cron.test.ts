@@ -1730,6 +1730,45 @@ describe("buildGatewayCronService", () => {
     }
   });
 
+  it("hands an opted-in automation's result line to notifications beside the cron broadcast", async () => {
+    const broadcast = vi.fn();
+    await withCronService(
+      createCronConfig("server-cron-result-notification"),
+      async (state) => {
+        const opted = await addCommandJob(state, "Morning brief", "console.log('3 new invoices')", {
+          deleteAfterRun: false,
+          notifyOnResult: true,
+        });
+        const plain = await addCommandJob(state, "Plain", "console.log('not opted in')", {
+          deleteAfterRun: false,
+        });
+        const quiet = await addCommandJob(state, "Quiet", "process.exit(0)", {
+          deleteAfterRun: false,
+          notifyOnResult: true,
+        });
+        for (const job of [opted, plain, quiet]) {
+          await state.cron.run(job.id, "force");
+        }
+        const finished = (jobId: string) =>
+          broadcast.mock.calls.find(
+            ([name, event]) =>
+              name === "cron" &&
+              (event as { action?: string }).action === "finished" &&
+              (event as { jobId?: string }).jobId === jobId,
+          );
+        await vi.waitFor(() => expect(finished(quiet.id)).toBeDefined());
+        expect(finished(opted.id)?.[2]).toMatchObject({
+          notificationAutomationResult: { title: "Morning brief", text: "3 new invoices" },
+        });
+        // The result stays out of what clients receive.
+        expect(JSON.stringify(finished(opted.id)?.[1])).not.toContain("3 new invoices");
+        expect(finished(plain.id)?.[2]).not.toHaveProperty("notificationAutomationResult");
+        expect(finished(quiet.id)?.[2]).not.toHaveProperty("notificationAutomationResult");
+      },
+      { broadcast },
+    );
+  });
+
   it("keeps command execution errors on backoff when announce delivery also fails", async () => {
     const cfg = createCronConfig("server-cron-command-execution-failure");
 

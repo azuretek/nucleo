@@ -263,6 +263,7 @@ export function jobToForm(job: CronJob, prev: CronFormState): CronFormState {
     activeHoursEnd: job.activeHours?.end ?? DEFAULT_CRON_FORM.activeHoursEnd,
     activeHoursTimezone: job.activeHours?.timezone ?? "",
     idleOnly: job.idleOnly === true,
+    notifyOnResult: job.notifyOnResult === true,
     payloadSkipIfScratchEmpty: payload?.kind === "agentTurn" && payload.skipIfScratchEmpty === true,
     deliveryTarget:
       job.delivery && job.delivery.mode !== "webhook" ? (job.delivery.target ?? "") : "",

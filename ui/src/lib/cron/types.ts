@@ -54,6 +54,7 @@ export type CronFormState = {
   activeHoursEnd: string;
   activeHoursTimezone: string;
   idleOnly: boolean;
+  notifyOnResult: boolean;
   payloadSkipIfScratchEmpty: boolean;
   deliveryTarget: "" | "owner";
   deliveryDirectPolicy: "" | "allow" | "block";

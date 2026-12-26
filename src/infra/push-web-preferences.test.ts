@@ -17,9 +17,15 @@ describe("Web Push notification preferences", () => {
       agentQuestion: false,
       humanMentioned: false,
       scheduledTaskFailed: false,
+      // An automation opts in to its result notifications itself, so the category starts on.
+      automationResult: true,
       accountSecurity: true,
     });
     // Preferences saved before the category existed still receive security alerts.
+    expect(
+      normalizeWebPushNotificationPreferences({ categories: { approvalRequested: false } })
+        .categories.automationResult,
+    ).toBe(true);
     expect(
       normalizeWebPushNotificationPreferences({ categories: { approvalRequested: false } })
         .categories.accountSecurity,

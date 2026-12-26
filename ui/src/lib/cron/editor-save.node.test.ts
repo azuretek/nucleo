@@ -100,6 +100,26 @@ it.each([15, 600, 900, undefined])(
   },
 );
 
+describe("automation result notification opt-in", () => {
+  it("saves the toggle, reopens it, and clears it when turned off", async () => {
+    const stored = storedJob({ notifyOnResult: true });
+    const readJob = () => readPublicJob(stored);
+    const state = createSaveState(stored);
+    startCronEdit(state, readJob());
+    expect(state.cronForm.notifyOnResult).toBe(true);
+
+    state.cronForm.notifyOnResult = false;
+    await saveAndReopen(state, readJob);
+    expect(stored).not.toHaveProperty("notifyOnResult");
+    expect(state.cronForm.notifyOnResult).toBe(false);
+
+    state.cronForm.notifyOnResult = true;
+    await saveAndReopen(state, readJob);
+    expect(stored.notifyOnResult).toBe(true);
+    expect(state.cronForm.notifyOnResult).toBe(true);
+  });
+});
+
 describe("automation save editor ownership", () => {
   it.each([true, false])("saves ordinary job policies enabled=%s", async (enabled) => {
     const stored = storedJob({

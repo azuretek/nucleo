@@ -19,6 +19,8 @@ export function registerCronMutationOptions(command: Command, mode: "add" | "edi
         : "Label for your own tooling (repeatable); replaces all existing labels",
       collectOption,
     )
+    .option("--notify", "Send an attention notification when a successful run has a result")
+    .option("--no-notify", "Send no notification for a successful run's result")
     .option(
       "--delete-after-run",
       "Delete one-shot after successful completion (confirmed/no delivery, intentional silence, or best effort); failed/unknown required delivery retains it disabled",

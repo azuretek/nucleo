@@ -3546,3 +3546,31 @@ inside the existing `cron_jobs.job_json` definition, beside `description`.
   in `cron.add` and `cron.update` as an unexpected property.
 
 There is no SQL migration, table, column, index, or schema-version change.
+
+## Automation result notifications
+
+An automation's optional `notifyOnResult` flag is saved inside the existing
+`cron_jobs.job_json` definition, beside `labels`. Only `true` is stored; off is
+absent.
+
+- **Writer:** `cron.add`, `cron.update`, and declaration convergence, through
+  the cron service. The Gateway protocol schema accepts a boolean (and `null` on
+  update).
+- **Reader:** `cron.get`, `cron.list` (full and compact rows), the automations
+  tool, the CLI, and the Gateway's cron event handler, which raises an
+  `automation-result` notification for a successful run with a result. It is
+  left out of the run revision, like `labels`.
+- **Notification preferences:** the `notifications.web.v1` account defaults,
+  each browser subscription's and paired device's overrides
+  (`notifications.local.device.v1:<deviceId>`), and each account entry in
+  `notifications.channels.v1` may carry an optional `automationResult` boolean
+  under `categories`. A missing value means on for account defaults and
+  inherit for devices and chat accounts.
+- **Upgrade:** existing jobs do not opt in, and existing preferences gain the
+  category as on; nothing is rewritten.
+- **Downgrade:** an older Gateway keeps `notifyOnResult` in `job_json` but never
+  acts on it, and refuses it in `cron.add` and `cron.update`. It ignores a
+  stored `automationResult` preference and refuses it in
+  `push.web.preferences.set`.
+
+There is no SQL migration, table, column, index, or schema-version change.

@@ -196,6 +196,18 @@ const question = () =>
     ),
   );
 
+const automationResult = () =>
+  visible(
+    resolveEventNotificationIntent(
+      "cron",
+      { action: "finished", status: "ok", jobId: "brief", runId: "run-9" },
+      {
+        agentId: "research",
+        notificationAutomationResult: { title: "Morning brief", text: "Three meetings today." },
+      },
+    ),
+  );
+
 function approvalRecord(): ExecApprovalRecord<unknown> {
   return {
     id: "appr-1",
@@ -363,6 +375,49 @@ describe("local attention notifications", () => {
         }),
       ),
     );
+  });
+
+  it("sends an automation's result titled by the automation, opening its run", async () => {
+    setPreference(localNotificationDevicePreferencesKey("device-laptop"), "profile-ana", {
+      categories: { automationResult: false },
+    });
+    const { send, destination } = setup([
+      client({ connId: "desk", deviceId: "device-desk", profileId: "profile-ana" }),
+      client({ connId: "laptop", deviceId: "device-laptop", profileId: "profile-ana" }),
+    ]);
+    await deliver(destination, automationResult());
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(
+      ["desk"],
+      expect.objectContaining({
+        category: "automation-result",
+        title: "Morning brief",
+        body: "New result",
+        tag: "openclaw-automation-result-brief",
+        path: "automations?job=brief&run=run-9",
+        thread: "automation-result",
+      }),
+    );
+  });
+
+  it("stops an automation's result turned off in account defaults, or in quiet hours", async () => {
+    const desk = client({ connId: "desk", deviceId: "device-desk", profileId: "profile-ana" });
+    accountDefaults("profile-ana", { categories: { automationResult: false } });
+    const off = setup([desk]);
+    await deliver(off.destination, automationResult());
+    expect(off.send).not.toHaveBeenCalled();
+
+    accountDefaults("profile-ana", {
+      quietHours: { enabled: true, startMinute: 0, endMinute: 1439, timeZone: "UTC" },
+    });
+    const quiet = setup([desk]);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 0, 1, 12) });
+    try {
+      await deliver(quiet.destination, automationResult());
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(quiet.send).not.toHaveBeenCalled();
   });
 
   it("stops a category turned off in account defaults", async () => {

@@ -91,6 +91,12 @@ all. `--label` and `--clear-labels` cannot be combined. `automations show`
 prints the labels, and `automations get` and `automations list --json` return
 them as a `labels` object.
 
+Use `--notify` to send an [attention notification](/automation/cron-jobs/how-it-works#result-notifications)
+when a successful run has a result, and `--no-notify` on `automations edit` to
+turn it off. `automations show` prints `notify on result: yes` when it is on,
+and `automations get` and `automations list --json` return it as
+`notifyOnResult`.
+
 ## Schedule types
 
 For positional interval schedules, use `every <duration>`, such as `"every 10m"`.

@@ -70,6 +70,22 @@ it("renders saved descriptions as escaped text", async () => {
   ).toHaveLength(0);
 });
 
+it("offers a result notification toggle in the editor's Results section", async () => {
+  const onFormChange = vi.fn();
+  const editor = await renderCronView({
+    editingJob: createCronViewJob("notify-job"),
+    onFormChange,
+  });
+  const advanced = getElement(editor, ".cron-advanced", HTMLElement);
+  const row = [...advanced.querySelectorAll<HTMLElement>(".settings-row--toggle")].find((entry) =>
+    entry.textContent?.includes("Notify me when it has a result"),
+  );
+  const input = row?.querySelector<HTMLInputElement>("input");
+  expect(input?.checked).toBe(false);
+  input?.click();
+  expect(onFormChange).toHaveBeenCalledWith({ notifyOnResult: true });
+});
+
 it("shows saved labels read-only in the editor's Advanced section", async () => {
   const labeled = await renderCronView({
     editingJob: createCronViewJob("labeled-job", { labels: { team: "ops", "tier.level": "two" } }),

@@ -586,6 +586,7 @@ export type CronJobPatch = Partial<
     | "declarationKey"
     | "displayName"
     | "labels"
+    | "notifyOnResult"
     | "owner"
     | "pendingOwnerProfileId"
     | "scheduledToolPolicy"
@@ -600,6 +601,7 @@ export type CronJobPatch = Partial<
 > & {
   displayName?: string | null;
   labels?: Record<string, string> | null;
+  notifyOnResult?: boolean | null;
   pacing?: CronPacing | null;
   activeHours?: CronActiveHours | null;
   idleOnly?: boolean | null;

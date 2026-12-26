@@ -1,0 +1,14 @@
+{
+  "branch": "feat/automation-result-notifications",
+  "carriedSince": "2026-12-26",
+  "pr": null,
+  "runner": "repo",
+  "subject": "notify me when an automation has a result",
+  "featureOrFix": "an automation carries an optional notifyOnResult flag that cron.add, cron.update, cron.get, full and compact cron.list rows, the automations tool and openclaw cron --notify and --no-notify set and return, stored inside job_json only when true and never counted as an executable edit; a successful run of an opted-in automation whose result has a non-empty first line raises one automation-result attention notification titled by the automation's description, else display name, else name, with the first line as its Detailed body, opening the run on the Automations page or the continued session at that run, tagged per job; empty, silent, heartbeat and no_change results and automations that did not opt in raise none, failed runs keep scheduled-task-failed, and the category is on by default and chosen per account default, browser, paired device and chat app account on Web Push, native push, local attention notices and chat apps",
+  "tests": [
+    "src/gateway/notification-intent.automation-result.test.ts",
+    "src/gateway/server-methods/cron.notify-on-result.test.ts",
+    "src/cli/cron-cli/notify-on-result.test.ts",
+    "ui/src/pages/config/chat-app-notifications-state.test.ts"
+  ]
+}

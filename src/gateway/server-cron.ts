@@ -52,6 +52,7 @@ import {
 } from "./cron-exit-watchers.js";
 import { captureCronJobTurnTarget } from "./cron-job-turn-target.js";
 import { createCronStreamWatchers, resolveStreamStopReason } from "./cron-stream-watchers.js";
+import { automationResultNotificationFacts } from "./notification-intent.js";
 import {
   createScheduledGatewayRunner,
   fenceScheduledGatewayContextResolver,
@@ -561,8 +562,12 @@ export function buildGatewayCronService(params: {
         evt.sessionKey;
       const scopedAgentId = jobSnapshot?.owner?.agentId ?? jobSnapshot?.agentId;
       const payload = toCronBroadcastEvent(evt);
+      // The broadcast leaves the result out; its notification reads the full event here.
+      const automationResult =
+        evt.action === "finished" ? automationResultNotificationFacts(evt, jobSnapshot) : undefined;
       params.broadcast("cron", payload, {
         dropIfSlow: true,
+        ...(automationResult ? { notificationAutomationResult: automationResult } : {}),
         ...(scopedSessionKey
           ? {
               sessionKeys: [scopedSessionKey],
