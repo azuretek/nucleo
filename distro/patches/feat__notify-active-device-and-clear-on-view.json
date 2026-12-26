@@ -14,6 +14,7 @@
     "src/gateway/notification-delivery-preferences.round-trip.test.ts",
     "ui/src/app/service-worker-withdraw.test.ts",
     "ui/src/app/local-attention-withdraw.test.ts",
-    "ui/src/pages/config/notification-delivery-state.test.ts"
+    "ui/src/pages/config/notification-delivery-state.test.ts",
+    "ui/src/e2e/notification-delivery.e2e.test.ts"
   ]
 }
