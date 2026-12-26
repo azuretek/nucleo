@@ -17,7 +17,6 @@ import {
   prepareWebPushNotificationSender,
   type BoundWebPushSubscription,
   type WebPushSendResult,
-  type WebPushWithdrawal,
 } from "../infra/push-web.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
 import {
@@ -28,7 +27,7 @@ import {
 } from "../shared/attention-rules.js";
 import { readUserProfileAliasRevision } from "../state/user-profile-events.js";
 import { deviceAttention } from "./attention-presence.js";
-import { noteAttentionDelivered, takePendingWebPushWithdrawals } from "./attention-withdraw.js";
+import { carryAttentionWithdrawals, noteAttentionDelivered } from "./attention-withdraw.js";
 import { resolveControlUiWebPushUrl } from "./control-ui-shared.js";
 import {
   currentNotificationRecipientProfileId,
@@ -164,16 +163,23 @@ export function createWebPushNotificationDestination(
             startedAtMs,
           });
         }
+        void noteAttentionDelivered(
+          results.flatMap((result) => {
+            const delivered = result.ok ? delivering.get(result.subscriptionId) : undefined;
+            return delivered
+              ? [
+                  {
+                    profileId: delivered.profileId,
+                    deviceId: delivered.subscription.deviceId,
+                    transport: "web" as const,
+                    thread: attentionThread(intent),
+                    tag: intent.tag,
+                  },
+                ]
+              : [];
+          }),
+        );
         for (const result of results) {
-          const delivered = result.ok ? delivering.get(result.subscriptionId) : undefined;
-          if (delivered) {
-            noteAttentionDelivered({
-              profileId: delivered.profileId,
-              thread: attentionThread(intent),
-              tag: intent.tag,
-              subscription: delivered.subscription,
-            });
-          }
           const outcome = result.ok ? "sent" : "failed";
           const reason = result.ok ? undefined : "push-error";
           decide(outcome, reason);
@@ -249,7 +255,9 @@ export function createWebPushNotificationDestination(
         const inUseGate = await preparingInUseGate;
         const publish = async (summary?: { value: string | undefined }) => {
           stage = "sender";
-          const sender = await limitPreparation(prepareWebPushNotificationSender);
+          const sender = carryAttentionWithdrawals(
+            await limitPreparation(prepareWebPushNotificationSender),
+          );
           stage = "authority";
           const preparedIcon =
             intent.category === "human-mentioned"
@@ -378,7 +386,6 @@ export function createWebPushNotificationDestination(
                       body: string;
                       icon?: string;
                       url: string;
-                      withdraw: WebPushWithdrawal[];
                       subscriptions: BoundWebPushSubscription[];
                     }
                   >();
@@ -401,14 +408,12 @@ export function createWebPushNotificationDestination(
                     const body = copy.body;
                     const icon = preferences.detailLevel === "private" ? undefined : agentIcon;
                     const url = resolveControlUiWebPushUrl(cfg, path, viaOpenClawId);
-                    const withdraw = takePendingWebPushWithdrawals(subscription.subscriptionId);
-                    const key = JSON.stringify({ title, body, icon, url, withdraw });
+                    const key = JSON.stringify({ title, body, icon, url });
                     const group = groups.get(key) ?? {
                       title,
                       body,
                       icon,
                       url,
-                      withdraw,
                       subscriptions: [],
                     };
                     group.subscriptions.push(subscription);
@@ -429,7 +434,6 @@ export function createWebPushNotificationDestination(
                           url: group.url,
                           thread: attentionThread(intent),
                           interruption: attentionInterruption(intent.category),
-                          ...(group.withdraw.length > 0 ? { withdraw: group.withdraw } : {}),
                         },
                         deliveryOptions: {
                           TTL: EVENT_PUSH_TTL_SECONDS,

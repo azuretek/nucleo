@@ -1,6 +1,7 @@
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
 import {
   ErrorCodes,
+  validateAttentionWithdrawalsSinceParams,
   validatePushNativeRegisterParams,
   validatePushNativeUnregisterParams,
   validatePushPresenceSetParams,
@@ -58,8 +59,11 @@ import {
 } from "../../state/user-preferences.js";
 import { prepareUserProfileCatalog } from "../../state/user-profile-list.js";
 import { recordAttentionPresence } from "../attention-presence.js";
-import { ATTENTION_WITHDRAW_EVENT, withdrawViewedThread } from "../attention-withdraw.js";
-import { clearViewedSessionNotices } from "../native-attention-clear.js";
+import {
+  ATTENTION_WITHDRAW_EVENT,
+  readAttentionWithdrawalsSince,
+  withdrawViewedThread,
+} from "../attention-withdraw.js";
 import { prepareDeviceTokenBindingLookup } from "../openclaw-id/device-token-binding.js";
 import { isNamedOperatorRoleEnforcementEnabled } from "../operator-role-enforcement.js";
 import { resolveNodePushTransport } from "./node-push-transport.js";
@@ -530,11 +534,6 @@ export const pushHandlers = {
       recordAttentionPresence(client, params);
       respond(true, { visible: params.visible }, undefined);
       if (params.visible && params.sessionKey) {
-        void clearViewedSessionNotices({
-          viewer: client,
-          sessionKey: params.sessionKey,
-          getRuntimeConfig: context.getRuntimeConfig,
-        });
         void withdrawViewedThread({
           viewer: client,
           sessionKey: params.sessionKey,
@@ -548,8 +547,27 @@ export const pushHandlers = {
           },
           broadcast: (connIds, payload) =>
             context.broadcastToConnIds(ATTENTION_WITHDRAW_EVENT, payload, connIds),
+          getRuntimeConfig: context.getRuntimeConfig,
         });
       }
+    },
+  ),
+
+  "attention.withdrawals.since": defineValidatedGatewayHandler(
+    "attention.withdrawals.since",
+    validateAttentionWithdrawalsSinceParams,
+    async ({ params, respond, client }) => {
+      if (!client) {
+        respondError(respond, ErrorCodes.INVALID_REQUEST, "withdrawals need a connection");
+        return;
+      }
+      await respondUnavailableOnThrow(respond, async () => {
+        respond(
+          true,
+          await readAttentionWithdrawalsSince({ client, cursor: params.cursor }),
+          undefined,
+        );
+      });
     },
   ),
 

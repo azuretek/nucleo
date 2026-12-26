@@ -25,6 +25,10 @@ import type { ShellNavigationCapability } from "./app-shell-navigation.ts";
 import { clearAttentionBanners, showAttentionBanner } from "./attention-banner.ts";
 import { ATTENTION_PRESENCE_METHOD, startAttentionPresence } from "./attention-presence.ts";
 import { subscribeShownAttentionSession } from "./attention-view.ts";
+import {
+  ATTENTION_WITHDRAWALS_METHOD,
+  startAttentionWithdrawalSync,
+} from "./attention-withdrawals.ts";
 import type { ApplicationContext } from "./context.ts";
 import {
   ATTENTION_NOTIFY_EVENT,
@@ -106,6 +110,7 @@ export class ShellGatewayOwner {
    * notifies this device, shows as an in-app banner or stays quiet.
    */
   private attentionPresence: { client: GatewayBrowserClient; stop: () => void } | null = null;
+  private attentionWithdrawals: { client: GatewayBrowserClient; stop: () => void } | null = null;
   /** Closes a session's delivered notifications once this page shows it. */
   private readonly stopViewedAttentionThreads: () => void;
   private agentRosterRefreshTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
@@ -542,6 +547,7 @@ export class ShellGatewayOwner {
       void this.ensureRuntimeConfig(snapshot, context?.runtimeConfig);
     }
     this.synchronizeAttentionPresence(snapshot);
+    this.synchronizeAttentionWithdrawals(snapshot);
     if (previousPhase !== "connected" && snapshot.phase === "connected") {
       i18n.retryPendingLocale();
       // A native shell registers this device's push once per connection; the Gateway keeps one.
@@ -573,6 +579,30 @@ export class ShellGatewayOwner {
           stop: startAttentionPresence(client, {
             resolveSessionKey: (sessionKey) =>
               resolveSessionKey(sessionKey, this.host.context?.gateway.snapshot.hello),
+          }),
+        }
+      : null;
+  }
+
+  private synchronizeAttentionWithdrawals(
+    snapshot: ApplicationContext["gateway"]["snapshot"],
+  ): void {
+    const client =
+      typeof document !== "undefined" &&
+      snapshot.phase === "connected" &&
+      snapshot.client &&
+      isGatewayMethodAdvertised(snapshot, ATTENTION_WITHDRAWALS_METHOD) === true
+        ? snapshot.client
+        : null;
+    if (this.attentionWithdrawals?.client === client) {
+      return;
+    }
+    this.attentionWithdrawals?.stop();
+    this.attentionWithdrawals = client
+      ? {
+          client,
+          stop: startAttentionWithdrawalSync(client, {
+            gatewayUrl: this.host.context?.gateway.connection.gatewayUrl ?? "",
           }),
         }
       : null;
@@ -814,6 +844,8 @@ export class ShellGatewayOwner {
     this.previousGatewayPhase = null;
     this.attentionPresence?.stop();
     this.attentionPresence = null;
+    this.attentionWithdrawals?.stop();
+    this.attentionWithdrawals = null;
     if (this.agentRosterRefreshTimer !== null) {
       globalThis.clearTimeout(this.agentRosterRefreshTimer);
       this.agentRosterRefreshTimer = null;

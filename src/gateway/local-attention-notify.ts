@@ -78,6 +78,7 @@ export type AttentionNotifyPayload = {
   thread: string;
   /** `time-sensitive` for approvals and questions, which block work. */
   interruption: AttentionInterruption;
+  at: number;
 };
 
 export type LocalAttentionDestination = NotificationDestination & {
@@ -342,6 +343,7 @@ export function createLocalAttentionDestination(params: {
     const current = new Set(listCandidates(intent));
     const thread = attentionThread(intent);
     const interruption = attentionInterruption(intent.category);
+    const at = Date.now();
     const groups = new Map<string, { payload: AttentionNotifyPayload; clients: GatewayClient[] }>();
     for (const { client, preferences, sessionLabel } of recipients) {
       if (!current.has(client) || !client.connId) {
@@ -365,6 +367,7 @@ export function createLocalAttentionDestination(params: {
         ...(intent.sessionKeys.length === 1 ? { sessionKey: intent.sessionKeys[0] } : {}),
         thread,
         interruption,
+        at,
       };
       const key = JSON.stringify(payload);
       const group = groups.get(key) ?? { payload, clients: [] };
@@ -373,14 +376,22 @@ export function createLocalAttentionDestination(params: {
     }
     const profileOf = new Map(recipients.map(({ client, profileId }) => [client, profileId]));
     let reached = 0;
+    const delivered: Parameters<typeof noteAttentionDelivered>[0][number][] = [];
     for (const { payload, clients } of groups.values()) {
       params.send(new Set(clients.map((client) => client.connId ?? "")), payload);
       for (const client of clients) {
         decide(client, "sent");
-        noteAttentionDelivered({ profileId: profileOf.get(client), thread, tag: intent.tag });
+        delivered.push({
+          profileId: profileOf.get(client),
+          deviceId: client.connect.device?.id,
+          transport: "local",
+          thread,
+          tag: intent.tag,
+        });
       }
       reached += clients.length;
     }
+    void noteAttentionDelivered(delivered);
     finish();
     return reached;
   };

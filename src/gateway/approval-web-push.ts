@@ -24,7 +24,7 @@ import {
 } from "../shared/attention-rules.js";
 import { getOrCreatePromise } from "../shared/lazy-promise.js";
 import { deviceAttention } from "./attention-presence.js";
-import { noteAttentionDelivered } from "./attention-withdraw.js";
+import { carryAttentionWithdrawals, noteAttentionDelivered } from "./attention-withdraw.js";
 import { resolveControlUiWebPushUrl } from "./control-ui-shared.js";
 import { readNotificationSessionLabel } from "./event-web-push.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
@@ -156,7 +156,9 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
   if (!(await hasBoundWebPushSubscriptions())) {
     return null;
   }
-  const sendWebPushNotifications = await prepareWebPushNotificationSender();
+  const sendWebPushNotifications = carryAttentionWithdrawals(
+    await prepareWebPushNotificationSender(),
+  );
   const source = isRecord(params.record.request) ? params.record.request : undefined;
   const agentId = normalizeOptionalString(source?.agentId);
   const sessionKey = normalizeOptionalString(source?.sessionKey);
@@ -333,17 +335,22 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
   }
   const results = groupedResults.flat();
   finish(results);
-  for (const result of results) {
-    const reached = result.ok ? delivering.get(result.subscriptionId) : undefined;
-    if (reached) {
-      noteAttentionDelivered({
-        profileId: reached.profileId,
-        thread: attentionThread(intent),
-        tag: intent.tag,
-        subscription: reached.subscription,
-      });
-    }
-  }
+  void noteAttentionDelivered(
+    results.flatMap((result) => {
+      const reached = result.ok ? delivering.get(result.subscriptionId) : undefined;
+      return reached
+        ? [
+            {
+              profileId: reached.profileId,
+              deviceId: reached.subscription.deviceId,
+              transport: "web" as const,
+              thread: attentionThread(intent),
+              tag: intent.tag,
+            },
+          ]
+        : [];
+    }),
+  );
   const definitelyRejectedSubscriptionIds = results
     .filter((result) => !result.ok && result.statusCode !== undefined)
     .map((result) => result.subscriptionId);

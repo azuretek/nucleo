@@ -5,6 +5,12 @@ import { NOTIFICATION_DELIVERY_PREFERENCES_KEY } from "../infra/notification-del
 import type { BoundWebPushSubscription } from "../infra/push-web.js";
 import type { GatewayClient } from "./server-methods/client-types.js";
 
+const memory = await vi.hoisted(async () =>
+  (await import("./attention-withdraw-state.test-support.js")).createMemoryAttentionWithdrawState(),
+);
+// mock-isolation: delivery records and withdrawals live in memory, not the state database.
+vi.mock("./attention-withdraw-state.js", () => memory.module);
+
 const mocks = vi.hoisted(() => ({
   pairing: vi.fn(),
   profiles: vi.fn(),
@@ -99,8 +105,7 @@ vi.mock("./session-sharing.js", async (importOriginal) => ({
 const { createWebPushNotificationDestination } = await import("./event-web-push.js");
 const { createNotificationDelivery } = await import("./notification-delivery.js");
 const { captureNotificationRunFacts } = await import("./notification-run-facts.js");
-const { resetAttentionWithdrawalsForTest, withdrawViewedThread } =
-  await import("./attention-withdraw.js");
+const { withdrawViewedThread } = await import("./attention-withdraw.js");
 let authorityCompleted = createDeferred();
 
 const PROFILE = "member-1";
@@ -183,7 +188,7 @@ async function finishWith(clients: GatewayClient[], runId = "run-1") {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  resetAttentionWithdrawalsForTest();
+  memory.reset();
   authorityCompleted = createDeferred();
   const subscriptions = [subscription("desk"), subscription("phone")];
   mocks.subscriptions.mockReturnValue(subscriptions);
@@ -244,64 +249,51 @@ describe("Web Push to only the device in use", () => {
     );
   });
 
-  it("withdraws a delivered push once its session is viewed on another device", async () => {
-    deliveryPreference({ clearWhenViewed: "every-device" });
-    await finishWith([]);
-    mocks.send.mockClear();
-    const withdrawSend = vi.fn(async ({ subscriptions: targets }) =>
-      targets.map((entry: BoundWebPushSubscription) => ({
-        ok: true,
-        subscriptionId: entry.subscriptionId,
-      })),
-    );
-    const desk = page("desk", { visible: true, sessionKey: SESSION });
-    await withdrawViewedThread({
-      viewer: desk,
-      sessionKey: SESSION,
-      listClients: () => [desk],
-      broadcast: () => {},
-      prepareSender: async () => withdrawSend,
-    });
-    expect(withdrawSend).toHaveBeenCalledWith(
-      expect.objectContaining({
-        subscriptions: [expect.objectContaining({ deviceId: "phone" })],
-        payload: { type: "withdraw", thread: SESSION, tags: ["openclaw-agent-finished-run-1"] },
-      }),
-    );
-  });
+  it.each([
+    ["Chrome", "https://fcm.googleapis.com/send/phone"],
+    ["Firefox", "https://updates.push.services.mozilla.com/wpush/v2/phone"],
+    ["Safari", "https://web.push.apple.com/phone"],
+  ])(
+    "sends %s no silent push and carries the withdrawal on its next notification",
+    async (_browser, endpoint) => {
+      deliveryPreference({ clearWhenViewed: "every-device" });
+      mocks.subscriptions.mockReturnValue([
+        subscription("desk"),
+        { ...subscription("phone"), endpoint },
+      ]);
+      await finishWith([]);
+      await memory.settled();
+      mocks.send.mockClear();
+      const desk = page("desk", { visible: true, sessionKey: SESSION });
+      await expect(
+        withdrawViewedThread({
+          viewer: desk,
+          sessionKey: SESSION,
+          listClients: () => [desk],
+          broadcast: () => {},
+          getRuntimeConfig: () => ({}),
+        }),
+      ).resolves.toEqual({ pages: 1, phones: 0, logged: 1 });
+      expect(mocks.send).not.toHaveBeenCalled();
 
-  it("carries a withdrawal for Apple's push service on that browser's next notification", async () => {
-    deliveryPreference({ clearWhenViewed: "every-device" });
-    mocks.subscriptions.mockReturnValue([
-      subscription("desk"),
-      { ...subscription("phone"), endpoint: "https://web.push.apple.com/phone" },
-    ]);
-    await finishWith([]);
-    const desk = page("desk", { visible: true, sessionKey: SESSION });
-    const silent = vi.fn(async () => []);
-    await expect(
-      withdrawViewedThread({
-        viewer: desk,
-        sessionKey: SESSION,
-        listClients: () => [desk],
-        broadcast: () => {},
-        prepareSender: async () => silent,
-      }),
-    ).resolves.toEqual({ pages: 1, pushed: 0, deferred: 1 });
-    expect(silent).not.toHaveBeenCalled();
-
-    mocks.send.mockClear();
-    mocks.info.mockClear();
-    authorityCompleted = createDeferred();
-    await finishWith([], "run-2");
-    const payloadFor = (deviceId: string) =>
-      mocks.send.mock.calls.find(([call]) =>
-        call.subscriptions.some((entry: BoundWebPushSubscription) => entry.deviceId === deviceId),
-      )?.[0].payload;
-    expect(payloadFor("phone")).toMatchObject({
-      tag: "openclaw-agent-finished-run-2",
-      withdraw: [{ thread: SESSION, tags: ["openclaw-agent-finished-run-1"] }],
-    });
-    expect(payloadFor("desk")).not.toHaveProperty("withdraw");
-  });
+      mocks.info.mockClear();
+      authorityCompleted = createDeferred();
+      await finishWith([], "run-2");
+      const payloadFor = (deviceId: string) =>
+        mocks.send.mock.calls.find(([call]) =>
+          call.subscriptions.some((entry: BoundWebPushSubscription) => entry.deviceId === deviceId),
+        )?.[0].payload;
+      expect(payloadFor("phone")).toMatchObject({
+        tag: "openclaw-agent-finished-run-2",
+        at: expect.any(Number),
+        withdraw: [
+          { thread: SESSION, tags: ["openclaw-agent-finished-run-1"], at: expect.any(Number) },
+        ],
+      });
+      expect(payloadFor("desk")).not.toHaveProperty("withdraw");
+      for (const [call] of mocks.send.mock.calls) {
+        expect(call.payload.title).toBeTruthy();
+      }
+    },
+  );
 });

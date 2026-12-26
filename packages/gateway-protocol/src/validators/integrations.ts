@@ -2,6 +2,7 @@ import * as Checks from "../compiled/protocol.generated/validators-integrations.
 import { createProtocolValidator } from "../protocol-validator.js";
 import * as S from "../schema-modules.js";
 import type {
+  AttentionWithdrawalsSinceParams,
   PushNativeRegisterParams,
   PushNativeUnregisterParams,
   PushPresenceSetParams,
@@ -59,6 +60,11 @@ export const validatePushPresenceSetParams = createProtocolValidator<PushPresenc
   S.PushPresenceSetParamsSchema,
   Checks.isPushPresenceSetParams,
 );
+export const validateAttentionWithdrawalsSinceParams =
+  createProtocolValidator<AttentionWithdrawalsSinceParams>(
+    S.AttentionWithdrawalsSinceParamsSchema,
+    Checks.isAttentionWithdrawalsSinceParams,
+  );
 export const validateTalkModeParams = createProtocolValidator(
   S.TalkModeParamsSchema,
   Checks.isTalkModeParams,

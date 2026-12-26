@@ -57,6 +57,13 @@ self.addEventListener("message", (event) => {
       foregroundSettledAt = Date.now();
     }
   }
+  if (
+    event.data?.type === "openclaw-attention-withdrawals" &&
+    event.source?.type === "window" &&
+    Array.isArray(event.data.withdrawals)
+  ) {
+    event.waitUntil(closeWithdrawnNotifications(event.data.withdrawals));
+  }
   if (event.data?.type === "sw-version-probe") {
     event.ports[0]?.postMessage({ type: "sw-updated", version: CACHE_VERSION });
     if (OFFLINE_BOOT) {
@@ -642,11 +649,6 @@ self.addEventListener("push", (event) => {
     data = { title: "OpenClaw", body: event.data.text() };
   }
 
-  if (data?.type === "withdraw") {
-    event.waitUntil(closeWithdrawnNotifications([data]));
-    return;
-  }
-
   const options = {
     body: data.body || "",
     icon:
@@ -665,15 +667,40 @@ self.addEventListener("push", (event) => {
       url: data.url || self.registration.scope,
       explicitUrl: Boolean(data.url),
       ...(typeof data.thread === "string" && data.thread ? { thread: data.thread } : {}),
+      ...(Number.isSafeInteger(data.at) ? { at: data.at } : {}),
     },
   };
 
   event.waitUntil(
     closeWithdrawnNotifications(Array.isArray(data.withdraw) ? data.withdraw : [])
       .then(() => replaceAttentionThread(options))
-      .then(() => self.registration.showNotification(data.title || "OpenClaw", options)),
+      .then(() => self.registration.showNotification(data.title || "OpenClaw", options))
+      .then(() => askPagesForWithdrawals()),
   );
 });
+
+// Any push is a moment to catch up: an open page asks the Gateway what was withdrawn meanwhile.
+async function askPagesForWithdrawals() {
+  try {
+    for (const client of await self.clients.matchAll({ type: "window" })) {
+      client.postMessage({ type: "openclaw-attention-sync" }, []);
+    }
+  } catch {
+    // A page that missed this asks again when it comes to the front.
+  }
+}
+
+// A withdrawal closes what was shown at or before it: a later alert in the same thread is new.
+function isWithdrawn(shown, entry) {
+  const matches =
+    shown.data?.thread === entry.thread ||
+    (Array.isArray(entry.tags) && entry.tags.includes(shown.tag));
+  const shownAt = shown.data?.at;
+  return (
+    matches &&
+    (!Number.isSafeInteger(entry.at) || !Number.isSafeInteger(shownAt) || shownAt <= entry.at)
+  );
+}
 
 async function closeWithdrawnNotifications(withdrawals) {
   const valid = withdrawals.filter(
@@ -684,13 +711,7 @@ async function closeWithdrawnNotifications(withdrawals) {
   }
   try {
     for (const shown of await self.registration.getNotifications()) {
-      if (
-        valid.some(
-          (entry) =>
-            shown.data?.thread === entry.thread ||
-            (Array.isArray(entry.tags) && entry.tags.includes(shown.tag)),
-        )
-      ) {
+      if (valid.some((entry) => isWithdrawn(shown, entry))) {
         shown.close();
       }
     }

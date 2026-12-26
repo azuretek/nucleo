@@ -1,97 +1,96 @@
 import { normalizeOptionalString } from "@openclaw/normalization-core";
 import { formatErrorMessage } from "@openclaw/normalization-core/error-coercion";
+import type { OpenClawConfig } from "../config/types.openclaw.js";
 import {
   NOTIFICATION_DELIVERY_PREFERENCES_KEY,
   normalizeNotificationDeliveryPreferences,
 } from "../infra/notification-delivery-preferences.js";
-import {
-  prepareWebPushNotificationSender,
-  type BoundWebPushSubscription,
-  type WebPushWithdrawal,
+import type { NativePushRelayFetch } from "../infra/push-native.js";
+import type {
+  BoundWebPushSubscription,
+  WebPushNotificationSender,
+  WebPushWithdrawal,
 } from "../infra/push-web.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
 import { getUserPreferenceValues } from "../state/user-preferences.js";
 import { prepareUserProfileCatalog } from "../state/user-profile-list.js";
-import { recordNotificationDecision } from "./notification-decision-telemetry.js";
+import {
+  mayHoldAttentionThread,
+  persistAttentionDeliveries,
+  persistAttentionWithdrawal,
+  readPersistedWithdrawalsSince,
+  readRecentPersistedWithdrawals,
+} from "./attention-withdraw-state.js";
+import type { AttentionSinceResult, AttentionTransport } from "./attention-withdraw-store.js";
+import { sendNativeClearNotices } from "./native-attention-clear.js";
 import type { GatewayClient } from "./server-methods/client-types.js";
 
 export const ATTENTION_WITHDRAW_EVENT = "attention.withdraw";
-const WITHDRAW_CATEGORY = "withdraw";
-const WITHDRAW_TTL_SECONDS = 5 * 60;
-const THREADS_PER_PROFILE = 64;
-const PENDING_PER_SUBSCRIPTION = 16;
-const log = createSubsystemLogger("gateway/web-push");
+const CARRIED_BYTES = 1_200;
+const log = createSubsystemLogger("gateway/notifications");
 
-type DeliveredThread = {
-  tags: Set<string>;
-  subscriptions: Map<string, BoundWebPushSubscription>;
-};
-
-const delivered = new Map<string, Map<string, DeliveredThread>>();
-const pending = new Map<string, Map<string, Set<string>>>();
-
-function touch<T>(entries: Map<string, T>, key: string, create: () => T, limit: number): T {
-  const entry = entries.get(key) ?? create();
-  entries.delete(key);
-  entries.set(key, entry);
-  for (const oldest of entries.keys()) {
-    if (entries.size <= limit) {
-      break;
-    }
-    entries.delete(oldest);
+async function readCanonicalProfiles(
+  references: Iterable<string>,
+): Promise<Map<string, string | undefined>> {
+  const ids = [...new Set(references)];
+  const resolved = new Map<string, string | undefined>();
+  if (ids.length === 0) {
+    return resolved;
   }
-  return entry;
+  const catalog = await prepareUserProfileCatalog();
+  try {
+    for (const id of ids) {
+      try {
+        resolved.set(id, catalog.readCurrentIdentity(id)?.profileId);
+      } catch {
+        resolved.set(id, undefined);
+      }
+    }
+  } finally {
+    catalog.release();
+  }
+  return resolved;
 }
 
-export function noteAttentionDelivered(params: {
-  profileId: string | null | undefined;
-  thread: string;
-  tag: string;
-  subscription?: BoundWebPushSubscription;
-}): void {
-  if (!params.profileId) {
+async function personsOf(references: ReadonlyArray<string | null | undefined>): Promise<string[]> {
+  const ids = references.map((reference) => normalizeOptionalString(reference ?? undefined));
+  const canonical = await readCanonicalProfiles(ids.filter((id): id is string => Boolean(id)));
+  return ids.map((id) => (id ? (canonical.get(id) ?? id) : ""));
+}
+
+async function personOf(reference: string | null | undefined): Promise<string> {
+  return (await personsOf([reference]))[0] ?? "";
+}
+
+export async function noteAttentionDelivered(
+  deliveries: ReadonlyArray<{
+    profileId: string | null | undefined;
+    deviceId: string | null | undefined;
+    transport: AttentionTransport;
+    thread: string;
+    tag: string;
+  }>,
+): Promise<void> {
+  const reached = deliveries.flatMap((delivery) => {
+    const device = normalizeOptionalString(delivery.deviceId ?? undefined);
+    return device ? [{ ...delivery, device }] : [];
+  });
+  if (reached.length === 0) {
     return;
   }
-  const threads = delivered.get(params.profileId) ?? new Map<string, DeliveredThread>();
-  delivered.set(params.profileId, threads);
-  const entry = touch(
-    threads,
-    params.thread,
-    () => ({ tags: new Set<string>(), subscriptions: new Map() }),
-    THREADS_PER_PROFILE,
-  );
-  entry.tags.add(params.tag);
-  if (params.subscription) {
-    entry.subscriptions.set(params.subscription.subscriptionId, params.subscription);
-  }
-}
-
-export function takePendingWebPushWithdrawals(subscriptionId: string): WebPushWithdrawal[] {
-  const threads = pending.get(subscriptionId);
-  pending.delete(subscriptionId);
-  return [...(threads ?? [])].map(([thread, tags]) => ({ thread, tags: [...tags] }));
-}
-
-export function resetAttentionWithdrawalsForTest(): void {
-  delivered.clear();
-  pending.clear();
-}
-
-function waitsForNextNotification(endpoint: string): boolean {
   try {
-    const host = new URL(endpoint).hostname;
-    return host === "push.apple.com" || host.endsWith(".push.apple.com");
-  } catch {
-    return true;
-  }
-}
-
-function deferWithdrawal(subscriptionId: string, withdrawal: WebPushWithdrawal): void {
-  const threads = pending.get(subscriptionId) ?? new Map<string, Set<string>>();
-  pending.set(subscriptionId, threads);
-  const tags = touch(threads, withdrawal.thread, () => new Set<string>(), PENDING_PER_SUBSCRIPTION);
-  for (const tag of withdrawal.tags) {
-    tags.add(tag);
+    const persons = await personsOf(reached.map((delivery) => delivery.profileId));
+    await persistAttentionDeliveries(
+      reached.map((delivery, index) => ({
+        person: persons[index] ?? "",
+        device: delivery.device,
+        transport: delivery.transport,
+        thread: delivery.thread,
+        tag: delivery.tag,
+      })),
+    );
+  } catch (error) {
+    log.warn("attention delivery could not be recorded", { error: formatErrorMessage(error) });
   }
 }
 
@@ -101,120 +100,144 @@ export async function withdrawViewedThread(params: {
   listClients: () => Iterable<
     Pick<GatewayClient, "connId" | "invalidated" | "connect" | "authenticatedUserProfile">
   >;
-  broadcast: (connIds: ReadonlySet<string>, payload: WebPushWithdrawal) => void;
-  prepareSender?: () => ReturnType<typeof prepareWebPushNotificationSender>;
-}): Promise<{ pages: number; pushed: number; deferred: number }> {
-  const none = { pages: 0, pushed: 0, deferred: 0 };
+  broadcast: (connIds: ReadonlySet<string>, payload: WebPushWithdrawal & { at: number }) => void;
+  getRuntimeConfig: () => OpenClawConfig;
+  baseDir?: string;
+  fetchImpl?: NativePushRelayFetch;
+}): Promise<{ pages: number; phones: number; logged: number }> {
+  const none = { pages: 0, phones: 0, logged: 0 };
   const thread = params.sessionKey;
-  const reference = normalizeOptionalString(params.viewer.authenticatedUserProfile?.profileId);
-  if (!reference || ![...delivered.values()].some((threads) => threads.has(thread))) {
-    return none;
-  }
-  const startedAtMs = Date.now();
   try {
-    const catalog = await prepareUserProfileCatalog();
-    const canonical = (id: string) => {
-      try {
-        return catalog.readCurrentIdentity(id)?.profileId;
-      } catch {
-        return undefined;
-      }
-    };
-    let profileId: string | undefined;
-    const connIds = new Set<string>();
-    try {
-      profileId = canonical(reference);
-      for (const client of profileId ? params.listClients() : []) {
-        const id = normalizeOptionalString(client.authenticatedUserProfile?.profileId);
-        if (
-          client.connId &&
-          !client.invalidated &&
-          client.connect.device?.id &&
-          id &&
-          canonical(id) === profileId
-        ) {
-          connIds.add(client.connId);
-        }
-      }
-    } finally {
-      catalog.release();
-    }
-    if (!profileId || !delivered.get(profileId)?.has(thread)) {
+    if (!(await mayHoldAttentionThread(thread))) {
       return none;
     }
+    const person = await personOf(params.viewer.authenticatedUserProfile?.profileId);
     const { values } = await getUserPreferenceValues(
-      [profileId],
+      person ? [person] : [],
       NOTIFICATION_DELIVERY_PREFERENCES_KEY,
     );
-    if (
-      normalizeNotificationDeliveryPreferences(values.get(profileId)).clearWhenViewed !==
-      "every-device"
-    ) {
-      return none;
-    }
-    const entry = delivered.get(profileId)?.get(thread);
-    if (!entry) {
-      return none;
-    }
-    delivered.get(profileId)?.delete(thread);
-    const withdrawal = { thread, tags: [...entry.tags] };
-    if (connIds.size > 0) {
-      params.broadcast(connIds, withdrawal);
-    }
-    const viewerDevice = normalizeOptionalString(params.viewer.connect.device?.id);
-    const now: BoundWebPushSubscription[] = [];
-    let deferred = 0;
-    for (const subscription of entry.subscriptions.values()) {
-      if (subscription.deviceId === viewerDevice) {
-        continue;
-      }
-      if (waitsForNextNotification(subscription.endpoint)) {
-        deferWithdrawal(subscription.subscriptionId, withdrawal);
-        deferred += 1;
-        log.info("web push decision", {
-          category: WITHDRAW_CATEGORY,
-          decision: "skipped",
-          reason: "next-notification",
-        });
-        recordNotificationDecision({
-          transport: "web",
-          category: WITHDRAW_CATEGORY,
-          outcome: "skipped",
-          reason: "next-notification",
-          startedAtMs,
-        });
-      } else {
-        now.push(subscription);
-      }
-    }
-    let pushed = 0;
-    if (now.length > 0) {
-      const sender = await (params.prepareSender ?? prepareWebPushNotificationSender)();
-      const results = await sender({
-        subscriptions: now,
-        payload: { type: "withdraw", ...withdrawal },
-        deliveryOptions: { TTL: WITHDRAW_TTL_SECONDS, urgency: "normal" },
+    const at = Date.now();
+    const result = await persistAttentionWithdrawal({
+      person,
+      thread,
+      viewerDevice: normalizeOptionalString(params.viewer.connect.device?.id) ?? null,
+      includeBrowsers:
+        Boolean(person) &&
+        normalizeNotificationDeliveryPreferences(values.get(person)).clearWhenViewed ===
+          "every-device",
+      at,
+    });
+    const connIds = new Set<string>();
+    if (result.browsers) {
+      const clients = [...params.listClients()].flatMap((client) =>
+        client.connId && !client.invalidated && client.connect.device?.id
+          ? [{ connId: client.connId, profileId: client.authenticatedUserProfile?.profileId }]
+          : [],
+      );
+      const persons = await personsOf(clients.map((client) => client.profileId));
+      clients.forEach((client, index) => {
+        if (persons[index] === person) {
+          connIds.add(client.connId);
+        }
       });
-      for (const result of results) {
-        const outcome = result.ok ? "sent" : "failed";
-        pushed += result.ok ? 1 : 0;
-        log.info("web push decision", {
-          category: WITHDRAW_CATEGORY,
-          decision: outcome,
-          ...(result.ok ? {} : { reason: "push-error" }),
-        });
-        recordNotificationDecision({
-          transport: "web",
-          category: WITHDRAW_CATEGORY,
-          outcome,
-          ...(result.ok ? {} : { reason: "push-error" }),
-          startedAtMs,
-        });
+      if (connIds.size > 0) {
+        params.broadcast(connIds, { thread, tags: result.tags, at });
       }
     }
-    return { pages: connIds.size, pushed, deferred };
+    const phones = await sendNativeClearNotices({
+      deviceIds: result.nativeDevices,
+      thread,
+      getRuntimeConfig: params.getRuntimeConfig,
+      ...(params.baseDir ? { baseDir: params.baseDir } : {}),
+      ...(params.fetchImpl ? { fetchImpl: params.fetchImpl } : {}),
+    });
+    return { pages: connIds.size, phones, logged: result.logged };
   } catch (error) {
     log.warn("attention withdraw could not complete", { error: formatErrorMessage(error) });
     return none;
   }
+}
+
+export async function readAttentionWithdrawalsSince(params: {
+  client: Pick<GatewayClient, "connect" | "authenticatedUserProfile">;
+  cursor: string | undefined;
+}): Promise<{
+  withdrawals: AttentionSinceResult["withdrawals"];
+  cursor: string;
+  complete: boolean;
+}> {
+  const device = normalizeOptionalString(params.client.connect.device?.id);
+  const parsed = /^\d{1,15}$/u.test(params.cursor ?? "") ? Number(params.cursor) : null;
+  if (!device) {
+    return { withdrawals: [], cursor: String(parsed ?? 0), complete: true };
+  }
+  const result = await readPersistedWithdrawalsSince({
+    person: await personOf(params.client.authenticatedUserProfile?.profileId),
+    device,
+    cursor: parsed,
+    now: Date.now(),
+  });
+  return { ...result, cursor: String(result.cursor) };
+}
+
+function fitCarried(withdrawals: WebPushWithdrawal[]): WebPushWithdrawal[] {
+  const kept = [...withdrawals];
+  while (kept.length > 0 && JSON.stringify(kept).length > CARRIED_BYTES) {
+    kept.shift();
+  }
+  return kept;
+}
+
+export function carryAttentionWithdrawals(
+  send: WebPushNotificationSender,
+): WebPushNotificationSender {
+  return async (params) => {
+    const at = Date.now();
+    const bound = params.subscriptions.filter(
+      (subscription): subscription is BoundWebPushSubscription =>
+        "deviceId" in subscription && typeof subscription.deviceId === "string",
+    );
+    let carried = new Map<string, WebPushWithdrawal[]>();
+    try {
+      const persons = await personsOf(bound.map((subscription) => subscription.userProfileId));
+      const recent = await readRecentPersistedWithdrawals(
+        bound.map((subscription, index) => ({
+          person: persons[index] ?? "",
+          device: subscription.deviceId,
+        })),
+        at,
+      );
+      carried = new Map(
+        bound.map((subscription, index) => [
+          subscription.subscriptionId,
+          fitCarried(recent[index] ?? []),
+        ]),
+      );
+    } catch (error) {
+      log.warn("attention withdrawals could not be read for a push", {
+        error: formatErrorMessage(error),
+      });
+    }
+    const groups = new Map<
+      string,
+      { withdraw: WebPushWithdrawal[]; subscriptions: (typeof params.subscriptions)[number][] }
+    >();
+    for (const subscription of params.subscriptions) {
+      const withdraw = carried.get(subscription.subscriptionId) ?? [];
+      const key = JSON.stringify(withdraw);
+      const group = groups.get(key) ?? { withdraw, subscriptions: [] };
+      group.subscriptions.push(subscription);
+      groups.set(key, group);
+    }
+    const results = await Promise.all(
+      [...groups.values()].map(({ withdraw, subscriptions }) =>
+        send({
+          ...params,
+          subscriptions,
+          payload: { ...params.payload, at, ...(withdraw.length > 0 ? { withdraw } : {}) },
+        }),
+      ),
+    );
+    return results.flat();
+  };
 }

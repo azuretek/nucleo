@@ -80,6 +80,7 @@ export type NativePushNotice = {
   thread?: string;
   /** `time-sensitive` for approvals and questions, which block work; `active` otherwise. */
   interruption?: NativePushInterruption;
+  at?: number;
 };
 
 /**
@@ -133,6 +134,7 @@ export function nativePushNotice(params: Omit<NativePushNotice, "v">): NativePus
     ...(params.sessionKey ? { sessionKey: params.sessionKey } : {}),
     ...(params.thread ? { thread: params.thread } : {}),
     ...(params.interruption ? { interruption: params.interruption } : {}),
+    ...(params.at !== undefined ? { at: params.at } : {}),
   };
 }
 

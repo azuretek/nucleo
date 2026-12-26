@@ -72,6 +72,10 @@ const loaders = {
     ),
   mentions: () =>
     import("../gateway/mention-inbox.worker.js").then((m) => m.mentionWorkerOperations),
+  attentionWithdraw: () =>
+    import("../gateway/attention-withdraw-store.worker.js").then(
+      (m) => m.attentionWithdrawWorkerOperations,
+    ),
   config: () =>
     import("../config/config-journal-snapshot.worker.js").then((m) => m.configSnapshotOperations),
   diagnostic: () =>

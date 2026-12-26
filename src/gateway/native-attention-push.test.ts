@@ -21,15 +21,17 @@ import { flushLogger, resetLogger, setLoggerOverride } from "../logging/logger.j
 import { ATTENTION_RULE_CASES } from "../shared/attention-rules.test-fixtures.js";
 import { resolveAssistantIdentity } from "./assistant-identity.js";
 import { ATTENTION_PRESENCE_FRESH_MS, type AttentionPresenceReport } from "./attention-presence.js";
+import { withdrawViewedThread } from "./attention-withdraw.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
-import {
-  clearViewedSessionNotices,
-  readNativeDeliveredThreads,
-  resetNativeDeliveredThreadsForTest,
-} from "./native-attention-clear.js";
 import { createNativeAttentionPushDestination } from "./native-attention-push.js";
 import { resolveEventNotificationIntent, type NotificationIntent } from "./notification-intent.js";
 import type { GatewayClient } from "./server-methods/client-types.js";
+
+const memory = await vi.hoisted(async () =>
+  (await import("./attention-withdraw-state.test-support.js")).createMemoryAttentionWithdrawState(),
+);
+// mock-isolation: delivery records and withdrawals live in memory, not the state database.
+vi.mock("./attention-withdraw-state.js", () => memory.module);
 
 const mocks = vi.hoisted(() => ({
   preferences: new Map<string, Map<string, unknown>>(),
@@ -346,6 +348,7 @@ describe("native attention push", () => {
       sessionKey: SESSION,
       thread: SESSION,
       interruption: "active",
+      at: expect.any(Number),
     });
   });
 
@@ -710,6 +713,7 @@ describe("native attention push", () => {
       sessionKey: SESSION,
       thread: SESSION,
       interruption: "time-sensitive",
+      at: expect.any(Number),
     });
   });
 
@@ -800,7 +804,7 @@ describe("native attention push", () => {
 });
 
 describe("native attention push, per session", () => {
-  beforeEach(() => resetNativeDeliveredThreadsForTest());
+  beforeEach(() => memory.reset());
 
   // The shared cases, with the alert about this file's session: a page that shows the case's own
   // session shows SESSION, and one that shows another shows a different session.
@@ -869,7 +873,7 @@ describe("native attention push, per session", () => {
     const { calls, destination } = setup();
     await deliver(destination, finished());
     expect(calls).toHaveLength(3);
-    expect(readNativeDeliveredThreads("phone")).toEqual([SESSION]);
+    await memory.settled();
 
     const viewer = {
       ...openClient("desk"),
@@ -880,15 +884,19 @@ describe("native attention push, per session", () => {
       clears.push({ url, body: JSON.parse(init.body as string) as Record<string, unknown> });
       return new Response("{}", { status: 200 });
     });
-    const clear = () =>
-      clearViewedSessionNotices({
-        viewer,
-        sessionKey: SESSION,
-        getRuntimeConfig: () =>
-          ({ gateway: { push: { native: { relayUrl: RELAY } } } }) as OpenClawConfig,
-        baseDir: stateDir,
-        fetchImpl,
-      });
+    const clear = async () =>
+      (
+        await withdrawViewedThread({
+          viewer,
+          sessionKey: SESSION,
+          listClients: () => [],
+          broadcast: () => {},
+          getRuntimeConfig: () =>
+            ({ gateway: { push: { native: { relayUrl: RELAY } } } }) as OpenClawConfig,
+          baseDir: stateDir,
+          fetchImpl,
+        })
+      ).phones;
     await expect(clear()).resolves.toBe(1);
     // Only the viewer's own phone that accepts clears is sent one; the other person's is not.
     expect(clears.map(({ body }) => body.token)).toEqual(["token-phone"]);
@@ -904,7 +912,9 @@ describe("native attention push, per session", () => {
         meta: expect.objectContaining({ decision: "skipped", reason: "clear-unsupported" }),
       }),
     );
-    expect(readNativeDeliveredThreads("other")).toEqual([SESSION]);
+    expect(
+      memory.people.get("profile-bo")?.deliveries.map(({ device, thread }) => [device, thread]),
+    ).toEqual([["other", SESSION]]);
     // A page that stays on the session repeats its report; the clear went out once.
     await expect(clear()).resolves.toBe(0);
     expect(clears).toHaveLength(1);

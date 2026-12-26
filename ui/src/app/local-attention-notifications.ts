@@ -35,7 +35,10 @@ export type AttentionNotifyPayload = {
   thread?: string;
   /** `time-sensitive` for approvals and questions, which block work. */
   interruption?: "time-sensitive" | "active";
+  at?: number;
 };
+
+export type AttentionWithdrawal = { thread: string; tags: string[]; at: number };
 
 /**
  * The hook a native shell exposes so a click can raise its window: `window.focus()` alone does
@@ -69,6 +72,7 @@ export function readAttentionNotifyPayload(value: unknown): AttentionNotifyPaylo
   const sessionKey = text("sessionKey");
   const thread = text("thread");
   const interruption = text("interruption");
+  const at = record.at;
   return {
     category: text("category") ?? "",
     title,
@@ -78,6 +82,7 @@ export function readAttentionNotifyPayload(value: unknown): AttentionNotifyPaylo
     ...(sessionKey ? { sessionKey } : {}),
     ...(thread ? { thread } : {}),
     ...(interruption === "time-sensitive" || interruption === "active" ? { interruption } : {}),
+    ...(typeof at === "number" && Number.isSafeInteger(at) ? { at } : {}),
   };
 }
 
@@ -185,6 +190,7 @@ export function installAttentionBannerPresenter(presenter: AttentionBannerPresen
 
 /** This page's own system notifications, by thread, so a thread is replaced and cleared whole. */
 const shownByThread = new Map<string, Set<Notification>>();
+const shownAt = new WeakMap<Notification, number>();
 
 function threadOf(payload: AttentionNotifyPayload): string {
   return payload.thread ?? payload.sessionKey ?? payload.category;
@@ -206,6 +212,9 @@ function showSystemNotification(
     requireInteraction: payload.interruption === "time-sensitive",
   });
   shownByThread.set(thread, new Set([notification]));
+  if (payload.at !== undefined) {
+    shownAt.set(notification, payload.at);
+  }
   listen(notification, "click", () => {
     notification.close();
     open(payload);
@@ -250,10 +259,7 @@ export async function handleAttentionNotifyEvent(
  * Closes every notification of a session's thread, because the session is now viewed: this
  * page's banners and system notifications, and the service worker's Web Push ones.
  */
-export async function clearAttentionThread(
-  thread: string,
-  tags: readonly string[] = [],
-): Promise<void> {
+export async function clearAttentionThread(thread: string): Promise<void> {
   bannerPresenter?.clear(thread);
   for (const [shownThread, notifications] of shownByThread) {
     if (!areUiSessionKeysEquivalent(shownThread, thread)) {
@@ -268,16 +274,12 @@ export async function clearAttentionThread(
     const registration = await navigator.serviceWorker?.getRegistration();
     for (const shown of (await registration?.getNotifications()) ?? []) {
       const data: unknown = shown.data;
-      const shownThread =
+      if (
         typeof data === "object" &&
         data !== null &&
         "thread" in data &&
-        typeof data.thread === "string"
-          ? data.thread
-          : undefined;
-      if (
-        (shownThread !== undefined && areUiSessionKeysEquivalent(shownThread, thread)) ||
-        tags.includes(shown.tag)
+        typeof data.thread === "string" &&
+        areUiSessionKeysEquivalent(data.thread, thread)
       ) {
         shown.close();
       }
@@ -287,19 +289,64 @@ export async function clearAttentionThread(
   }
 }
 
-export async function handleAttentionWithdrawEvent(value: unknown): Promise<void> {
+export function readAttentionWithdrawal(value: unknown): AttentionWithdrawal | null {
   if (typeof value !== "object" || value === null) {
-    return;
+    return null;
   }
   const record = value as Record<string, unknown>;
   const thread = typeof record.thread === "string" ? record.thread : "";
-  if (!thread) {
-    return;
+  if (!thread || typeof record.at !== "number" || !Number.isSafeInteger(record.at)) {
+    return null;
   }
   const tags = Array.isArray(record.tags)
     ? record.tags.filter((tag): tag is string => typeof tag === "string")
     : [];
-  await clearAttentionThread(thread, tags);
+  return { thread, tags, at: record.at };
+}
+
+/**
+ * Closes what each withdrawal names and was shown at or before it: this page's banners and system
+ * notifications here, and the service worker's Web Push ones, which the service worker closes.
+ */
+export async function applyAttentionWithdrawals(
+  withdrawals: readonly AttentionWithdrawal[],
+): Promise<void> {
+  if (withdrawals.length === 0) {
+    return;
+  }
+  for (const withdrawal of withdrawals) {
+    bannerPresenter?.clear(withdrawal.thread);
+    for (const [shownThread, notifications] of shownByThread) {
+      for (const notification of notifications) {
+        const named =
+          areUiSessionKeysEquivalent(shownThread, withdrawal.thread) ||
+          withdrawal.tags.includes(notification.tag);
+        if (named && (shownAt.get(notification) ?? 0) <= withdrawal.at) {
+          notification.close();
+          notifications.delete(notification);
+        }
+      }
+      if (notifications.size === 0) {
+        shownByThread.delete(shownThread);
+      }
+    }
+  }
+  try {
+    const registration = await navigator.serviceWorker?.getRegistration();
+    registration?.active?.postMessage({
+      type: "openclaw-attention-withdrawals",
+      withdrawals,
+    });
+  } catch {
+    // A page without a service worker has nothing more to close.
+  }
+}
+
+export async function handleAttentionWithdrawEvent(value: unknown): Promise<void> {
+  const withdrawal = readAttentionWithdrawal(value);
+  if (withdrawal) {
+    await applyAttentionWithdrawals([withdrawal]);
+  }
 }
 
 /**

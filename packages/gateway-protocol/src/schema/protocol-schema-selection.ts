@@ -32,6 +32,8 @@ type SchemaExportName = Extract<keyof typeof schemaSources, `${string}Schema`>;
 const EXCLUDED_SCHEMA_EXPORTS = [
   "AgentOwnershipSchema",
   "ApprovalChannelReviewerSchema",
+  "AttentionWithdrawalsSinceParamsSchema",
+  "AttentionWithdrawalsSinceResultSchema",
   "BoardChatDockSchema",
   "BoardCronActionParamsSchema",
   "BoardLegacyEventParamsSchema",

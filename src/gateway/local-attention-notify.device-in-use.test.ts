@@ -4,10 +4,16 @@ import { NOTIFICATION_DELIVERY_PREFERENCES_KEY } from "../infra/notification-del
 import { WEB_PUSH_USER_PREFERENCES_KEY } from "../infra/push-web-preferences.js";
 import { resolveAssistantIdentity } from "./assistant-identity.js";
 import type { AttentionPresenceReport } from "./attention-presence.js";
-import { resetAttentionWithdrawalsForTest, withdrawViewedThread } from "./attention-withdraw.js";
+import { withdrawViewedThread } from "./attention-withdraw.js";
 import { createLocalAttentionDestination } from "./local-attention-notify.js";
 import { resolveEventNotificationIntent, type NotificationIntent } from "./notification-intent.js";
 import type { GatewayClient } from "./server-methods/client-types.js";
+
+const memory = await vi.hoisted(async () =>
+  (await import("./attention-withdraw-state.test-support.js")).createMemoryAttentionWithdrawState(),
+);
+// mock-isolation: delivery records and withdrawals live in memory, not the state database.
+vi.mock("./attention-withdraw-state.js", () => memory.module);
 
 const mocks = vi.hoisted(() => ({
   preferences: new Map<string, Map<string, unknown>>(),
@@ -143,7 +149,7 @@ beforeEach(() => {
   mocks.logs.length = 0;
   mocks.preferences.clear();
   mocks.sessions.clear();
-  resetAttentionWithdrawalsForTest();
+  memory.reset();
   mocks.sessions.set(SESSION, {
     target: {
       agentId: "research",
@@ -202,6 +208,7 @@ describe("desktop notices to only the device in use", () => {
     const desk = deskWindow();
     const phone = page("phone", { visible: false, sessionKey: null });
     await deliverTo([desk, phone]);
+    await memory.settled();
     const broadcasts: string[][] = [];
     await withdrawViewedThread({
       viewer: phone,
@@ -209,6 +216,7 @@ describe("desktop notices to only the device in use", () => {
       listClients: () => [desk, phone],
       broadcast: (connIds) =>
         broadcasts.push([...connIds].toSorted((left, right) => left.localeCompare(right))),
+      getRuntimeConfig: () => ({}),
     });
     expect(broadcasts).toEqual([["conn-desk", "conn-phone"]]);
   });
