@@ -6,6 +6,10 @@ import { gatewayPresentationScope } from "../../app/gateway-presentation-scope.t
 import { hasOperatorReadAccess, readGatewayOperatorAccess } from "../../app/operator-access.ts";
 import { createScopedCronInventory } from "../../components/app-sidebar-automations.tsx";
 import {
+  actOnAutomation,
+  type AutomationRowAction,
+} from "../../components/automation-row-actions.ts";
+import {
   AutomationRowMenu,
   type AutomationMenuPoint,
 } from "../../components/automation-row-menu.tsx";
@@ -14,6 +18,7 @@ import { InlineAlert } from "../../components/solid/inline-alert.tsx";
 import { PanelEmptyState } from "../../components/solid/panel-empty-state.tsx";
 import { registerActivityEnglish } from "../../i18n/locales/en-activity.ts";
 import { registerCronEnglish } from "../../i18n/locales/en-cron.ts";
+import { automationAttention } from "../../lib/cron/automation-attention.ts";
 import { automationListGroup } from "../../lib/cron/automation-groups.ts";
 import { automationTitle } from "../../lib/cron/automation-title.ts";
 import { patchCronJobDefinition } from "../../lib/cron/job-definition.ts";
@@ -27,6 +32,8 @@ import { projectGateway } from "../../lib/reactive/application.ts";
 import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
 import { projectOwner } from "../../lib/reactive/projection.ts";
 import { showToast } from "../../lib/toast.ts";
+import { automationAttentionStatus } from "./automation-attention-copy.ts";
+import { fixAutomationWithAgent } from "./automation-fix.ts";
 import {
   groupWatching,
   watchingGroups,
@@ -69,8 +76,13 @@ function WatchingRow(props: {
   onOpen: () => void;
   onToggle: () => void;
   onMenu: (anchor: HTMLElement) => void;
+  onFix: () => void;
+  onAction: (action: AutomationRowAction) => void;
 }) {
   const title = createMemo(() => automationTitle(props.job));
+  const attention = createMemo(() =>
+    props.group === "attention" ? automationAttention(props.job) : null,
+  );
   const last = createMemo(() => watchingLastResult(props.job));
   const cadence = () =>
     props.job.enabled && props.job.schedule
@@ -93,6 +105,13 @@ function WatchingRow(props: {
         <span class="activity-watching__title">{title().title}</span>
         <Show when={title().name}>
           {(name) => <span class="activity-watching__name">{name()}</span>}
+        </Show>
+        <Show when={attention()}>
+          {(state) => (
+            <span class="activity-watching__status">
+              {automationAttentionStatus(props.job, state())}
+            </span>
+          )}
         </Show>
       </a>
       <span class="activity-watching__next">
@@ -140,6 +159,49 @@ function WatchingRow(props: {
           <Icon name="moreHorizontal" />
         </button>
       </span>
+      <Show when={attention()}>
+        <span
+          class="activity-watching__fix"
+          role="group"
+          aria-label={t("cron.actions.moreJob", { name: props.job.displayName ?? props.job.name })}
+        >
+          <button type="button" class="btn btn--sm primary" onClick={() => props.onFix()}>
+            <Icon name="wandSparkles" />
+            {t("cron.actions.fixWithAgent")}
+          </button>
+          <Show when={props.canWrite}>
+            <button
+              type="button"
+              class="btn btn--sm"
+              disabled={props.toggling}
+              onClick={() => props.onAction("run")}
+            >
+              {t("cron.actions.runAgain")}
+            </button>
+            <Show when={!props.job.enabled}>
+              <button
+                type="button"
+                class="btn btn--sm"
+                disabled={props.toggling}
+                onClick={() => props.onAction("toggle")}
+              >
+                {t("cron.actions.turnBackOn")}
+              </button>
+            </Show>
+            <button type="button" class="btn btn--sm" onClick={() => props.onAction("edit")}>
+              {t("cron.detail.edit")}
+            </button>
+            <button
+              type="button"
+              class="btn btn--sm danger"
+              disabled={props.toggling}
+              onClick={() => props.onAction("remove")}
+            >
+              {t("cron.actions.remove")}
+            </button>
+          </Show>
+        </span>
+      </Show>
     </li>
   );
 }
@@ -169,6 +231,30 @@ export function Watching(props: { basePath: string; navigate: ApplicationContext
       }
       return next;
     });
+  const currentJob = (id: string) => inventory().jobs.find((item) => item.id === id);
+  async function act(job: CronCompactJob, action: AutomationRowAction) {
+    if (action === "edit") {
+      openCron(`?job=${encodeURIComponent(job.id)}&tab=settings`);
+      return;
+    }
+    if (toggling().has(job.id)) {
+      return;
+    }
+    const scope = gatewayPresentationScope(app.gateway);
+    setBusy(job.id, true);
+    try {
+      const acted = await actOnAutomation(app, job.id, action, {
+        currentJob: () => currentJob(job.id),
+        navigate: openCron,
+        onRemoved: () => undefined,
+      });
+      if (!acted && scope === gatewayPresentationScope(app.gateway)) {
+        showToast({ severity: "error", message: t("activity.attention.unavailable") });
+      }
+    } finally {
+      setBusy(job.id, false);
+    }
+  }
   async function toggle(job: CronCompactJob) {
     const client = app.gateway.snapshot.client;
     if (!client || toggling().has(job.id)) {
@@ -273,6 +359,8 @@ export function Watching(props: { basePath: string; navigate: ApplicationContext
                           menuOpen={menu()?.id === job().id}
                           onOpen={() => openCron(`?job=${encodeURIComponent(job().id)}`)}
                           onToggle={() => void toggle(job())}
+                          onFix={() => void fixAutomationWithAgent(app, job())}
+                          onAction={(action) => void act(job(), action)}
                           onMenu={(anchor) => {
                             const rect = anchor.getBoundingClientRect();
                             setMenu((current) =>
@@ -305,8 +393,13 @@ export function Watching(props: { basePath: string; navigate: ApplicationContext
                       attention.read().isAutomationResultRead(jobId, atMs),
                     ) === "results"
                   }
-                  currentJob={() => inventory().jobs.find((item) => item.id === point.id)}
+                  currentJob={() => currentJob(point.id)}
                   navigate={openCron}
+                  onFixWithAgent={
+                    automationAttention(listed())
+                      ? () => void fixAutomationWithAgent(app, listed())
+                      : undefined
+                  }
                   onRemoved={() => undefined}
                   onClose={() => setMenu((current) => (current === point ? null : current))}
                 />

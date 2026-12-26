@@ -1,6 +1,7 @@
 import type { CronCompactJob } from "../../api/types.ts";
 import { hasMissedCronDelivery } from "../../lib/cron-status.ts";
-import { automationListGroup } from "../../lib/cron/automation-groups.ts";
+import { automationAttention } from "../../lib/cron/automation-attention.ts";
+import { automationGroup } from "../../lib/cron/automation-groups.ts";
 import { automationTitle } from "../../lib/cron/automation-title.ts";
 
 export const watchingGroups = ["attention", "active", "paused"] as const;
@@ -16,9 +17,10 @@ export function groupWatching(
   jobs: readonly CronCompactJob[],
 ): Record<WatchingGroup, CronCompactJob[]> {
   const groups: Record<WatchingGroup, CronCompactJob[]> = { attention: [], active: [], paused: [] };
+  const nowMs = Date.now();
   for (const job of jobs) {
-    const group = automationListGroup(job, () => true);
-    if (group !== "history" && group !== "results") {
+    const group = automationAttention(job, nowMs) ? "attention" : automationGroup(job);
+    if (group !== "history") {
       groups[group].push(job);
     }
   }

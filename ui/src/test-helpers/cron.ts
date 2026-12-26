@@ -73,6 +73,8 @@ export function compactCronJobFixture(job: CronJob): CronCompactJob {
     lastDeliveryStatus: job.state.lastDeliveryStatus,
     lastDeliveryError: job.state.lastDeliveryError,
     deliverySuppressionReason: job.state.deliverySuppressionReason,
+    ...(job.labels ? { labels: job.labels } : {}),
+    lastFailureNotificationDeliveryStatus: job.state.lastFailureNotificationDeliveryStatus,
   };
 }
 

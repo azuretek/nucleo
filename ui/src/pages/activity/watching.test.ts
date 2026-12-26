@@ -83,6 +83,48 @@ it("groups automations as Needs attention, Active and Paused", () => {
   });
 });
 
+it("keeps one-time automations whose time passed without a successful run in Needs attention", () => {
+  const due = new Date(Date.now() - 14 * 86_400_000).toISOString();
+  const once = (overrides: Partial<CronCompactJob>) =>
+    job({
+      enabled: false,
+      nextRunAtMs: null,
+      scheduleKind: "at",
+      schedule: { kind: "at", at: due },
+      ...overrides,
+    });
+  const failedAndOff = once({
+    id: "tidy",
+    name: "tidy",
+    lastRunStatus: "error",
+    lastRunError: "command exited with code 1",
+    lastDeliveryStatus: "not-delivered",
+    lastFailureNotificationDeliveryStatus: "not-requested",
+  });
+  const failedAndEnded = once({
+    id: "ended",
+    name: "ended",
+    lastRunStatus: "error",
+    oneShotEnded: true,
+  });
+  const neverRan = once({ id: "missed", name: "missed", lastRunAtMs: null, lastRunStatus: null });
+  const succeeded = once({ id: "done", name: "done", oneShotEnded: true });
+  const upcoming = once({
+    id: "later",
+    name: "later",
+    enabled: true,
+    lastRunAtMs: null,
+    lastRunStatus: null,
+    schedule: { kind: "at", at: new Date(Date.now() + 86_400_000).toISOString() },
+    nextRunAtMs: Date.now() + 86_400_000,
+  });
+  expect(groupWatching([succeeded, failedAndOff, neverRan, failedAndEnded, upcoming])).toEqual({
+    attention: [failedAndEnded, neverRan, failedAndOff],
+    active: [upcoming],
+    paused: [],
+  });
+});
+
 it("orders each group by the row title", () => {
   const zebra = job({ id: "z", name: "a-job", description: "Zebra crossing" });
   const apple = job({ id: "a", name: "z-job", description: "Apple prices" });
