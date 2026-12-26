@@ -287,7 +287,7 @@ suite.define(() => {
   );
 
   it.each(widths)(
-    "opens Watching rows from anywhere and reaches pause, resume and the menu at $width px",
+    "opens Watching rows from anywhere and reaches pause, turn back on and the menu at $width px",
     ({ options }) =>
       suite.withPage(options, async ({ page }) => {
         const touch = options.viewport.width < 600;
@@ -318,7 +318,7 @@ suite.define(() => {
             .poll(updates)
             .toEqual([expect.objectContaining({ id: "price-drops", patch: { enabled: false } })]);
           await press(more("listings", "Listings"), touch);
-          await press(menu.getByRole("menuitem", { name: "Enable" }), touch);
+          await press(menu.getByRole("menuitem", { name: "Turn back on" }), touch);
         } else {
           await press(
             row("price-drops").getByRole("button", { name: "Pause", exact: true }),
@@ -327,7 +327,10 @@ suite.define(() => {
           await expect
             .poll(updates)
             .toEqual([expect.objectContaining({ id: "price-drops", patch: { enabled: false } })]);
-          await press(row("listings").getByRole("button", { name: "Resume", exact: true }), touch);
+          await press(
+            row("listings").getByRole("button", { name: "Turn back on", exact: true }),
+            touch,
+          );
         }
         await expect
           .poll(async () => (await updates())[1])
