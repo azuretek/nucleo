@@ -111,6 +111,38 @@ it("lists an automation in the Needs attention group that opens the automation",
   ]);
 });
 
+it("lists a one-time automation that failed and turned itself off, with the state its status line reads", () => {
+  const failed = job({
+    id: "job-tidy",
+    description: "Tidy the downloads folder once",
+    enabled: false,
+    scheduleKind: "at",
+    schedule: { kind: "at", at: new Date(at - 86_400_000).toISOString() },
+    lastRunStatus: "error",
+    lastRunError: "command exited with code 1",
+    lastDeliveryStatus: "not-delivered",
+    lastFailureNotificationDeliveryStatus: "not-requested",
+    oneShotEnded: true,
+  });
+  expect(composeNeedsYou(sources({ automations: [failed] }))).toEqual([
+    expect.objectContaining({
+      kind: "automationAttention",
+      title: "Tidy the downloads folder once",
+      detail: "command exited with code 1",
+      href: "/ui/automations?job=job-tidy",
+      automation: {
+        job: failed,
+        attention: {
+          reasons: ["failed"],
+          atMs: at - 60_000,
+          alert: "none",
+          summary: "command exited with code 1",
+        },
+      },
+    }),
+  ]);
+});
+
 it("lists an unread automation result until it is read", () => {
   const result = job({
     lastMeaningfulResult: { outcome: "done", summary: "4 items, 1 deadline", atMs: at },

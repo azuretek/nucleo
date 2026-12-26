@@ -355,7 +355,8 @@ suite.define(() => {
           .y;
 
         await header.focus();
-        for (let step = 0; step < 6; step += 1) {
+        const stops = await list.locator("a, button").count();
+        for (let step = 0; step < stops; step += 1) {
           await page.keyboard.press("Tab");
         }
         const last = needsYou.locator('[data-needs-you-kind="automationResult"] a');

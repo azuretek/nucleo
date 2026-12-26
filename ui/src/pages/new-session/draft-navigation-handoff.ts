@@ -3,8 +3,32 @@ import type { HumanMention } from "../../lib/chat/chat-types.ts";
 import { reviewPrivateComposerDraft } from "../chat/components/private-composer-recovery-dialog.tsx";
 import * as catalog from "./catalog-target.ts";
 import type { DraftSubmissionFlow } from "./draft-submission-flow.ts";
+import { newSessionSearch } from "./location.ts";
 
 const NEW_SESSION_DRAFT_PANE_ID = "new-session-draft";
+
+/** Opens a new chat with this agent whose composer holds the message, unsent. */
+export function openNewSessionWithDraft(
+  context: ApplicationContext,
+  agentId: string,
+  message: string,
+) {
+  const owner = context.gateway.snapshot.client;
+  if (!owner) {
+    return;
+  }
+  const search = newSessionSearch(agentId);
+  context.chatAttachmentHandoff.prepare({
+    reviewPrivateDraft: reviewPrivateComposerDraft,
+    owner,
+    paneId: NEW_SESSION_DRAFT_PANE_ID,
+    scopeKey: catalog.routeKeyFromSearch(search),
+    message,
+    attachments: [],
+    fallbacks: {},
+  });
+  context.navigate("new-session", { search });
+}
 
 export function retainDraft(
   context: ApplicationContext | undefined,
@@ -65,6 +89,8 @@ export function restoreDraft(
     });
     if (!ownedMessage && draft.newSessionDraft) {
       submission.draftPersistence.adoptHandoff(draft.newSessionDraft);
+    } else if (!ownedMessage && draft.message) {
+      submission.draftPersistence.noteUserMutation();
     }
   } else if (ownedMessage) {
     submission.restoreMessage(ownedMessage, ownedMentions);

@@ -89,7 +89,10 @@ const enCron = {
     },
     actions: {
       runNow: "Run now",
+      runAgain: "Run again",
       enable: "Enable",
+      turnBackOn: "Turn back on",
+      fixWithAgent: "Fix with agent",
       disable: "Disable",
       markRead: "Mark as read",
       pauseJob: "Pause: {name}",
