@@ -150,6 +150,26 @@ it.each([
 });
 
 it.each([
+  ["a paused automation", { enabled: false }, { kind: "none" }],
+  [
+    "an automation stopped by failures",
+    {
+      enabled: false,
+      autoDisabled: { reason: "consecutive-failures", atMs: at, consecutiveErrors: 3 },
+    },
+    { kind: "none" },
+  ],
+  ["a failing automation that is still on", {}, { kind: "scheduled", atMs: at + 3_600_000 }],
+] as const)(
+  "leaves the off state to the status line on a Needs attention row for %s",
+  (_case, overrides, expected) => {
+    expect(watchingNextCheck(job(overrides as Partial<CronCompactJob>), "attention")).toEqual(
+      expected,
+    );
+  },
+);
+
+it.each([
   [
     "a meaningful result",
     { lastMeaningfulResult: { outcome: "done", summary: "2 new listings", atMs: at - 30_000 } },

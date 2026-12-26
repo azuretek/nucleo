@@ -25,6 +25,8 @@ export function AutomationRowMenu(props: {
   onRemoved: () => void;
   navigate: (search: string) => void;
   onFixWithAgent?: () => void;
+  /** Label re-enabling "Turn back on", as every Activity control does. */
+  turnBackOn?: boolean;
 }) {
   const app = useApplication();
   const [state, publish] = createSignal<CronJobObservation>({ loading: true, writable: false });
@@ -56,7 +58,7 @@ export function AutomationRowMenu(props: {
         t(
           enabled
             ? "cron.actions.disable"
-            : fixing
+            : fixing || props.turnBackOn
               ? "cron.actions.turnBackOn"
               : "cron.actions.enable",
         ),

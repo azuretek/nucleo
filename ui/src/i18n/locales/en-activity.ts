@@ -96,7 +96,6 @@ const enActivity = {
         none: "Not run yet",
       },
       pause: "Pause",
-      resume: "Resume",
     },
     attention: {
       today: "today",

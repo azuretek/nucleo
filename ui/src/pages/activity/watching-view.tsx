@@ -56,8 +56,8 @@ const formatLaterDay = createMsFormatter({
   minute: "2-digit",
 });
 
-function nextCheckText(job: CronCompactJob): string {
-  const next = watchingNextCheck(job);
+function nextCheckText(job: CronCompactJob, group: WatchingGroup): string {
+  const next = watchingNextCheck(job, group);
   if (next.kind !== "scheduled") {
     return t(`activity.watching.next.${next.kind}`);
   }
@@ -115,7 +115,7 @@ function WatchingRow(props: {
         </Show>
       </a>
       <span class="activity-watching__next">
-        <span>{nextCheckText(props.job)}</span>
+        <span>{nextCheckText(props.job, props.group)}</span>
         <Show when={cadence()}>{(text) => <small>{text()}</small>}</Show>
       </span>
       <span class="activity-watching__last">
@@ -145,7 +145,7 @@ function WatchingRow(props: {
             disabled={props.toggling}
             onClick={() => props.onToggle()}
           >
-            {t(props.job.enabled ? "activity.watching.pause" : "activity.watching.resume")}
+            {t(props.job.enabled ? "activity.watching.pause" : "cron.actions.turnBackOn")}
           </button>
         </Show>
         <button
@@ -395,6 +395,7 @@ export function Watching(props: { basePath: string; navigate: ApplicationContext
                   }
                   currentJob={() => currentJob(point.id)}
                   navigate={openCron}
+                  turnBackOn
                   onFixWithAgent={
                     automationAttention(listed())
                       ? () => void fixAutomationWithAgent(app, listed())

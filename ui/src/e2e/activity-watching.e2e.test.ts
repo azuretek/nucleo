@@ -260,6 +260,12 @@ suite.define(() => {
         await page.goBack();
         await waitForControlUiRoute(page, { routeId: "activity", search: "?view=watching" });
 
+        await row(page, "listings")
+          .getByRole("button", { name: "More actions for listings", exact: true })
+          .click();
+        await showText(page.getByRole("menu"), "Turn back on");
+        await page.keyboard.press("Escape");
+
         await row(page, "price-drops").getByRole("button", { name: "Pause", exact: true }).click();
         await expect
           .poll(async () =>
@@ -268,7 +274,10 @@ suite.define(() => {
           .toEqual([
             { id: "price-drops", expectedConfigRevision: "prices-1", patch: { enabled: false } },
           ]);
-        await row(page, "listings").getByRole("button", { name: "Resume", exact: true }).click();
+        await expectCount(page.getByRole("button", { name: "Resume", exact: true })).toBe(0);
+        await row(page, "listings")
+          .getByRole("button", { name: "Turn back on", exact: true })
+          .click();
         await expect.poll(async () => (await gateway.getRequests("cron.update")).length).toBe(2);
         expect((await gateway.getRequests("cron.update"))[1]?.params).toEqual({
           id: "listings",
@@ -368,6 +377,15 @@ suite.define(() => {
         expect(
           await row(page, "missed-once").locator(".activity-watching__status").textContent(),
         ).toMatch(/^Was due on [A-Z][a-z]{2} \d{1,2} and never ran\.$/u);
+        for (const id of ["tidy-once", "missed-once"]) {
+          expect(await row(page, id).locator(".activity-watching__next").textContent()).toBe(
+            "No check scheduled",
+          );
+        }
+        await expectCount(failed.getByRole("button", { name: "Resume", exact: true })).toBe(0);
+        await expectCount(failed.getByRole("button", { name: "Turn back on", exact: true })).toBe(
+          1,
+        );
         const needsYou = page.locator(".activity-needs-you__row");
         expect(await needsYou.locator(".activity-needs-you__title").allTextContents()).toEqual([
           "Tidy the downloads folder once",
@@ -453,6 +471,9 @@ suite.define(() => {
         expect(await buttons.first().isVisible()).toBe(true);
         expect(await row(page, "price-drops").locator(".activity-watching__fix").count()).toBe(0);
         expect(await failed.locator(".activity-watching__status").isVisible()).toBe(true);
+        expect(await failed.locator(".activity-watching__next").textContent()).toBe(
+          "No check scheduled",
+        );
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
           390,
         );

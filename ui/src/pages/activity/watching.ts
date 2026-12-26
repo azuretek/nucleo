@@ -34,7 +34,12 @@ export function groupWatching(
   };
 }
 
-export function watchingNextCheck(job: CronCompactJob): WatchingNextCheck {
+/** A Needs attention row's status line already says the job is off, so its next check only says
+ * that none is scheduled rather than repeating Paused or Stopped beside it. */
+export function watchingNextCheck(job: CronCompactJob, group?: WatchingGroup): WatchingNextCheck {
+  if (group === "attention" && (job.autoDisabled || !job.enabled)) {
+    return { kind: "none" };
+  }
   if (job.autoDisabled) {
     return { kind: "stopped" };
   }
