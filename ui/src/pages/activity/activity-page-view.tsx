@@ -73,6 +73,7 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
   });
   const pending = () => !state().routeData || !state().routeLocation;
   const needsYou = projectOwner(needsYouSource(useApplication()), (source) => ({
+    automations: source.automations,
     jobs: new Map(source.automations.map((job) => [job.id, job])),
     waiting: source.waitingSessionKeys,
   }));
@@ -257,6 +258,7 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
                   connected={state().context.gateway.snapshot.phase === "connected"}
                   result={state().sessionActivity.result}
                   roster={pageProps.page.sessions.read().result?.sessions}
+                  automations={needsYou.read().automations}
                   read={state().sessionActivity.read}
                   loading={pending() || state().sessionActivity.incomplete}
                   incomplete={state().sessionActivity.incomplete}

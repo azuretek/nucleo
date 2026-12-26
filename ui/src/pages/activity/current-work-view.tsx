@@ -9,17 +9,26 @@ import {
   Loading,
   Show,
 } from "solid-js";
-import type { AgentsListResult, GatewaySessionRow, SessionsListResult } from "../../api/types.ts";
+import type {
+  AgentsListResult,
+  CronCompactJob,
+  GatewaySessionRow,
+  SessionsListResult,
+} from "../../api/types.ts";
+import { pathForRoute } from "../../app-route-paths.ts";
 import type { ApplicationContext } from "../../app/context.ts";
 import { progressCardHeadsUp } from "../../components/session-progress-card.ts";
 import { SettingsStatus } from "../../components/solid/settings-ui.tsx";
 import { registerActivityEnglish } from "../../i18n/locales/en-activity.ts";
 import { normalizeAgentLabel } from "../../lib/agents/display.ts";
+import { automationTitle } from "../../lib/cron/automation-title.ts";
+import { formatTimeAgo } from "../../lib/format.ts";
 import { canCallGatewayMethod } from "../../lib/gateway-methods.ts";
 import { handleNavigationClick } from "../../lib/navigation-click.ts";
 import { useOptionalApplication } from "../../lib/reactive/context.ts";
 import { projectProgressCard } from "../../lib/reactive/domain-keyed.ts";
 import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
+import { readVisibleTime } from "../../lib/reactive/visible-clock.ts";
 import { resolveSessionDisplayName } from "../../lib/session-display.ts";
 import { sessionProgressCardsForGateway } from "../../lib/session-progress-cards.ts";
 import {
@@ -27,7 +36,14 @@ import {
   resolveSessionPreferredFace,
   sessionNavigationTarget,
 } from "../../lib/sessions/route-navigation.ts";
-import { buildNowEntries, type NowChild, type NowEntry } from "./now.ts";
+import {
+  buildJustFinished,
+  buildNowEntries,
+  runningAutomations,
+  type JustFinished,
+  type NowChild,
+  type NowEntry,
+} from "./now.ts";
 
 registerEnglishCatalog(registerActivityEnglish);
 
@@ -42,6 +58,7 @@ type CurrentWorkProps = {
   result?: SessionsListResult;
   /** The session roster, for parents and background commands outside the active list. */
   roster?: readonly GatewaySessionRow[];
+  automations?: readonly CronCompactJob[];
   read?: { promise: Promise<void> };
   loading: boolean;
   incomplete: boolean;
@@ -68,6 +85,13 @@ function sessionTarget(
     row,
   });
   return { face, ...target };
+}
+
+type SessionTarget = NonNullable<ReturnType<typeof sessionTarget>>;
+
+function automationTarget(owner: CurrentWorkProps, jobId: string) {
+  const search = `?job=${encodeURIComponent(jobId)}`;
+  return { search, href: `${pathForRoute("cron", owner.basePath)}${search}` };
 }
 
 function stateStatus(state: NowEntry["state"]) {
@@ -99,11 +123,15 @@ function progressLine(entry: NowEntry): string | undefined {
   return undefined;
 }
 
-function NowChildLine(props: { owner: CurrentWorkProps; child: NowChild }) {
+function NowChildLine(props: {
+  owner: CurrentWorkProps;
+  child: NowChild;
+  parent: SessionTarget | null;
+}) {
   const subagent = () => (props.child.kind === "subagent" ? props.child.row : undefined);
   const target = createMemo(() => {
     const row = subagent();
-    return row ? sessionTarget(props.owner, row.key, row, row.agentId ?? undefined) : null;
+    return row ? sessionTarget(props.owner, row.key, row, row.agentId ?? undefined) : props.parent;
   });
   const ChildRow = dynamic(() => (target() ? "a" : "span"));
   const status = () =>
@@ -241,11 +269,106 @@ function CurrentSession(props: { owner: CurrentWorkProps; entry: NowEntry; agent
       <Show when={props.entry.children.length > 0}>
         <ul class="activity-current-work__children">
           <For each={props.entry.children}>
-            {(child) => <NowChildLine owner={props.owner} child={child} />}
+            {(child) => <NowChildLine owner={props.owner} child={child} parent={target()} />}
           </For>
         </ul>
       </Show>
     </div>
+  );
+}
+
+function NowLink(props: {
+  href: string;
+  onOpen: () => void;
+  data: Record<string, string>;
+  title: string;
+  detail: string;
+  status: { kind: "running" | "ok" | "danger"; label: string };
+}) {
+  return (
+    <div class="activity-current-work__entry">
+      <a
+        class="activity-current-work__row"
+        {...props.data}
+        href={props.href}
+        onClick={(event: MouseEvent) => handleNavigationClick(event, () => props.onOpen())}
+      >
+        <span class="activity-current-work__copy">
+          <span class="activity-current-work__title">{props.title}</span>
+          <span class="activity-current-work__agent">{props.detail}</span>
+        </span>
+        <SettingsStatus kind={props.status.kind} label={props.status.label} />
+      </a>
+    </div>
+  );
+}
+
+function RunningAutomation(props: { owner: CurrentWorkProps; job: CronCompactJob }) {
+  const target = createMemo(() => automationTarget(props.owner, props.job.id));
+  return (
+    <NowLink
+      href={target().href}
+      onOpen={() => props.owner.navigate("cron", { search: target().search })}
+      data={{ "data-now-automation": props.job.id, "data-now-state": "running" }}
+      title={automationTitle(props.job).title}
+      detail={t("activity.currentWork.automation")}
+      status={{ kind: "running", label: t("activity.status.running") }}
+    />
+  );
+}
+
+function FinishedItem(props: { owner: CurrentWorkProps; item: JustFinished; nowMs: number }) {
+  const target = createMemo(() => {
+    const item = props.item;
+    if (item.kind === "automation") {
+      const automation = automationTarget(props.owner, item.job.id);
+      return {
+        href: automation.href,
+        open: () => props.owner.navigate("cron", { search: automation.search }),
+      };
+    }
+    const session = sessionTarget(
+      props.owner,
+      item.row.key,
+      item.row,
+      item.row.agentId ?? undefined,
+    );
+    return session
+      ? {
+          href: session.href,
+          open: () => props.owner.navigate(session.face, session.options),
+        }
+      : null;
+  });
+  const title = () =>
+    props.item.kind === "automation"
+      ? automationTitle(props.item.job).title
+      : resolveSessionDisplayName(props.item.row.key, props.item.row);
+  const when = () => formatTimeAgo(Math.max(0, props.nowMs - props.item.atMs));
+  return (
+    <Show when={target()}>
+      {(link) => (
+        <NowLink
+          href={link().href}
+          onOpen={link().open}
+          data={{
+            "data-just-finished":
+              props.item.kind === "automation" ? props.item.job.id : props.item.row.key,
+          }}
+          title={title()}
+          detail={
+            props.item.kind === "automation"
+              ? t("activity.currentWork.automationFinished", { time: when() })
+              : t("activity.currentWork.finished", { time: when() })
+          }
+          status={
+            props.item.failed
+              ? { kind: "danger", label: t("activity.history.outcome.failed") }
+              : { kind: "ok", label: t("activity.status.done") }
+          }
+        />
+      )}
+    </Show>
   );
 }
 
@@ -265,10 +388,18 @@ export function renderCurrentWork(props: CurrentWorkProps) {
     return labels;
   });
   const entries = createMemo(() => buildNowEntries(props.result?.sessions ?? [], props.roster));
+  const automations = createMemo(() => runningAutomations(props.automations ?? []));
+  const working = () => entries().length > 0 || automations().length > 0;
+  const finishedAt = () => readVisibleTime(60_000);
+  const justFinished = createMemo(() =>
+    working() || !props.connected || !props.result || props.incomplete
+      ? []
+      : buildJustFinished(props.roster ?? [], props.automations ?? [], finishedAt()),
+  );
   const message = (error: boolean) =>
     error
       ? t("activity.currentWork.loadFailed")
-      : entries().length > 0
+      : working()
         ? null
         : !props.connected
           ? t("activity.currentWork.disconnected")
@@ -314,6 +445,9 @@ export function renderCurrentWork(props: CurrentWorkProps) {
               />
             )}
           </For>
+          <For each={automations()} keyed={(job) => job.id}>
+            {(job) => <RunningAutomation owner={props} job={job()} />}
+          </For>
           {props.result?.hasMore && entries().length > 0 ? (
             <div class="activity-current-work__feedback">
               {t("activity.currentWork.limit", {
@@ -323,6 +457,19 @@ export function renderCurrentWork(props: CurrentWorkProps) {
             </div>
           ) : undefined}
         </div>
+        <Show when={justFinished().length > 0}>
+          <section
+            class="activity-current-work__finished"
+            aria-label={t("activity.currentWork.justFinished")}
+          >
+            <h3 class="settings-section__heading">{t("activity.currentWork.justFinished")}</h3>
+            <div class="settings-group activity-current-work__rows">
+              <For each={justFinished()} keyed={(item) => item.identity}>
+                {(item) => <FinishedItem owner={props} item={item()} nowMs={finishedAt()} />}
+              </For>
+            </div>
+          </section>
+        </Show>
       </section>
     );
   }

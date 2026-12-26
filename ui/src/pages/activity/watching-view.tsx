@@ -93,7 +93,10 @@ function WatchingRow(props: {
     <li
       class={[
         "activity-watching__row",
-        { "activity-watching__row--paused": props.group === "paused" },
+        {
+          "activity-watching__row--paused": props.group === "paused",
+          "activity-watching__row--attention": attention() !== null,
+        },
       ]}
       data-automation-id={props.job.id}
     >

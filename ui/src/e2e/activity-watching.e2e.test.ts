@@ -244,18 +244,17 @@ suite.define(() => {
         const needsYou = await page.locator(".activity-needs-you__row").count();
         const entry = page.locator(".sidebar-online__overview a[href='/activity']");
         await showText(entry.locator(".nav-item__count"), String(needsYou));
-        const people = page.locator('.sidebar-rail [data-navigation-view="online"]');
-        await showText(people.locator(".sidebar-rail__count"), String(needsYou));
-        expect(await people.getAttribute("aria-label")).toBe(`People, ${needsYou} items need you`);
+        const rail = page.locator(".sidebar-rail [data-rail-activity]");
+        await showText(rail.locator(".sidebar-rail__count"), String(needsYou));
+        expect(await rail.getAttribute("aria-label")).toBe(`Activity, ${needsYou} items need you`);
         await expectCount(page.locator('[data-sidebar-entry="route:cron"]')).toBe(0);
         await capture(page, "desktop-1320-watching");
         await sidebarShot(page, "desktop-1320-sidebar-activity-count");
 
-        // With the People view closed, the rail's People button still carries the count.
+        // With the People view closed, the rail's Activity entry still carries the count.
         await page.locator('.sidebar-rail [data-navigation-view="sessions"]').click();
         await expectCount(page.locator(".sidebar-online__overview")).toBe(0);
-        expect(await people.getAttribute("aria-pressed")).toBe("false");
-        await showText(people.locator(".sidebar-rail__count"), String(needsYou));
+        await showText(rail.locator(".sidebar-rail__count"), String(needsYou));
         await railShot(page, "desktop-1320-rail-count");
         await page.goBack();
         await waitForControlUiRoute(page, { routeId: "activity", search: "?view=watching" });
@@ -345,7 +344,15 @@ suite.define(() => {
         expect(await prices.locator(".activity-watching__last").isVisible()).toBe(true);
         expect(await prices.locator(".activity-watching__next").isVisible()).toBe(true);
         expect(await prices.locator(".activity-watching__name").isVisible()).toBe(false);
-        expect(await prices.locator(".activity-watching__actions").isVisible()).toBe(false);
+        // Pause and Turn back on move into the row menu, which stays one tap away.
+        expect(await prices.getByRole("button", { name: "Pause", exact: true }).isVisible()).toBe(
+          false,
+        );
+        expect(
+          await prices
+            .getByRole("button", { name: "More actions for Price watch", exact: true })
+            .isVisible(),
+        ).toBe(true);
         const width = await page.evaluate(() => document.documentElement.scrollWidth);
         expect(width).toBeLessThanOrEqual(390);
         await capture(page, "phone-390-watching");
@@ -470,6 +477,11 @@ suite.define(() => {
         ]);
         expect(await buttons.first().isVisible()).toBe(true);
         expect(await row(page, "price-drops").locator(".activity-watching__fix").count()).toBe(0);
+        // The buttons take the place of the row menu; a row without attention keeps the menu.
+        expect(await failed.locator(".activity-watching__more").isVisible()).toBe(false);
+        expect(await row(page, "price-drops").locator(".activity-watching__more").isVisible()).toBe(
+          true,
+        );
         expect(await failed.locator(".activity-watching__status").isVisible()).toBe(true);
         expect(await failed.locator(".activity-watching__next").textContent()).toBe(
           "No check scheduled",
@@ -505,6 +517,20 @@ suite.define(() => {
           .poll(() => page.locator(".new-session-page__message").inputValue())
           .toContain("ID: tidy-once");
         await capture(page, "phone-390-fix-with-agent-composer");
+
+        // Fix with agent sits above the Needs you row's link, so it drafts a fix instead of
+        // opening the automation.
+        await page.goto(`${suite.server.baseUrl}activity?view=watching`);
+        await waitForControlUiRoute(page, { routeId: "activity", search: "?view=watching" });
+        await page
+          .locator(".activity-needs-you__row")
+          .first()
+          .getByRole("button", { name: "Fix with agent", exact: true })
+          .click();
+        await waitForControlUiRoute(page, { routeId: "new-session" });
+        await expect
+          .poll(() => page.locator(".new-session-page__message").inputValue())
+          .toContain("ID: tidy-once");
       },
     );
   });

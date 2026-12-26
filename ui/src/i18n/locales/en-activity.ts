@@ -194,7 +194,7 @@ const enActivity = {
     currentWork: {
       title: "Active sessions",
       loading: "Loading active sessions…",
-      empty: "No active sessions.",
+      empty: "Nothing is running right now.",
       disconnected: "OpenClaw needs a Gateway connection to check for active sessions.",
       loadFailed: "Couldn’t load active sessions. Try again.",
       queued: "Queued",
@@ -207,6 +207,10 @@ const enActivity = {
       childRunning: "running",
       childQueued: "queued",
       planProgress: "Plan progress",
+      automation: "Automation",
+      justFinished: "Just finished",
+      finished: "Finished {time}",
+      automationFinished: "Automation, finished {time}",
       limit: "Showing {count} of {total} active sessions.",
     },
     status: {
