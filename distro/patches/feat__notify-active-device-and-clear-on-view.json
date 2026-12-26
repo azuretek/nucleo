@@ -1,0 +1,19 @@
+{
+  "branch": "feat/notify-active-device-and-clear-on-view",
+  "carriedSince": "2026-12-26",
+  "pr": null,
+  "runner": "repo",
+  "subject": "send notifications only to the device you are using, and clear them everywhere once seen",
+  "featureOrFix": "Two account defaults under Settings, Notifications, Where notifications go, saved as the notifications.delivery.v1 profile preference: Send to, Every device (the default, as before) or Only the device I'm using, which while one of the person's devices is clearly in use (its page or phone app reported in front within the 25 second presence window, the report the viewing skip already reads; a connection that never reports is no evidence) delivers each attention notification over Web Push, approval Web Push, desktop window notices and native phone push to that device alone, skipping every other device of theirs with the reason not-active-device in the decision log line, and when none is in use delivers to all of them; when several are in use the one most recently brought to the front wins and a tie goes to the lower device id, so every transport picks the same device; the device in use still follows the viewing and present rules, and chat app destinations are untouched; and Clear when viewed, On phones (the default, as before: phones get the existing clear notice) or On every device, which once the person's page reports a session in front also sends attention.withdraw with the thread and tags to every open page of theirs, which closes its banner, page notice and service worker notices, sends a silent Web Push withdraw to each other browser that was sent a notice in that thread, and, for Apple's push service, which ends a subscription that receives pushes without showing anything, carries the withdrawal on that browser's next notification instead; each withdrawal is sent once",
+  "tests": [
+    "src/gateway/notification-device-in-use.test.ts",
+    "src/gateway/attention-withdraw.test.ts",
+    "src/gateway/event-web-push.device-in-use.test.ts",
+    "src/gateway/local-attention-notify.device-in-use.test.ts",
+    "src/gateway/native-attention-push.device-in-use.test.ts",
+    "src/gateway/notification-delivery-preferences.round-trip.test.ts",
+    "ui/src/app/service-worker-withdraw.test.ts",
+    "ui/src/app/local-attention-withdraw.test.ts",
+    "ui/src/pages/config/notification-delivery-state.test.ts"
+  ]
+}
