@@ -119,7 +119,7 @@ describe("service worker withdraw", () => {
         data: expect.objectContaining({ thread: "agent:research:next", at: AT + 5 }),
       }),
     );
-    expect(sw.page.postMessage).toHaveBeenCalledWith({ type: "openclaw-attention-sync" });
+    expect(sw.page.postMessage).toHaveBeenCalledWith({ type: "openclaw-attention-sync" }, []);
   });
 
   it("shows every push it receives, so no push ever shows nothing", async () => {
