@@ -405,7 +405,7 @@ export function refreshPendingQuestionsWithRetry(
   state: QuestionPromptState,
   client: QuestionClient,
   isCurrentClient: () => boolean = () => state.client === client,
-): void {
+): Promise<void> {
   const clientGeneration = state.clientGeneration;
   const refreshIsCurrent = () =>
     state.client === client && state.clientGeneration === clientGeneration && isCurrentClient();
@@ -430,7 +430,7 @@ export function refreshPendingQuestionsWithRetry(
       void run();
     }, delayMs);
   };
-  void run();
+  return run();
 }
 
 export function setQuestionPromptClient(

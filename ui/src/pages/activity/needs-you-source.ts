@@ -25,7 +25,9 @@ class NeedsYouSource {
   readonly #context: ApplicationContext;
   readonly #listeners = new Set<() => void>();
   #automations: readonly CronCompactJob[] = [];
+  #automationsRead = false;
   #questions: QuestionPromptState | null = null;
+  #questionsRead = false;
   #stop: (() => void) | null = null;
 
   constructor(context: ApplicationContext) {
@@ -34,6 +36,17 @@ class NeedsYouSource {
 
   get items(): NeedsYouItem[] {
     return composeNeedsYou(this.#sources());
+  }
+
+  get count(): number {
+    return this.items.length;
+  }
+
+  get settled(): boolean {
+    const phase = this.#context.gateway.snapshot.phase;
+    return phase === "connected"
+      ? this.#automationsRead && this.#questionsRead
+      : phase !== "connecting" && phase !== "reconnecting";
   }
 
   get automations(): readonly CronCompactJob[] {
@@ -84,6 +97,7 @@ class NeedsYouSource {
     const context = this.#context;
     const questions = createQuestionPromptState(this.#changed);
     this.#questions = questions;
+    this.#questionsRead = true;
     let cronRead = 0;
     let cronScope: unknown;
     const readAutomations = (force = false) => {
@@ -93,6 +107,7 @@ class NeedsYouSource {
         cronScope = undefined;
         cronRead += 1;
         this.#automations = [];
+        this.#automationsRead = true;
         return;
       }
       const agentId = context.agentSelection.state.scopeId ?? undefined;
@@ -102,18 +117,26 @@ class NeedsYouSource {
       }
       cronScope = scope;
       const read = ++cronRead;
+      this.#automationsRead = false;
       // The shell reads the same scoped inventory; this read joins it after the first screen.
       void context.connectionBootstrap.run(
         {},
         () =>
           readCompactCronInventory(client, { agentId })
-            .then((inventory) => {
+            .then(
+              (inventory) => {
+                if (read === cronRead) {
+                  this.#automations = inventory.jobs;
+                }
+              },
+              () => undefined,
+            )
+            .finally(() => {
               if (read === cronRead) {
-                this.#automations = inventory.jobs;
+                this.#automationsRead = true;
                 this.#changed();
               }
-            })
-            .catch(() => undefined),
+            }),
         { afterFirstScreen: true },
       );
     };
@@ -125,10 +148,17 @@ class NeedsYouSource {
         return;
       }
       setQuestionPromptClient(questions, client);
+      this.#questionsRead = !client;
       if (client) {
         void context.connectionBootstrap.run(
           {},
-          async () => refreshPendingQuestionsWithRetry(questions, client),
+          async () => {
+            await refreshPendingQuestionsWithRetry(questions, client);
+            if (questions.client === client) {
+              this.#questionsRead = true;
+              this.#changed();
+            }
+          },
           // The rail counts Needs you on every route, so its reads wait for the first screen.
           { afterFirstScreen: true },
         );
@@ -161,7 +191,9 @@ class NeedsYouSource {
       cronRead += 1;
       disposeQuestionPromptState(questions);
       this.#questions = null;
+      this.#questionsRead = false;
       this.#automations = [];
+      this.#automationsRead = false;
     };
     syncGateway();
   }

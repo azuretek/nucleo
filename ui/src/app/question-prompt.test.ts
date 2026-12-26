@@ -445,7 +445,7 @@ describe("question resolution connection ownership", () => {
     const resolution = answerQuestion(state);
     await pending.started;
     const original = state.prompts.get("question-1");
-    refreshPendingQuestionsWithRetry(state, client);
+    void refreshPendingQuestionsWithRetry(state, client);
     await waitForFast(() => expect(state.prompts.get("question-1")).not.toBe(original));
 
     pending.resolve();
@@ -492,7 +492,7 @@ describe("refreshPendingQuestions", () => {
     });
     const { state, client } = createConnectedState(request);
 
-    refreshPendingQuestionsWithRetry(state, client);
+    void refreshPendingQuestionsWithRetry(state, client);
     await vi.advanceTimersByTimeAsync(DEFAULT_GATEWAY_REQUEST_TIMEOUT_MS);
     expect(request).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1_000);
@@ -513,7 +513,7 @@ describe("refreshPendingQuestions", () => {
     });
     const { state, client } = createConnectedState(request, null);
 
-    refreshPendingQuestionsWithRetry(state, client);
+    void refreshPendingQuestionsWithRetry(state, client);
     await vi.advanceTimersByTimeAsync(1_000);
     await vi.advanceTimersByTimeAsync(2_000);
     await vi.advanceTimersByTimeAsync(4_000);
@@ -528,7 +528,7 @@ describe("refreshPendingQuestions", () => {
     const request = vi.fn<RequestFn>(() => list.promise);
     const { state, client } = createConnectedState(request);
 
-    refreshPendingQuestionsWithRetry(state, client);
+    void refreshPendingQuestionsWithRetry(state, client);
     recordQuestionResolution(state, {
       id: "question-1",
       status: "answered",
@@ -547,7 +547,7 @@ describe("refreshPendingQuestions", () => {
     );
     const { state, client } = createConnectedState(request, null);
 
-    refreshPendingQuestionsWithRetry(state, client);
+    void refreshPendingQuestionsWithRetry(state, client);
     recordQuestionResolution(state, {
       id: "question-1",
       status: "answered",
@@ -576,7 +576,7 @@ describe("refreshPendingQuestions", () => {
     });
     const { state, client } = createConnectedState(request, requestedPayload());
 
-    refreshPendingQuestionsWithRetry(state, client);
+    void refreshPendingQuestionsWithRetry(state, client);
     await waitForFast(() => expect(state.prompts.get("question-1")?.status).toBe("answered"));
 
     expectQuestionGet(request);
@@ -601,11 +601,11 @@ describe("refreshPendingQuestions", () => {
     });
     const { state, client } = createConnectedState(request);
 
-    refreshPendingQuestionsWithRetry(state, client);
+    void refreshPendingQuestionsWithRetry(state, client);
     await waitForFast(() => expect(request).toHaveBeenCalledTimes(2));
     expect(state.prompts.get("question-1")?.status).toBe("pending");
 
-    refreshPendingQuestionsWithRetry(state, client);
+    void refreshPendingQuestionsWithRetry(state, client);
     await waitForFast(() => expect(state.prompts.get("question-1")?.status).toBe("answered"));
     expectPrompt(state, {
       status: "answered",
@@ -623,7 +623,7 @@ describe("refreshPendingQuestions", () => {
     });
     const { state, client } = createConnectedState(request);
 
-    refreshPendingQuestionsWithRetry(state, client);
+    void refreshPendingQuestionsWithRetry(state, client);
     await waitForFast(() => expect(state.prompts.get("question-1")?.status).toBe("unavailable"));
 
     expectPrompt(state, {
@@ -649,7 +649,7 @@ describe("refreshPendingQuestions", () => {
     await vi.advanceTimersByTimeAsync(15_000);
     setQuestionPromptClient(state, client);
 
-    refreshPendingQuestionsWithRetry(state, client);
+    void refreshPendingQuestionsWithRetry(state, client);
     await vi.advanceTimersByTimeAsync(0);
 
     expect(state.unmatchedResolutions.has("forgotten-question")).toBe(false);
@@ -679,7 +679,7 @@ describe("refreshPendingQuestions", () => {
       answers: detailedAnswer,
     });
 
-    refreshPendingQuestionsWithRetry(state, client);
+    void refreshPendingQuestionsWithRetry(state, client);
     await vi.advanceTimersByTimeAsync(0);
     expect(state.unmatchedResolutions.has("question-1")).toBe(true);
     await vi.advanceTimersByTimeAsync(1_000);
@@ -708,7 +708,7 @@ describe("refreshPendingQuestions", () => {
       requestQuestion(state, { id });
     }
 
-    refreshPendingQuestionsWithRetry(state, client);
+    void refreshPendingQuestionsWithRetry(state, client);
     await vi.advanceTimersByTimeAsync(0);
     expect(state.prompts.get("question-2")).toMatchObject({
       status: "answered",
@@ -740,7 +740,7 @@ describe("refreshPendingQuestions", () => {
         vi.advanceTimersByTime(1_000);
         expectPrompt(state, { status: "expired", locallyExpired: true });
       }
-      refreshPendingQuestionsWithRetry(state, client);
+      void refreshPendingQuestionsWithRetry(state, client);
       if (phase !== "before refresh") {
         if (phase === "during question.get") {
           await waitForFast(() => expectQuestionGet(request));
@@ -781,7 +781,7 @@ describe("refreshPendingQuestions", () => {
     requestQuestion(state);
     onChange.mockClear();
 
-    refreshPendingQuestionsWithRetry(state, client);
+    void refreshPendingQuestionsWithRetry(state, client);
     await waitForFast(() => expectQuestionGet(request));
 
     expect(state.prompts.get("question-2")?.status).toBe("pending");

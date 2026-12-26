@@ -4,7 +4,6 @@ import { asNullableRecord } from "@openclaw/normalization-core/record-coerce";
 import type { Page } from "playwright";
 import { expect, it } from "vitest";
 import { installMockGateway, waitForControlUiRoute } from "../test-helpers/control-ui-e2e.ts";
-import type { ControlUiSessionFixture } from "../test-helpers/control-ui-session-fixtures.ts";
 import { cronListResponseFixture } from "../test-helpers/cron.ts";
 import { expectAttribute, expectCount, showText } from "./activity-assertions.test-support.ts";
 import { createControlUiE2eSuite } from "./control-ui-e2e-suite.test-support.ts";
@@ -70,16 +69,6 @@ const roof = session("roof", "Roof repair", {
 });
 const active = [helper, printer, brief];
 const roster = [taxes, helper, printer, ledger, brief, roof];
-const moreWork = (
-  [
-    ["camping", "Plan the camping trip"],
-    ["forms", "School forms"],
-    ["groceries", "Weekly grocery order"],
-    ["dentist", "Book the dentist"],
-  ] satisfies [string, string][]
-).map(([key, label]) =>
-  session(key, label, { hasActiveRun: true, status: "running", activeRunIds: [`run-${key}`] }),
-);
 
 const automations = cronListResponseFixture(
   cronList(
@@ -151,22 +140,17 @@ const question = {
   status: "pending",
 };
 
-async function openActivity(
-  page: Page,
-  search: string,
-  waiting = true,
-  extra: ControlUiSessionFixture[] = [],
-) {
+async function openActivity(page: Page, search: string, waiting = true) {
   const gateway = await installMockGateway(page, {
-    sessions: [...roster, ...extra],
+    sessions: roster,
     featureMethods: [...cronSidebarFeatureMethods, "question.list", "progressCard.get"],
     methodResponses: {
       "sessions.list": {
         cases: [
-          { match: { activeOnly: true }, response: listing([...active, ...extra]) },
+          { match: { activeOnly: true }, response: listing(active) },
           {
             match: {},
-            response: listing([...(waiting ? roster : [taxes, helper, printer, brief]), ...extra]),
+            response: listing(waiting ? roster : [taxes, helper, printer, brief]),
           },
         ],
       },
@@ -209,30 +193,50 @@ async function capture(page: Page, name: string) {
 }
 
 suite.define(() => {
-  it("lists one Needs you row per waiting kind, each opening its source, above the Now tab", async () => {
+  it("groups each waiting item on the Needs you tab, each opening its source, beside Now and Watching", async () => {
     await suite.withPage(
       { locale: "en-US", viewport: { width: 1320, height: 900 }, serviceWorkers: "block" },
       async ({ page }) => {
-        const gateway = await openActivity(page, "?view=now");
-        const needsYou = page.getByRole("region", { name: "Needs you", exact: true });
-        const rows = needsYou.locator(".activity-needs-you__row");
-        const kind = (name: string) => needsYou.locator(`[data-needs-you-kind="${name}"]`);
+        const gateway = await openActivity(page, "?view=needs-you");
+        const panel = page.locator("#activity-needs-you-panel");
+        const rows = panel.locator(".activity-needs-you__row");
+        const kind = (name: string) => panel.locator(`[data-needs-you-kind="${name}"]`);
         await expectCount(rows).toBe(6);
         await gateway.waitForRequest("question.list");
-        const links = await rows.evaluateAll((items) =>
-          items.map((item) => [
-            item.getAttribute("data-needs-you-kind"),
-            item.querySelector("a")?.getAttribute("href"),
-          ]),
-        );
-        expect(links).toEqual([
-          ["approval", "/approve/approval-quote"],
-          ["question", "/ask/question-camping"],
-          ["sessionReview", "/chat/main/roof"],
-          ["automationAttention", "/automations?job=bill-watch"],
-          ["deliveryFailed", "/automations?job=morning-brief"],
-          ["automationResult", "/automations?job=price-drops"],
+        expect(
+          await panel
+            .locator("[data-needs-you-group]")
+            .evaluateAll((groups) =>
+              groups.map((group) => [
+                group.getAttribute("data-needs-you-group"),
+                group.querySelector("h3")?.textContent,
+                [...group.querySelectorAll(".activity-needs-you__row")].map((row) => [
+                  row.getAttribute("data-needs-you-kind"),
+                  row.querySelector("a")?.getAttribute("href"),
+                ]),
+              ]),
+            ),
+        ).toEqual([
+          [
+            "decisions",
+            "Decisions",
+            [
+              ["approval", "/approve/approval-quote"],
+              ["question", "/ask/question-camping"],
+            ],
+          ],
+          [
+            "automations",
+            "Automations",
+            [
+              ["automationAttention", "/automations?job=bill-watch"],
+              ["deliveryFailed", "/automations?job=morning-brief"],
+              ["automationResult", "/automations?job=price-drops"],
+            ],
+          ],
+          ["conversations", "Conversations", [["sessionReview", "/chat/main/roof"]]],
         ]);
+        await showText(page.locator("#activity-mode-tab-needs-you .hub-tab__badge--count"), "6");
         // Needs you adds one question.list; its automation read joins the shell's scoped inventory.
         expect(await gateway.getRequests("question.list")).toHaveLength(1);
         expect(await gateway.getRequests("cron.list", { compact: true })).toHaveLength(1);
@@ -242,15 +246,24 @@ suite.define(() => {
         await showText(kind("automationAttention"), "Login rejected");
         // An automation row is titled as on Watching: description, else display name, else name.
         expect(
-          await rows
-            .locator(".activity-needs-you__title")
-            .evaluateAll((titles) => titles.slice(3).map((title) => title.textContent)),
+          await panel
+            .locator('[data-needs-you-group="automations"] .activity-needs-you__title')
+            .allTextContents(),
         ).toEqual([
           "The electric bill going up",
           "Your day, every morning",
           "Price drops on things you bought",
         ]);
+        await capture(page, "desktop-1320-needs-you");
 
+        await kind("automationAttention").getByRole("link").click();
+        await waitForControlUiRoute(page, { routeId: "cron", search: "?job=bill-watch" });
+        await page.goBack();
+        await expectCount(rows).toBe(6);
+
+        await page.getByRole("tab", { name: /^Now/ }).click();
+        await waitForControlUiRoute(page, { routeId: "activity", search: "?view=now" });
+        await expectCount(page.locator(".activity-needs-you__row")).toBe(0);
         const current = page.getByRole("region", { name: "Active sessions", exact: true });
         const parent = current.locator(
           '.activity-current-work__row[data-session-key="agent:main:taxes"]',
@@ -309,143 +322,95 @@ suite.define(() => {
         await expectCount(current.locator(".activity-current-work__row")).toBe(4);
         await capture(page, "desktop-1320-now");
 
-        await kind("automationAttention").getByRole("link").click();
-        await waitForControlUiRoute(page, { routeId: "cron", search: "?job=bill-watch" });
-        await page.goBack();
-        await expectCount(rows).toBe(6);
-
         await page.getByRole("tab", { name: "Watching", exact: true }).click();
         await waitForControlUiRoute(page, { routeId: "activity", search: "?view=watching" });
-        await expectAttribute(
-          needsYou.locator(".activity-needs-you__header"),
-          "aria-expanded",
-        ).toBe("false");
-        await expectCount(rows).toBe(0);
-        await showText(page.locator("#activity-watching-panel"), "Bill watch");
-        await page.getByRole("tab", { name: "History", exact: true }).click();
-        await waitForControlUiRoute(page, { routeId: "activity", search: "?view=history" });
-        await needsYou.locator(".activity-needs-you__header").click();
-        await expectCount(rows).toBe(6);
+        const watching = page.locator("#activity-watching-panel");
+        await showText(watching, "The budget staying balanced");
+        expect(
+          await watching
+            .locator(".activity-watching__row")
+            .evaluateAll((items) => items.map((item) => item.getAttribute("data-automation-id"))),
+        ).toEqual(["price-drops", "budget"]);
+        await expectCount(page.locator(".activity-needs-you__row")).toBe(0);
       },
     );
   });
 
-  it("bounds Needs you to about three rows that scroll inside it, reachable by keyboard", async () => {
-    await suite.withPage(
-      { locale: "en-US", viewport: { width: 1320, height: 900 }, serviceWorkers: "block" },
-      async ({ page }) => {
-        await openActivity(page, "?view=now");
-        const needsYou = page.getByRole("region", { name: "Needs you", exact: true });
-        const header = needsYou.locator(".activity-needs-you__header");
-        const list = needsYou.locator(".activity-needs-you__rows");
-        await expectCount(list.locator(".activity-needs-you__row")).toBe(6);
-        const bound = await list.evaluate((element) => {
-          const rows = [...element.children].map((row) => row.getBoundingClientRect().height);
-          return {
-            visibleRows:
-              element.clientHeight / (rows.reduce((sum, height) => sum + height) / rows.length),
-            overflow: element.scrollHeight - element.clientHeight,
-          };
-        });
-        expect(bound.visibleRows).toBeGreaterThan(2.5);
-        expect(bound.visibleRows).toBeLessThan(3.5);
-        expect(bound.overflow).toBeGreaterThan(0);
-        const headerTop = (await header.boundingBox())!.y;
-        const tabsTop = (await page.getByRole("tab", { name: "Now", exact: true }).boundingBox())!
-          .y;
+  for (const viewport of [
+    { width: 1320, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    const touch = viewport.width < 600;
+    const options = {
+      locale: "en-US",
+      viewport,
+      serviceWorkers: "block" as const,
+      ...(touch ? { isMobile: true, hasTouch: true } : {}),
+    };
+    const name = (view: string) => `${touch ? "phone" : "desktop"}-${viewport.width}-${view}`;
+    const selected = (page: Page) =>
+      page.locator('.activity-mode-tabs [role="tab"][aria-selected="true"]');
 
-        await header.focus();
-        const stops = await list.locator("a, button").count();
-        for (let step = 0; step < stops; step += 1) {
-          await page.keyboard.press("Tab");
-        }
-        const last = needsYou.locator('[data-needs-you-kind="automationResult"] a');
-        await expect
-          .poll(() => last.evaluate((link) => link === document.activeElement))
-          .toBe(true);
-        const focus = await last.evaluate((link) => {
-          const scroller = link.closest(".activity-needs-you__rows")!;
-          const inner = link.getBoundingClientRect();
-          const outer = scroller.getBoundingClientRect();
-          return {
-            scrolled: scroller.scrollTop > 0,
-            inside: inner.top >= outer.top && inner.bottom <= outer.bottom,
-            ring: getComputedStyle(link).outlineStyle,
-            ringRoom: outer.right - inner.right,
-          };
-        });
-        expect(focus).toMatchObject({ scrolled: true, inside: true, ring: "solid" });
-        expect(focus.ringRoom).toBeGreaterThanOrEqual(4);
-        await expectAttribute(header, "aria-expanded").toBe("true");
-        expect((await header.boundingBox())!.y).toBe(headerTop);
-        expect((await page.getByRole("tab", { name: "Now", exact: true }).boundingBox())!.y).toBe(
-          tabsTop,
+    it(`opens a bare Activity link on Needs you when something waits at ${viewport.width} px`, async () => {
+      await suite.withPage(options, async ({ page }) => {
+        await openActivity(page, "");
+        await expectCount(page.locator("#activity-needs-you-panel .activity-needs-you__row")).toBe(
+          6,
         );
-        await capture(page, "desktop-1320-needs-you-scrolled");
-      },
-    );
-  });
-
-  it("folds Needs you to one line after a scroll at phone width", async () => {
-    await suite.withPage(
-      {
-        locale: "en-US",
-        viewport: { width: 390, height: 844 },
-        serviceWorkers: "block",
-        hasTouch: true,
-      },
-      async ({ page }) => {
-        await openActivity(page, "?view=now", true, moreWork);
-        const needsYou = page.getByRole("region", { name: "Needs you", exact: true });
-        const rows = needsYou.locator(".activity-needs-you__row");
-        await expectCount(rows).toBe(6);
-        await showText(
-          page.getByRole("region", { name: "Active sessions", exact: true }),
-          "Book the dentist",
+        await expectAttribute(page.locator("#activity-mode-tab-needs-you"), "aria-selected").toBe(
+          "true",
         );
-        const visibleRows = await needsYou
-          .locator(".activity-needs-you__rows")
-          .evaluate((element) => {
-            const heights = [...element.children].map((row) => row.getBoundingClientRect().height);
-            return (
-              element.clientHeight /
-              (heights.reduce((sum, height) => sum + height) / heights.length)
-            );
-          });
-        expect(visibleRows).toBeGreaterThan(1.5);
-        expect(visibleRows).toBeLessThan(2.5);
-        await capture(page, "phone-390-now");
-        await page.locator("openclaw-activity-page").evaluate((element) => {
-          let scroller: Element | null = element.querySelector(".activity-current-work");
-          while (scroller && scroller.scrollHeight <= scroller.clientHeight) {
-            scroller = scroller.parentElement;
-          }
-          (scroller ?? document.scrollingElement)?.scrollBy(0, 200);
-          (scroller ?? document.scrollingElement)?.dispatchEvent(new Event("scroll"));
-        });
-        await expectAttribute(
-          needsYou.locator(".activity-needs-you__header"),
-          "aria-expanded",
-        ).toBe("false");
-        await expectCount(rows).toBe(0);
-        await capture(page, "phone-390-collapsed");
-      },
-    );
-  });
+        expect(await selected(page).count()).toBe(1);
+        expect(new URL(page.url()).search).toBe("");
+        await expectCount(page.locator("#activity-live-panel")).toBe(0);
+        await capture(page, name("landing-needs-you"));
+      });
+    });
 
-  it("leaves Needs you out when nothing waits", async () => {
-    await suite.withPage(
-      { locale: "en-US", viewport: { width: 1320, height: 900 }, serviceWorkers: "block" },
-      async ({ page }) => {
-        const gateway = await openActivity(page, "?view=now", false);
+    it(`opens a bare Activity link on Now when nothing waits at ${viewport.width} px`, async () => {
+      await suite.withPage(options, async ({ page }) => {
+        const gateway = await openActivity(page, "", false);
         await gateway.waitForRequest("question.list");
         await gateway.waitForRequest("cron.list", { match: { compact: true } });
         await showText(
           page.getByRole("region", { name: "Active sessions", exact: true }),
           "Morning brief draft",
         );
-        expect(await page.locator(".activity-needs-you").count()).toBe(0);
-      },
-    );
-  });
+        expect(await selected(page).textContent()).toBe("Now");
+        await expectCount(page.locator(".activity-mode-tabs .hub-tab__badge--count")).toBe(0);
+        await capture(page, name("landing-now"));
+      });
+    });
+
+    it(`keeps a ?view= link on its tab while something waits at ${viewport.width} px`, async () => {
+      await suite.withPage(options, async ({ page }) => {
+        await openActivity(page, "?view=now");
+        await showText(page.locator("#activity-mode-tab-needs-you .hub-tab__badge--count"), "6");
+        await showText(
+          page.getByRole("region", { name: "Active sessions", exact: true }),
+          "Quarterly taxes prep",
+        );
+        expect(await selected(page).textContent()).toBe("Now");
+        await expectCount(page.locator(".activity-needs-you__row")).toBe(0);
+      });
+    });
+
+    it(`says plainly that nothing needs you, with a link to Now, at ${viewport.width} px`, async () => {
+      await suite.withPage(options, async ({ page }) => {
+        const gateway = await openActivity(page, "?view=needs-you", false);
+        await gateway.waitForRequest("question.list");
+        const empty = page.locator("#activity-needs-you-panel .activity-needs-you__empty");
+        await expect.poll(() => empty.textContent()).toContain("Nothing needs you right now.");
+        await expectCount(page.locator(".activity-needs-you__row")).toBe(0);
+        await capture(page, name("needs-you-empty"));
+        const link = empty.getByRole("link", { name: "See what is running" });
+        await (touch ? link.tap() : link.click());
+        await waitForControlUiRoute(page, { routeId: "activity", search: "?view=now" });
+        await showText(
+          page.getByRole("region", { name: "Active sessions", exact: true }),
+          "Morning brief draft",
+        );
+      });
+    });
+  }
 });

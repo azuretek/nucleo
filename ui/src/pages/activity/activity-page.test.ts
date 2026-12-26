@@ -2,6 +2,7 @@
 
 import { GatewayProtocolRequestError } from "@openclaw/gateway-client/browser";
 import { asOptionalRecord } from "@openclaw/normalization-core/record-coerce";
+import { createComponent, createEffect } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AuditRunInspectResult } from "../../../../packages/gateway-protocol/src/schema/audit-run.js";
 import { createDeferred } from "../../../../test/helpers/promise.js";
@@ -9,17 +10,20 @@ import { GatewayRequestError } from "../../api/gateway.ts";
 import type { GatewaySessionRow, SessionsListResult } from "../../api/types.ts";
 import { createAgentSelectionCapability } from "../../app/agent-selection.ts";
 import type { ApplicationContext } from "../../app/context.ts";
+import type { ExecApprovalRequest } from "../../app/exec-approval.ts";
 import {
   createGatewayEvent,
   createGatewayStoreTestStore,
 } from "../../app/gateway-store.test-support.ts";
+import { RailNeedsYou } from "../../components/app-sidebar-rail-needs-you.tsx";
 import { presentResult } from "../../e2e/activity-run-inspector.test-fixtures.ts";
 import { createAgentIdentityCapability } from "../../lib/agents/identity.ts";
 import { createAgentCapability } from "../../lib/agents/index.ts";
 import { setAvatarGatewayOrigin } from "../../lib/identity-avatar-context.ts";
+import { ApplicationProvider } from "../../lib/reactive/context.ts";
 import { createTestSessionCapability } from "../../lib/sessions/session-capability.test-support.ts";
 import { createTestGatewayClient } from "../../test-helpers/gateway-client.ts";
-import { cleanupSolid } from "../../test-helpers/mount-solid.ts";
+import { cleanupSolid, mountSolid } from "../../test-helpers/mount-solid.ts";
 import { flush, waitForSolid } from "../../test-helpers/solid-settle.ts";
 import {
   activityHello,
@@ -40,7 +44,11 @@ const activeIdentities = new Map<
   ApplicationContext["agentIdentity"]
 >();
 
-function activityContext(source: ApplicationContext["gateway"], basePath = ""): ApplicationContext {
+function activityContext(
+  source: ApplicationContext["gateway"],
+  basePath = "",
+  approvals: ExecApprovalRequest[] = [],
+): ApplicationContext {
   let sessions = activeSessions.get(source);
   if (!sessions) {
     sessions = createTestSessionCapability(source);
@@ -56,7 +64,7 @@ function activityContext(source: ApplicationContext["gateway"], basePath = ""): 
     agentIdentity = createAgentIdentityCapability(source);
     activeIdentities.set(source, agentIdentity);
   }
-  return createActivityContext(source, { sessions, agents, agentIdentity }, basePath);
+  return createActivityContext(source, { sessions, agents, agentIdentity }, basePath, approvals);
 }
 
 function activityGateway() {
@@ -861,4 +869,76 @@ describe("ActivityPage gateway lifecycle", () => {
       );
     },
   );
+});
+
+describe("Activity tabs", () => {
+  const approval = {
+    id: "approval-quote",
+    kind: "exec",
+    request: { command: "send-quote --to roofer", sessionKey: "agent:main:main" },
+    createdAtMs: 1_800_000_000_000,
+    expiresAtMs: 1_800_000_060_000,
+  } as ExecApprovalRequest;
+
+  function openActivity(search: string, approvals: ExecApprovalRequest[] = []) {
+    const store = activityGateway();
+    const context = activityContext(store.gateway, "", approvals);
+    const page = createActivityPage(context, { pathname: "/activity", search, hash: "" });
+    return { context, page };
+  }
+
+  const selectedTab = (page: TestActivityPage) =>
+    page.container.querySelector('[role="tab"][aria-selected="true"]');
+
+  it("lands a bare link on Needs you when something waits, its tab counting what the rail counts", async () => {
+    const { context, page } = openActivity("", [approval]);
+    await waitForSolid(() => expect(selectedTab(page)?.textContent).toContain("Needs you"));
+    const rail = mountSolid(() =>
+      createComponent(ApplicationProvider, {
+        value: context,
+        get children() {
+          return createComponent(RailNeedsYou, {
+            render: (count: () => number) => {
+              const output = document.createElement("output");
+              createEffect(count, (value) => {
+                output.textContent = String(value);
+              });
+              return output;
+            },
+          });
+        },
+      }),
+    );
+    await waitForSolid(() => expect(rail.container.querySelector("output")?.textContent).toBe("1"));
+    expect(selectedTab(page)?.querySelector(".hub-tab__badge--count")?.textContent).toBe("1");
+    expect(
+      page.container.querySelector(
+        '[data-needs-you-group="decisions"] [data-needs-you-kind="approval"]',
+      ),
+    ).not.toBeNull();
+  });
+
+  it("lands a bare link on Now when nothing waits", async () => {
+    const { page } = openActivity("");
+    await waitForSolid(() => expect(selectedTab(page)?.textContent).toBe("Now"));
+    expect(page.container.querySelector(".hub-tab__badge--count")).toBeNull();
+  });
+
+  it("keeps a ?view= link on its tab while something waits", async () => {
+    const { page } = openActivity("?view=watching", [approval]);
+    await waitForSolid(() => expect(selectedTab(page)?.textContent).toBe("Watching"));
+    expect(page.container.querySelector(".activity-needs-you__row")).toBeNull();
+  });
+
+  it("says plainly that nothing needs you, with a link to Now", async () => {
+    const { page } = openActivity("?view=needs-you");
+    await waitForSolid(() =>
+      expect(page.container.querySelector(".activity-needs-you__empty")?.textContent).toContain(
+        "Nothing needs you right now.",
+      ),
+    );
+    expect(page.container.querySelector(".activity-needs-you__empty a")?.getAttribute("href")).toBe(
+      "/activity?view=now",
+    );
+  });
 });

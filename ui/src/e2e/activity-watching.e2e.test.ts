@@ -139,16 +139,34 @@ async function installWatching(page: Page, listed = jobs) {
   });
 }
 
+const needingAttention = new Set(["bill-watch", "tidy-once", "missed-once"]);
+
 async function openWatching(page: Page, listed = jobs) {
   const gateway = await installWatching(page, listed);
   await page.goto(`${suite.server.baseUrl}activity?view=watching`);
   await waitForControlUiRoute(page, { routeId: "activity", search: "?view=watching" });
   const panel = page.locator("#activity-watching-panel");
   await expectCount(panel.locator(".activity-watching__row")).toBe(
-    listed.filter((job) => job.id !== "done-once").length,
+    listed.filter((job) => job.id !== "done-once" && !needingAttention.has(job.id)).length,
   );
   return { gateway, panel };
 }
+
+async function openNeedsYou(page: Page, listed = jobs) {
+  const gateway = await installWatching(page, listed);
+  await page.goto(`${suite.server.baseUrl}activity?view=needs-you`);
+  await waitForControlUiRoute(page, { routeId: "activity", search: "?view=needs-you" });
+  const automations = page.locator(
+    '#activity-needs-you-panel [data-needs-you-group="automations"]',
+  );
+  await automations.locator(".activity-needs-you__row").first().waitFor();
+  return { gateway, automations };
+}
+
+const needsYouRow = (page: Page, title: string) =>
+  page.locator("#activity-needs-you-panel .activity-needs-you__row", {
+    has: page.locator(".activity-needs-you__title", { hasText: title }),
+  });
 
 const row = (page: Page, id: string) =>
   page.locator(`#activity-watching-panel .activity-watching__row[data-automation-id="${id}"]`);
@@ -202,18 +220,16 @@ async function railShot(page: Page, name: string) {
 }
 
 suite.define(() => {
-  it("lists every automation by purpose in Needs attention, Active and Paused, with its next check, last result and actions", async () => {
+  it("lists every automation that does not need attention by purpose in Active and Paused, with its next check, last result and actions", async () => {
     await suite.withPage(
       { locale: "en-US", viewport: { width: 1320, height: 900 }, serviceWorkers: "block" },
       async ({ page }) => {
         const { gateway, panel } = await openWatching(page);
         expect(await panel.locator(".activity-watching__group-title").allTextContents()).toEqual([
-          "Needs attention",
           "Active",
           "Paused",
         ]);
         expect(await panel.locator(".activity-watching__title").allTextContents()).toEqual([
-          "The electric bill going up",
           "A reply from the county clerk",
           "Morning brief",
           "Price drops on things you bought",
@@ -222,11 +238,7 @@ suite.define(() => {
         await showText(row(page, "price-drops").locator(".activity-watching__name"), "Price watch");
         await showText(row(page, "clerk-reply").locator(".activity-watching__name"), "clerk-reply");
         await expectCount(row(page, "morning-brief").locator(".activity-watching__name")).toBe(0);
-        await showText(row(page, "bill-watch").locator(".activity-watching__last"), "Failed");
-        await showText(
-          row(page, "bill-watch").locator(".activity-watching__last"),
-          "Login rejected",
-        );
+        await expectCount(row(page, "bill-watch")).toBe(0);
         await showText(
           row(page, "price-drops").locator(".activity-watching__last"),
           "Nothing changed",
@@ -234,14 +246,12 @@ suite.define(() => {
         await showText(row(page, "price-drops").locator(".activity-watching__next"), "Daily");
         await showText(row(page, "listings").locator(".activity-watching__next"), "Paused");
 
-        // Needs you titles an automation by the same rule as Watching.
-        await expectCount(page.locator(".activity-needs-you__row")).toBe(2);
-        expect(
-          await page
-            .locator(".activity-needs-you__row .activity-needs-you__title")
-            .allTextContents(),
-        ).toEqual(["The electric bill going up", "Price drops on things you bought"]);
-        const needsYou = await page.locator(".activity-needs-you__row").count();
+        // The Needs you tab counts the failing automation and the unread result, as the rail does.
+        const needsYou = 2;
+        await showText(
+          page.locator("#activity-mode-tab-needs-you .hub-tab__badge--count"),
+          String(needsYou),
+        );
         const entry = page.locator(".sidebar-online__overview a[href='/activity']");
         await showText(entry.locator(".nav-item__count"), String(needsYou));
         const rail = page.locator(".sidebar-rail [data-rail-activity]");
@@ -316,7 +326,7 @@ suite.define(() => {
             "/activity?view=watching",
           );
           await expectCount(page.locator("#activity-watching-panel .activity-watching__row")).toBe(
-            jobs.length,
+            jobs.length - 1,
           );
         }
         await page.goto(`${suite.server.baseUrl}automations?job=bill-watch`);
@@ -360,73 +370,62 @@ suite.define(() => {
     );
   });
 
-  it("keeps a one-time automation that failed and turned itself off in Needs attention and drafts a fix for the agent", async () => {
+  it("lists a one-time automation that failed and turned itself off on Needs you, not Watching, and drafts a fix for the agent", async () => {
     await suite.withPage(
       { locale: "en-US", viewport: { width: 1320, height: 900 }, serviceWorkers: "block" },
       async ({ page }) => {
-        const { gateway, panel } = await openWatching(page, attentionJobs);
-        await capture(page, "desktop-1320-attention");
+        const { panel } = await openWatching(page, attentionJobs);
         expect(await panel.locator(".activity-watching__group-title").allTextContents()).toEqual([
-          "Needs attention",
           "Active",
         ]);
-        const attention = panel.locator('[data-watching-group="attention"]');
-        expect(await attention.locator(".activity-watching__title").allTextContents()).toEqual([
-          "Send the reminder once",
-          "Tidy the downloads folder once",
+        expect(await panel.locator(".activity-watching__title").allTextContents()).toEqual([
+          "Price drops on things you bought",
         ]);
-        await expectCount(row(page, "done-once")).toBe(0);
-        const failed = row(page, "tidy-once");
-        expect(await failed.locator(".activity-watching__status").textContent()).toMatch(
-          /^Failed on [A-Z][a-z]{2} \d{1,2} and turned itself off\. Nobody was alerted\.$/u,
-        );
-        await showText(failed.locator(".activity-watching__last"), "command exited with code 1");
-        expect(
-          await row(page, "missed-once").locator(".activity-watching__status").textContent(),
-        ).toMatch(/^Was due on [A-Z][a-z]{2} \d{1,2} and never ran\.$/u);
-        for (const id of ["tidy-once", "missed-once"]) {
-          expect(await row(page, id).locator(".activity-watching__next").textContent()).toBe(
-            "No check scheduled",
-          );
-        }
-        await expectCount(failed.getByRole("button", { name: "Resume", exact: true })).toBe(0);
-        await expectCount(failed.getByRole("button", { name: "Turn back on", exact: true })).toBe(
-          1,
-        );
-        const needsYou = page.locator(".activity-needs-you__row");
-        expect(await needsYou.locator(".activity-needs-you__title").allTextContents()).toEqual([
+        const { gateway, automations } = await openNeedsYou(page, attentionJobs);
+        await capture(page, "desktop-1320-attention");
+        // Needs you titles an automation by the same rule as Watching.
+        expect(await automations.locator(".activity-needs-you__title").allTextContents()).toEqual([
           "Tidy the downloads folder once",
           "Send the reminder once",
           "Price drops on things you bought",
         ]);
-        expect(await needsYou.first().locator(".activity-needs-you__status").textContent()).toMatch(
+        await expectCount(page.locator(".activity-needs-you__row", { hasText: "receipts" })).toBe(
+          0,
+        );
+        const failed = needsYouRow(page, "Tidy the downloads folder once");
+        expect(await failed.locator(".activity-needs-you__status").textContent()).toMatch(
           /^Failed on [A-Z][a-z]{2} \d{1,2} and turned itself off\. Nobody was alerted\.$/u,
         );
-        await showText(
-          needsYou.first().locator(".activity-needs-you__detail"),
-          "command exited with code 1",
-        );
-        await expectCount(needsYou.first().getByRole("button", { name: "Fix with agent" })).toBe(1);
-
-        await failed
-          .getByRole("button", { name: "More actions for tidy-once", exact: true })
-          .click();
-        const menu = page.getByRole("menu");
-        for (const label of ["Fix with agent", "Run again", "Turn back on", "Edit", "Delete"]) {
-          await showText(menu, label);
-        }
-        await page.keyboard.press("Escape");
+        await showText(failed.locator(".activity-needs-you__detail"), "command exited with code 1");
+        expect(
+          await needsYouRow(page, "Send the reminder once")
+            .locator(".activity-needs-you__status")
+            .textContent(),
+        ).toMatch(/^Was due on [A-Z][a-z]{2} \d{1,2} and never ran\.$/u);
+        const actions = failed.locator(".activity-needs-you__actions button");
+        expect(await actions.allTextContents()).toEqual([
+          "Fix with agent",
+          "Run again",
+          "Turn back on",
+          "Edit",
+          "Delete",
+        ]);
+        expect(await actions.first().isVisible()).toBe(true);
+        await expectCount(
+          needsYouRow(page, "Price drops on things you bought").locator(
+            ".activity-needs-you__actions",
+          ),
+        ).toBe(0);
 
         await page.goto(`${suite.server.baseUrl}new?agent=main`);
         await waitForControlUiRoute(page, { routeId: "new-session" });
         await page.locator(".new-session-page__message").fill("An older unsent note");
         await waitForCommittedNewSessionDraft(page, "An older unsent note", 0);
         await page.goBack();
-        await waitForControlUiRoute(page, { routeId: "activity", search: "?view=watching" });
-        await row(page, "tidy-once")
-          .getByRole("button", { name: "More actions for tidy-once", exact: true })
+        await waitForControlUiRoute(page, { routeId: "activity", search: "?view=needs-you" });
+        await needsYouRow(page, "Tidy the downloads folder once")
+          .getByRole("button", { name: "Fix with agent", exact: true })
           .click();
-        await page.getByRole("menuitem", { name: "Fix with agent" }).click();
         await waitForControlUiRoute(page, { routeId: "new-session" });
         const composer = page.locator(".new-session-page__message");
         await expect
@@ -460,14 +459,20 @@ suite.define(() => {
     );
   });
 
-  it("puts the fix actions on an attention row as buttons on a phone", async () => {
+  it("puts the fix actions on a Needs you automation row as buttons on a phone", async () => {
     await suite.withPage(
-      { locale: "en-US", viewport: { width: 390, height: 844 }, serviceWorkers: "block" },
+      {
+        locale: "en-US",
+        viewport: { width: 390, height: 844 },
+        serviceWorkers: "block",
+        isMobile: true,
+        hasTouch: true,
+      },
       async ({ page }) => {
-        const { gateway } = await openWatching(page, attentionJobs);
+        const { gateway } = await openNeedsYou(page, attentionJobs);
         await capture(page, "phone-390-attention");
-        const failed = row(page, "tidy-once");
-        const buttons = failed.locator(".activity-watching__fix button");
+        const failed = needsYouRow(page, "Tidy the downloads folder once");
+        const buttons = failed.locator(".activity-needs-you__actions button");
         expect(await buttons.allTextContents()).toEqual([
           "Fix with agent",
           "Run again",
@@ -475,22 +480,15 @@ suite.define(() => {
           "Edit",
           "Delete",
         ]);
-        expect(await buttons.first().isVisible()).toBe(true);
-        expect(await row(page, "price-drops").locator(".activity-watching__fix").count()).toBe(0);
-        // The buttons take the place of the row menu; a row without attention keeps the menu.
-        expect(await failed.locator(".activity-watching__more").isVisible()).toBe(false);
-        expect(await row(page, "price-drops").locator(".activity-watching__more").isVisible()).toBe(
-          true,
-        );
-        expect(await failed.locator(".activity-watching__status").isVisible()).toBe(true);
-        expect(await failed.locator(".activity-watching__next").textContent()).toBe(
-          "No check scheduled",
-        );
+        for (const button of await buttons.all()) {
+          expect(await button.isVisible()).toBe(true);
+        }
+        expect(await failed.locator(".activity-needs-you__status").isVisible()).toBe(true);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
           390,
         );
 
-        await failed.getByRole("button", { name: "Turn back on", exact: true }).click();
+        await failed.getByRole("button", { name: "Turn back on", exact: true }).tap();
         await expect
           .poll(async () =>
             (await gateway.getRequests("cron.update")).map((request) => request.params),
@@ -498,39 +496,34 @@ suite.define(() => {
           .toEqual([
             { id: "tidy-once", expectedConfigRevision: "tidy-1", patch: { enabled: true } },
           ]);
-        await failed.getByRole("button", { name: "Run again", exact: true }).click();
+        await failed.getByRole("button", { name: "Run again", exact: true }).tap();
         await expect
           .poll(async () =>
             (await gateway.getRequests("cron.run")).map((request) => request.params),
           )
           .toEqual([{ id: "tidy-once", mode: "force" }]);
-        await failed.getByRole("button", { name: "Delete", exact: true }).click();
+        await failed.getByRole("button", { name: "Delete", exact: true }).tap();
         const dialog = page.getByRole("dialog");
         await showText(dialog, "Delete “tidy-once”?");
-        await dialog.getByRole("button", { name: "Cancel" }).click();
+        await dialog.getByRole("button", { name: "Cancel" }).tap();
         await expectCount(dialog).toBe(0);
         expect(await gateway.getRequests("cron.remove")).toEqual([]);
+        await failed.getByRole("button", { name: "Edit", exact: true }).tap();
+        await waitForControlUiRoute(page, {
+          routeId: "cron",
+          search: "?job=tidy-once&tab=settings",
+        });
+        await page.goBack();
+        await waitForControlUiRoute(page, { routeId: "activity", search: "?view=needs-you" });
 
-        await failed.getByRole("button", { name: "Fix with agent", exact: true }).click();
+        await needsYouRow(page, "Tidy the downloads folder once")
+          .getByRole("button", { name: "Fix with agent", exact: true })
+          .tap();
         await waitForControlUiRoute(page, { routeId: "new-session" });
         await expect
           .poll(() => page.locator(".new-session-page__message").inputValue())
           .toContain("ID: tidy-once");
         await capture(page, "phone-390-fix-with-agent-composer");
-
-        // Fix with agent sits above the Needs you row's link, so it drafts a fix instead of
-        // opening the automation.
-        await page.goto(`${suite.server.baseUrl}activity?view=watching`);
-        await waitForControlUiRoute(page, { routeId: "activity", search: "?view=watching" });
-        await page
-          .locator(".activity-needs-you__row")
-          .first()
-          .getByRole("button", { name: "Fix with agent", exact: true })
-          .click();
-        await waitForControlUiRoute(page, { routeId: "new-session" });
-        await expect
-          .poll(() => page.locator(".new-session-page__message").inputValue())
-          .toContain("ID: tidy-once");
       },
     );
   });

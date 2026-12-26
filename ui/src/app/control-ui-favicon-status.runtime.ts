@@ -154,7 +154,7 @@ export function connectControlUiFavicon(
     if (questions.client !== questionClient) {
       setQuestionPromptClient(questions, questionClient);
       if (questionClient) {
-        refreshPendingQuestionsWithRetry(
+        void refreshPendingQuestionsWithRetry(
           questions,
           questionClient,
           () =>

@@ -50,6 +50,7 @@ The tables below are generated from the patch files and from `retired` in `nucle
 | 2026-12-24    | ours                  | `fix/progress-card-background-command`     | say a background command is still running instead of no task running                |
 | 2026-12-25    | ours, fork issue #288 | `feat/activity-attention-fix-with-agent`   | see why an automation needs attention on Activity and draft a fix for the agent     |
 | 2026-12-25    | ours, fork issue #288 | `feat/activity-history`                    | see conversations and background runs in one Activity History timeline              |
+| 2026-12-25    | ours, fork issue #288 | `feat/activity-needs-you-tab`              | see everything waiting on you in its own Activity tab                               |
 | 2026-12-25    | ours, fork issue #288 | `feat/activity-watching`                   | see every automation by what it watches on Activity, Watching                       |
 | 2026-12-25    | ours, fork issue #293 | `feat/automation-labels`                   | give automations labels for machine-readable tags                                   |
 | 2026-12-25    | ours                  | `feat/cron-runs-time-filter`               | list automation runs from a chosen time window                                      |

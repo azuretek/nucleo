@@ -265,7 +265,7 @@ suite.define(() => {
     await suite.withPage(desktop, async ({ page }) => {
       await page.clock.setFixedTime(new Date(historyNow));
       const gateway = await installHistoryGateway(page);
-      await page.goto(`${suite.server.baseUrl}activity`);
+      await page.goto(`${suite.server.baseUrl}activity?view=now`);
       await page.locator("#activity-live-panel").waitFor();
       expect(await page.locator('#activity-mode-tab-now[aria-selected="true"]').count()).toBe(1);
       await page.getByRole("tab", { name: "Watching" }).click();
@@ -287,12 +287,15 @@ suite.define(() => {
     });
   });
 
-  it("opens Now for a bare link and History for links with people or filters", async () => {
+  it("opens Needs you for a bare link while something waits, and History for links with people or filters", async () => {
     await suite.withPage(desktop, async ({ page }) => {
       await page.clock.setFixedTime(new Date(historyNow));
       await installHistoryGateway(page);
       await page.goto(`${suite.server.baseUrl}activity`);
-      await page.locator("#activity-live-panel").waitFor();
+      await page.locator("#activity-needs-you-panel .activity-needs-you__row").first().waitFor();
+      expect(await page.locator('#activity-mode-tab-needs-you[aria-selected="true"]').count()).toBe(
+        1,
+      );
       await page.goto(`${suite.server.baseUrl}activity?time=30d`);
       await page.locator(".activity-feed").waitFor();
       expect(await page.locator('#activity-mode-tab-history[aria-selected="true"]').count()).toBe(

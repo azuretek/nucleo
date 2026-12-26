@@ -7,12 +7,11 @@ import { needsYouSource } from "../pages/activity/needs-you-source.ts";
 
 /**
  * Supplies the Needs you count to the rail's Activity entry. It reads the one owner the People
- * view's Activity entry and the Needs you strip share, so it adds no Gateway read of its own.
+ * view's Activity entry and the Needs you tab share, so it adds no Gateway read of its own.
  */
 export function RailNeedsYou(props: { render: (count: () => number) => JSX.Element }): JSX.Element {
   const app = useOptionalApplication();
-  const needsYou =
-    app && projectOwner(needsYouSource(app), (source) => source.items.length, Object.is);
+  const needsYou = app && projectOwner(needsYouSource(app), (source) => source.count, Object.is);
   const count = () => needsYou?.read() ?? 0;
   return <>{props.render(count)}</>;
 }

@@ -20,7 +20,6 @@ import { projectPresencePayload } from "../../lib/presence-users.ts";
 import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
 import { t, registerEnglishCatalog } from "../../lib/reactive/i18n.ts";
-import { listen } from "../../lib/reactive/listener.ts";
 import { projectOwner } from "../../lib/reactive/projection.ts";
 import {
   isUiGlobalScopeConfigured,
@@ -31,6 +30,7 @@ import type { ActivityPageState } from "./activity-page-state.ts";
 import { renderCurrentWork as CurrentWork } from "./current-work-view.tsx";
 import { needsYouSource } from "./needs-you-source.ts";
 import { NeedsYou } from "./needs-you-view.tsx";
+import { activityLandingTab } from "./needs-you.ts";
 import { renderRunInspector as RunInspector } from "./run-inspector-view.tsx";
 import { ACTIVITY_SUMMARY_ENSURE_METHOD } from "./session-activity-owner.ts";
 import "../../styles/activity.css";
@@ -39,9 +39,10 @@ import { Watching } from "./watching-view.tsx";
 
 registerEnglishCatalog(registerActivityEnglish);
 
-type ActivityTab = "now" | "watching" | "history";
+type ActivityTab = "needs-you" | "now" | "watching" | "history";
 
 const TAB_SEARCH: Record<ActivityTab, string> = {
+  "needs-you": "?view=needs-you",
   now: "?view=now",
   watching: "?view=watching",
   history: "?view=history",
@@ -76,12 +77,29 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
     automations: source.automations,
     jobs: new Map(source.automations.map((job) => [job.id, job])),
     waiting: source.waitingSessionKeys,
+    count: source.count,
+    settled: source.settled,
   }));
-  const tab = (): ActivityTab =>
-    route()?.mode === "live" ? "now" : route()?.mode === "watching" ? "watching" : "history";
-  // Needs you folds to one line once the reader moves on: a scroll or another tab.
-  const [needsYouCollapsed, setNeedsYouCollapsed] = createSignal(false);
-  let strip: HTMLElement | undefined;
+  const landing = createMemo<ActivityTab | undefined>((previous) => {
+    const current = route();
+    if (current?.mode !== "live" || !current.landing) {
+      return undefined;
+    }
+    return previous ?? activityLandingTab(needsYou.read());
+  });
+  const tab = (): ActivityTab | null => {
+    const current = route();
+    switch (current?.mode) {
+      case "needs-you":
+        return "needs-you";
+      case "live":
+        return current.landing ? (landing() ?? null) : "now";
+      case "watching":
+        return "watching";
+      default:
+        return "history";
+    }
+  };
   const presence = () => projectPresencePayload(state().presencePayload).users;
   const sessionHost = () => ({
     agentsList: pageProps.page.agents.read().agentsList,
@@ -94,27 +112,8 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
   onSettled(() => {
     const stop = pageProps.page.subscribe(() => activityExpiry.sync());
     activityExpiry.connect();
-    const stopScroll = listen(
-      document,
-      "scroll",
-      (event) => {
-        const target = event.target instanceof Element ? event.target : document.scrollingElement;
-        // The scroller may be the shell around the page or a list inside it, never the strip.
-        if (
-          target &&
-          strip?.isConnected &&
-          !strip.contains(target) &&
-          (target.contains(strip) || target.closest("openclaw-activity-page")) &&
-          target.scrollTop > 0
-        ) {
-          setNeedsYouCollapsed(true);
-        }
-      },
-      { capture: true, passive: true },
-    );
     return () => {
       stop();
-      stopScroll();
       activityExpiry.disconnect();
     };
   });
@@ -127,18 +126,16 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
       />
       <SettingsWorkspace fillHeight>
         <Show when={route()?.mode !== "run"}>
-          <NeedsYou
-            ref={(element) => {
-              strip = element;
-            }}
-            collapsed={needsYouCollapsed()}
-            onCollapsedChange={setNeedsYouCollapsed}
-          />
           <HubTabs
             {...{
               id: "activity-mode",
               active: tab(),
               tabs: [
+                {
+                  value: "needs-you",
+                  label: t("activity.tabs.needsYou"),
+                  count: needsYou.read().count || null,
+                },
                 { value: "now", label: t("activity.tabs.now") },
                 { value: "watching", label: t("activity.tabs.watching") },
                 { value: "history", label: t("activity.tabs.history") },
@@ -147,19 +144,17 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
               panelId: "activity-mode-panel",
               class: "activity-mode-tabs",
               variant: "sub",
-              onSelect: (selected: ActivityTab) => {
-                if (selected !== tab()) {
-                  setNeedsYouCollapsed(true);
-                }
-                state().context.navigate("activity", { search: TAB_SEARCH[selected] });
-              },
+              onSelect: (selected: ActivityTab) =>
+                state().context.navigate("activity", { search: TAB_SEARCH[selected] }),
             }}
           />
         </Show>
         <div
           id="activity-mode-panel"
           role={route()?.mode === "run" ? undefined : "tabpanel"}
-          aria-labelledby={route()?.mode === "run" ? undefined : `activity-mode-tab-${tab()}`}
+          aria-labelledby={
+            route()?.mode === "run" || tab() === null ? undefined : `activity-mode-tab-${tab()}`
+          }
         >
           <Switch>
             <Match when={route()?.mode === "sessions"}>
@@ -246,7 +241,15 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
                 />
               </Show>
             </Match>
-            <Match when={route()?.mode === "live"}>
+            <Match when={tab() === "needs-you"}>
+              <div id="activity-needs-you-panel">
+                <NeedsYou
+                  basePath={state().context.basePath}
+                  navigate={(routeId, options) => state().context.navigate(routeId, options)}
+                />
+              </div>
+            </Match>
+            <Match when={tab() === "now"}>
               <div id="activity-live-panel">
                 <CurrentWork
                   agents={pageProps.page.agents.read().agentsList?.agents}

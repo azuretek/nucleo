@@ -13,7 +13,8 @@ export type RunInspectorSelector = { kind: "run" | "execution"; id: string };
 
 export type ActivityRouteData =
   | { mode: "sessions"; filters: SessionActivityFilters; selector: null }
-  | { mode: "live"; selector: null }
+  | { mode: "needs-you"; selector: null }
+  | { mode: "live"; selector: null; landing?: true }
   | { mode: "watching"; selector: null }
   | {
       mode: "run";
@@ -54,6 +55,9 @@ export function resolveActivityRouteData(
 ): ActivityRouteData {
   const params = new URLSearchParams(search);
   const view = params.get("view");
+  if (view === "needs-you") {
+    return { mode: "needs-you", selector: null };
+  }
   if (view === "now" || view === "live") {
     return { mode: "live", selector: null };
   }
@@ -73,7 +77,9 @@ export function resolveActivityRouteData(
           filters: parseSessionActivityFilters(search, pathPersonId),
           selector: null,
         }
-      : { mode: "live", selector: null };
+      : view === null
+        ? { mode: "live", selector: null, landing: true }
+        : { mode: "live", selector: null };
   }
   const executionId = params.get("execution");
   const runId = params.get("run");

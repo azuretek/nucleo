@@ -24,7 +24,6 @@ export function AutomationRowMenu(props: {
   onClose: () => void;
   onRemoved: () => void;
   navigate: (search: string) => void;
-  onFixWithAgent?: () => void;
   /** Label re-enabling "Turn back on", as every Activity control does. */
   turnBackOn?: boolean;
 }) {
@@ -42,13 +41,11 @@ export function AutomationRowMenu(props: {
     const job = observed.job;
     const locked = !observed.writable;
     const enabled = job?.enabled ?? props.job.enabled;
-    const fixing = Boolean(props.onFixWithAgent);
     const item = renderSidebarMenuAction;
     return [
-      ...(fixing ? [item("fix", t("cron.actions.fixWithAgent"), "wandSparkles")] : []),
       ...(enabled || job?.payloadSource?.kind !== "scriptCopy"
         ? [
-            item("run", t(fixing ? "cron.actions.runAgain" : "cron.actions.runNow"), "zap", {
+            item("run", t("cron.actions.runNow"), "zap", {
               disabled: locked || Boolean(observed.running),
             }),
           ]
@@ -58,7 +55,7 @@ export function AutomationRowMenu(props: {
         t(
           enabled
             ? "cron.actions.disable"
-            : fixing || props.turnBackOn
+            : props.turnBackOn
               ? "cron.actions.turnBackOn"
               : "cron.actions.enable",
         ),
@@ -84,10 +81,6 @@ export function AutomationRowMenu(props: {
   });
   async function select(id: string) {
     const row = props.job;
-    if (id === "fix") {
-      props.onFixWithAgent?.();
-      return;
-    }
     if (id === "read" && row.lastMeaningfulResult) {
       app.sidebarAttention.markAutomationResultRead(row.id, row.lastMeaningfulResult.atMs);
       return;

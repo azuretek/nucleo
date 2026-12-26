@@ -2,7 +2,14 @@
 import { expect, it } from "vitest";
 import type { CronCompactJob, GatewaySessionRow } from "../../api/types.ts";
 import type { ExecApprovalRequest } from "../../app/exec-approval.ts";
-import { composeNeedsYou, needsYouSessionKeys, type NeedsYouSources } from "./needs-you.ts";
+import {
+  activityLandingTab,
+  composeNeedsYou,
+  groupNeedsYou,
+  needsYouSessionKeys,
+  type NeedsYouItem,
+  type NeedsYouSources,
+} from "./needs-you.ts";
 
 const at = 1_800_000_000_000;
 
@@ -286,4 +293,42 @@ it("names the conversations waiting on a person, for History's Needs you outcome
     "agent:main:review",
     "agent:main:roof",
   ]);
+});
+
+it("groups Needs you as Decisions, Automations and Conversations, keeping each group's order", () => {
+  const item = (kind: NeedsYouItem["kind"], id: string, route?: "chat" | "cron"): NeedsYouItem => ({
+    id,
+    kind,
+    href: "/" + id,
+    ...(route ? { route: { id: route, options: {} } } : {}),
+  });
+  const approval = item("approval", "approval");
+  const question = item("question", "question");
+  const review = item("sessionReview", "review", "chat");
+  const broken = item("automationAttention", "broken", "cron");
+  const notSent = item("deliveryFailed", "not-sent", "cron");
+  const failedMessage = item("deliveryFailed", "failed-message", "chat");
+  const result = item("automationResult", "result", "cron");
+  expect(
+    groupNeedsYou([approval, question, review, broken, notSent, failedMessage, result]),
+  ).toEqual([
+    { group: "decisions", items: [approval, question] },
+    { group: "automations", items: [broken, notSent, result] },
+    { group: "conversations", items: [review, failedMessage] },
+  ]);
+  expect(groupNeedsYou([result])).toEqual([{ group: "automations", items: [result] }]);
+  expect(groupNeedsYou([])).toEqual([]);
+});
+
+it.each([
+  ["something waits", { settled: true, count: 2 }, "needs-you"],
+  [
+    "something already waits while the reads are still answering",
+    { settled: false, count: 1 },
+    "needs-you",
+  ],
+  ["nothing waits", { settled: true, count: 0 }, "now"],
+  ["the reads have not answered yet", { settled: false, count: 0 }, undefined],
+] as const)("lands a bare Activity link when %s", (_case, needsYou, expected) => {
+  expect(activityLandingTab(needsYou)).toBe(expected);
 });

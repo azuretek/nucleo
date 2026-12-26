@@ -28,8 +28,7 @@ export function AppSidebarOnline(props: { host: AppSidebarRenderHost }) {
   const sectionId = "online";
   const app = useOptionalApplication();
   const config = app?.config;
-  const needsYou =
-    app && projectOwner(needsYouSource(app), (source) => source.items.length, Object.is);
+  const needsYou = app && projectOwner(needsYouSource(app), (source) => source.count, Object.is);
   const needsYouCount = () => {
     const value = needsYou?.read() ?? 0;
     return value > 0
