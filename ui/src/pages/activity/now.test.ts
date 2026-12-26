@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { expect, it } from "vitest";
-import type { GatewaySessionRow } from "../../api/types.ts";
-import { buildNowEntries } from "./now.ts";
+import type { CronCompactJob, GatewaySessionRow } from "../../api/types.ts";
+import { buildJustFinished, buildNowEntries, runningAutomations } from "./now.ts";
 
 const at = 1_800_000_000_000;
 const row = (key: string, overrides: Partial<GatewaySessionRow> = {}): GatewaySessionRow =>
@@ -65,4 +65,73 @@ it("lists queued sessions and ignores idle roster rows", () => {
   expect(buildNowEntries([queued], [idle]).map((entry) => [entry.sessionKey, entry.state])).toEqual(
     [["agent:main:brief", "queued"]],
   );
+});
+
+const job = (id: string, overrides: Partial<CronCompactJob> = {}): CronCompactJob =>
+  ({
+    id,
+    name: id,
+    enabled: true,
+    updatedAtMs: 0,
+    scheduleKind: "every",
+    nextRunAt: null,
+    nextRunAtMs: null,
+    lastRunAt: null,
+    lastRunAtMs: null,
+    lastRunStatus: null,
+    lastRunError: null,
+    ...overrides,
+  }) as CronCompactJob;
+const minute = 60_000;
+
+it("lists automations with a run in progress, newest first, since their run sessions are not listed", () => {
+  const jobs = [
+    job("idle"),
+    job("backup", { runningAtMs: at - 10 * minute }),
+    job("brief", { runningAtMs: at - minute }),
+  ];
+  expect(runningAutomations(jobs).map((entry) => entry.id)).toEqual(["brief", "backup"]);
+});
+
+it("lists what finished in the last half hour, newest first and bounded, from data already held", () => {
+  const roster = [
+    row("agent:main:forms", { hasActiveRun: false, status: "done", updatedAt: at - 5 * minute }),
+    row("agent:main:roof", { hasActiveRun: false, status: "failed", updatedAt: at - 12 * minute }),
+    row("agent:main:old", { hasActiveRun: false, status: "done", updatedAt: at - 45 * minute }),
+    row("agent:main:busy", { updatedAt: at - minute }),
+    row("agent:main:idle", { hasActiveRun: false, status: undefined, updatedAt: at - minute }),
+    row("agent:main:subagent:receipts", {
+      hasActiveRun: false,
+      status: "done",
+      spawnedBy: "agent:main:forms",
+      updatedAt: at - 2 * minute,
+    }),
+    row("agent:main:cron:backup:run:1", { hasActiveRun: false, status: "done", updatedAt: at }),
+  ];
+  const automations = [
+    job("brief", { lastRunAtMs: at - 9 * minute, lastDurationMs: minute, lastRunStatus: "ok" }),
+    job("bills", { lastRunAtMs: at - 20 * minute, lastRunStatus: "error" }),
+    job("backup", { lastRunAtMs: at - 2 * minute, runningAtMs: at - minute }),
+    job("weekly", { lastRunAtMs: at - 3 * 60 * minute, lastRunStatus: "ok" }),
+  ];
+  const finished = buildJustFinished(roster, automations, at);
+  expect(
+    finished.map((item) =>
+      item.kind === "session" ? [item.row.key, item.failed] : [item.job.id, item.failed],
+    ),
+  ).toEqual([
+    ["agent:main:forms", false],
+    ["brief", false],
+    ["agent:main:roof", true],
+    ["bills", true],
+  ]);
+  expect(finished[1]?.atMs).toBe(at - 8 * minute);
+  const many = Array.from({ length: 8 }, (_, index) =>
+    row(`agent:main:done-${index}`, {
+      hasActiveRun: false,
+      status: "done",
+      updatedAt: at - index * minute,
+    }),
+  );
+  expect(buildJustFinished(many, [], at)).toHaveLength(5);
 });

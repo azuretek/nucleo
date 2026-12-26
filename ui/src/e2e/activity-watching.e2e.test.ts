@@ -197,18 +197,17 @@ suite.define(() => {
         const needsYou = await page.locator(".activity-needs-you__row").count();
         const entry = page.locator(".sidebar-online__overview a[href='/activity']");
         await showText(entry.locator(".nav-item__count"), String(needsYou));
-        const people = page.locator('.sidebar-rail [data-navigation-view="online"]');
-        await showText(people.locator(".sidebar-rail__count"), String(needsYou));
-        expect(await people.getAttribute("aria-label")).toBe(`People, ${needsYou} items need you`);
+        const rail = page.locator(".sidebar-rail [data-rail-activity]");
+        await showText(rail.locator(".sidebar-rail__count"), String(needsYou));
+        expect(await rail.getAttribute("aria-label")).toBe(`Activity, ${needsYou} items need you`);
         await expectCount(page.locator('[data-sidebar-entry="route:cron"]')).toBe(0);
         await capture(page, "desktop-1320-watching");
         await sidebarShot(page, "desktop-1320-sidebar-activity-count");
 
-        // With the People view closed, the rail's People button still carries the count.
+        // With the People view closed, the rail's Activity entry still carries the count.
         await page.locator('.sidebar-rail [data-navigation-view="sessions"]').click();
         await expectCount(page.locator(".sidebar-online__overview")).toBe(0);
-        expect(await people.getAttribute("aria-pressed")).toBe("false");
-        await showText(people.locator(".sidebar-rail__count"), String(needsYou));
+        await showText(rail.locator(".sidebar-rail__count"), String(needsYou));
         await railShot(page, "desktop-1320-rail-count");
         await page.goBack();
         await waitForControlUiRoute(page, { routeId: "activity", search: "?view=watching" });
@@ -289,7 +288,15 @@ suite.define(() => {
         expect(await prices.locator(".activity-watching__last").isVisible()).toBe(true);
         expect(await prices.locator(".activity-watching__next").isVisible()).toBe(true);
         expect(await prices.locator(".activity-watching__name").isVisible()).toBe(false);
-        expect(await prices.locator(".activity-watching__actions").isVisible()).toBe(false);
+        // Pause and resume move into the row menu, which stays one tap away.
+        expect(await prices.getByRole("button", { name: "Pause", exact: true }).isVisible()).toBe(
+          false,
+        );
+        expect(
+          await prices
+            .getByRole("button", { name: "More actions for Price watch", exact: true })
+            .isVisible(),
+        ).toBe(true);
         const width = await page.evaluate(() => document.documentElement.scrollWidth);
         expect(width).toBeLessThanOrEqual(390);
         await capture(page, "phone-390-watching");

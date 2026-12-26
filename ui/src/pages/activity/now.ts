@@ -1,4 +1,5 @@
-import type { GatewaySessionRow } from "../../api/types.ts";
+import { isCronRunSessionKey } from "../../../../src/sessions/session-key-utils.js";
+import type { CronCompactJob, GatewaySessionRow } from "../../api/types.ts";
 import { normalizeAgentId, resolveUiConversationIdentity } from "../../lib/sessions/session-key.ts";
 import { currentWorkIdentity } from "./current-work.ts";
 
@@ -119,4 +120,64 @@ export function buildNowEntries(
               : "running";
   }
   return [...entries.values()];
+}
+
+export function runningAutomations(jobs: readonly CronCompactJob[]): CronCompactJob[] {
+  return jobs
+    .filter((job) => job.runningAtMs !== undefined)
+    .toSorted((left, right) => (right.runningAtMs ?? 0) - (left.runningAtMs ?? 0));
+}
+
+export const JUST_FINISHED_WINDOW_MS = 30 * 60_000;
+export const JUST_FINISHED_LIMIT = 5;
+
+export type JustFinished =
+  | { kind: "session"; identity: string; atMs: number; failed: boolean; row: GatewaySessionRow }
+  | { kind: "automation"; identity: string; atMs: number; failed: boolean; job: CronCompactJob };
+
+const FAILED_RUN_STATUSES = new Set(["failed", "interrupted", "killed", "timeout"]);
+
+export function buildJustFinished(
+  roster: readonly GatewaySessionRow[],
+  automations: readonly CronCompactJob[],
+  nowMs: number,
+): JustFinished[] {
+  const since = nowMs - JUST_FINISHED_WINDOW_MS;
+  const items: JustFinished[] = [];
+  for (const row of roster) {
+    const atMs = row.updatedAt;
+    if (
+      row.hasActiveRun === true ||
+      !row.status ||
+      row.status === "running" ||
+      row.status === "queued" ||
+      parentKey(row) ||
+      isCronRunSessionKey(row.key) ||
+      atMs == null ||
+      atMs < since
+    ) {
+      continue;
+    }
+    items.push({
+      kind: "session",
+      identity: currentWorkIdentity(row),
+      atMs,
+      failed: FAILED_RUN_STATUSES.has(row.status),
+      row,
+    });
+  }
+  for (const job of automations) {
+    const atMs = job.lastRunAtMs == null ? null : job.lastRunAtMs + (job.lastDurationMs ?? 0);
+    if (job.runningAtMs !== undefined || atMs == null || atMs < since) {
+      continue;
+    }
+    items.push({
+      kind: "automation",
+      identity: JSON.stringify(["automation", job.id]),
+      atMs,
+      failed: job.lastRunStatus === "error",
+      job,
+    });
+  }
+  return items.toSorted((left, right) => right.atMs - left.atMs).slice(0, JUST_FINISHED_LIMIT);
 }

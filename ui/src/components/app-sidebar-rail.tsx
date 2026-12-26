@@ -9,7 +9,7 @@ import {
   titleForRoute,
   type SidebarZoneEntry,
 } from "../app-navigation.ts";
-import { isSessionRouteId } from "../app-route-paths.ts";
+import { isSessionRouteId, pathForRoute } from "../app-route-paths.ts";
 import { isMobileNavLayout } from "../app/mobile-nav-layout.ts";
 import { beginNativeWindowDragFromTopInset } from "../app/native-window-drag.ts";
 import { handleContextMenuEvent } from "../lib/keyboard-shortcuts.ts";
@@ -44,7 +44,7 @@ import {
   renderSessionUnreadBadge,
 } from "./solid/session-presentation.tsx";
 
-// The People button's Needs you count loads after the rail, off the boot path.
+// The Activity entry's Needs you count loads after the rail, off the boot path.
 const RailNeedsYou = lazy(() => import("./app-sidebar-rail-needs-you.tsx"), {
   export: "RailNeedsYou",
 });
@@ -232,43 +232,59 @@ export function renderSidebarRail(host: AppSidebarRenderHost): JSX.Element {
       }
       host.invalidate();
     };
-    const button = (needsYou: () => number) => {
-      const label = () => {
-        const count = needsYou();
-        return count === 0
-          ? title()
-          : count === 1
-            ? t("presence.peopleNeedsYouOne")
-            : t("presence.peopleNeedsYou", { count: String(count) });
-      };
-      return (
-        <openclaw-tooltip prop:content={title()}>
-          <button
-            ref={registerView(view)}
-            type="button"
-            class="sidebar-rail__button"
-            data-navigation-view={view}
-            aria-label={label()}
-            aria-pressed={viewPressed(view) ? "true" : "false"}
-            onClick={open}
-          >
-            <Icon name={sessions ? "sessions" : "users"} filled={viewPressed(view)} />
-            <Show when={needsYou() > 0}>
-              <span class="sidebar-rail__count" aria-hidden="true">
-                {needsYou() > 9 ? "9+" : needsYou()}
-              </span>
-            </Show>
-          </button>
-        </openclaw-tooltip>
-      );
+    return (
+      <openclaw-tooltip prop:content={title()}>
+        <button
+          ref={registerView(view)}
+          type="button"
+          class="sidebar-rail__button"
+          data-navigation-view={view}
+          aria-label={title()}
+          aria-pressed={viewPressed(view) ? "true" : "false"}
+          onClick={open}
+        >
+          <Icon name={sessions ? "sessions" : "users"} filled={viewPressed(view)} />
+        </button>
+      </openclaw-tooltip>
+    );
+  };
+  const activityCurrent = () => host.activeRouteId === "activity" && !host.onExitSettings;
+  const activityEntry = (needsYou: () => number) => {
+    const title = () => titleForRoute("activity");
+    const label = () => {
+      const count = needsYou();
+      return count === 0
+        ? title()
+        : count === 1
+          ? t("nav.activityNeedsYouOne")
+          : t("nav.activityNeedsYou", { count: String(count) });
     };
-    // People carries the Needs you count, so it stays visible while the People view is closed.
-    return sessions ? (
-      button(() => 0)
-    ) : (
-      <Loading fallback={button(() => 0)}>
-        <RailNeedsYou render={button} />
-      </Loading>
+    return (
+      <openclaw-tooltip prop:content={title()}>
+        <a
+          class="sidebar-rail__button"
+          data-rail-activity=""
+          href={pathForRoute("activity", host.basePath)}
+          aria-label={label()}
+          aria-current={activityCurrent() ? "page" : undefined}
+          onClick={(event: MouseEvent) =>
+            handleNavigationClick(event, () => {
+              if (!isMobileNavLayout()) {
+                host.navigationView = "online";
+                host.invalidate();
+              }
+              host.onNavigate?.("activity");
+            })
+          }
+        >
+          <Icon name="activity" filled={activityCurrent()} />
+          <Show when={needsYou() > 0}>
+            <span class="sidebar-rail__count" aria-hidden="true">
+              {needsYou() > 9 ? "9+" : needsYou()}
+            </span>
+          </Show>
+        </a>
+      </openclaw-tooltip>
     );
   };
   let pagesMenu: PopoverHandle | undefined;
@@ -354,6 +370,9 @@ export function renderSidebarRail(host: AppSidebarRenderHost): JSX.Element {
       <div class="sidebar-rail__views">
         {viewButton("sessions")}
         {viewButton("online")}
+        <Loading fallback={activityEntry(() => 0)}>
+          <RailNeedsYou render={activityEntry} />
+        </Loading>
       </div>
       <div
         class={[

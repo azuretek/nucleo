@@ -60,7 +60,9 @@ it("keeps raw global status visible without linking to another session outside g
 
 it("shows a normal empty snapshot during refresh", () => {
   renderWork(container, [], { loading: true });
-  expect(container.querySelector('[role="status"]')?.textContent).toContain("No active sessions.");
+  expect(container.querySelector('[role="status"]')?.textContent).toContain(
+    "Nothing is running right now.",
+  );
   expect(container.querySelector("section")?.getAttribute("aria-busy")).toBe("true");
 });
 

@@ -877,6 +877,8 @@ const startupEnglish = {
   nav: {
     needsYouCountOne: "1 item needs you",
     needsYouCount: "{count} items need you",
+    activityNeedsYouOne: "Activity, 1 item needs you",
+    activityNeedsYou: "Activity, {count} items need you",
     gateway: {
       sectionLabel: "Gateway",
       primaryTag: "primary",
@@ -1161,8 +1163,6 @@ const startupEnglish = {
     rosterTitle: "Online",
     usersTitle: "Users",
     peopleTitle: "People",
-    peopleNeedsYouOne: "People, 1 item needs you",
-    peopleNeedsYou: "People, {count} items need you",
     allUsers: "All users",
     directoryFailed: "Could not load all users. Retry",
     filters: {
