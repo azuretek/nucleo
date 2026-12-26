@@ -24,6 +24,7 @@ import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
 import { showToast } from "../../lib/toast.ts";
 import { ChatAppNotifications } from "./chat-app-notifications.tsx";
 import type { NotificationAgentCatalog } from "./notification-agents.tsx";
+import { NotificationDelivery } from "./notification-delivery.tsx";
 import { COMMUNICATION_SETTINGS_TARGET_IDS } from "./settings-targets.ts";
 import type { ConfigProps } from "./view-types.ts";
 import {
@@ -462,6 +463,7 @@ export function NotificationsSection(props: NotificationsSectionProps) {
       >
         {(native) => <NativeNotificationSection native={native()} actions={props} />}
       </Show>
+      <NotificationDelivery />
       <ChatAppNotifications />
     </SettingsPage>
   );

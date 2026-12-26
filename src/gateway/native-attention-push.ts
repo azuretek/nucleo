@@ -56,6 +56,7 @@ import {
 } from "./notification-authority.js";
 import { recordNotificationDecision } from "./notification-decision-telemetry.js";
 import type { NotificationDestination } from "./notification-delivery.js";
+import { prepareDeviceInUseGate, type DeviceInUseGate } from "./notification-device-in-use.js";
 import {
   approvalNotificationIntent,
   approvalRequestDetail,
@@ -152,6 +153,7 @@ export function createNativeAttentionPushDestination(params: {
     intent: NotificationIntent,
     registrations: NativePushRegistration[],
     skipped: Map<string, NativeSkipReason>,
+    inUseGate: DeviceInUseGate,
   ) => {
     const skipAll = (reason: NativeSkipReason) => {
       for (const { deviceId } of registrations) {
@@ -264,6 +266,11 @@ export function createNativeAttentionPushDestination(params: {
               });
               if (reason) {
                 skipped.set(deviceId, reason);
+                continue;
+              }
+              const notInUse = inUseGate({ deviceId, profileId: target.userProfileId });
+              if (notInUse) {
+                skipped.set(deviceId, notInUse);
                 continue;
               }
               if (target.preferences.detailLevel !== "private") {
@@ -379,7 +386,12 @@ export function createNativeAttentionPushDestination(params: {
         decide(registration, "skipped", skipped.get(registration.deviceId) ?? "scope");
       }
     };
-    const prepared = await prepareRecipients(intent, registrations, skipped);
+    const prepared = await prepareRecipients(
+      intent,
+      registrations,
+      skipped,
+      await prepareDeviceInUseGate(params.listClients()),
+    );
     if (!prepared || prepared.recipients.length === 0) {
       finish();
       return 0;

@@ -129,6 +129,33 @@ The browser Push API permits only one application-server key per service-worker 
 
 Sharing a private VAPID key and browser endpoint makes those Gateways one push-signing trust domain. Use that layout only for Gateways you trust equally. Configure VAPID values through each Gateway process's secure environment or secret manager. Do not place private keys in URLs or command arguments.
 
+## Choose where notifications go
+
+**Settings → Notifications → Where notifications go** holds two account defaults. They follow your signed-in profile to every browser, desktop window and phone app you use. They do not change chat apps: a linked chat account you switched on keeps getting its messages.
+
+**Send to** chooses which of your devices an attention notification reaches:
+
+- **Every device** (default): every device whose own settings allow it, as described above.
+- **Only the device I’m using**: while one of your devices is clearly in use, the notification goes to that device only, and your other devices skip it. When none of them is in use, it goes to all of them, as with **Every device**.
+
+A device is in use while its Control UI page or phone app reports that it is in front. This is the same report that keeps a device showing the conversation from being notified. A visible report counts for 25 seconds, and a desktop window counts only while it is focused. An open connection alone does not count. When more than one device is in use, the one you brought to the front most recently wins, and a tie goes to the lower device ID, so browsers, desktop windows and phones all pick the same device. The device in use still follows [What is shown while you are using the app](#what-is-shown-while-you-are-using-the-app): nothing while it shows that conversation, and an in-app banner while it shows something else.
+
+**Clear when viewed** chooses where a notification is removed once you open what it is about:
+
+- **On phones** (default): opening a conversation on any of your devices clears its notifications from your phone apps, and the device you opened it on clears its own.
+- **On every device**: its notifications are also withdrawn from your other browsers and desktop windows.
+
+Opening means the conversation was shown in front, the same report as above. A conversation's replies, questions and approvals share its thread, so they are withdrawn together. An alert about no single conversation, such as an account security alert, is not withdrawn this way.
+
+| Where the notification is                | How it is withdrawn                                                                                                      |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| A browser or desktop window that is open | The page closes it, by its thread and tag                                                                                |
+| A browser whose page is closed           | A silent withdraw push closes it                                                                                         |
+| Safari or a Home Screen app on Apple     | The next notification to that browser closes it, because Apple ends a subscription that receives pushes it does not show |
+| A phone app                              | A silent clear notice, as with **On phones**                                                                             |
+
+Each notification is withdrawn once. Settings are saved to your profile in the `notifications.delivery.v1` preference.
+
 ## Receive notifications in chat apps
 
 The same attention notifications can also arrive as direct messages in the chat apps linked to your profile, such as Slack, Telegram, Discord, Microsoft Teams, Google Chat, or Matrix. This needs a signed-in profile with at least one [linked channel account](/concepts/user-model#channel-identity-links). It does not need browser notification permission.
@@ -297,7 +324,7 @@ Check the Gateway's `gateway/native-push` logs. Each alert logs one
 `native push decision` line per registered phone with `decision` (`sent`,
 `skipped` or `failed`), the category, the platform, the start of the device
 ID, and for a skip or failure the `reason`: `viewing`, `present`, `category-off`,
-`quiet-hours`, `agent-filtered`, `not-visible`, `out-of-scope`, `scope`,
+`quiet-hours`, `agent-filtered`, `not-active-device`, `not-visible`, `out-of-scope`, `scope`,
 `relay-off`, `relay-error` or `relay-gone`. Open desktop windows log
 `local notification decision` lines under `gateway/local-notifications` the
 same way. The lines carry no token, key, notification text or session key.
@@ -325,7 +352,10 @@ shows is treated as before.
 A skipped alert logs the reason `viewing` when the device shows the alert's
 session, `present` when it is in front on something else and shows the banner,
 and, for a phone app's page that is not in front, `away` in the
-`local notification decision` line.
+`local notification decision` line. With **Send to** set to **Only the device
+I’m using**, every other device of yours logs `not-active-device` while one is in
+use, in the `web push decision`, `local notification decision` and
+`native push decision` lines alike.
 
 ### A chat app account says Not delivered
 

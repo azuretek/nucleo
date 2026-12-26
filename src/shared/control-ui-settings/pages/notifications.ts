@@ -23,6 +23,8 @@ export const NOTIFICATIONS_SETTINGS = defineSettingsPage({
     "notifications.device.timeZone": { label: "Time zone" },
     "notifications.device.agents": { label: "Agents" },
     "notifications.device.categories.*": { label: "This browser or app" },
+    "notifications.delivery.sendTo": { label: "Send to" },
+    "notifications.delivery.clearWhenViewed": { label: "Clear when viewed" },
     "notifications.chatApps.enabled.*": { label: "Chat apps" },
     "notifications.chatApps.detailLevel.*": { label: "Message detail" },
     "notifications.chatApps.sessionScope.*": { label: "Sessions" },

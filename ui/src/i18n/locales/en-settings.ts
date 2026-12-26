@@ -2076,6 +2076,21 @@ const enSettings = {
       updateFailed: "Couldn’t complete the notification request. Try again.",
       chatAppsChangeUnconfirmed:
         "Couldn’t confirm the change. Reload this page and check Chat apps before trying again.",
+      delivery: "Where notifications go",
+      deliveryHint:
+        "These choices follow you to every browser, desktop window and phone you sign in on. Chat apps keep their own settings.",
+      sendTo: "Send to",
+      sendToHint:
+        "While you are using one of your devices, notifications go to that device only. When you are using none of them, they go to all of them.",
+      sendToEveryDevice: "Every device",
+      sendToDeviceInUse: "Only the device I’m using",
+      clearWhenViewed: "Clear when viewed",
+      clearWhenViewedHint:
+        "Once you open what a notification is about on one device, remove it from your phones, or from every device.",
+      clearOnPhones: "On phones",
+      clearOnEveryDevice: "On every device",
+      deliveryChangeUnconfirmed:
+        "Couldn’t confirm the change. Reload this page and check Where notifications go before trying again.",
       inheritDetail: "Use account detail level",
       inheritQuietHours: "Use account quiet hours",
     },

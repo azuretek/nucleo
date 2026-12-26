@@ -24,6 +24,7 @@ import {
 } from "../shared/attention-rules.js";
 import { getOrCreatePromise } from "../shared/lazy-promise.js";
 import { deviceAttention } from "./attention-presence.js";
+import { noteAttentionDelivered } from "./attention-withdraw.js";
 import { resolveControlUiWebPushUrl } from "./control-ui-shared.js";
 import { readNotificationSessionLabel } from "./event-web-push.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
@@ -34,6 +35,7 @@ import {
   type PreparedNotificationAgentName,
 } from "./notification-authority.js";
 import { recordNotificationDecision } from "./notification-decision-telemetry.js";
+import { prepareDeviceInUseGate } from "./notification-device-in-use.js";
 import {
   approvalNotificationIntent,
   approvalRequestDetail,
@@ -215,6 +217,11 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
       });
     }
   };
+  const inUseGate = await prepareDeviceInUseGate(params.listClients?.());
+  const delivering = new Map<
+    string,
+    { subscription: BoundWebPushSubscription; profileId: string | null }
+  >();
   const eligibleTargets = (authority: WebPushAuthority) =>
     listCurrentWebPushTargets({
       ...authority,
@@ -229,7 +236,10 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
         readProjection: () => undefined,
         readProfileId: (id) => authority.profile?.readCurrentIdentity(id)?.profileId,
       });
-      const skip = reason ?? lookingAt(target.subscription);
+      const skip =
+        reason ??
+        lookingAt(target.subscription) ??
+        inUseGate({ deviceId: target.subscription.deviceId, profileId: target.userProfileId });
       if (skip && !skipped.has(target.subscription.subscriptionId)) {
         skipped.set(target.subscription.subscriptionId, skip);
       }
@@ -296,6 +306,10 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
         preparedName,
         ...(target.preferences.detailLevel !== "private" && sessionLabel ? { sessionLabel } : {}),
       });
+      delivering.set(subscription.subscriptionId, {
+        subscription,
+        profileId: target.userProfileId,
+      });
       const key = JSON.stringify(copy);
       const group = requestGroups.get(key) ?? { copy, subscriptions: [] };
       group.subscriptions.push(subscription);
@@ -319,6 +333,17 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
   }
   const results = groupedResults.flat();
   finish(results);
+  for (const result of results) {
+    const reached = result.ok ? delivering.get(result.subscriptionId) : undefined;
+    if (reached) {
+      noteAttentionDelivered({
+        profileId: reached.profileId,
+        thread: attentionThread(intent),
+        tag: intent.tag,
+        subscription: reached.subscription,
+      });
+    }
+  }
   const definitelyRejectedSubscriptionIds = results
     .filter((result) => !result.ok && result.statusCode !== undefined)
     .map((result) => result.subscriptionId);

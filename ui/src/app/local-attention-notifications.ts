@@ -21,6 +21,7 @@ import { webKitHostWindow } from "./native-webkit-bridge.ts";
 /** The connect capability that asks the Gateway for attention.notify events. */
 export const LOCAL_NOTIFICATIONS_CAP = "notifications.local";
 export const ATTENTION_NOTIFY_EVENT = "attention.notify";
+export const ATTENTION_WITHDRAW_EVENT = "attention.withdraw";
 
 export type AttentionNotifyPayload = {
   category: string;
@@ -249,7 +250,10 @@ export async function handleAttentionNotifyEvent(
  * Closes every notification of a session's thread, because the session is now viewed: this
  * page's banners and system notifications, and the service worker's Web Push ones.
  */
-export async function clearAttentionThread(thread: string): Promise<void> {
+export async function clearAttentionThread(
+  thread: string,
+  tags: readonly string[] = [],
+): Promise<void> {
   bannerPresenter?.clear(thread);
   for (const [shownThread, notifications] of shownByThread) {
     if (!areUiSessionKeysEquivalent(shownThread, thread)) {
@@ -264,12 +268,16 @@ export async function clearAttentionThread(thread: string): Promise<void> {
     const registration = await navigator.serviceWorker?.getRegistration();
     for (const shown of (await registration?.getNotifications()) ?? []) {
       const data: unknown = shown.data;
-      if (
+      const shownThread =
         typeof data === "object" &&
         data !== null &&
         "thread" in data &&
-        typeof data.thread === "string" &&
-        areUiSessionKeysEquivalent(data.thread, thread)
+        typeof data.thread === "string"
+          ? data.thread
+          : undefined;
+      if (
+        (shownThread !== undefined && areUiSessionKeysEquivalent(shownThread, thread)) ||
+        tags.includes(shown.tag)
       ) {
         shown.close();
       }
@@ -277,6 +285,21 @@ export async function clearAttentionThread(thread: string): Promise<void> {
   } catch {
     // A page without a service worker has nothing more to close.
   }
+}
+
+export async function handleAttentionWithdrawEvent(value: unknown): Promise<void> {
+  if (typeof value !== "object" || value === null) {
+    return;
+  }
+  const record = value as Record<string, unknown>;
+  const thread = typeof record.thread === "string" ? record.thread : "";
+  if (!thread) {
+    return;
+  }
+  const tags = Array.isArray(record.tags)
+    ? record.tags.filter((tag): tag is string => typeof tag === "string")
+    : [];
+  await clearAttentionThread(thread, tags);
 }
 
 /**

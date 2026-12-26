@@ -2,6 +2,8 @@
   "$comment": "Gateway events each mobile client intentionally does not handle yet, with a one-line reason. Consumed by scripts/check-protocol-event-coverage.mjs (pnpm check:protocol-coverage). Adding a gateway event without a client handler requires either handling it or adding an entry here; the check also fails when an entry goes stale (event removed or now handled).",
   "ios": {
     "agent.identity.changed": "Native identities refresh through native catalog loading; this event retires the Control UI connection-scoped identity cache.",
+    "attention.notify": "Attention notices are shown by the Control UI page; the iOS app receives them as native push and shows the page's in-app banner.",
+    "attention.withdraw": "Withdrawals close the Control UI page's banners and browser notices; the iOS app's delivered notices are cleared by the native clear notice.",
     "cron": "Cron run activity is not surfaced in the iOS app.",
     "cron.inventory.changed": "Cron inventories are a Control UI surface; iOS does not retain a cron inventory to invalidate.",
     "device.pair.changed": "Device label projection refresh is a Control UI surface; iOS does not render the Gateway Devices page.",
@@ -47,6 +49,8 @@
   },
   "android": {
     "agent.identity.changed": "Native identities refresh through native catalog loading; this event retires the Control UI connection-scoped identity cache.",
+    "attention.notify": "Attention notices are shown by the Control UI page; the Android app receives them as native push and shows the page's in-app banner.",
+    "attention.withdraw": "Withdrawals close the Control UI page's banners and browser notices; the Android app's delivered notices are cleared by the native clear notice.",
     "controlUi.sessionPullRequests.changed": "Sidebar PR indicators are a Control UI surface; native apps do not render session PR chips.",
     "cron": "Cron run activity is not surfaced in the Android app.",
     "cron.inventory.changed": "Cron inventories are a Control UI surface; Android does not retain a cron inventory to invalidate.",

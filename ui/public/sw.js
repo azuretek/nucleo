@@ -642,6 +642,11 @@ self.addEventListener("push", (event) => {
     data = { title: "OpenClaw", body: event.data.text() };
   }
 
+  if (data?.type === "withdraw") {
+    event.waitUntil(closeWithdrawnNotifications([data]));
+    return;
+  }
+
   const options = {
     body: data.body || "",
     icon:
@@ -664,11 +669,35 @@ self.addEventListener("push", (event) => {
   };
 
   event.waitUntil(
-    replaceAttentionThread(options).then(() =>
-      self.registration.showNotification(data.title || "OpenClaw", options),
-    ),
+    closeWithdrawnNotifications(Array.isArray(data.withdraw) ? data.withdraw : [])
+      .then(() => replaceAttentionThread(options))
+      .then(() => self.registration.showNotification(data.title || "OpenClaw", options)),
   );
 });
+
+async function closeWithdrawnNotifications(withdrawals) {
+  const valid = withdrawals.filter(
+    (entry) => entry && typeof entry.thread === "string" && entry.thread,
+  );
+  if (valid.length === 0) {
+    return;
+  }
+  try {
+    for (const shown of await self.registration.getNotifications()) {
+      if (
+        valid.some(
+          (entry) =>
+            shown.data?.thread === entry.thread ||
+            (Array.isArray(entry.tags) && entry.tags.includes(shown.tag)),
+        )
+      ) {
+        shown.close();
+      }
+    }
+  } catch {
+    // A notification left open is only stale.
+  }
+}
 
 // One notification per session thread: a new alert in a thread replaces the one before it. A
 // notification with the same tag is replaced by the browser itself; an earlier alert with another
