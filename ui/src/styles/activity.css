@@ -185,11 +185,18 @@ a.activity-current-work__child:hover .activity-current-work__child-name {
 }
 
 .activity-needs-you__row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-2) 0;
   border-top: 1px solid color-mix(in srgb, var(--danger) 15%, transparent);
+}
+
+.activity-needs-you__open::after {
+  position: absolute;
+  inset: 0;
+  content: "";
 }
 
 .activity-needs-you__kind {
@@ -521,8 +528,19 @@ a.activity-current-work__child:hover .activity-current-work__child-name {
   font-variant-numeric: tabular-nums;
 }
 
-.activity-pulse__stats > span {
+.activity-pulse__stats > span,
+.activity-pulse__now {
   white-space: nowrap;
+}
+
+.activity-pulse__now {
+  color: inherit;
+  text-decoration: none;
+}
+
+.activity-pulse__now:hover,
+.activity-pulse__now:focus-visible {
+  text-decoration: underline;
 }
 
 .activity-pulse__running {
@@ -639,6 +657,18 @@ a.activity-current-work__child:hover .activity-current-work__child-name {
 
 .activity-feed__session-row {
   position: relative;
+}
+
+a.activity-feed__session::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.activity-feed__session-row--link .activity-feed__note-action,
+.activity-feed__session-row--link .activity-feed__git {
+  position: relative;
+  z-index: 1;
 }
 
 .activity-feed__recap {
@@ -1267,7 +1297,7 @@ a.activity-current-work__child:hover .activity-current-work__child-name {
   }
 
   .activity-feed__inspect-run {
-    position: static;
+    position: relative;
     flex: none;
     margin-inline-start: auto;
     opacity: 1;
@@ -1332,6 +1362,7 @@ a.activity-current-work__child:hover .activity-current-work__child-name {
 }
 
 .activity-watching__row {
+  position: relative;
   min-height: var(--list-row-min-height);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
@@ -1421,15 +1452,30 @@ a.activity-current-work__child:hover .activity-current-work__child-name {
 }
 
 .activity-watching__actions {
+  position: relative;
+  z-index: 1;
   display: flex;
   gap: var(--space-1);
   justify-content: flex-end;
 }
 
+.activity-watching__open::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+}
+
+.activity-current-work__finished {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
 @media (max-width: 640px) {
   .activity-watching__columns,
   .activity-watching__name,
-  .activity-watching__actions,
+  .activity-watching__actions > :not(.activity-watching__more),
   .activity-watching__next > small,
   .activity-watching__last > small {
     display: none;
@@ -1438,13 +1484,17 @@ a.activity-current-work__child:hover .activity-current-work__child-name {
   .activity-watching__row {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
-      "open open"
+      "open more"
       "last next";
     gap: var(--space-1) var(--space-3);
   }
 
   .activity-watching__open {
     grid-area: open;
+  }
+
+  .activity-watching__actions {
+    grid-area: more;
   }
 
   .activity-watching__last {

@@ -161,7 +161,7 @@ suite.define(() => {
       });
       expect(await current.getByText("Check documentation links", { exact: true }).count()).toBe(1);
       await gateway.resolveDeferred("sessions.list", listing([]), { match: { activeOnly: true } });
-      await showText(current, "No active sessions.");
+      await showText(current, "Nothing is running right now.");
       expect(await rows.count()).toBe(0);
       await page.clock.install();
       await pauseVirtualClock(page);
@@ -175,7 +175,7 @@ suite.define(() => {
       await page.clock.resume();
       await gateway.setMethodResponse("sessions.list", listing([]));
       await current.getByRole("button", { name: "Retry", exact: true }).click();
-      await showText(current, "No active sessions.");
+      await showText(current, "Nothing is running right now.");
     });
   });
 

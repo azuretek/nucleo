@@ -89,6 +89,12 @@ class NeedsYouSource {
     const readAutomations = (force = false) => {
       const snapshot = context.gateway.snapshot;
       const client = snapshot.phase === "connected" ? snapshot.client : null;
+      if (!client || !canCallGatewayMethod(snapshot, "cron.list", "operator.read")) {
+        cronScope = undefined;
+        cronRead += 1;
+        this.#automations = [];
+        return;
+      }
       const agentId = context.agentSelection.state.scopeId ?? undefined;
       const scope = JSON.stringify([context.gateway.connectionRevision, agentId]);
       if (!force && scope === cronScope) {
@@ -96,10 +102,6 @@ class NeedsYouSource {
       }
       cronScope = scope;
       const read = ++cronRead;
-      if (!client || !canCallGatewayMethod(snapshot, "cron.list", "operator.read")) {
-        this.#automations = [];
-        return;
-      }
       // The shell reads the same scoped inventory; this read joins it after the first screen.
       void context.connectionBootstrap.run(
         {},

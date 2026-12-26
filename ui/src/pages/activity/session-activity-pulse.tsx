@@ -1,8 +1,11 @@
 import { createMemo } from "@solidjs/signals";
 import { For, Show } from "solid-js";
 import type { SessionActivityPulse } from "../../../../src/shared/session-types.ts";
+import { pathForRoute } from "../../app-route-paths.ts";
 import { Icon } from "../../components/solid/icon.tsx";
 import { registerActivityEnglish } from "../../i18n/locales/en-activity.ts";
+import { handleNavigationClick } from "../../lib/navigation-click.ts";
+import { useOptionalApplication } from "../../lib/reactive/context.ts";
 import { formatNumber } from "../../lib/reactive/format.ts";
 import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
 import { activityPulseBucketStart } from "./activity-pulse-window.ts";
@@ -38,6 +41,7 @@ export function renderSessionActivityPulse(props: {
   runs?: { buckets: number[]; count: number; complete: boolean };
   options: { peopleIncomplete?: boolean };
 }) {
+  const app = useOptionalApplication();
   const kind = (): HistoryKind => (props.runs ? (props.kind ?? "conversations") : "conversations");
   const buckets = createMemo(() => {
     const runs = props.runs?.buckets;
@@ -115,19 +119,35 @@ export function renderSessionActivityPulse(props: {
             {(key, index) => (
               <Show when={statValue(key) !== undefined}>
                 {index() ? " · " : undefined}
-                <span
-                  data-pulse-stat={key}
-                  title={
-                    key === "people" && props.options.peopleIncomplete
-                      ? t("activityFeed.partialHistoryTooltip")
-                      : undefined
-                  }
-                >
-                  {key === "running" && props.pulse.running > 0 ? (
+                {key === "running" && props.pulse.running > 0 && app ? (
+                  <a
+                    class="activity-pulse__now"
+                    data-pulse-stat={key}
+                    href={`${pathForRoute("activity", app.basePath)}?view=now`}
+                    onClick={(event: MouseEvent) =>
+                      handleNavigationClick(event, () =>
+                        app.navigate("activity", { search: "?view=now" }),
+                      )
+                    }
+                  >
                     <i class="activity-pulse__running" aria-hidden="true" />
-                  ) : undefined}
-                  <b>{statValue(key)}</b> {statLabel(key)}
-                </span>
+                    <b>{statValue(key)}</b> {statLabel(key)}
+                  </a>
+                ) : (
+                  <span
+                    data-pulse-stat={key}
+                    title={
+                      key === "people" && props.options.peopleIncomplete
+                        ? t("activityFeed.partialHistoryTooltip")
+                        : undefined
+                    }
+                  >
+                    {key === "running" && props.pulse.running > 0 ? (
+                      <i class="activity-pulse__running" aria-hidden="true" />
+                    ) : undefined}
+                    <b>{statValue(key)}</b> {statLabel(key)}
+                  </span>
+                )}
               </Show>
             )}
           </For>
