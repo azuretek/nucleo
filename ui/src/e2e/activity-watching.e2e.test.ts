@@ -354,7 +354,7 @@ suite.define(() => {
         expect(await prices.locator(".activity-watching__last").isVisible()).toBe(true);
         expect(await prices.locator(".activity-watching__next").isVisible()).toBe(true);
         expect(await prices.locator(".activity-watching__name").isVisible()).toBe(false);
-        // Pause and resume move into the row menu, which stays one tap away.
+        // Pause and Turn back on move into the row menu, which stays one tap away.
         expect(await prices.getByRole("button", { name: "Pause", exact: true }).isVisible()).toBe(
           false,
         );
