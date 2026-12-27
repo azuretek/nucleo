@@ -217,9 +217,9 @@ export async function clearBoundWebPushSubscription(params: {
   });
 }
 
-export type WebPushWithdrawal = { thread: string; tags: string[] };
+export type WebPushWithdrawal = { thread: string; tags: string[]; at: number };
 
-type WebPushAlertPayload = {
+type WebPushPayload = {
   title: string;
   body?: string;
   renotify?: boolean;
@@ -233,17 +233,9 @@ type WebPushAlertPayload = {
   thread?: string;
   /** `time-sensitive` keeps an approval or question on screen until it is acted on. */
   interruption?: "time-sensitive" | "active";
+  at?: number;
   withdraw?: WebPushWithdrawal[];
 };
-
-type WebPushPayload =
-  | WebPushAlertPayload
-  | ({
-      type: "withdraw";
-      title?: undefined;
-      tag?: undefined;
-      icon?: undefined;
-    } & WebPushWithdrawal);
 
 type PreparedWebPushNotificationParams = {
   subscriptions: readonly WebPushSubscription[];
@@ -251,10 +243,14 @@ type PreparedWebPushNotificationParams = {
   deliveryOptions?: WebPushDeliveryOptions;
 };
 
+export type WebPushNotificationSender = (
+  params: PreparedWebPushNotificationParams,
+) => Promise<WebPushSendResult[]>;
+
 /** Prepares transport state so callers can perform final authorization immediately before send. */
 export async function prepareWebPushNotificationSender(
   baseDir?: string,
-): Promise<(params: PreparedWebPushNotificationParams) => Promise<WebPushSendResult[]>> {
+): Promise<WebPushNotificationSender> {
   assertLegacyWebPushMigrationComplete(baseDir);
   const vapidKeys = await resolveVapidKeys(baseDir);
   const webPush = await loadWebPushRuntime();

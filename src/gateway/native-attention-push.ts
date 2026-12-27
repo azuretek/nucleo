@@ -44,9 +44,9 @@ import {
 import { getUserPreferenceValues } from "../state/user-preferences.js";
 import { prepareUserProfileCatalog } from "../state/user-profile-list.js";
 import { deviceAttention } from "./attention-presence.js";
+import { noteAttentionDelivered } from "./attention-withdraw.js";
 import { readNotificationSessionLabel } from "./event-web-push.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
-import { noteNativeThreadDelivered } from "./native-attention-clear.js";
 import {
   currentNotificationRecipientProfileId,
   prepareNotificationAgentName,
@@ -445,6 +445,7 @@ export function createNativeAttentionPushDestination(params: {
           ...(intent.sessionKeys.length === 1 ? { sessionKey: intent.sessionKeys[0] } : {}),
           thread,
           interruption,
+          at: Date.now(),
         }),
       );
       if (!sealed) {
@@ -461,7 +462,15 @@ export function createNativeAttentionPushDestination(params: {
         }).then((outcome) => {
           const sendDurationMs = Date.now() - sendStartedAtMs;
           if (outcome.result === "sent") {
-            noteNativeThreadDelivered(registration, thread);
+            void noteAttentionDelivered([
+              {
+                profileId: registration.userProfileId,
+                deviceId: registration.deviceId,
+                transport: "native",
+                thread,
+                tag: intent.tag,
+              },
+            ]);
             decide(registration, "sent", undefined, { sendDurationMs });
           } else if (outcome.result === "gone") {
             forget(registration, "relay-gone");

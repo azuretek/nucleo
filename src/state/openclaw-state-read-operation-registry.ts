@@ -108,6 +108,10 @@ const loaders = {
     ),
   pairing: () => import("../pairing/pairing-store-sqlite.js").then((m) => m.pairingReadOperations),
   mentions: () => import("../gateway/mention-inbox.worker.js").then((m) => m.mentionReadOperations),
+  attentionWithdraw: () =>
+    import("../gateway/attention-withdraw-store.worker.js").then(
+      (m) => m.attentionWithdrawReadOperations,
+    ),
   skillLibrary: () =>
     import("../skills/library/read.kernel.js").then((m) => m.skillLibraryReadOperations),
   templateClawHub: () =>

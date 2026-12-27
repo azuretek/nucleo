@@ -1,0 +1,21 @@
+{
+  "branch": "feat/notify-durable-withdraw",
+  "carriedSince": "2026-12-26",
+  "pr": null,
+  "runner": "repo",
+  "subject": "keep clearing viewed notifications across restarts, missed phone pushes and closed browsers",
+  "featureOrFix": "Clear when viewed keeps working when the Gateway restarts, when iOS drops a background push, and without silent pushes to browsers: the Gateway records each attention notification it delivers (person, device, transport, thread, tags, time) and each withdrawal (person, device, thread, tags, time, an increasing cursor) in existing config_machine_state rows of the state database, kept seven days and capped at 256 deliveries and 1,000 withdrawals per person, pruned on every write and by an hourly sweep, written through the shared-state worker in one transaction per delivery batch or withdrawal so a repeated presence report withdraws once; a new read-only operator.read method, attention.withdrawals.since { cursor? } returning { withdrawals: [{ thread, tags, at }], cursor, complete }, answers for the calling person's calling device only, at most 500 a page, with an opaque cursor that only increases and reads from the start again when a cursor is ahead of the Gateway; the Control UI calls it when its page opens, when it comes back to the front and when its service worker receives any push, keeps the cursor per Gateway, and hands the withdrawals to its service worker, which closes by thread and tag only what was shown at or before each withdrawal; the Gateway sends no withdraw push to any browser, Chrome, Firefox or Safari, and instead every Web Push carries that device's newest withdrawals, which the service worker applies before it shows the notification, so every push shows something; every alert carries the Gateway time it was sent so a newer alert in a withdrawn thread stays; phone apps still get the sealed clear notice and can call the same method when they come to the front",
+  "tests": [
+    "src/gateway/attention-withdraw-store.test.ts",
+    "src/gateway/attention-withdraw.test.ts",
+    "src/gateway/event-web-push.device-in-use.test.ts",
+    "src/gateway/local-attention-notify.device-in-use.test.ts",
+    "src/gateway/native-attention-push.test.ts",
+    "ui/src/app/service-worker-withdraw.test.ts",
+    "ui/src/app/local-attention-withdraw.test.ts",
+    "ui/src/app/attention-withdrawals.test.ts",
+    "src/gateway/approval-web-push.test.ts",
+    "src/gateway/event-web-push.test.ts",
+    "src/gateway/local-attention-notify.test.ts"
+  ]
+}

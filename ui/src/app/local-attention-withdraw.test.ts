@@ -7,41 +7,43 @@ import {
 } from "./local-attention-notifications.ts";
 
 const SESSION = "agent:research:taxes";
+const AT = 1_800_000_000_000;
 
 afterEach(() => {
   Reflect.deleteProperty(navigator, "serviceWorker");
 });
+
+function serviceWorker() {
+  const postMessage = vi.fn();
+  Object.defineProperty(navigator, "serviceWorker", {
+    configurable: true,
+    value: { getRegistration: async () => ({ active: { postMessage } }) },
+  });
+  return postMessage;
+}
 
 describe("a withdraw the Gateway sends to an open page", () => {
   it("names the event the Gateway sends", () => {
     expect(ATTENTION_WITHDRAW_EVENT).toBe("attention.withdraw");
   });
 
-  it("closes this browser's notifications for the viewed thread and its tags only", async () => {
-    const shown = [
-      { tag: "openclaw-agent-finished-run-7", data: { thread: SESSION }, close: vi.fn() },
-      { tag: "openclaw-question-q-1", data: null, close: vi.fn() },
-      {
-        tag: "openclaw-agent-finished-run-8",
-        data: { thread: "agent:research:other" },
-        close: vi.fn(),
-      },
-    ];
-    Object.defineProperty(navigator, "serviceWorker", {
-      configurable: true,
-      value: { getRegistration: async () => ({ getNotifications: async () => shown }) },
+  it("hands the withdrawal to the service worker, which closes its notifications", async () => {
+    const postMessage = serviceWorker();
+    await handleAttentionWithdrawEvent({
+      thread: SESSION,
+      tags: ["openclaw-question-q-1"],
+      at: AT,
     });
-    await handleAttentionWithdrawEvent({ thread: SESSION, tags: ["openclaw-question-q-1"] });
-    expect(shown.map(({ close }) => close.mock.calls.length)).toEqual([1, 1, 0]);
+    expect(postMessage).toHaveBeenCalledWith({
+      type: "openclaw-attention-withdrawals",
+      withdrawals: [{ thread: SESSION, tags: ["openclaw-question-q-1"], at: AT }],
+    });
   });
 
   it("ignores a malformed withdraw", async () => {
-    const getRegistration = vi.fn();
-    Object.defineProperty(navigator, "serviceWorker", {
-      configurable: true,
-      value: { getRegistration },
-    });
-    await handleAttentionWithdrawEvent({ tags: ["x"] });
-    expect(getRegistration).not.toHaveBeenCalled();
+    const postMessage = serviceWorker();
+    await handleAttentionWithdrawEvent({ tags: ["x"], at: AT });
+    await handleAttentionWithdrawEvent({ thread: SESSION, tags: [] });
+    expect(postMessage).not.toHaveBeenCalled();
   });
 });

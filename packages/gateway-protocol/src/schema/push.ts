@@ -179,6 +179,31 @@ export const PushPresenceSetParamsSchema = closedObject({
   atLatest: Type.Optional(Type.Boolean()),
 });
 
+/**
+ * Asks for the notifications withdrawn from the calling person's calling device after `cursor`,
+ * oldest first. An omitted or empty cursor reads from the start of what is retained, seven days.
+ * A page holds at most 500; `complete: false` means ask again with the returned cursor, which is
+ * opaque to clients.
+ */
+export const AttentionWithdrawalsSinceParamsSchema = closedObject({
+  cursor: Type.Optional(Type.String({ maxLength: 32 })),
+});
+
+export const AttentionWithdrawalsSinceResultSchema = closedObject({
+  withdrawals: Type.Array(
+    closedObject({
+      thread: Type.String({ minLength: 1, maxLength: 512 }),
+      tags: Type.Array(Type.String({ minLength: 1, maxLength: 512 }), { maxItems: 16 }),
+      at: Type.Integer({ minimum: 0 }),
+    }),
+    { maxItems: 500 },
+  ),
+  cursor: Type.String({ maxLength: 32 }),
+  complete: Type.Boolean(),
+});
+
+export type AttentionWithdrawalsSinceParams = Static<typeof AttentionWithdrawalsSinceParamsSchema>;
+export type AttentionWithdrawalsSinceResult = Static<typeof AttentionWithdrawalsSinceResultSchema>;
 export type PushNativeRegisterParams = Static<typeof PushNativeRegisterParamsSchema>;
 export type PushNativeUnregisterParams = Static<typeof PushNativeUnregisterParamsSchema>;
 export type PushPresenceSetParams = Static<typeof PushPresenceSetParamsSchema>;

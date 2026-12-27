@@ -1154,6 +1154,8 @@ describe("event Web Push classification", () => {
             // The thread names the session the URL already opens; the copy stays label-only.
             thread: "agent:research:thread.1",
             interruption: "active",
+            // The Gateway time it was sent, so a withdrawal closes only older notices.
+            at: expect.any(Number),
           },
         });
       },

@@ -157,14 +157,26 @@ A device is in use while its Control UI page or phone app reports that it is in 
 
 Opening means the conversation was shown in front, the same report as above. A conversation's replies, questions and approvals share its thread, so they are withdrawn together. An alert about no single conversation, such as an account security alert, is not withdrawn this way.
 
-| Where the notification is                | How it is withdrawn                                                                                                      |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| A browser or desktop window that is open | The page closes it, by its thread and tag                                                                                |
-| A browser whose page is closed           | A silent withdraw push closes it                                                                                         |
-| Safari or a Home Screen app on Apple     | The next notification to that browser closes it, because Apple ends a subscription that receives pushes it does not show |
-| A phone app                              | A silent clear notice, as with **On phones**                                                                             |
+| Where the notification is                | How it is withdrawn                                                                                        |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| A browser or desktop window that is open | The page closes it at once, by its thread and tag                                                          |
+| A browser whose page is closed           | The next notification to that browser closes it, or the page does when you next open it or come back to it |
+| A phone app                              | A silent clear notice, as with **On phones**, and the app catches up when it next comes to the front       |
 
-Each notification is withdrawn once. Settings are saved to your profile in the `notifications.delivery.v1` preference.
+The Gateway never sends a browser a push that shows nothing. Chrome and Firefox limit how many of those a site may send, and Apple ends a subscription that receives them, so a withdrawal waits for the browser's next notification or for its page instead. A withdrawal closes only what was shown before it: a newer alert in the same conversation stays.
+
+The Gateway keeps what it delivered to each of your devices and what it withdrew in its state database, so a restart does not forget either. Each record is kept for seven days. A device that stays away longer than that, or misses more withdrawals than the Gateway keeps, keeps those notifications until you dismiss them. Each notification is withdrawn once. Settings are saved to your profile in the `notifications.delivery.v1` preference.
+
+### Catch up on withdrawals in a client
+
+A client asks the Gateway for what was withdrawn from its own device with the `attention.withdrawals.since` method (`operator.read`). The Control UI calls it when its page opens, when the page comes back to the front, and when its service worker receives any push. A phone app calls it whenever it comes to the front, because iOS may drop the silent clear notice.
+
+- Parameters: `{ cursor?: string }`. An omitted or empty cursor reads from the start of what is retained.
+- Result: `{ withdrawals: [{ thread, tags, at }], cursor, complete }`, oldest first, for the calling person's calling device only. `thread` is the conversation's thread, `tags` the notification tags withdrawn in it, and `at` the Gateway's time of the withdrawal in milliseconds.
+- At most 500 come back at a time. `complete: false` means call again with the returned `cursor`.
+- The cursor is opaque. Keep the last one per Gateway origin. A cursor this Gateway never issued reads from the start again, so closing is always safe to repeat.
+
+To apply a withdrawal, remove each delivered notification whose thread is `thread` or whose tag is in `tags`, and whose own `at` (carried on every alert) is not later than the withdrawal's `at`. A notice without `at`, from an older Gateway, counts as earlier.
 
 ## Receive notifications in chat apps
 
