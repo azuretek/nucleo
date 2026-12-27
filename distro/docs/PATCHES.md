@@ -64,7 +64,7 @@ The tables below are generated from the patch files and from `retired` in `nucle
 | 2026-12-27    | ours, fork issue #324 | `feat/automation-result-conversations`        | open each automation result as a conversation                                               |
 | 2026-12-27    | ours, fork issue #326 | `feat/selection-toolbar-copy`                 | copy a selected chat passage from the selection toolbar                                     |
 | 2026-12-27    | ours, fork issue #328 | `fix/result-conversation-admission`           | open the result conversation an automation promised, and say why when it does not           |
-| 2026-12-27    | ours, fork issue #330 | `fix/subagent-yield-webchat-final`            | keep a subagent waiting on its background command when it fetched a file earlier            |
+| 2026-12-27    | #234273               | `fix/subagent-yield-webchat-final`            | keep a subagent waiting on its background command when it fetched a file earlier            |
 
 ## Retired when the pin moved to v2026.12.12
 
