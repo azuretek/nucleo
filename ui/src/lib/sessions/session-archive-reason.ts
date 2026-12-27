@@ -9,6 +9,7 @@ const ARCHIVE_REASON_LABELS = {
   "active-session-cap": "sessionsView.archiveReasonActiveSessionCap",
   "age-retention": "sessionsView.archiveReasonAgeRetention",
   "stale-dashboard": "sessionsView.archiveReasonStaleDashboard",
+  "automation-result-idle": "sessionsView.archiveReasonStaleDashboard",
   "restart-recovery": "sessionsView.archiveReasonRestartRecovery",
 } as const satisfies Record<SessionEntryArchiveReason, string>;
 

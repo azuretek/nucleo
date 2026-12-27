@@ -61,6 +61,7 @@ The tables below are generated from the patch files and from `retired` in `nucle
 | 2026-12-26    | ours                  | `feat/notify-active-device-and-clear-on-view` | send notifications only to the device you are using, and clear them everywhere once seen    |
 | 2026-12-26    | ours                  | `feat/notify-durable-withdraw`                | keep clearing viewed notifications across restarts, missed phone pushes and closed browsers |
 | 2026-12-26    | ours                  | `fix/code-mode-nested-result-alias`           | name a nested object result instead of repeating it in Code Mode declarations               |
+| 2026-12-27    | ours, fork issue #324 | `feat/automation-result-conversations`        | open each automation result as a conversation                                               |
 
 ## Retired when the pin moved to v2026.12.12
 

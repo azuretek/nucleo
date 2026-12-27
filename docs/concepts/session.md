@@ -408,6 +408,7 @@ shown:
       mode: "enforce", // "enforce" applies cleanup; "warn" only reports
       pruneAfter: "30d",
       archiveDashboardAfter: "7d", // false or 0 disables this dashboard trigger
+      archiveAutomationResultsAfter: "3d", // automation result conversations; false or 0 disables
       maxEntries: 5000,
       preserveRecent: false, // opt in with a duration such as "7d"
     },
@@ -493,8 +494,8 @@ and `pruneAfter` archives other eligible durable sessions in place after 30 days
 by default, preserving their session ids and transcript generations. Disposable
 automation rows still delete at their age cutoff.
 
-Pinned sessions and manual, legacy, age-retention, stale-dashboard, or recovery
-archives are user-protected and exempt from automatic maintenance. Sessions archived because
+Pinned sessions and manual, legacy, age-retention, stale-dashboard,
+automation-result-idle, or recovery archives are user-protected and exempt from automatic maintenance. Sessions archived because
 `maxEntries` was reached record that reason and remain searchable/restorable
 until physical usage exceeds `maxDiskBytes`; disk-budget cleanup may then delete
 the oldest cap archives after cheaper artifacts and unreferenced history are

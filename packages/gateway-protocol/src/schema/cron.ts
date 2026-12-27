@@ -523,6 +523,7 @@ export const CronJobSchema = closedObject({
   labels: Type.Optional(CronLabelsSchema),
   /** A successful run with a result raises an attention notification. */
   notifyOnResult: Type.Optional(Type.Boolean()),
+  resultConversation: Type.Optional(Type.Boolean()),
   ownerProfileId: Type.Optional(NonEmptyString),
   // Read only: only the Gateway can offer an ownership handoff.
   pendingOwnerProfileId: Type.Optional(NonEmptyString),
@@ -654,6 +655,7 @@ export const CronAddParamsSchema = closedObject({
   displayName: Type.Optional(CronDisplayNameSchema),
   labels: Type.Optional(CronLabelsSchema),
   notifyOnResult: Type.Optional(Type.Boolean()),
+  resultConversation: Type.Optional(Type.Boolean()),
   owner: Type.Optional(CronOwnerSchema),
   ...CronCommonOptionalFields,
   schedule: CronScheduleSchema,
@@ -704,6 +706,7 @@ const CronJobPatchSchema = closedObject({
   displayName: Type.Optional(Type.Union([CronDisplayNameSchema, Type.Null()])),
   labels: Type.Optional(Type.Union([CronLabelsSchema, Type.Null()])),
   notifyOnResult: Type.Optional(Type.Union([Type.Boolean(), Type.Null()])),
+  resultConversation: Type.Optional(Type.Union([Type.Boolean(), Type.Null()])),
   ...CronCommonOptionalFields,
   schedule: Type.Optional(CronScheduleSchema),
   pacing: Type.Optional(Type.Union([CronPacingSchema, Type.Null()])),

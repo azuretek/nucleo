@@ -97,6 +97,13 @@ turn it off. `automations show` prints `notify on result: yes` when it is on,
 and `automations get` and `automations list --json` return it as
 `notifyOnResult`.
 
+Use `--result-conversation` to open each successful run's result as a
+[new conversation](/automation/cron-jobs/how-it-works#result-conversations),
+and `--no-result-conversation` on `automations edit` to turn it off.
+`automations show` prints `result conversation: yes` when it is on, and
+`automations get` and `automations list --json` return it as
+`resultConversation`.
+
 ## Schedule types
 
 For positional interval schedules, use `every <duration>`, such as `"every 10m"`.

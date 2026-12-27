@@ -60,6 +60,7 @@ const SESSION_ENTRY_RESERVED_SLOT_KEY_LIST = [
   "createdVia",
   "createdIndependently",
   "createdSurface",
+  "automationResult",
   "createdActor",
   "inheritedGitContributorProfileIds",
   "sandbox",

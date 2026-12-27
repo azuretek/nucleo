@@ -1742,6 +1742,7 @@ const startupEnglish = {
       threads: "Sessions",
       pinned: "Pinned",
       otherSessions: "Other",
+      earlierResults: "Earlier",
       groups: "Groups",
       coding: "Coding",
       catalogViewOptions: "View options",

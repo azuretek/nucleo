@@ -4,6 +4,7 @@ import { engineIndexHint } from "../../infra/database-engine/index-hint.js";
 import { jsonNativeFieldsValid, jsonPickObject } from "../../infra/database-engine/json-values.js";
 import { iterateSqliteQuerySync, sqliteStringSet } from "../../infra/kysely-sync.js";
 import { isPostgresSqlConnection } from "../../infra/sql-connection.js";
+import { AUTOMATION_RESULT_SESSION_KEY_LIKE } from "../../sessions/automation-result-session-key.js";
 import type { OpenClawAgentDatabase } from "../../state/openclaw-agent-db.js";
 import { getSessionKysely } from "./session-accessor.sqlite-scope.js";
 import { parseSessionEntryJson } from "./session-accessor.sqlite-status.js";
@@ -107,6 +108,7 @@ export function readSessionMaintenanceAgeCandidates(params: {
   minimumAgeMs: number | null;
   pruneAfterMs: number;
   archiveDashboardAfterMs: number | null;
+  archiveAutomationResultsAfterMs?: number | null;
   modelRunPruneAfterMs: number | null;
   limit?: number;
   nowMs?: number;
@@ -134,6 +136,15 @@ export function readSessionMaintenanceAgeCandidates(params: {
                 eb.and([
                   eb("session_key", "like", "%dashboard:%"),
                   eb("updated_at", "<", now - params.archiveDashboardAfterMs),
+                ]),
+              ]
+            : []),
+          ...(params.archiveAutomationResultsAfterMs != null &&
+          params.archiveAutomationResultsAfterMs > 0
+            ? [
+                eb.and([
+                  eb("session_key", "like", AUTOMATION_RESULT_SESSION_KEY_LIKE),
+                  eb("updated_at", "<", now - params.archiveAutomationResultsAfterMs),
                 ]),
               ]
             : []),

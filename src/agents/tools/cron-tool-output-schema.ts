@@ -35,6 +35,7 @@ const CompactCronJobSchema = closedObject({
   description: job.description,
   labels: job.labels,
   notifyOnResult: job.notifyOnResult,
+  resultConversation: job.resultConversation,
   owner: job.owner,
   enabled: job.enabled,
   effectiveAgentId: Type.Optional(nullableString),

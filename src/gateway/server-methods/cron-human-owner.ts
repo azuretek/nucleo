@@ -154,6 +154,7 @@ export function assertHumanCronExecutionAccess(
         key === "description" ||
         key === "labels" ||
         key === "notifyOnResult" ||
+        key === "resultConversation" ||
         (key === "enabled" && patch.enabled === false),
     );
   if (hostCommand && !passivePatch) {

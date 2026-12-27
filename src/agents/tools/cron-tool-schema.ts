@@ -464,6 +464,12 @@ function buildCronToolSchema(options?: CronToolSchemaOptions): TSchema {
               "True sends an attention notification when a successful run has a result; false or null turns it off",
           }),
         ),
+        resultConversation: Type.Optional(
+          Type.Union([Type.Boolean(), Type.Null()], {
+            description:
+              "True opens each successful result as a new conversation; false or null turns it off",
+          }),
+        ),
         owner: Type.Optional(
           Type.Object(
             {

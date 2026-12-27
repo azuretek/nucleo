@@ -44,6 +44,7 @@ import { createDeferredCore, type Deferred } from "../shared/deferred.js";
 import { runInDetachedAsyncContext } from "../shared/detached-async-context.js";
 import { truncateUtf16WithEllipsis } from "../shared/text-truncate.js";
 import { readAgentDatabaseAdmissionRefusal } from "../state/agent-database-admission.js";
+import { openAutomationResultConversation } from "./automation-result-conversation.js";
 import { runCronCommandUnderSource, withCronHostProcessSource } from "./cron-command-source.js";
 import {
   createCronExitWatchers,
@@ -85,6 +86,7 @@ import {
 import { toCronBroadcastEvent, toPluginCronChangedEvent } from "./server-cron-plugin-job.js";
 import { createGatewayCronPublisher } from "./server-cron-publication.js";
 import { createGatewayCronTargetResolver } from "./server-cron-targets.js";
+import { emitSessionsChanged } from "./server-methods/session-change-event.js";
 import type { GatewayRequestContext } from "./server-methods/types.js";
 import {
   createSessionAutomationSource,
@@ -562,19 +564,47 @@ export function buildGatewayCronService(params: {
         evt.sessionKey;
       const scopedAgentId = jobSnapshot?.owner?.agentId ?? jobSnapshot?.agentId;
       const payload = toCronBroadcastEvent(evt);
-      // The broadcast leaves the result out; its notification reads the full event here.
-      const automationResult =
-        evt.action === "finished" ? automationResultNotificationFacts(evt, jobSnapshot) : undefined;
-      params.broadcast("cron", payload, {
-        dropIfSlow: true,
-        ...(automationResult ? { notificationAutomationResult: automationResult } : {}),
-        ...(scopedSessionKey
-          ? {
-              sessionKeys: [scopedSessionKey],
-              ...(scopedAgentId ? { agentId: scopedAgentId } : {}),
+      const publish = (conversation?: { agentId: string; sessionKey: string }) => {
+        // The broadcast leaves the result out; its notification reads the full event here.
+        const automationResult =
+          evt.action === "finished"
+            ? automationResultNotificationFacts(evt, jobSnapshot, conversation)
+            : undefined;
+        params.broadcast("cron", payload, {
+          dropIfSlow: true,
+          ...(automationResult ? { notificationAutomationResult: automationResult } : {}),
+          ...(scopedSessionKey
+            ? {
+                sessionKeys: [scopedSessionKey],
+                ...(scopedAgentId ? { agentId: scopedAgentId } : {}),
+              }
+            : {}),
+        });
+      };
+      if (evt.action === "finished") {
+        // The finished frame follows the result's conversation, so its notification opens it.
+        openAutomationResultConversation({
+          evt,
+          job: jobSnapshot,
+          cfg: getRuntimeConfig(),
+          getCurrentConfig: getRuntimeConfig,
+          resolveAgentId: (job) => resolveCronAgent(job.agentId).agentId,
+          publish: (conversation) => {
+            const context = conversation ? scheduledGatewayContextResolver?.() : undefined;
+            if (conversation && context) {
+              emitSessionsChanged(context, { ...conversation, reason: "created" });
             }
-          : {}),
-      });
+            publish(conversation);
+          },
+          onError: (err) =>
+            cronLogger.warn(
+              { err: formatErrorMessage(err), jobId: evt.jobId },
+              "cron: result conversation was not opened",
+            ),
+        });
+      } else {
+        publish();
+      }
       runCronChangedHook(toPluginCronChangedEvent(evt, jobSnapshot));
       // Re-arm / cancel scheduler-owned process watchers when the job set changes.
       if (evt.action === "added" || evt.action === "updated" || evt.action === "removed") {

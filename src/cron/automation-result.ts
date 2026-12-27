@@ -1,6 +1,7 @@
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import type { AutomationResult } from "../../packages/gateway-protocol/src/schema/cron-automation-result.js";
 import { isAutomationResult } from "./persisted-validators.generated.js";
+import type { CronEvent } from "./types.js";
 
 /** A recorded result never settles a yielded turn or outstanding tool work. */
 export function hasPendingAutomationContinuation(
@@ -27,4 +28,25 @@ export function parseAutomationResult(value: unknown): AutomationResult | undefi
   const result =
     typeof value.summary === "string" ? { ...value, summary: value.summary.trim() } : { ...value };
   return isAutomationResult(result) ? result : undefined;
+}
+
+const QUIET_REPLY_REASONS: ReadonlySet<string> = new Set(["empty", "silent", "heartbeat"]);
+
+export const COMMAND_OUTPUT_HEADINGS: ReadonlySet<string> = new Set([
+  "stdout:",
+  "stderr:",
+  "action-required output preserved:",
+]);
+
+export function automationResultText(evt: CronEvent): string | undefined {
+  if (
+    evt.action !== "finished" ||
+    evt.status !== "ok" ||
+    (evt.deliverySuppressionReason !== undefined &&
+      QUIET_REPLY_REASONS.has(evt.deliverySuppressionReason)) ||
+    evt.result?.outcome === "no_change"
+  ) {
+    return undefined;
+  }
+  return evt.summary?.trim() || undefined;
 }

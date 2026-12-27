@@ -212,6 +212,7 @@ export function prepareSessionEntryMaintenanceInDatabase(
           minimumAgeMs,
           pruneAfterMs: maintenance.pruneAfterMs,
           archiveDashboardAfterMs: maintenance.archiveDashboardAfterMs,
+          archiveAutomationResultsAfterMs: maintenance.archiveAutomationResultsAfterMs,
           modelRunPruneAfterMs,
           limit: params.maxAgeEntries,
           nowMs: plannedAt,

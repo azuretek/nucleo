@@ -370,6 +370,8 @@ type SessionEntryCore = SessionEntryProvenance &
     createdIndependently?: true;
     /** Creation-only presentation surface; stored in entry_json without a column projection. */
     createdSurface?: SessionRow["createdSurface"];
+    /** Creation-only provenance of a conversation an automation opened for one run's result. */
+    automationResult?: NonNullable<SessionRow["automationResult"]>;
     /** Actor that caused node creation, with an optional profile, session, or sender id; written once. */
     createdActor?: SessionCreatedActor;
     /** Creation-only sandbox requirement; existing unstamped sessions always remain unstamped. */
@@ -887,6 +889,7 @@ function mergeSessionEntryWithPolicy(
     next.createdVia = existing.createdVia;
   }
   next.createdSurface = existing.createdSurface;
+  next.automationResult = existing.automationResult;
   next.createdIndependently = existing.createdIndependently;
   if (existing.createdActor !== undefined) {
     next.createdActor = existing.createdActor;

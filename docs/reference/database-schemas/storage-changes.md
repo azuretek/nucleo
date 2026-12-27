@@ -3573,6 +3573,34 @@ out in [attention delivery records](/reference/database-schemas/layout#attention
   delivered since it started, as before. The rows stay until a newer Gateway
   prunes them.
 
+## Automation result conversations
+
+An automation's optional `resultConversation` flag is saved inside the existing
+`cron_jobs.job_json` definition, beside `notifyOnResult`. Only `true` is stored;
+off is absent. It is left out of the run revision.
+
+- **Writer:** `cron.add`, `cron.update`, and declaration convergence, through
+  the cron service; the Gateway's cron event handler opens a conversation for
+  each successful run with a result.
+- **Conversation row:** an ordinary session under the key
+  `agent:<agentId>:dashboard:automation-result-<uuid>`, whose `entry_json`
+  carries a write-once `automationResult` object (`jobId`, `runId`, `title`),
+  projected to session rows. Its first transcript row is an `automation-result`
+  assistant message whose `openclawAutomation` marker adds the automation's
+  `title`.
+- **Archive reason:** session maintenance archives such a conversation after
+  `session.maintenance.archiveAutomationResultsAfter` (default `3d`) without
+  activity, recording `archiveReason: "automation-result-idle"`. Archives are
+  never deleted by this trigger.
+- **Upgrade:** existing jobs do not opt in; nothing is rewritten.
+- **Downgrade:** an older Gateway keeps `resultConversation` in `job_json` but
+  never acts on it, and refuses it in `cron.add` and `cron.update`. Result
+  conversations stay ordinary dashboard sessions there, archived by
+  `archiveDashboardAfter`; an older reader treats the
+  `automation-result-idle` reason as protected legacy state.
+
+There is no SQL migration, table, column, index, or schema-version change.
+
 ## Automation result notifications
 
 An automation's optional `notifyOnResult` flag is saved inside the existing

@@ -17,7 +17,8 @@ export type SidebarSessionSection<Row> = {
     | `person:${string}`
     | `project:${string}`
     | `project-category:${string}`
-    | `catalog:${string}`;
+    | `catalog:${string}`
+    | `automation:${string}`;
   category?: string;
   projectCategory?: string;
   personOwner?: NonNullable<GatewaySessionRow["owner"]>["actor"] & { id: string };
@@ -27,8 +28,12 @@ export type SidebarSessionSection<Row> = {
   groups?: boolean;
   /** Built-in smart coding section (worktree/exec-node/ACP sessions). */
   work?: boolean;
+  /** Conversations one automation opened for its results, newest first. */
+  automation?: SidebarAutomationResult;
   rows: Row[];
 };
+
+type SidebarAutomationResult = { jobId: string; title: string };
 
 export function collectKnownSessionGroups(
   catalog: readonly string[],
@@ -115,6 +120,8 @@ type SidebarGroupableRow = {
   workSession?: boolean;
   /** ACP-backed harness session (Coding zone). */
   acpSession?: boolean;
+  automationResult?: SidebarAutomationResult;
+  createdAt?: number;
 };
 
 function automaticSidebarSection(row: SidebarGroupableRow): "groups" | "work" | "ungrouped" {
@@ -172,6 +179,7 @@ export function groupSidebarSessionRows<Row extends SidebarGroupableRow>(
   const coding: Row[] = [];
   const automaticSections = { groups, work: coding, ungrouped: threads };
   const grouped = new Map<string, SidebarSessionSection<Row>>();
+  const automations = new Map<string, SidebarSessionSection<Row>>();
   const knownGroups =
     grouping === "category" ? normalizeUniqueTrimmedStringList(options.knownGroups) : [];
   for (const category of knownGroups) {
@@ -180,6 +188,14 @@ export function groupSidebarSessionRows<Row extends SidebarGroupableRow>(
   for (const row of rows) {
     if (row.pinned === true) {
       pinned.push(row);
+      continue;
+    }
+    // A result conversation sits under its automation unless the user filed it in a group.
+    if (row.automationResult && !row.category?.trim()) {
+      const id = `automation:${row.automationResult.jobId}` as const;
+      const section: SidebarSessionSection<Row> = automations.get(id) ?? { id, rows: [] };
+      section.rows.push(row);
+      automations.set(id, section);
       continue;
     }
     if (grouping === "none") {
@@ -238,6 +254,16 @@ export function groupSidebarSessionRows<Row extends SidebarGroupableRow>(
     );
   }
   orderedSections.push({ id: "ungrouped", rows: threads });
+  const newestFirst = (left: Row, right: Row) => (right.createdAt ?? 0) - (left.createdAt ?? 0);
+  for (const section of automations.values()) {
+    section.rows.sort(newestFirst);
+    section.automation = section.rows[0]!.automationResult!;
+  }
+  orderedSections.push(
+    ...[...automations.values()].toSorted((left, right) =>
+      newestFirst(left.rows[0]!, right.rows[0]!),
+    ),
+  );
   const hasGroupsReturnTarget =
     rows.some((row) => sidebarReturnSection(row, grouping) === "groups") ||
     options.personalPins?.some((row) => sidebarReturnSection(row, grouping, true) === "groups");

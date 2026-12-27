@@ -6,6 +6,7 @@ import { parseByteSize } from "../../cli/parse-bytes.js";
 import { parseDurationMs } from "../../cli/parse-duration.js";
 import { createSubsystemLogger } from "../../logging/subsystem.js";
 import { parseSessionDeliveryRoute } from "../../routing/session-key.js";
+import { isAutomationResultSessionKey } from "../../sessions/automation-result-session-key.js";
 import {
   parseAgentSessionKey,
   parseThreadSessionSuffix,
@@ -25,6 +26,7 @@ const log = createSubsystemLogger("sessions/store");
 
 const DEFAULT_SESSION_PRUNE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 const DEFAULT_DASHBOARD_ARCHIVE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
+const DEFAULT_AUTOMATION_RESULT_ARCHIVE_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
 const DEFAULT_MODEL_RUN_PRUNE_AFTER_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_SESSION_MAX_ENTRIES = 5000;
 const DEFAULT_SESSION_MAINTENANCE_MODE: SessionMaintenanceMode = "enforce";
@@ -40,6 +42,7 @@ export type ResolvedSessionMaintenanceConfig = {
   mode: SessionMaintenanceMode;
   pruneAfterMs: number;
   archiveDashboardAfterMs: number | null;
+  archiveAutomationResultsAfterMs: number | null;
   maxEntries: number;
   modelRunPruneAfterMs: number;
   preserveRecentMs?: number | null;
@@ -48,13 +51,16 @@ export type ResolvedSessionMaintenanceConfig = {
   highWaterBytes: number | null;
 };
 
+type DefaultedMaintenanceKeys =
+  | "archiveDashboardAfterMs"
+  | "archiveAutomationResultsAfterMs"
+  | "modelRunPruneAfterMs";
+
 export type ResolvedSessionMaintenanceConfigInput = Omit<
   ResolvedSessionMaintenanceConfig,
-  "archiveDashboardAfterMs" | "modelRunPruneAfterMs"
+  DefaultedMaintenanceKeys
 > &
-  Partial<
-    Pick<ResolvedSessionMaintenanceConfig, "archiveDashboardAfterMs" | "modelRunPruneAfterMs">
-  >;
+  Partial<Pick<ResolvedSessionMaintenanceConfig, DefaultedMaintenanceKeys>>;
 
 function resolveMaintenanceDuration(raw: unknown, fallback: number): number;
 function resolveMaintenanceDuration(raw: unknown, fallback: null): number | null;
@@ -70,12 +76,11 @@ function resolveMaintenanceDuration(raw: unknown, fallback: number | null): numb
   }
 }
 
-function resolveArchiveDashboardAfterMs(maintenance?: SessionMaintenanceConfig): number | null {
-  const raw = maintenance?.archiveDashboardAfter;
+function resolveArchiveAfterMs(raw: unknown, fallback: number): number | null {
   if (raw === false || raw === 0) {
     return null;
   }
-  const parsed = resolveMaintenanceDuration(raw, DEFAULT_DASHBOARD_ARCHIVE_AFTER_MS);
+  const parsed = resolveMaintenanceDuration(raw, fallback);
   return parsed > 0 ? parsed : null;
 }
 
@@ -146,7 +151,14 @@ export function resolveMaintenanceConfigFromInput(
       maintenance?.pruneAfter,
       DEFAULT_SESSION_PRUNE_AFTER_MS,
     ),
-    archiveDashboardAfterMs: resolveArchiveDashboardAfterMs(maintenance),
+    archiveDashboardAfterMs: resolveArchiveAfterMs(
+      maintenance?.archiveDashboardAfter,
+      DEFAULT_DASHBOARD_ARCHIVE_AFTER_MS,
+    ),
+    archiveAutomationResultsAfterMs: resolveArchiveAfterMs(
+      maintenance?.archiveAutomationResultsAfter,
+      DEFAULT_AUTOMATION_RESULT_ARCHIVE_AFTER_MS,
+    ),
     maxEntries: maintenance?.maxEntries ?? DEFAULT_SESSION_MAX_ENTRIES,
     modelRunPruneAfterMs: DEFAULT_MODEL_RUN_PRUNE_AFTER_MS,
     preserveRecentMs: resolveMaintenanceDuration(maintenance?.preserveRecent, null),
@@ -166,6 +178,10 @@ export function normalizeResolvedMaintenanceConfigInput(
       maintenance.archiveDashboardAfterMs === undefined
         ? DEFAULT_DASHBOARD_ARCHIVE_AFTER_MS
         : maintenance.archiveDashboardAfterMs,
+    archiveAutomationResultsAfterMs:
+      maintenance.archiveAutomationResultsAfterMs === undefined
+        ? DEFAULT_AUTOMATION_RESULT_ARCHIVE_AFTER_MS
+        : maintenance.archiveAutomationResultsAfterMs,
     modelRunPruneAfterMs: maintenance.modelRunPruneAfterMs ?? DEFAULT_MODEL_RUN_PRUNE_AFTER_MS,
     preserveRecentMs: maintenance.preserveRecentMs ?? null,
   };
@@ -337,18 +353,21 @@ export function resolveQuotaSuspensionEntryMaintenance(params: {
   return null;
 }
 
-/** Archive inactive dashboard sessions while retaining runtime-owned or explicitly active keys. */
-export function archiveStaleDashboardEntries(
+type InactiveArchiveOptions = {
+  log?: boolean;
+  nowMs?: number;
+  onArchived?: (params: { key: string; entry: SessionEntry }) => void;
+  deferArchiving?: boolean;
+  preserveKeys?: ReadonlySet<string>;
+  preserveRecentMs?: number | null;
+};
+
+function archiveInactiveEntries(
   store: Record<string, SessionEntry>,
   archiveAfterMs: number | null,
-  opts: {
-    log?: boolean;
-    nowMs?: number;
-    onArchived?: (params: { key: string; entry: SessionEntry }) => void;
-    deferArchiving?: boolean;
-    preserveKeys?: ReadonlySet<string>;
-    preserveRecentMs?: number | null;
-  } = {},
+  matches: (key: string) => boolean,
+  reason: "stale-dashboard" | "automation-result-idle",
+  opts: InactiveArchiveOptions,
 ): number {
   if (archiveAfterMs == null || archiveAfterMs <= 0) {
     return 0;
@@ -357,11 +376,7 @@ export function archiveStaleDashboardEntries(
   const cutoffMs = now - archiveAfterMs;
   let archived = 0;
   for (const [key, entry] of Object.entries(store)) {
-    const parsed = parseAgentSessionKey(key);
-    if (
-      !parsed?.rest.startsWith("dashboard:") ||
-      shouldPreserveMaintenanceEntry({ key, entry, ...opts })
-    ) {
+    if (!matches(key) || shouldPreserveMaintenanceEntry({ key, entry, ...opts })) {
       continue;
     }
     const activityAt = getSessionMaintenanceActivityAt(entry);
@@ -370,14 +385,43 @@ export function archiveStaleDashboardEntries(
     }
     entry.archivedAt = now;
     delete entry.archivedBy;
-    entry.archiveReason = "stale-dashboard";
+    entry.archiveReason = reason;
     opts.onArchived?.({ key, entry });
     archived += 1;
   }
   if (archived > 0 && opts.log !== false) {
-    log.info("archived stale dashboard session entries", { archived, archiveAfterMs });
+    log.info("archived inactive session entries", { archived, archiveAfterMs, reason });
   }
   return archived;
+}
+
+/** Archive inactive dashboard sessions while retaining runtime-owned or explicitly active keys. */
+export function archiveStaleDashboardEntries(
+  store: Record<string, SessionEntry>,
+  archiveAfterMs: number | null,
+  opts: InactiveArchiveOptions = {},
+): number {
+  return archiveInactiveEntries(
+    store,
+    archiveAfterMs,
+    (key) => parseAgentSessionKey(key)?.rest.startsWith("dashboard:") === true,
+    "stale-dashboard",
+    opts,
+  );
+}
+
+export function archiveIdleAutomationResultEntries(
+  store: Record<string, SessionEntry>,
+  archiveAfterMs: number | null,
+  opts: InactiveArchiveOptions = {},
+): number {
+  return archiveInactiveEntries(
+    store,
+    archiveAfterMs,
+    isAutomationResultSessionKey,
+    "automation-result-idle",
+    opts,
+  );
 }
 
 function isProtectedExternalConversationSessionKey(sessionKey: string): boolean {

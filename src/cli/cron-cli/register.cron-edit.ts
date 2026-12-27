@@ -253,6 +253,9 @@ export function registerCronEditCommand(cron: Command) {
           if (typeof opts.notify === "boolean") {
             patch.notifyOnResult = opts.notify;
           }
+          if (typeof opts.resultConversation === "boolean") {
+            patch.resultConversation = opts.resultConversation;
+          }
           if (opts.enable && opts.disable) {
             throw new CronCliError("Choose --enable or --disable, not both");
           }

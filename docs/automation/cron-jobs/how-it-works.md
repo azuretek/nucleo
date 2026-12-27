@@ -108,6 +108,25 @@ openclaw cron edit <job-id> --no-notify
 
 In the Control UI, the switch is **Notify me when it has a result**, under **Advanced → Results**.
 
+## Result conversations
+
+Set `resultConversation: true` on an automation to open each result as a new conversation with the automation's agent, such as a morning brief you want to reply to. After each successful run with a result, the Gateway opens an ordinary conversation titled by the automation and the day, for example "Morning brief, Sun Dec 27", whose first message is the result. Reply in it and the agent answers as in any other conversation, with that result as context and the agent's usual model.
+
+- The same rules as result notifications decide whether a run has a result: no output, a silent reply, or `no_change` opens nothing, and a failed run opens nothing.
+- A command or script opens with its output; an agent turn opens with its final reply, not its private transcript or tool history.
+- The conversation belongs to the automation's owner. Its first message says which automation and run it came from, and links to that run.
+- When the automation also has `notifyOnResult`, the notification opens the new conversation instead of the run page, and opening it clears the notification.
+- In the sidebar, result conversations sit under their automation, newest first, with older ones behind **Earlier**.
+- A result conversation is archived after three days without activity, counted from its last message, so one you replied to stays three days past your last reply. Pinned ones are never archived automatically, and archived ones can be restored. Change the period with [`session.maintenance.archiveAutomationResultsAfter`](/gateway/config-agents/sessions).
+- On `cron.update`, `true` turns it on, and `false` or `null` turns it off. Off is stored as absent, and it never resets an approval or counts as an executable edit.
+
+```bash
+openclaw cron add "Morning brief" --cron "0 7 * * *" --message "Brief me on today" --notify --result-conversation
+openclaw cron edit <job-id> --no-result-conversation
+```
+
+In the Control UI, the switch is **Open each result as a conversation**, under **Advanced → Results**.
+
 ## Promoting a repeated job into an automation
 
 Most automations should start as work the agent already did. When you ask for

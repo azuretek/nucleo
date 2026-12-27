@@ -385,6 +385,7 @@ export function materializeSessionRow(
     ...definedSessionRowField("subagentControlScope", entry?.subagentControlScope),
     ...definedSessionRowField("createdVia", entry?.createdVia),
     ...definedSessionRowField("createdSurface", entry?.createdSurface),
+    ...definedSessionRowField("automationResult", entry?.automationResult),
     ...definedSessionRowFields(projectSessionRowProfiles(input)),
     ...definedSessionRowField("createdAt", entry?.createdAt),
     ...definedSessionRowField("forkSource", entry?.forkSource),

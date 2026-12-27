@@ -187,6 +187,7 @@ export type SidebarRecentSession = Readonly<{
   workspaceConflictCount?: number;
   cloudWorkerStopAction: CloudWorkerStopAction | null;
   hasAutomation: boolean;
+  automationResult?: { jobId: string; title: string };
   pullRequest?: SessionCatalogPullRequestSummary;
   snapshot?: import("./sidebar-snapshot-data.ts").SidebarSnapshotSession["state"];
   outboxAttentionCount?: number;
@@ -388,7 +389,11 @@ export const SIDEBAR_SESSION_PAGE_SIZE = 15;
 
 export function sidebarSessionPagination(grouping: SidebarSessionsGrouping, sectionId: string) {
   return {
-    initialLimit: grouping === "none" && sectionId === "ungrouped" ? 30 : SIDEBAR_SESSION_PAGE_SIZE,
+    initialLimit: sectionId.startsWith("automation:")
+      ? 1
+      : grouping === "none" && sectionId === "ungrouped"
+        ? 30
+        : SIDEBAR_SESSION_PAGE_SIZE,
     key:
       sectionId.startsWith("agent:") || sectionId.startsWith("catalog")
         ? sectionId
