@@ -27,7 +27,7 @@ import {
 } from "../shared/attention-rules.js";
 import { readUserProfileAliasRevision } from "../state/user-profile-events.js";
 import { deviceAttention } from "./attention-presence.js";
-import { carryAttentionWithdrawals, noteAttentionDelivered } from "./attention-withdraw.js";
+import { noteAttentionDelivered, prepareCarriedWithdrawals } from "./attention-withdraw.js";
 import { resolveControlUiWebPushUrl } from "./control-ui-shared.js";
 import {
   currentNotificationRecipientProfileId,
@@ -255,9 +255,13 @@ export function createWebPushNotificationDestination(
         const inUseGate = await preparingInUseGate;
         const publish = async (summary?: { value: string | undefined }) => {
           stage = "sender";
-          const sender = carryAttentionWithdrawals(
-            await limitPreparation(prepareWebPushNotificationSender),
+          const send = await limitPreparation(prepareWebPushNotificationSender);
+          // Carried withdrawals are read here, before the final authority fence, so attaching
+          // them at send time is synchronous and no device revoked meanwhile is reached.
+          const carried = await limitPreparation(() =>
+            prepareCarriedWithdrawals(eventBindings.subscriptions),
           );
+          const sender = carried.carry(send);
           stage = "authority";
           const preparedIcon =
             intent.category === "human-mentioned"

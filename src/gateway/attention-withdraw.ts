@@ -25,6 +25,8 @@ import type { AttentionSinceResult, AttentionTransport } from "./attention-withd
 import { sendNativeClearNotices } from "./native-attention-clear.js";
 import type { GatewayClient } from "./server-methods/client-types.js";
 
+type WebPushTarget = Parameters<WebPushNotificationSender>[0]["subscriptions"][number];
+
 export const ATTENTION_WITHDRAW_EVENT = "attention.withdraw";
 const CARRIED_BYTES = 1_200;
 const log = createSubsystemLogger("gateway/notifications");
@@ -188,56 +190,92 @@ function fitCarried(withdrawals: WebPushWithdrawal[]): WebPushWithdrawal[] {
   return kept;
 }
 
+function isBound(subscription: WebPushTarget): subscription is BoundWebPushSubscription {
+  return "deviceId" in subscription && typeof subscription.deviceId === "string";
+}
+
+export type CarriedAttentionWithdrawals = {
+  /**
+   * Wraps a prepared sender so each push carries its device's newest withdrawals. The returned
+   * sender is synchronous up to the provider call, so it runs inside a final authority fence.
+   */
+  carry: (send: WebPushNotificationSender) => WebPushNotificationSender;
+};
+
+/**
+ * Reads the newest withdrawals for candidate subscriptions. Every await happens here, in the
+ * preparation phase, so nothing yields between a caller's final authority fence and the send.
+ */
+export async function prepareCarriedWithdrawals(
+  subscriptions: readonly WebPushTarget[],
+  now = Date.now(),
+): Promise<CarriedAttentionWithdrawals> {
+  const bound = subscriptions.filter(isBound);
+  const prepared = new Map<
+    string,
+    { deviceId: string; userProfileId: string | null; withdraw: WebPushWithdrawal[] }
+  >();
+  try {
+    const persons = await personsOf(bound.map((subscription) => subscription.userProfileId));
+    const recent = await readRecentPersistedWithdrawals(
+      bound.map((subscription, index) => ({
+        person: persons[index] ?? "",
+        device: subscription.deviceId,
+      })),
+      now,
+    );
+    bound.forEach((subscription, index) => {
+      prepared.set(subscription.subscriptionId, {
+        deviceId: subscription.deviceId,
+        userProfileId: subscription.userProfileId,
+        withdraw: fitCarried(recent[index] ?? []),
+      });
+    });
+  } catch (error) {
+    log.warn("attention withdrawals could not be read for a push", {
+      error: formatErrorMessage(error),
+    });
+  }
+  const carriedFor = (subscription: WebPushTarget) => {
+    const entry = prepared.get(subscription.subscriptionId);
+    return entry &&
+      isBound(subscription) &&
+      entry.deviceId === subscription.deviceId &&
+      entry.userProfileId === subscription.userProfileId
+      ? entry.withdraw
+      : [];
+  };
+  return {
+    carry: (send) => (params) => {
+      const at = Date.now();
+      const groups = new Map<
+        string,
+        { withdraw: WebPushWithdrawal[]; subscriptions: (typeof params.subscriptions)[number][] }
+      >();
+      for (const subscription of params.subscriptions) {
+        const withdraw = carriedFor(subscription);
+        const key = JSON.stringify(withdraw);
+        const group = groups.get(key) ?? { withdraw, subscriptions: [] };
+        group.subscriptions.push(subscription);
+        groups.set(key, group);
+      }
+      return Promise.all(
+        [...groups.values()].map(({ withdraw, subscriptions: grouped }) =>
+          send({
+            ...params,
+            subscriptions: grouped,
+            payload: { ...params.payload, at, ...(withdraw.length > 0 ? { withdraw } : {}) },
+          }),
+        ),
+      ).then((results) => results.flat());
+    },
+  };
+}
+
+/** Reads and attaches in one call, for a sender that has no authority fence of its own. */
 export function carryAttentionWithdrawals(
   send: WebPushNotificationSender,
 ): WebPushNotificationSender {
-  return async (params) => {
-    const at = Date.now();
-    const bound = params.subscriptions.filter(
-      (subscription): subscription is BoundWebPushSubscription =>
-        "deviceId" in subscription && typeof subscription.deviceId === "string",
-    );
-    let carried = new Map<string, WebPushWithdrawal[]>();
-    try {
-      const persons = await personsOf(bound.map((subscription) => subscription.userProfileId));
-      const recent = await readRecentPersistedWithdrawals(
-        bound.map((subscription, index) => ({
-          person: persons[index] ?? "",
-          device: subscription.deviceId,
-        })),
-        at,
-      );
-      carried = new Map(
-        bound.map((subscription, index) => [
-          subscription.subscriptionId,
-          fitCarried(recent[index] ?? []),
-        ]),
-      );
-    } catch (error) {
-      log.warn("attention withdrawals could not be read for a push", {
-        error: formatErrorMessage(error),
-      });
-    }
-    const groups = new Map<
-      string,
-      { withdraw: WebPushWithdrawal[]; subscriptions: (typeof params.subscriptions)[number][] }
-    >();
-    for (const subscription of params.subscriptions) {
-      const withdraw = carried.get(subscription.subscriptionId) ?? [];
-      const key = JSON.stringify(withdraw);
-      const group = groups.get(key) ?? { withdraw, subscriptions: [] };
-      group.subscriptions.push(subscription);
-      groups.set(key, group);
-    }
-    const results = await Promise.all(
-      [...groups.values()].map(({ withdraw, subscriptions }) =>
-        send({
-          ...params,
-          subscriptions,
-          payload: { ...params.payload, at, ...(withdraw.length > 0 ? { withdraw } : {}) },
-        }),
-      ),
-    );
-    return results.flat();
-  };
+  return async (params) =>
+    (await prepareCarriedWithdrawals(params.subscriptions)).carry(send)(params);
 }

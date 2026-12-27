@@ -24,7 +24,7 @@ import {
 } from "../shared/attention-rules.js";
 import { getOrCreatePromise } from "../shared/lazy-promise.js";
 import { deviceAttention } from "./attention-presence.js";
-import { carryAttentionWithdrawals, noteAttentionDelivered } from "./attention-withdraw.js";
+import { noteAttentionDelivered, prepareCarriedWithdrawals } from "./attention-withdraw.js";
 import { resolveControlUiWebPushUrl } from "./control-ui-shared.js";
 import { readNotificationSessionLabel } from "./event-web-push.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
@@ -156,9 +156,7 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
   if (!(await hasBoundWebPushSubscriptions())) {
     return null;
   }
-  const sendWebPushNotifications = carryAttentionWithdrawals(
-    await prepareWebPushNotificationSender(),
-  );
+  const sendWebPushNotifications = await prepareWebPushNotificationSender();
   const source = isRecord(params.record.request) ? params.record.request : undefined;
   const agentId = normalizeOptionalString(source?.agentId);
   const sessionKey = normalizeOptionalString(source?.sessionKey);
@@ -273,6 +271,8 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
   );
   const preparedIcon = await prepareWebPushAgentIcon(params.getRuntimeConfig(), agentId);
   const preparedName = await prepareNotificationAgentName(intent, params.getRuntimeConfig());
+  // Read before the final fence so attaching them at send time never yields.
+  const carried = await prepareCarriedWithdrawals([...preparedById.values()]);
   const groupedResults = await withCurrentWebPushAuthority(preparation, (authority) => {
     const { cfg } = authority;
     const currentEligibleTargets = eligibleTargets({
@@ -320,7 +320,7 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
     return {
       start: () =>
         sendApprovalNotificationGroups({
-          sender: sendWebPushNotifications,
+          sender: carried.carry(sendWebPushNotifications),
           cfg,
           approvalId: params.record.id,
           intent,
@@ -430,6 +430,8 @@ export function createApprovalWebPushDelivery(params: {
         });
         const preparedIcon = await prepareWebPushAgentIcon(params.getRuntimeConfig(), agentId);
         const preparedName = await prepareNotificationAgentName(intent, params.getRuntimeConfig());
+        // Read before the final fence so attaching them at send time never yields.
+        const carried = await prepareCarriedWithdrawals(subscriptions);
         const groupedResults = await withCurrentWebPushAuthority(
           {
             ...params,
@@ -475,7 +477,7 @@ export function createApprovalWebPushDelivery(params: {
             return {
               start: () =>
                 sendApprovalNotificationGroups({
-                  sender,
+                  sender: carried.carry(sender),
                   cfg,
                   approvalId: approval.id,
                   intent,
