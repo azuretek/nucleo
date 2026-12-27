@@ -1,0 +1,13 @@
+{
+  "branch": "fix/subagent-yield-webchat-final",
+  "carriedSince": "2026-12-27",
+  "pr": null,
+  "issue": 330,
+  "runner": "repo",
+  "subject": "keep a subagent waiting on its background command when it fetched a file earlier",
+  "featureOrFix": "a clean sessions_yield no longer merges the run's pending tool media (for example a file_fetch result) into the paused turn's payloads, so WebChat final delivery no longer fails the paused run with \"WebChat final media has no owning assistant transcript message\"; the child stays pending, its wake-armed background command resumes it, and the parent receives its real completion; a genuine final reply still carries the tool media and still needs its owning assistant message",
+  "tests": [
+    "src/agents/embedded-agent-runner/run/terminal-preparation.test.ts",
+    "src/gateway/server.subagent-yield-exec-wake.product.test.ts"
+  ]
+}
