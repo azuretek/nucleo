@@ -142,6 +142,8 @@ function notificationPayload(id: string, interruption = "time-sensitive") {
     // An approval about no one session has its category's thread; a request blocks work.
     thread: "approval-requested",
     interruption,
+    // Every alert carries the Gateway time it was sent, so a withdrawal closes only older notices.
+    at: expect.any(Number),
   };
 }
 

@@ -251,6 +251,8 @@ describe("local attention notifications", () => {
       sessionKey: SESSION,
       thread: SESSION,
       interruption: "active",
+      // The Gateway time it was sent, so a withdrawal closes only older notices.
+      at: expect.any(Number),
     });
   });
 
@@ -441,6 +443,7 @@ describe("local attention notifications", () => {
       sessionKey: SESSION,
       thread: SESSION,
       interruption: "time-sensitive",
+      at: expect.any(Number),
     });
   });
 

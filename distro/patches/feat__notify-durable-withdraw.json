@@ -13,6 +13,9 @@
     "src/gateway/native-attention-push.test.ts",
     "ui/src/app/service-worker-withdraw.test.ts",
     "ui/src/app/local-attention-withdraw.test.ts",
-    "ui/src/app/attention-withdrawals.test.ts"
+    "ui/src/app/attention-withdrawals.test.ts",
+    "src/gateway/approval-web-push.test.ts",
+    "src/gateway/event-web-push.test.ts",
+    "src/gateway/local-attention-notify.test.ts"
   ]
 }
