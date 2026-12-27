@@ -458,6 +458,12 @@ function buildCronToolSchema(options?: CronToolSchemaOptions): TSchema {
               "String tags for your own tooling, never acted on; an update replaces all labels, null clears",
           }),
         ),
+        notifyOnResult: Type.Optional(
+          Type.Union([Type.Boolean(), Type.Null()], {
+            description:
+              "True sends an attention notification when a successful run has a result; false or null turns it off",
+          }),
+        ),
         owner: Type.Optional(
           Type.Object(
             {

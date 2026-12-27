@@ -343,6 +343,45 @@ describe("event Web Push classification", () => {
 
   afterEach(() => vi.restoreAllMocks());
 
+  it("sends an automation's result to each browser that keeps the category on", async () => {
+    const on = makeSubscription("on-device", PROFILE, { detailLevel: "detailed" });
+    const off = makeSubscription("off-device", PROFILE, {
+      categories: { automationResult: false },
+    });
+    setRecipients(on, off);
+    createDelivery(gatewayConfig).handleEvent(
+      "cron",
+      { action: "finished", status: "ok", jobId: "brief", runId: "run-9" },
+      {
+        agentId: "research",
+        notificationAutomationResult: { title: "Morning brief", text: "Three meetings today." },
+      },
+    );
+    await vi.waitFor(() => expect(mocks.send).toHaveBeenCalledOnce());
+    expectSend({ subscriptions: [on] });
+    expect(mocks.send.mock.calls[0]?.[0].payload).toMatchObject({
+      title: "Morning brief",
+      body: "Three meetings today.",
+      tag: "openclaw-automation-result-brief",
+      url: "automations?job=brief&run=run-9#gatewayUrl=wss%3A%2F%2Fgateway.example.test%2Foperator",
+    });
+  });
+
+  it("sends nothing for a finished automation without a result", async () => {
+    setRecipients(makeSubscription("browser-device"));
+    const delivery = createDelivery();
+    delivery.handleEvent(
+      "cron",
+      { action: "finished", status: "ok", jobId: "quiet" },
+      {
+        agentId: "research",
+      },
+    );
+    delivery.handleEvent("cron", { action: "finished", status: "error", jobId: "loud" });
+    await vi.waitFor(() => expect(mocks.send).toHaveBeenCalledOnce());
+    expect(mocks.send.mock.calls[0]?.[0].payload.tag).toBe("openclaw-cron-failed-loud");
+  });
+
   it("includes the selected avatar only for identified agent notifications", async () => {
     const identified = makeSubscription("identified");
     const privateTarget = makeSubscription("private", PROFILE, { detailLevel: "private" });

@@ -247,6 +247,39 @@ it("saves account mentions with pending gating and a per-browser override", asyn
   });
 });
 
+it("lists automation results in account defaults and as a per-browser or app override", () => {
+  const onUserPreferences = vi.fn();
+  const onDevicePreferences = vi.fn();
+  const user = {
+    ...userPreferences,
+    categories: { ...userPreferences.categories, automationResult: true },
+  };
+  const view = renderSection({
+    webPush: webPush(false, user),
+    onWebPushSetUserPreferences: onUserPreferences,
+    onWebPushSetDevicePreferences: onDevicePreferences,
+  });
+  const accountToggle = view.getByRole("switch", { name: "Automation results" });
+  if (!(accountToggle instanceof HTMLInputElement)) {
+    throw new Error("Expected the automation result account preference switch");
+  }
+  expect(accountToggle.checked).toBe(true);
+  accountToggle.click();
+  expect(onUserPreferences).toHaveBeenCalledWith({
+    ...user,
+    categories: { ...user.categories, automationResult: false },
+  });
+
+  const override = select(view.container, "Automation results");
+  expect(override.value).toBe("inherit");
+  change(override, "off");
+  expect(onDevicePreferences).toHaveBeenLastCalledWith({
+    enabled: true,
+    label: "phone",
+    categories: { automationResult: false },
+  });
+});
+
 it("shows a confirmed agent selection before an overlapping refresh finishes", () => {
   const refresh = createDeferred();
   const initial = webPush();

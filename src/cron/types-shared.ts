@@ -39,6 +39,8 @@ export type CronJobBase<TSchedule, TSessionTarget, TWakeMode, TPayload, TDeliver
     name: string;
     description?: string;
     labels?: Record<string, string>;
+    /** A successful run with a result raises an attention notification. */
+    notifyOnResult?: boolean;
     enabled: boolean;
     deleteAfterRun?: boolean;
     createdAtMs: number;

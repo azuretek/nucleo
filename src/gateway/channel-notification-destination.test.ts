@@ -6,7 +6,11 @@ import { resolveAssistantIdentity } from "./assistant-identity.js";
 import { createChannelNotificationDestination } from "./channel-notification-destination.js";
 import { readChannelNotificationUnreachableReason } from "./channel-notification-reachability.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
-import { openclawIdAttentionIntent, type NotificationIntent } from "./notification-intent.js";
+import {
+  openclawIdAttentionIntent,
+  resolveEventNotificationIntent,
+  type NotificationIntent,
+} from "./notification-intent.js";
 
 const mocks = vi.hoisted(() => ({
   send: vi.fn(),
@@ -757,6 +761,46 @@ describe("channel notification destination", () => {
       ).toBe(false);
       expect(mocks.send).not.toHaveBeenCalled();
     });
+  });
+
+  it("sends an automation's result where the account's category allows it", async () => {
+    const intent = {
+      ...resolveEventNotificationIntent(
+        "cron",
+        { action: "finished", status: "ok", jobId: "brief", runId: "run-9" },
+        {
+          agentId: "research",
+          notificationAutomationResult: { title: "Morning brief", text: "Three meetings today." },
+        },
+      )!,
+      canReceive: () => true,
+    };
+    link("alice", SLACK, TELEGRAM);
+    // Slack inherits the account default, which is on; Telegram turns the category off.
+    enable("alice", [
+      [SLACK, { enabled: true, detailLevel: "detailed" }],
+      [TELEGRAM, { enabled: true, categories: { automationResult: false } }],
+    ]);
+    await deliver(intent);
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+    expect(mocks.send.mock.calls[0]![0]).toMatchObject({ channel: "slack" });
+    expect(mocks.send.mock.calls[0]![0].payloads[0].text).toBe(
+      "Morning brief\nThree meetings today.\nhttps://claw.example/automations?job=brief&run=run-9",
+    );
+
+    mocks.send.mockClear();
+    mocks.preferences.set(
+      WEB_PUSH_USER_PREFERENCES_KEY,
+      new Map([["alice", { categories: { automationResult: false } }]]),
+    );
+    enable("alice", [
+      [SLACK, { enabled: true }],
+      [TELEGRAM, { enabled: true, categories: { automationResult: true } }],
+    ]);
+    await deliver(intent);
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+    expect(mocks.send.mock.calls[0]![0]).toMatchObject({ channel: "telegram" });
+    expect(mocks.send.mock.calls[0]![0].payloads[0].text).toContain("Automation result");
   });
 
   it("reads account defaults from the Web Push user preferences", async () => {

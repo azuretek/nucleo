@@ -10,7 +10,10 @@ import type {
   WebPushNotificationCategory,
 } from "../../packages/gateway-protocol/src/schema/push.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
+import { automationTitle } from "../cron/automation-title.js";
 import { createCronExecutionId } from "../cron/run-id.js";
+import { resolveCronSessionTargetSessionKey } from "../cron/session-target.js";
+import type { CronEvent, CronJob } from "../cron/types.js";
 import { sanitizeExecApprovalDisplayText } from "../infra/exec-approval-text-sanitize.js";
 import { truncateGraphemes } from "../infra/notification-text.js";
 import { normalizeWebPushDisplayLabel } from "../infra/push-web-preferences.js";
@@ -22,7 +25,10 @@ import type { OwnerAttention } from "./openclaw-id/owner-attention.js";
 import { isNamedOperatorRoleEnforcementEnabled } from "./operator-role-enforcement.js";
 import { ADMIN_SCOPE, READ_SCOPE } from "./operator-scopes.js";
 import type { GatewayBroadcastOpts } from "./server-broadcast-types.js";
-import type { NotificationRunFacts } from "./server-methods/shared-types.js";
+import type {
+  NotificationAutomationResultFacts,
+  NotificationRunFacts,
+} from "./server-methods/shared-types.js";
 import type { GatewayClient } from "./server-methods/types.js";
 import type { prepareProjectedSessionSharing } from "./session-sharing-read.js";
 import type { SessionSharingTarget } from "./session-sharing-target.types.js";
@@ -106,6 +112,8 @@ export type NotificationIntent = {
   replyOrigin?: NotificationRunFacts["replyOrigin"];
   /** Sanitized conversation content shown only at the `detailed` level, under the body. */
   detail?: string;
+  /** At `detailed`, `detail` is the whole body, as an automation's result line is. */
+  detailOnly?: true;
   /** What a `detailed` utility-model summary describes; it replaces `detail` when generated. */
   summarySource?: NotificationSummarySource;
   /**
@@ -306,25 +314,39 @@ export function resolveEventNotificationIntent(
         : {}),
     };
   }
+  const automationResult = opts?.notificationAutomationResult;
+  if (
+    event === "cron" &&
+    value.action === "finished" &&
+    value.status === "ok" &&
+    automationResult
+  ) {
+    const jobId = normalizeOptionalString(value.jobId);
+    const runAnchor = normalizeOptionalString(value.runId);
+    // A run that continued its session in place opens that session at the run.
+    const inSession =
+      automationResult.sessionKey !== undefined && sessionKeys[0] === automationResult.sessionKey;
+    return {
+      category: "automation-result",
+      title: "Automation result",
+      identifiedTitle: automationResult.title,
+      body: "An automation has a new result.",
+      identifiedBody: "New result",
+      detail: automationResult.text,
+      detailOnly: true,
+      // One notice per automation: a new result replaces the one before it.
+      tag: `openclaw-automation-result-${normalizeWebPushDisplayLabel(jobId) ?? "result"}`,
+      ...(inSession ? (runAnchor ? { runAnchor } : {}) : { path: automationRunPath(jobId, value) }),
+      requiredScopes: [READ_SCOPE],
+      urgency: "normal",
+      ...routing,
+    };
+  }
   if (event === "cron" && value.action === "finished" && value.status === "error") {
     const job = isRecord(value.job) ? value.job : null;
     const jobId = normalizeOptionalString(value.jobId);
     const jobTag = normalizeWebPushDisplayLabel(jobId) ?? "failed";
     const jobName = normalizeWebPushDisplayLabel(job?.name);
-    const query = new URLSearchParams();
-    if (jobId) {
-      query.set("job", jobId);
-      const runId =
-        normalizeOptionalString(value.runId) ??
-        (typeof value.runAtMs === "number" &&
-        Number.isSafeInteger(value.runAtMs) &&
-        value.runAtMs >= 0
-          ? createCronExecutionId(jobId, value.runAtMs)
-          : undefined);
-      if (runId) {
-        query.set("run", runId);
-      }
-    }
     const body = "A scheduled task needs attention.";
     return {
       category: "scheduled-task-failed",
@@ -339,13 +361,88 @@ export function resolveEventNotificationIntent(
             ? "Failed and needs attention."
             : body,
       tag: `openclaw-cron-failed-${jobTag}`,
-      path: `automations${query.size ? `?${query}` : ""}`,
+      path: automationRunPath(jobId, value),
       requiredScopes: [READ_SCOPE],
       urgency: "high",
       ...routing,
     };
   }
   return null;
+}
+
+/** The Automations page at one automation's run, from a cron terminal's job and run. */
+function automationRunPath(jobId: string | undefined, value: Record<string, unknown>): string {
+  const query = new URLSearchParams();
+  if (jobId) {
+    query.set("job", jobId);
+    const runId =
+      normalizeOptionalString(value.runId) ??
+      (typeof value.runAtMs === "number" &&
+      Number.isSafeInteger(value.runAtMs) &&
+      value.runAtMs >= 0
+        ? createCronExecutionId(jobId, value.runAtMs)
+        : undefined);
+    if (runId) {
+      query.set("run", runId);
+    }
+  }
+  return `automations${query.size ? `?${query}` : ""}`;
+}
+
+/** Reply outcomes that mean the run had nothing to say. */
+const QUIET_REPLY_REASONS: ReadonlySet<string> = new Set(["empty", "silent", "heartbeat"]);
+/** Lines a command's summary adds around its output, which are not the result. */
+const COMMAND_OUTPUT_HEADINGS: ReadonlySet<string> = new Set([
+  "stdout:",
+  "stderr:",
+  "action-required output preserved:",
+]);
+
+/**
+ * What an opted-in automation's finished run reports in its result notification: its title and
+ * the result's first non-empty line. A run that failed, was skipped, replied with nothing, said
+ * nothing changed, or belongs to an automation that did not opt in raises none; a failure keeps
+ * its scheduled-task-failed alert.
+ */
+export function automationResultNotificationFacts(
+  evt: CronEvent,
+  job: CronJob | undefined,
+): NotificationAutomationResultFacts | undefined {
+  if (
+    evt.action !== "finished" ||
+    evt.status !== "ok" ||
+    job?.notifyOnResult !== true ||
+    (evt.deliverySuppressionReason !== undefined &&
+      QUIET_REPLY_REASONS.has(evt.deliverySuppressionReason)) ||
+    evt.result?.outcome === "no_change"
+  ) {
+    return undefined;
+  }
+  const command = job.payload.kind === "command";
+  let text: string | undefined;
+  for (const line of (evt.summary ?? "").split(/\r?\n/u)) {
+    if (command && COMMAND_OUTPUT_HEADINGS.has(line.trim())) {
+      continue;
+    }
+    text = sanitizeNotificationDetail(line, NOTIFICATION_PUSH_BODY_MAX);
+    if (text) {
+      break;
+    }
+  }
+  if (!text) {
+    return undefined;
+  }
+  let sessionKey: string | undefined;
+  try {
+    sessionKey = resolveCronSessionTargetSessionKey(job.sessionTarget);
+  } catch {
+    // A target the scheduler would refuse names no session to open; the run page still does.
+  }
+  return {
+    title: normalizeWebPushDisplayLabel(automationTitle(job)) ?? "Automation",
+    text,
+    ...(sessionKey ? { sessionKey } : {}),
+  };
 }
 
 export type HumanMentionNotification = {
@@ -611,7 +708,11 @@ export function renderNotificationCopy(
   return {
     title: sessionLabel ?? intent.identifiedTitle ?? labels.agentName ?? intent.title,
     body:
-      detailLevel === "detailed" && !summary && intent.detail ? `${body}\n${intent.detail}` : body,
+      detailLevel === "detailed" && !summary && intent.detail
+        ? intent.detailOnly
+          ? intent.detail
+          : `${body}\n${intent.detail}`
+        : body,
   };
 }
 

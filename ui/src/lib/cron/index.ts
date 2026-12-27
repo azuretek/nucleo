@@ -363,6 +363,8 @@ export async function addCronJob(state: CronState): Promise<CronSaveResult> {
           ? null
           : undefined,
       idleOnly: form.idleOnly || editingJob?.idleOnly !== undefined ? form.idleOnly : undefined,
+      // Off is stored as absent, so turning it off clears a saved opt-in.
+      notifyOnResult: form.notifyOnResult ? true : editingJob?.notifyOnResult ? null : undefined,
       delivery,
       failureAlert,
     };
