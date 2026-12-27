@@ -313,7 +313,6 @@ it.each([
         return JSON.stringify({
           pauseReason: row?.pauseReason,
           execution: row?.execution,
-          outcome: row?.outcome,
           trace: model.trace,
           rootSettlements: model.rootSettlements,
         });
