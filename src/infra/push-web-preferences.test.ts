@@ -9,7 +9,7 @@ import {
 } from "./push-web-preferences.js";
 
 describe("Web Push notification preferences", () => {
-  it("keeps new attention categories opt-in while preserving approval and security notifications", () => {
+  it("pins the default category map while preserving approval and security notifications", () => {
     const preferences = normalizeWebPushNotificationPreferences(undefined);
     expect(preferences.categories).toEqual({
       approvalRequested: true,
