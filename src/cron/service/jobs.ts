@@ -266,6 +266,7 @@ export function createJob(
     description: normalizeOptionalString(input.description),
     ...(labels ? { labels } : {}),
     ...(input.notifyOnResult === true ? { notifyOnResult: true } : {}),
+    ...(input.resultConversation === true ? { resultConversation: true } : {}),
     enabled,
     deleteAfterRun,
     createdAtMs: opts?.createdAtMs ?? now,
@@ -368,6 +369,13 @@ export function applyJobPatch(
       job.notifyOnResult = true;
     } else {
       delete job.notifyOnResult;
+    }
+  }
+  if ("resultConversation" in patch) {
+    if (patch.resultConversation === true) {
+      job.resultConversation = true;
+    } else {
+      delete job.resultConversation;
     }
   }
   if ("displayName" in patch) {
@@ -622,6 +630,11 @@ export function applyDeclarativeJobSpec(
     job.notifyOnResult = true;
   } else {
     delete job.notifyOnResult;
+  }
+  if (input.resultConversation === true) {
+    job.resultConversation = true;
+  } else {
+    delete job.resultConversation;
   }
 
   job.schedule = normalizeJobSchedule(input.schedule, {

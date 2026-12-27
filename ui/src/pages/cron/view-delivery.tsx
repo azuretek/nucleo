@@ -102,6 +102,12 @@ function DeliveryRows(
         label={t("cron.form.notifyOnResult")}
         help={t("cron.form.notifyOnResultHelp")}
       />
+      <ToggleRow
+        {...props}
+        field="resultConversation"
+        label={t("cron.form.resultConversation")}
+        help={t("cron.form.resultConversationHelp")}
+      />
       <CronInput
         {...props}
         field="sessionKey"

@@ -714,6 +714,8 @@ export type NotificationAutomationResultFacts = Readonly<{
   text: string;
   /** The session the job continues in place, which its run delivered into. */
   sessionKey?: string;
+  /** The conversation this run opened for its result, which the notification opens instead. */
+  conversation?: Readonly<{ agentId: string; sessionKey: string }>;
 }>;
 
 export type GatewayBroadcastOpts = {

@@ -5,6 +5,7 @@ import {
   deferSqlitePostCommitPublication,
   stageSqliteTransactionState,
 } from "../../infra/sqlite-post-commit.js";
+import { isAutomationResultSessionKey } from "../../sessions/automation-result-session-key.js";
 import { parseAgentSessionKey } from "../../sessions/session-key-utils.js";
 import { findOpenClawAgentDatabaseIdentity } from "../../state/openclaw-agent-db-identity.js";
 import type { OpenClawAgentDatabase } from "../../state/openclaw-agent-db.js";
@@ -301,6 +302,7 @@ function agePolicy(maintenance: ResolvedSessionMaintenanceConfig): string {
   return JSON.stringify([
     maintenance.pruneAfterMs,
     maintenance.archiveDashboardAfterMs,
+    maintenance.archiveAutomationResultsAfterMs,
     maintenance.preserveRecentMs,
   ]);
 }
@@ -319,6 +321,10 @@ function nextEntryAgeAt(
   for (const [timestamp, age] of [
     [entry?.updatedAt ?? 0, maintenance.pruneAfterMs],
     [activityAt, isDashboardKey(key) ? maintenance.archiveDashboardAfterMs : null],
+    [
+      activityAt,
+      isAutomationResultSessionKey(key) ? maintenance.archiveAutomationResultsAfterMs : null,
+    ],
     [activityAt, maintenance.preserveRecentMs],
   ]) {
     if (timestamp != null) {
@@ -403,6 +409,26 @@ export function recordSessionEntryMaintenanceAgeFact(
         continue;
       }
       next.at = Math.min(next.at, nextAgeAt(readActivityAt(row), dashboardAge, plannedAt));
+    }
+  }
+  const resultAge = maintenance.archiveAutomationResultsAfterMs;
+  if (resultAge != null && resultAge > 0) {
+    const resultMaximum = activityUpdatedAtBefore(next.at, resultAge);
+    const resultRows = hasCanonicalSessionValidationProjection(database)
+      ? resultMaximum === undefined
+        ? queries.dashboards(undefined)
+        : queries.dashboardsBefore(resultMaximum)
+      : resultMaximum === undefined
+        ? queries.activity(undefined)
+        : queries.activityBefore(resultMaximum);
+    for (const row of resultRows) {
+      if (
+        !isAutomationResultSessionKey(row.session_key) ||
+        shouldPreserveMaintenanceEntry({ key: row.session_key, entry: undefined })
+      ) {
+        continue;
+      }
+      next.at = Math.min(next.at, nextAgeAt(readActivityAt(row), resultAge, plannedAt));
     }
   }
   const recentAge = maintenance.preserveRecentMs;

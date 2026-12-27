@@ -326,6 +326,9 @@ const enCron = {
       notifyOnResult: "Notify me when it has a result",
       notifyOnResultHelp:
         "After a successful run, sends an attention notification with the first line of its result. A run with nothing to report sends none.",
+      resultConversation: "Open each result as a conversation",
+      resultConversationHelp:
+        "After a successful run with a result, opens a new conversation that starts with it, so you can reply. Each one is archived after a few days without activity.",
       deleteAfterRun: "Delete after it runs",
       deleteAfterRunHelp:
         "Removes the automation after one successful run. Good for one-time reminders.",

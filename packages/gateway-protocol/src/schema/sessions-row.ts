@@ -67,6 +67,7 @@ export const SessionEntryArchiveReasonSchema = Type.Union([
   Type.Literal("active-session-cap"),
   Type.Literal("age-retention"),
   Type.Literal("stale-dashboard"),
+  Type.Literal("automation-result-idle"),
   Type.Literal("restart-recovery"),
 ]);
 
@@ -293,6 +294,10 @@ export const SessionRowSchema = Type.Object(
     /** Immutable presentation surface; independent of creation provenance. */
     createdSurface: Type.Optional(
       Type.Union([Type.Literal("plugin-dock"), Type.Literal("github-publication")]),
+    ),
+    /** The automation run whose result opened this conversation; written once at creation. */
+    automationResult: Type.Optional(
+      closedObject({ jobId: NonEmptyString, runId: NonEmptyString, title: NonEmptyString }),
     ),
     createdActor: Type.Optional(SessionCreatedActorSchema),
     owner: Type.Optional(SessionOwnerSchema),

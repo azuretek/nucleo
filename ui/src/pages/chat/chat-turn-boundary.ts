@@ -45,6 +45,19 @@ function assistantGroupIsForwardedBoundary(group: MessageGroup): boolean {
   return group.messages.some(({ message }) => messageIsForwardedBoundary(message));
 }
 
+/** A result conversation's opening row names the automation run it came from. */
+export function readAutomationResultSource(message: unknown) {
+  const automation = asRecord(asRecord(message)?.openclawAutomation);
+  const { jobId, runId, title } = automation ?? {};
+  return assistantMessageIsAutomationResult(message) &&
+    typeof jobId === "string" &&
+    typeof runId === "string" &&
+    typeof title === "string" &&
+    title.trim()
+    ? { jobId, runId, title }
+    : undefined;
+}
+
 // Background result publication owns this identity independently of the foreground run.
 export function assistantMessageIsAutomationResult(message: unknown): boolean {
   const record = asRecord(message);

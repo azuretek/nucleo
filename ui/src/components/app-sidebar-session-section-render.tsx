@@ -104,13 +104,15 @@ function SessionSection(params: {
         : personOwnerValue.label || personOwnerValue.id
       : sectionValue.id === "pinned"
         ? t("chat.sidebar.pinned")
-        : sectionValue.project
-          ? sectionValue.project.name
-          : sectionValue.groups
-            ? t("chat.sidebar.groups")
-            : sectionValue.work
-              ? t("chat.sidebar.coding")
-              : (sectionValue.projectCategory ?? groupValue ?? t("chat.sidebar.otherSessions"));
+        : sectionValue.automation
+          ? sectionValue.automation.title
+          : sectionValue.project
+            ? sectionValue.project.name
+            : sectionValue.groups
+              ? t("chat.sidebar.groups")
+              : sectionValue.work
+                ? t("chat.sidebar.coding")
+                : (sectionValue.projectCategory ?? groupValue ?? t("chat.sidebar.otherSessions"));
   });
   const zone = createMemo(() => {
     const personOwnerValue = personOwner();
@@ -120,17 +122,19 @@ function SessionSection(params: {
       ? "person"
       : sectionValue.id === "pinned"
         ? "pinned"
-        : sectionValue.project
-          ? "project"
-          : sectionValue.groups
-            ? "groups"
-            : sectionValue.work
-              ? "coding"
-              : groupValue
-                ? "category"
-                : sectionValue.projectCategory
-                  ? "project-category"
-                  : "threads";
+        : sectionValue.automation
+          ? "automation"
+          : sectionValue.project
+            ? "project"
+            : sectionValue.groups
+              ? "groups"
+              : sectionValue.work
+                ? "coding"
+                : groupValue
+                  ? "category"
+                  : sectionValue.projectCategory
+                    ? "project-category"
+                    : "threads";
   });
   // Collapsed Coding still signals live runs so background work stays visible.
   const collapsedRunningDot = createMemo(
@@ -157,6 +161,7 @@ function SessionSection(params: {
       personOwner() ||
       section().project ||
       section().projectCategory ||
+      section().automation ||
       section().id.startsWith("agent:"),
     ),
   );

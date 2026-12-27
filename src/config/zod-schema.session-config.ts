@@ -82,6 +82,9 @@ export const SessionSchema = z
         archiveDashboardAfter: z
           .union([PositiveDurationSchema, z.literal(false), z.literal(0)])
           .optional(),
+        archiveAutomationResultsAfter: z
+          .union([PositiveDurationSchema, z.literal(false), z.literal(0)])
+          .optional(),
         maxEntries: z.number().int().positive().optional(),
         preserveRecent: z.union([PositiveDurationSchema, z.literal(false)]).optional(),
         resetArchiveRetention: z.union([PositiveDurationSchema, z.literal(false)]).optional(),

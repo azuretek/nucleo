@@ -21,6 +21,8 @@ export function registerCronMutationOptions(command: Command, mode: "add" | "edi
     )
     .option("--notify", "Send an attention notification when a successful run has a result")
     .option("--no-notify", "Send no notification for a successful run's result")
+    .option("--result-conversation", "Open each successful run's result as a new conversation")
+    .option("--no-result-conversation", "Stop opening results as new conversations")
     .option(
       "--delete-after-run",
       "Delete one-shot after successful completion (confirmed/no delivery, intentional silence, or best effort); failed/unknown required delivery retains it disabled",

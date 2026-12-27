@@ -305,6 +305,14 @@ export function buildSidebarSessionNavigationState(input: {
               : undefined,
           cloudWorkerStopAction: resolveCloudWorkerStopAction(row.placement),
           hasAutomation: row.hasAutomation === true,
+          ...(row.automationResult
+            ? {
+                automationResult: {
+                  jobId: row.automationResult.jobId,
+                  title: row.automationResult.title,
+                },
+              }
+            : {}),
           pullRequest,
           outboxAttentionCount,
           hasComposerDraft,

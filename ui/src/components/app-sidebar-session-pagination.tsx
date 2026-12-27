@@ -19,7 +19,13 @@ export default function SessionPagination(params: {
   );
   let primaryButton: HTMLButtonElement | undefined;
   const primaryLabel = () =>
-    t(canShowMore() ? "chat.selectors.loadMoreSessions" : "usage.details.collapse");
+    t(
+      canShowMore()
+        ? section().automation
+          ? "chat.sidebar.earlierResults"
+          : "chat.selectors.loadMoreSessions"
+        : "usage.details.collapse",
+    );
   const showMore = () => {
     const group = section();
     host().setVisibleSessionLimit(group.id, group.visibleRowCount + SIDEBAR_SESSION_PAGE_SIZE);

@@ -78,7 +78,7 @@ An automation can [notify you when it has a result](/automation/cron-jobs/how-it
 - **Names only** names the automation and says it has a new result.
 - **Detailed** shows the first line of the result, sanitized and shortened to what a lock screen shows.
 
-Selecting the notification opens the run on the **Automations** page, or the conversation at that run when the automation continues a conversation in place. A newer result from the same automation replaces the previous notification. **Automation results** is on by default because each automation opts in on its own; turn it off under **Account defaults**, for one browser or app, for one phone, or for one chat app account. Quiet hours, the agent filter, and session visibility apply as for other categories. Like **Scheduled task failures**, it is not about one session, so **Sessions** does not apply to it.
+Selecting the notification opens the run on the **Automations** page, or the conversation at that run when the automation continues a conversation in place. When the automation also [opens each result as a conversation](/automation/cron-jobs/how-it-works#result-conversations), it opens that new conversation, and opening it clears the notification. A newer result from the same automation replaces the previous notification. **Automation results** is on by default because each automation opts in on its own; turn it off under **Account defaults**, for one browser or app, for one phone, or for one chat app account. Quiet hours, the agent filter, and session visibility apply as for other categories. Like **Scheduled task failures**, it is not about one session, so **Sessions** does not apply to it.
 
 The detail levels are:
 

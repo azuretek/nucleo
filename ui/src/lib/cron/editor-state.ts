@@ -30,6 +30,7 @@ export const DEFAULT_CRON_FORM: CronFormState = {
   activeHoursTimezone: "",
   idleOnly: false,
   notifyOnResult: false,
+  resultConversation: false,
   payloadSkipIfScratchEmpty: false,
   deliveryTarget: "",
   deliveryDirectPolicy: "",

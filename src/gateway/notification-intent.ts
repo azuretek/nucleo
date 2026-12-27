@@ -10,6 +10,7 @@ import type {
   WebPushNotificationCategory,
 } from "../../packages/gateway-protocol/src/schema/push.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
+import { automationResultText, COMMAND_OUTPUT_HEADINGS } from "../cron/automation-result.js";
 import { automationTitle } from "../cron/automation-title.js";
 import { createCronExecutionId } from "../cron/run-id.js";
 import { resolveCronSessionTargetSessionKey } from "../cron/session-target.js";
@@ -323,9 +324,11 @@ export function resolveEventNotificationIntent(
   ) {
     const jobId = normalizeOptionalString(value.jobId);
     const runAnchor = normalizeOptionalString(value.runId);
+    const conversation = automationResult.conversation;
     // A run that continued its session in place opens that session at the run.
     const inSession =
       automationResult.sessionKey !== undefined && sessionKeys[0] === automationResult.sessionKey;
+    const conversationKeys = conversation ? [conversation.sessionKey] : undefined;
     return {
       category: "automation-result",
       title: "Automation result",
@@ -336,10 +339,27 @@ export function resolveEventNotificationIntent(
       detailOnly: true,
       // One notice per automation: a new result replaces the one before it.
       tag: `openclaw-automation-result-${normalizeWebPushDisplayLabel(jobId) ?? "result"}`,
-      ...(inSession ? (runAnchor ? { runAnchor } : {}) : { path: automationRunPath(jobId, value) }),
+      ...(conversation
+        ? {}
+        : inSession
+          ? runAnchor
+            ? { runAnchor }
+            : {}
+          : { path: automationRunPath(jobId, value) }),
       requiredScopes: [READ_SCOPE],
       urgency: "normal",
-      ...routing,
+      ...(conversation && conversationKeys
+        ? {
+            agentId: conversation.agentId,
+            sessionKeys: conversationKeys,
+            canReceive: sessionEventVisibility({
+              event,
+              payload,
+              agentId: conversation.agentId,
+              sessionKeys: conversationKeys,
+            }),
+          }
+        : routing),
     };
   }
   if (event === "cron" && value.action === "finished" && value.status === "error") {
@@ -389,15 +409,6 @@ function automationRunPath(jobId: string | undefined, value: Record<string, unkn
   return `automations${query.size ? `?${query}` : ""}`;
 }
 
-/** Reply outcomes that mean the run had nothing to say. */
-const QUIET_REPLY_REASONS: ReadonlySet<string> = new Set(["empty", "silent", "heartbeat"]);
-/** Lines a command's summary adds around its output, which are not the result. */
-const COMMAND_OUTPUT_HEADINGS: ReadonlySet<string> = new Set([
-  "stdout:",
-  "stderr:",
-  "action-required output preserved:",
-]);
-
 /**
  * What an opted-in automation's finished run reports in its result notification: its title and
  * the result's first non-empty line. A run that failed, was skipped, replied with nothing, said
@@ -407,20 +418,15 @@ const COMMAND_OUTPUT_HEADINGS: ReadonlySet<string> = new Set([
 export function automationResultNotificationFacts(
   evt: CronEvent,
   job: CronJob | undefined,
+  conversation?: NotificationAutomationResultFacts["conversation"],
 ): NotificationAutomationResultFacts | undefined {
-  if (
-    evt.action !== "finished" ||
-    evt.status !== "ok" ||
-    job?.notifyOnResult !== true ||
-    (evt.deliverySuppressionReason !== undefined &&
-      QUIET_REPLY_REASONS.has(evt.deliverySuppressionReason)) ||
-    evt.result?.outcome === "no_change"
-  ) {
+  const result = job?.notifyOnResult === true ? automationResultText(evt) : undefined;
+  if (!job || !result) {
     return undefined;
   }
   const command = job.payload.kind === "command";
   let text: string | undefined;
-  for (const line of (evt.summary ?? "").split(/\r?\n/u)) {
+  for (const line of result.split(/\r?\n/u)) {
     if (command && COMMAND_OUTPUT_HEADINGS.has(line.trim())) {
       continue;
     }
@@ -442,6 +448,7 @@ export function automationResultNotificationFacts(
     title: normalizeWebPushDisplayLabel(automationTitle(job)) ?? "Automation",
     text,
     ...(sessionKey ? { sessionKey } : {}),
+    ...(conversation ? { conversation } : {}),
   };
 }
 

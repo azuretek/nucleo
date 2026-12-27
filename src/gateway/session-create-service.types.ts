@@ -163,6 +163,8 @@ export type CreateGatewaySessionParams = {
     completionOwnerSessionKey?: string;
   };
   deviceFolder?: SessionEntry["deviceFolder"];
+  /** Trusted provenance of an automation's result conversation, stamped on a new row only. */
+  automationResult?: SessionEntry["automationResult"];
   spawnedCwd?: string;
   sessionRoot?: string;
   /** Canonical agent default prepared by the RPC adapter, used only without a selected root. */

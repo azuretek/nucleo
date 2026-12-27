@@ -17,6 +17,7 @@ function normalizeSessionEntryArchiveReason(
     value === "active-session-cap" ||
     value === "age-retention" ||
     value === "stale-dashboard" ||
+    value === "automation-result-idle" ||
     value === "restart-recovery"
     ? value
     : undefined;

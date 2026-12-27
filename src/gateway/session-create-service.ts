@@ -828,6 +828,9 @@ async function createGatewaySessionInScope(
               }
             : {}),
           ...(params.deviceFolder ? { deviceFolder: { ...params.deviceFolder } } : {}),
+          ...(createdNewEntry && params.automationResult
+            ? { automationResult: { ...params.automationResult } }
+            : {}),
           ...(execNode ? { execHost: "node", execNode, ...(execCwd ? { execCwd } : {}) } : {}),
           ...(createdNewEntry &&
           params.armSessionDiffBaselineCapture &&

@@ -1458,6 +1458,17 @@
                   },
                   "type": "object"
                 },
+                "resultConversation": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "True opens each successful result as a new conversation; false or null turns it off"
+                },
                 "schedule": {
                   "additionalProperties": true,
                   "properties": {

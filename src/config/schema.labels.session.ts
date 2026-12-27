@@ -52,6 +52,8 @@ export const SESSION_FIELD_LABELS: Record<string, string> = {
   "session.maintenance.mode": "Session Maintenance Mode",
   "session.maintenance.pruneAfter": "Session Prune After",
   "session.maintenance.archiveDashboardAfter": "Archive Inactive Dashboard Sessions After",
+  "session.maintenance.archiveAutomationResultsAfter":
+    "Archive Idle Automation Result Conversations After",
   "session.maintenance.maxEntries": "Session Max Entries",
   "session.maintenance.preserveRecent": "Preserve Recent Sessions",
   "session.maintenance.resetArchiveRetention": "Session Reset Archive Retention",
