@@ -69,7 +69,7 @@ describe("automation result notification target", () => {
         namespace: "chat",
         sessionKey: conversationKey,
         exactKey: true,
-      }).slice(1),
+      })?.slice(1),
     );
   });
 

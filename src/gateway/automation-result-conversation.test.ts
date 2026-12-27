@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { describe, expect, it } from "vitest";
 import {
   loadSessionEntryReadOnly,
@@ -102,8 +103,8 @@ describe("automation result conversations", () => {
         sessionKey,
         sessionId: entry.sessionId,
       });
-      const messages = events.flatMap((event) =>
-        event.type === "message" ? [(event as { message: unknown }).message] : [],
+      const messages = events.flatMap((event: unknown) =>
+        isRecord(event) && event.type === "message" ? [event.message] : [],
       );
       expect(messages).toEqual([
         expect.objectContaining({

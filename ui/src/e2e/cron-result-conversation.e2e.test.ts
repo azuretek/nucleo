@@ -119,7 +119,8 @@ suite.define(() => {
         sessionKey: latestKey,
         exactKey: true,
       });
-      await page.goto(`${suite.server.baseUrl}${path.slice(1)}`);
+      expect(path).toBeTruthy();
+      await page.goto(`${suite.server.baseUrl}${path!.slice(1)}`);
       const thread = page.locator(".chat-thread");
       await thread.getByText(resultText, { exact: true }).waitFor();
       const from = thread.locator("[data-automation-result-from]");
