@@ -1,0 +1,15 @@
+{
+  "branch": "feat/selection-toolbar-copy",
+  "carriedSince": "2026-12-27",
+  "pr": null,
+  "issue": 326,
+  "runner": "repo",
+  "subject": "copy a selected chat passage from the selection toolbar",
+  "featureOrFix": "The chat selection toolbar that opens over a selected passage in a single message starts with Copy, before Add to chat (or Add to Home agent), Ask in side chat and New session. Copy writes the same text Add to chat quotes (the selection, with a rendered equation's source) to the clipboard through the shared clipboard helper and its execCommand fallback, clears the selection, dismisses the toolbar and shows the existing Copied toast, or the existing Couldn't copy toast when neither path takes it. The toolbar root carries data-chat-selection-toolbar so a native shell can recognize it and hold back its own system selection menu while it is up. No new copy strings: the button and toasts use common.copy, common.copied and common.copyFailed.",
+  "tests": [
+    "ui/src/pages/chat/components/chat-selection-popup-copy.test.ts",
+    "ui/src/pages/chat/components/chat-selection-popup.test.ts",
+    "ui/src/pages/chat/components/chat-selection-popup-lazy.test.ts",
+    "ui/src/e2e/chat-selection-copy.e2e.test.ts"
+  ]
+}
