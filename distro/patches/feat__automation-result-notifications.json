@@ -9,6 +9,7 @@
     "src/gateway/notification-intent.automation-result.test.ts",
     "src/gateway/server-methods/cron.notify-on-result.test.ts",
     "src/cli/cron-cli/notify-on-result.test.ts",
-    "ui/src/pages/config/chat-app-notifications-state.test.ts"
+    "ui/src/pages/config/chat-app-notifications-state.test.ts",
+    "ui/src/e2e/cron-notify-on-result.e2e.test.ts"
   ]
 }
