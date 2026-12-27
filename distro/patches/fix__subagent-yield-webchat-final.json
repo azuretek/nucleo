@@ -1,7 +1,8 @@
 {
   "branch": "fix/subagent-yield-webchat-final",
   "carriedSince": "2026-12-27",
-  "pr": null,
+  "pr": 234273,
+  "prRepo": "upstream",
   "issue": 330,
   "runner": "repo",
   "subject": "keep a subagent waiting on its background command when it fetched a file earlier",
