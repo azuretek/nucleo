@@ -125,7 +125,7 @@ vi.mock("../cron/session-run.js", () => ({
   runCronSessionTurn: runCronSessionTurnMock,
 }));
 
-export { runCronIsolatedAgentTurnMock, runCronSessionTurnMock };
+export { cronScriptExecutorMock, runCronIsolatedAgentTurnMock, runCronSessionTurnMock };
 
 // mock-isolation: Hooks are fixture-owned so registered host plugins cannot run during cron tests.
 vi.mock("../plugins/hook-runner-global.js", () => ({

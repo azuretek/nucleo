@@ -601,6 +601,11 @@ export function buildGatewayCronService(params: {
               { err: formatErrorMessage(err), jobId: evt.jobId },
               "cron: result conversation was not opened",
             ),
+          onSkip: (reason) =>
+            cronLogger.warn(
+              { jobId: evt.jobId, reason },
+              "cron: result conversation was not opened",
+            ),
         });
       } else {
         publish();
