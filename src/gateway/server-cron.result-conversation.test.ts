@@ -211,12 +211,10 @@ describe("result conversation for a CLI-created automation", { timeout: 120_000 
     resetGatewayWorkAdmission();
   });
 
-  it.each([
-    ["with the Gateway owner profile", { ownerProfileId: "gateway-owner" }],
-    ["with no owner at all", {}],
-  ])("opens one for a command run by hand (%s)", async (_case, owner) => {
+  // A job made from the CLI has no person attached; the Gateway owner owns its conversation.
+  it("opens one for a command run by hand", async () => {
     await withCliCron(async ({ service, broadcasts }) => {
-      const job = await service.cron.add(cliJob(owner));
+      const job = await service.cron.add(cliJob());
       await runByHand(service, job.id);
       expectResultConversation(await finishedConversation(broadcasts, job.id), job.id);
     });
@@ -224,7 +222,7 @@ describe("result conversation for a CLI-created automation", { timeout: 120_000 
 
   it("opens one for a command the schedule runs", async () => {
     await withCliCron(async ({ service, broadcasts }) => {
-      const job = await service.cron.add(cliJob({ ownerProfileId: "gateway-owner" }));
+      const job = await service.cron.add(cliJob());
       await runOnSchedule(service);
       expectResultConversation(await finishedConversation(broadcasts, job.id), job.id);
     });
