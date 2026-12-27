@@ -250,6 +250,9 @@ export function registerCronEditCommand(cron: Command) {
           if (labels || opts.clearLabels) {
             patch.labels = labels ?? null;
           }
+          if (typeof opts.notify === "boolean") {
+            patch.notifyOnResult = opts.notify;
+          }
           if (opts.enable && opts.disable) {
             throw new CronCliError("Choose --enable or --disable, not both");
           }

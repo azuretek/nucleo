@@ -646,6 +646,9 @@ export function printCronShow(
       )}`,
     );
   }
+  if (job.notifyOnResult) {
+    runtime.log("notify on result: yes");
+  }
   runtime.log(`owner agent: ${showValue(job.owner?.agentId)}`);
   runtime.log(`owner session: ${showValue(job.owner?.sessionKey)}`);
   runtime.log(`enabled: ${job.enabled ? "yes" : "no"}`);

@@ -46,7 +46,7 @@ Approval notifications use generic lock-screen text. Command, working-directory,
 
 After subscribing, **Settings → Notifications** exposes two preference layers:
 
-- **Account defaults** follow a durable authenticated user profile across devices. They control approval requests and updates, agent completion, agent questions, and human mentions. They also control scheduled-task failures, background-task failures, OpenClaw ID account security, lock-screen detail, quiet hours, timezone, and an optional agent allowlist.
+- **Account defaults** follow a durable authenticated user profile across devices. They control approval requests and updates, agent completion, agent questions, and human mentions. They also control scheduled-task failures, automation results, background-task failures, OpenClaw ID account security, lock-screen detail, quiet hours, timezone, and an optional agent allowlist.
 - **This browser or app** can mute one browser profile or installed Home Screen app. It can also add a source label or override individual categories. The account defaults stay unchanged. Native OpenClaw app notifications are configured separately.
 
 Use **Agents** to choose from the Gateway’s available agents by name. Search the list when needed, then save the selection. The picker closes immediately. While **Saving…** is shown, the agent names are a preview. If the save cannot be confirmed, the row returns to the last confirmed scope. Reopen the picker to review your choices and retry. **All agents** includes agents added later; choosing every currently listed agent under **Specific agents** does not. Removing the last specific agent does not save an empty selection: choose another agent or explicitly switch to **All agents**. On a device, **Use account default** follows later account changes rather than copying today’s list. Saved agents that are not in the current list remain selected until you deliberately remove them. Cancel closes the picker without changing your preferences.
@@ -55,7 +55,7 @@ Single-user Gateways use their durable owner profile for account defaults, so th
 
 Browsers managed through OpenClaw ID use their current membership role for notifications, even when their linked local profile has a different role. Removing the device or turning off OpenClaw ID stops its notifications. Signing in locally again in that same browser does not remove its ID device binding; a separate locally paired browser keeps its local role. If the Gateway cannot establish the ID binding during registration, reconnect before enabling notifications again.
 
-By default, approval request and resolution notifications and [OpenClaw ID account security](#openclaw-id-owner-alerts) alerts are enabled, and every other attention category is opt-in. Quiet hours suppress matching sends rather than queueing stale alerts for later delivery.
+By default, approval request and resolution notifications, [OpenClaw ID account security](#openclaw-id-owner-alerts) alerts, and [automation results](#automation-results) are enabled, and every other attention category is opt-in. Quiet hours suppress matching sends rather than queueing stale alerts for later delivery.
 
 Selecting an attention notification opens its question, conversation, or automation run on the Gateway that produced it. **Agent finished** waits for completion. A parent waiting for child agents does not count as finished. The device currently showing that conversation does not receive its **Agent finished** push; other subscribed devices still do. Hiding the conversation or opening another one restores normal notification delivery for that device. Automation failures use **Scheduled task failures**, without also generating a **Background task failures** alert for the same run.
 
@@ -69,6 +69,16 @@ Selecting an attention notification opens its question, conversation, or automat
 Either way, the Gateway rechecks that you can still see the session before it sends. Mentions and approvals that ask you personally always reach you, whatever **Sessions** is set to. Account security and **Scheduled task failures** aren't about one session, so **Sessions** doesn't apply to them. **Sessions** is an account default shared by browsers and chat apps; an installed app or a linked chat account can override it.
 
 Automation runs never send **Agent finished**, in browsers or chat apps. That covers runs in an automation's own session and runs an automation starts in an existing conversation. When you send a message into that run, its reply counts as an ordinary reply and notifies normally. A failed automation still alerts through **Scheduled task failures**.
+
+### Automation results
+
+An automation can [notify you when it has a result](/automation/cron-jobs/how-it-works#result-notifications). Turn on **Notify me when it has a result** in the automation's editor, under **Advanced → Results**. After each successful run that produced output, the **Automation results** category sends one notification, titled by the automation's description, else its display name, else its name. A run with nothing to report, such as a check that found nothing, a silent reply, or a result marked as no change, sends none. A failed run sends **Scheduled task failures** instead, as before.
+
+- **Private** says only "An automation has a new result."
+- **Names only** names the automation and says it has a new result.
+- **Detailed** shows the first line of the result, sanitized and shortened to what a lock screen shows.
+
+Selecting the notification opens the run on the **Automations** page, or the conversation at that run when the automation continues a conversation in place. A newer result from the same automation replaces the previous notification. **Automation results** is on by default because each automation opts in on its own; turn it off under **Account defaults**, for one browser or app, for one phone, or for one chat app account. Quiet hours, the agent filter, and session visibility apply as for other categories. Like **Scheduled task failures**, it is not about one session, so **Sessions** does not apply to it.
 
 The detail levels are:
 

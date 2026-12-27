@@ -91,6 +91,23 @@ openclaw cron edit <job-id> --clear-labels
 
 The Control UI shows an automation's labels read-only under **Advanced**.
 
+## Result notifications
+
+Set `notifyOnResult: true` on an automation to get an [attention notification](/web/notifications#automation-results) each time a run succeeds with a result, such as a morning brief or a watcher that found something. The notification is titled by the automation's description, else its display name, else its name, and at the **Detailed** level its body is the first line of the result.
+
+- A result is the run's final reply for an agent turn, and the output it delivers for a command.
+- A run that produces no output, replies silently, or reports `no_change` sends nothing, so a watcher with nothing to report stays quiet.
+- A failed run sends the existing scheduled-task failure alert instead.
+- On `cron.update`, `true` turns it on, and `false` or `null` turns it off. Off is stored as absent.
+- It does not change what runs, does not reset an approval, and does not count as an executable edit.
+
+```bash
+openclaw cron add "Morning brief" --cron "0 7 * * *" --message "Brief me on today" --notify
+openclaw cron edit <job-id> --no-notify
+```
+
+In the Control UI, the switch is **Notify me when it has a result**, under **Advanced → Results**.
+
 ## Promoting a repeated job into an automation
 
 Most automations should start as work the agent already did. When you ask for

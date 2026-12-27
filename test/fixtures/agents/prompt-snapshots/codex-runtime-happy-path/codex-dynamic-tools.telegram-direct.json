@@ -1302,6 +1302,17 @@
                   "description": "Job name",
                   "type": "string"
                 },
+                "notifyOnResult": {
+                  "anyOf": [
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "True sends an attention notification when a successful run has a result; false or null turns it off"
+                },
                 "owner": {
                   "additionalProperties": false,
                   "properties": {

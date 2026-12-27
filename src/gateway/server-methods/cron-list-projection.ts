@@ -81,6 +81,7 @@ function compactCronListJob(job: CronJob): CronCompactJob {
     displayName: job.displayName || undefined,
     description: job.description?.trim() || undefined,
     ...(job.labels ? { labels: job.labels } : {}),
+    ...(job.notifyOnResult ? { notifyOnResult: true } : {}),
     ...(job.cyberAccessProgram !== undefined ? { cyberAccessProgram: job.cyberAccessProgram } : {}),
     owner: job.owner,
     enabled: job.enabled,

@@ -57,8 +57,10 @@ The tables below are generated from the patch files and from `retired` in `nucle
 | 2026-12-25    | ours, fork issue #288 | `fix/activity-phone-nav-and-taps`             | reach Activity in one tap and land where each Activity tap points                           |
 | 2026-12-25    | ours, fork issue #260 | `fix/route-call-census-shell-background`      | count a route's first screen before the shell's held reads go out                           |
 | 2026-12-25    | ours, fork issue #292 | `nucleo/per-session-attention`                | notify only when the session is not on screen, with an in-app banner otherwise              |
+| 2026-12-26    | ours                  | `feat/automation-result-notifications`        | notify me when an automation has a result                                                   |
 | 2026-12-26    | ours                  | `feat/notify-active-device-and-clear-on-view` | send notifications only to the device you are using, and clear them everywhere once seen    |
 | 2026-12-26    | ours                  | `feat/notify-durable-withdraw`                | keep clearing viewed notifications across restarts, missed phone pushes and closed browsers |
+| 2026-12-26    | ours                  | `fix/code-mode-nested-result-alias`           | name a nested object result instead of repeating it in Code Mode declarations               |
 
 ## Retired when the pin moved to v2026.12.12
 

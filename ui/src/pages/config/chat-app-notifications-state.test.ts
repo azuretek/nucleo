@@ -3,7 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import type { ChannelsStatusResult } from "../../../../packages/gateway-protocol/src/schema/channels.ts";
 import type { GatewayBrowserClient } from "../../api/gateway.ts";
 import type { ApplicationGatewaySnapshot } from "../../app/context.ts";
-import { ChatAppNotificationsState, chatAppAccountKey } from "./chat-app-notifications-state.ts";
+import {
+  CHAT_APP_CATEGORIES,
+  ChatAppNotificationsState,
+  chatAppAccountKey,
+} from "./chat-app-notifications-state.ts";
 
 // The preference key the Gateway reads (CHANNEL_NOTIFICATION_PREFERENCES_KEY).
 const CHAT_APP_NOTIFICATIONS_KEY = "notifications.channels.v1";
@@ -264,6 +268,34 @@ describe("chat app notification settings", () => {
         entries: {
           [CHAT_APP_NOTIFICATIONS_KEY]: {
             accounts: { '["telegram","default","42"]': { enabled: true } },
+          },
+        },
+      },
+      { timeoutMs: DEFAULT_GATEWAY_REQUEST_TIMEOUT_MS },
+    );
+  });
+
+  it("lists automation results per account and stores the account's choice", async () => {
+    expect(CHAT_APP_CATEGORIES).toContain("automationResult");
+    const { state, request } = harness({ links: ["42"], allowFrom: [], admin: false });
+    await vi.waitFor(() => expect(state.accounts).toHaveLength(1));
+    const account = state.accounts[0]!;
+    // Unset means the account default.
+    expect(state.settingsFor(account).categories?.automationResult).toBeUndefined();
+
+    await state.update(account, { enabled: true, categories: { automationResult: false } });
+
+    expect(request).toHaveBeenLastCalledWith(
+      "users.prefs.set",
+      {
+        entries: {
+          [CHAT_APP_NOTIFICATIONS_KEY]: {
+            accounts: {
+              '["telegram","default","42"]': {
+                enabled: true,
+                categories: { automationResult: false },
+              },
+            },
           },
         },
       },

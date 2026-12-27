@@ -706,6 +706,16 @@ export type NotificationRunFacts = Readonly<{
   replyOrigin?: Readonly<{ channel: string; accountId?: string; to?: string }>;
 }>;
 
+/** Gateway-internal facts about an opted-in automation's result, from the full cron event. */
+export type NotificationAutomationResultFacts = Readonly<{
+  /** The automation's title, sanitized for display. */
+  title: string;
+  /** The result's first non-empty line, sanitized and bounded. */
+  text: string;
+  /** The session the job continues in place, which its run delivered into. */
+  sessionKey?: string;
+}>;
+
 export type GatewayBroadcastOpts = {
   /** Agent scope for agent-relative keys such as `global`. */
   agentId?: string;
@@ -731,6 +741,8 @@ export type GatewayBroadcastOpts = {
   stateVersion?: GatewayBroadcastStateVersion;
   /** Gateway-internal facts about the run a chat terminal ends; never sent to clients. */
   notificationRun?: NotificationRunFacts;
+  /** Gateway-internal facts about an automation result a cron terminal reports; never sent. */
+  notificationAutomationResult?: NotificationAutomationResultFacts;
   /** Private live-text ownership; omitting coalesce flushes this group's progress. */
   liveText?: {
     group: AbortSignal;

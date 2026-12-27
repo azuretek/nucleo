@@ -82,6 +82,7 @@ const TRUSTED_LIFECYCLE_PATCH_KEYS: ReadonlySet<string> = new Set([
   "displayName",
   "description",
   "labels",
+  "notifyOnResult",
   "deleteAfterRun",
   "wakeMode",
   "pacing",

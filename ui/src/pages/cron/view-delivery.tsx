@@ -96,6 +96,12 @@ function DeliveryRows(
           help={t("cron.form.bestEffortHelp")}
         />
       ) : undefined}
+      <ToggleRow
+        {...props}
+        field="notifyOnResult"
+        label={t("cron.form.notifyOnResult")}
+        help={t("cron.form.notifyOnResultHelp")}
+      />
       <CronInput
         {...props}
         field="sessionKey"

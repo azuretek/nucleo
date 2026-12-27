@@ -265,6 +265,7 @@ export function createJob(
     name: normalizeRequiredName(input.name),
     description: normalizeOptionalString(input.description),
     ...(labels ? { labels } : {}),
+    ...(input.notifyOnResult === true ? { notifyOnResult: true } : {}),
     enabled,
     deleteAfterRun,
     createdAtMs: opts?.createdAtMs ?? now,
@@ -360,6 +361,13 @@ export function applyJobPatch(
       job.labels = labels;
     } else {
       delete job.labels;
+    }
+  }
+  if ("notifyOnResult" in patch) {
+    if (patch.notifyOnResult === true) {
+      job.notifyOnResult = true;
+    } else {
+      delete job.notifyOnResult;
     }
   }
   if ("displayName" in patch) {
@@ -609,6 +617,11 @@ export function applyDeclarativeJobSpec(
     job.labels = labels;
   } else {
     delete job.labels;
+  }
+  if (input.notifyOnResult === true) {
+    job.notifyOnResult = true;
+  } else {
+    delete job.notifyOnResult;
   }
 
   job.schedule = normalizeJobSchedule(input.schedule, {

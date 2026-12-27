@@ -84,6 +84,7 @@ export function resolveCronJobRunRevision(job: CronStoredJob): string {
     description: _description,
     displayName: _displayName,
     labels: _labels,
+    notifyOnResult: _notifyOnResult,
     ...definition
   } = job;
   return resolveCronJobConfigRevision(definition);

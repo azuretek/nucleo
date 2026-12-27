@@ -32,6 +32,7 @@ export type CronCompactJob = Pick<
   | "displayName"
   | "description"
   | "labels"
+  | "notifyOnResult"
   | "owner"
   | "agentId"
   | "cyberAccessProgram"

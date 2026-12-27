@@ -1,0 +1,12 @@
+{
+  "branch": "fix/code-mode-nested-result-alias",
+  "carriedSince": "2026-12-26",
+  "pr": null,
+  "runner": "repo",
+  "subject": "name a nested object result instead of repeating it in Code Mode declarations",
+  "featureOrFix": "when an object result's exact declaration text appears whole inside another result of the same tool, the Code Mode declaration generator writes the earlier alias there instead of repeating the shape, so the declared type is unchanged and a tool whose results nest one another, such as the automations tool, stays within the shared output allowance and keeps typed per-action declarations; only a strictly shorter shape is named inside a result, so no alias refers to itself, and a shape under 64 characters stays written out",
+  "tests": [
+    "src/agents/code-mode-tool-api.test.ts",
+    "src/agents/tools/cron-tool.output-contract.test.ts"
+  ]
+}
