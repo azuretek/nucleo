@@ -1,0 +1,13 @@
+{
+  "branch": "fix/result-conversation-admission",
+  "carriedSince": "2026-12-27",
+  "pr": null,
+  "issue": 328,
+  "runner": "repo",
+  "subject": "open the result conversation an automation promised, and say why when it does not",
+  "featureOrFix": "a result conversation was created from the run's finished event inside the run's admitted root work, which the run released as soon as it settled, so the session lifecycle refused the creation with the Gateway's temporarily-unavailable error and no automation ever opened one, scheduled or run by hand, for command, agent-turn and script payloads alike; the creation now leaves the command's process scope and takes its own detached admission, so it outlives the run that started it while restart drain still refuses it; an automation without an owner, such as one made from the CLI, opens its conversation as the Gateway's durable owner profile on a single-user Gateway and opens none on a multi-user Gateway; and every opted-in run that opens no conversation logs one cron warning naming the job and the reason (no result text, a failed run, a quiet reply, no run id, no owner) instead of returning silently",
+  "tests": [
+    "src/gateway/server-cron.result-conversation.test.ts",
+    "src/gateway/automation-result-conversation.test.ts"
+  ]
+}

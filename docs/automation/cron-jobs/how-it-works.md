@@ -115,6 +115,8 @@ Set `resultConversation: true` on an automation to open each result as a new con
 - The same rules as result notifications decide whether a run has a result: no output, a silent reply, or `no_change` opens nothing, and a failed run opens nothing.
 - A command or script opens with its output; an agent turn opens with its final reply, not its private transcript or tool history.
 - The conversation belongs to the automation's owner. Its first message says which automation and run it came from, and links to that run.
+- An automation without an owner, such as one made from the CLI, opens its conversations as the Gateway's owner on a single-user Gateway. On a multi-user Gateway it opens none, since nobody can be assumed to own it.
+- When an automation with this option opens no conversation for a run, the Gateway log has one warning, `cron: result conversation was not opened`, with the job and the reason.
 - When the automation also has `notifyOnResult`, the notification opens the new conversation instead of the run page, and opening it clears the notification.
 - In the sidebar, result conversations sit under their automation, newest first, with older ones behind **Earlier**.
 - A result conversation is archived after three days without activity, counted from its last message, so one you replied to stays three days past your last reply. Pinned ones are never archived automatically, and archived ones can be restored. Change the period with [`session.maintenance.archiveAutomationResultsAfter`](/gateway/config-agents/sessions).

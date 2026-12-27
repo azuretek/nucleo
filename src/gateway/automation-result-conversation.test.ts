@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   loadSessionEntryReadOnly,
   loadTranscriptEvents,
 } from "../config/sessions/session-accessor.js";
+import type { OpenClawConfig } from "../config/types.openclaw.js";
 import type { CronEvent, CronJob } from "../cron/types.js";
 import { withOpenClawTestState } from "../test-utils/openclaw-test-state.js";
 import {
   automationResultConversationText,
   createAutomationResultConversation,
+  openAutomationResultConversation,
+  resolveAutomationResultConversationActor,
 } from "./automation-result-conversation.js";
 
 function job(overrides: Partial<CronJob> = {}): CronJob {
@@ -139,5 +142,78 @@ describe("automation result conversations", () => {
         loadSessionEntryReadOnly({ agentId: "main", sessionKey: second })?.automationResult,
       ).toMatchObject({ runId: "run-2" });
     });
+  });
+});
+
+describe("opening an automation result conversation", () => {
+  const multiUser = { gateway: { roles: { default: "viewer" } } } as OpenClawConfig;
+
+  function open(evt: CronEvent, cronJob: CronJob | undefined, cfg: OpenClawConfig = {}) {
+    const onSkip = vi.fn<(reason: string) => void>();
+    const onError = vi.fn();
+    const publish = vi.fn();
+    openAutomationResultConversation({
+      evt,
+      job: cronJob,
+      cfg,
+      resolveAgentId: () => "main",
+      publish,
+      onError,
+      onSkip,
+    });
+    return { onSkip, onError, publish };
+  }
+
+  it("opens none for an ownerless job on a multi-user Gateway, and says why", () => {
+    const { onSkip, onError, publish } = open(
+      finished(),
+      job({ ownerProfileId: undefined }),
+      multiUser,
+    );
+    expect(onSkip).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/owner/u));
+    expect(onError).not.toHaveBeenCalled();
+    expect(publish).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it.each([
+    ["a failed run", finished({ status: "error", error: "boom" }), /status error/u],
+    ["a silent reply", finished({ deliverySuppressionReason: "silent" }), /silent/u],
+    ["a no-change result", finished({ result: { outcome: "no_change" } }), /no change/u],
+    ["empty output", finished({ summary: undefined }), /no result/u],
+    ["a run with no id", finished({ runId: undefined, runAtMs: undefined }), /no id/u],
+  ])("says why it opens none for %s", (_case, evt, reason) => {
+    const { onSkip, publish } = open(evt, job());
+    expect(onSkip).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(reason));
+    expect(publish).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it("stays quiet for an automation that did not opt in", () => {
+    const { onSkip, publish } = open(finished(), job({ resultConversation: undefined }));
+    expect(onSkip).not.toHaveBeenCalled();
+    expect(publish).toHaveBeenCalledExactlyOnceWith();
+  });
+});
+
+describe("automation result conversation owner", () => {
+  it("keeps the job's own owner", () => {
+    expect(resolveAutomationResultConversationActor(job(), {})).toEqual({
+      type: "human",
+      source: "profile",
+      id: "profile-rosa",
+    });
+  });
+
+  it("gives an ownerless job the durable owner profile on a single-user Gateway", () => {
+    expect(
+      resolveAutomationResultConversationActor(job({ ownerProfileId: undefined }), {}),
+    ).toEqual({ type: "human", source: "profile", id: "gateway-owner" });
+  });
+
+  it("gives an ownerless job no owner on a multi-user Gateway", () => {
+    expect(
+      resolveAutomationResultConversationActor(job({ ownerProfileId: undefined }), {
+        gateway: { roles: { default: "viewer" } },
+      } as OpenClawConfig),
+    ).toBeUndefined();
   });
 });
