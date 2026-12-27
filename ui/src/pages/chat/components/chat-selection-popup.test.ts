@@ -121,7 +121,9 @@ describe("chat selection popup", () => {
     vi.advanceTimersToNextTimer();
     await vi.dynamicImportSettled();
     expect(popup()?.getAttribute("aria-label")).toBe("Selection actions");
-    (document.body.querySelector(".chat-selection-popup button") as HTMLButtonElement).click();
+    (
+      document.body.querySelector(".chat-selection-popup button:nth-child(2)") as HTMLButtonElement
+    ).click();
     expect(firstAskSideChat).not.toHaveBeenCalled();
     expect(secondAskSideChat).toHaveBeenCalledWith(
       { text: "replacement", start: 0, end: 11, messageId: "assistant-1", entryId: "entry-1" },
@@ -152,11 +154,12 @@ describe("chat selection popup", () => {
     await pointerUp(thread, { onAddToChat, onAddToHomeAgent });
     const buttons = [...popup()!.querySelectorAll("button")];
     expect(buttons.map((button) => button.textContent)).toEqual([
+      "Copy",
       "Add to chat",
       "Add to Home agent",
       "New session",
     ]);
-    buttons[1]!.click();
+    buttons[2]!.click();
     expect(onAddToHomeAgent).toHaveBeenCalledWith(
       { text: "send to home", start: 0, end: 12, messageId: "assistant-1", entryId: "entry-1" },
       expect.objectContaining({ top: 100, left: 100 }),
@@ -173,10 +176,11 @@ describe("chat selection popup", () => {
     const buttons = [...popup()!.querySelectorAll("button")];
     // This fixture has no composer, so Add to chat is not offered.
     expect(buttons.map((button) => button.textContent)).toEqual([
+      "Copy",
       "Ask in side chat",
       "New session",
     ]);
-    buttons[1]!.click();
+    buttons[2]!.click();
     expect(onAskNewSessionSpy).toHaveBeenCalledWith({
       text: "route",
       start: 0,

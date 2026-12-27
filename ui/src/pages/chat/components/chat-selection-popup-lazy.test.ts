@@ -55,7 +55,7 @@ it("keeps a retired selection closed when its toolbar import settles", async ({
   await waitForSolid(() =>
     expect(document.querySelector(".chat-selection-popup button")).not.toBeNull(),
   );
-  document.querySelector<HTMLButtonElement>(".chat-selection-popup button")!.click();
+  document.querySelector<HTMLButtonElement>(".chat-selection-popup button:nth-child(2)")!.click();
   expect(onAskSideChat).toHaveBeenCalledExactlyOnceWith(
     { text: "Selected passage", start: 0, end: 16, messageId: "selected" },
     expect.objectContaining({ top: 100, left: 100 }),

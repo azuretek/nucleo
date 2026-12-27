@@ -4,11 +4,13 @@ import { t } from "../../../i18n/index.ts";
 import { registerChatMessageMetadataEnglish } from "../../../i18n/locales/en-chat-message-metadata.ts";
 import { escapeChatSelectionText } from "../../../lib/chat/chat-selection-quote.ts";
 import type { ChatSelectionSource } from "../../../lib/chat/chat-types.ts";
+import { copyToClipboard } from "../../../lib/clipboard.ts";
 import {
   KEYBOARD_SHORTCUT_COMBOS,
   matchesShortcutCombo,
 } from "../../../lib/keyboard-shortcut-contract.ts";
 import { listen } from "../../../lib/reactive/listener.ts";
+import { showToast } from "../../../lib/toast.ts";
 import {
   type ChatSelectionPopupActions,
   registerChatSelectionPopup,
@@ -75,10 +77,26 @@ export function showChatSelectionToolbar(
             popup = element;
           }}
           class="chat-selection-popup"
+          data-chat-selection-toolbar=""
           role="toolbar"
           aria-label={t("chat.messages.selectionActions")}
           onPointerDown={(pointerEvent) => pointerEvent.preventDefault()}
         >
+          <button
+            type="button"
+            onClick={() =>
+              activate((source) => {
+                void copyToClipboard(source.text).then((copied) =>
+                  showToast({
+                    severity: copied ? "success" : "error",
+                    message: t(copied ? "common.copied" : "common.copyFailed"),
+                  }),
+                );
+              })
+            }
+          >
+            {t("common.copy")}
+          </button>
           {actions.onAddToChat ? (
             <button
               type="button"

@@ -62,6 +62,7 @@ The tables below are generated from the patch files and from `retired` in `nucle
 | 2026-12-26    | ours                  | `feat/notify-durable-withdraw`                | keep clearing viewed notifications across restarts, missed phone pushes and closed browsers |
 | 2026-12-26    | ours                  | `fix/code-mode-nested-result-alias`           | name a nested object result instead of repeating it in Code Mode declarations               |
 | 2026-12-27    | ours, fork issue #324 | `feat/automation-result-conversations`        | open each automation result as a conversation                                               |
+| 2026-12-27    | ours, fork issue #326 | `feat/selection-toolbar-copy`                 | copy a selected chat passage from the selection toolbar                                     |
 | 2026-12-27    | ours, fork issue #328 | `fix/result-conversation-admission`           | open the result conversation an automation promised, and say why when it does not           |
 
 ## Retired when the pin moved to v2026.12.12
