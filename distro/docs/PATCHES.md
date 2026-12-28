@@ -71,7 +71,7 @@ The tables below are generated from the patch files and from `retired` in `nucle
 | 2026-12-28    | fork #346             | `feat/result-item-links`                      | let an automation result mark lines as links that open a conversation about one item        |
 | 2026-12-28    | ours, fork issue #339 | `fix/automation-output-untrusted`             | show automation output to the agent as untrusted data, not its own words                    |
 | 2026-12-28    | fork #337             | `fix/composer-send-stall`                     | fail a send with attachments visibly when browser storage stops answering                   |
-| 2026-12-28    | ours, fork issue #349 | `fix/strip-items-everywhere`                  | keep result item blocks out of run history, Activity and deliveries                         |
+| 2026-12-28    | fork #351             | `fix/strip-items-everywhere`                  | keep result item blocks out of run history, Activity and deliveries                         |
 
 ## Retired when the pin moved to v2026.12.12
 

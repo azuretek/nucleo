@@ -1,7 +1,8 @@
 {
   "branch": "fix/strip-items-everywhere",
   "carriedSince": "2026-12-28",
-  "pr": null,
+  "pr": 351,
+  "prRepo": "fork",
   "issue": 349,
   "runner": "repo",
   "subject": "keep result item blocks out of run history, Activity and deliveries",
