@@ -1982,6 +1982,7 @@
                       "automation/cron-jobs/schedules",
                       "automation/cron-jobs/payloads",
                       "automation/cron-jobs/delivery",
+                      "automation/cron-jobs/result-items",
                       "automation/cron-jobs/managing-jobs",
                       "automation/cron-jobs/webhooks",
                       "automation/cron-jobs/gmail",

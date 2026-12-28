@@ -1,5 +1,6 @@
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import type { AutomationResult } from "../../packages/gateway-protocol/src/schema/cron-automation-result.js";
+import { parseAutomationResultItems } from "./automation-result-items.js";
 import { isAutomationResult } from "./persisted-validators.generated.js";
 import type { CronEvent } from "./types.js";
 
@@ -53,5 +54,6 @@ export function automationResultText(evt: AutomationRunOutcome): string | undefi
   ) {
     return undefined;
   }
-  return evt.summary?.trim() || undefined;
+  const summary = evt.summary?.trim();
+  return (summary && parseAutomationResultItems(summary).text) || undefined;
 }

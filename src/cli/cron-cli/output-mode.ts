@@ -33,6 +33,8 @@ const CRON_OUTPUT_COMMANDS = {
   run: [],
   edit: [],
   scratch: [],
+  items: [],
+  "open-item": [],
 } as const;
 
 type CronOutputCommandName = keyof typeof CRON_OUTPUT_COMMANDS;

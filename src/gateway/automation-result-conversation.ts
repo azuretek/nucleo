@@ -5,6 +5,10 @@ import { makeZeroUsageSnapshot } from "../agents/usage.js";
 import { loadSessionEntryReadOnly } from "../config/sessions/session-accessor.js";
 import type { SessionTranscriptAssistantMessage } from "../config/sessions/transcript.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
+import {
+  type AutomationResultItem,
+  parseAutomationResultItems,
+} from "../cron/automation-result-items.js";
 import { automationResultText, type AutomationRunOutcome } from "../cron/automation-result.js";
 import { automationTitle } from "../cron/automation-title.js";
 import { cronExecutionActor } from "../cron/human-owner.js";
@@ -15,12 +19,19 @@ import { runOutsideCommandProcessScope } from "../process/exec-spawn.js";
 import { runWithGatewayDetachedWorkContinuation } from "../process/gateway-work-admission.js";
 import { buildAutomationResultSessionKey } from "../sessions/automation-result-session-key.js";
 import type { BackgroundSessionResultProvenance } from "../sessions/background-session-result.js";
+import { ASSISTANT_DISPLAY_CONTENT_FIELD } from "../shared/assistant-display-content.js";
 import { formatFencedCodeBlock } from "../shared/markdown-code.js";
 import {
   AUTOMATION_RESULT_MODEL,
   OPENCLAW_TRANSCRIPT_ARTIFACT_API,
   OPENCLAW_TRANSCRIPT_ARTIFACT_PROVIDER,
 } from "../shared/transcript-only-openclaw-assistant.js";
+import {
+  linkAutomationResultLines,
+  newAutomationItemRef,
+  registerAutomationResultItems,
+  reportAutomationResultItemsParse,
+} from "./automation-result-items.js";
 import { isNamedOperatorRoleEnforcementEnabled } from "./operator-role-enforcement.js";
 
 export function automationResultConversationText(
@@ -160,6 +171,7 @@ export async function createAutomationResultConversation(params: {
   failed?: boolean;
   /** When the run started, for the title; defaults to now. */
   runAtMs?: number;
+  items?: readonly AutomationResultItem[];
   nowMs?: number;
 }): Promise<string> {
   const { cfg, job, agentId, runId, text } = params;
@@ -178,19 +190,45 @@ export async function createAutomationResultConversation(params: {
     cfg.agents?.defaults?.userTimezone ??
       (job.schedule.kind === "cron" ? job.schedule.tz : undefined),
   );
+  const items = (params.items ?? []).map((item) => ({
+    ref: newAutomationItemRef(),
+    key: item.key,
+    line: item.line,
+    title: item.title,
+    card: item.card,
+  }));
   const message: SessionTranscriptAssistantMessage & {
     openclawAutomation: BackgroundSessionResultProvenance;
   } = {
     role: "assistant",
     content: [{ type: "text", text }],
+    ...(items.length > 0
+      ? {
+          [ASSISTANT_DISPLAY_CONTENT_FIELD]: [
+            {
+              type: "text",
+              text: linkAutomationResultLines(text, items, cfg.gateway?.controlUi?.basePath),
+            },
+          ],
+        }
+      : {}),
     api: OPENCLAW_TRANSCRIPT_ARTIFACT_API,
     provider: OPENCLAW_TRANSCRIPT_ARTIFACT_PROVIDER,
     model: AUTOMATION_RESULT_MODEL,
     usage: makeZeroUsageSnapshot(),
     stopReason: "stop",
     timestamp: nowMs,
-    openclawAutomation: { kind: "cron", jobId: job.id, runId, title },
+    openclawAutomation: {
+      kind: "cron",
+      jobId: job.id,
+      runId,
+      title,
+      ...(items.length > 0 ? { items } : {}),
+    },
   };
+  if (items.length > 0) {
+    await registerAutomationResultItems({ agentId, sessionKey: key, jobId: job.id, runId, items });
+  }
   const day = shortDate(params.runAtMs ?? nowMs, timeZone);
   const { createGatewaySession } = await import("./session-create-service.js");
   const created = await createGatewaySession({
@@ -231,7 +269,7 @@ type OpenConversationParams = {
 function openInBackground(
   params: OpenConversationParams,
   job: CronJob,
-  conversation: { text: string; failed?: boolean },
+  conversation: { text: string; failed?: boolean; items?: readonly AutomationResultItem[] },
 ): void {
   const { evt } = params;
   const runId =
@@ -270,6 +308,7 @@ function openInBackground(
           runId,
           text: conversation.text,
           ...(conversation.failed ? { failed: true } : {}),
+          ...(conversation.items?.length ? { items: conversation.items } : {}),
         }),
       "cron:result-conversation",
     ),
@@ -296,7 +335,9 @@ export function openAutomationResultConversation(params: OpenConversationParams)
     params.publish();
     return;
   }
-  openInBackground(params, job, { text });
+  const parsedItems = parseAutomationResultItems(evt.summary?.trim() ?? "");
+  reportAutomationResultItemsParse(job.id, parsedItems);
+  openInBackground(params, job, { text, items: parsedItems.items });
 }
 
 /**

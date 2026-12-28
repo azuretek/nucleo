@@ -139,8 +139,9 @@ For the full key index and the other top-level config domains, see [Configuratio
   loopback hosts (`localhost`, `127.0.0.1`, or `[::1]`) during local development.
   Per-requester MCP OAuth requires this value and uses
   `<publicOrigin>/oauth/mcp/callback` as its callback URL.
-  Slack session-card actions, plugin-generated viewer links, and chat deep links
-  into the Control UI also use this origin. It supplies the browser-origin
+  Slack session-card actions, plugin-generated viewer links, chat deep links
+  into the Control UI, and [automation result item links](/automation/cron-jobs/result-items#links-outside-the-app)
+  also use this origin. It supplies the browser-origin
   allowlist when `gateway.controlUi.allowedOrigins` is omitted. Set `gateway.controlUi.basePath`
   separately when the Control UI is served below a reverse-proxy path prefix.
 - `portals.ingress`: optional private wildcard HTTPS ingress for portals; `portals.permanent`: apps on the Gateway host that the Gateway keeps open as portals across restarts, keyed by stable name (`port`, optional `title`, `description`, `path`). Both restart the Gateway when changed. See [Portals](/gateway/portals#permanent-portals).

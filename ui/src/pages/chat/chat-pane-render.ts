@@ -13,6 +13,7 @@ import { navigateMarkdownSession } from "../../components/markdown-session-links
 import { personActivityRouting } from "../../components/person-activity-link.ts";
 import { t } from "../../i18n/index.ts";
 import { registerChatSessionEnglish } from "../../i18n/locales/en-chat-session.ts";
+import { openAutomationItem } from "../../lib/cron/automation-item-open.ts";
 import { isGatewayMethodAdvertised } from "../../lib/gateway-methods.ts";
 import {
   pickFreshestObserverDigest,
@@ -612,6 +613,7 @@ export class ChatPaneRuntime extends ChatPaneLayoutRender {
       ),
       ...sessionWorkspaceFileLinkProps(state, selectedSession, composerControls?.permissionPicker),
       onOpenSessionLink: (target) => navigateMarkdownSession(this.context, target),
+      onOpenAutomationItem: (ref) => void openAutomationItem(this.context, ref),
       onNavigate: (routeId, options) => this.context.navigate(routeId, options),
       onRefresh: this.refreshHistory,
       onHistoryIntent: (event) => this.handleTranscriptHistoryIntent(event),

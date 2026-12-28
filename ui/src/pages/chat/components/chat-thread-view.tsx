@@ -19,6 +19,7 @@ import { LoadingState } from "../../../components/solid/loading-state.tsx";
 import { PanelLoadingSkeleton } from "../../../components/solid/panel-loading-skeleton.tsx";
 import type { TemplateReference } from "../../../components/template-reference-surface.tsx";
 import { registerChatSessionEnglish } from "../../../i18n/locales/en-chat-session.ts";
+import { automationItemRefFromHref } from "../../../lib/cron/automation-item-ref.ts";
 import { cancelLayout, scheduleLayout } from "../../../lib/layout-frame.ts";
 import {
   anchorFromNavigationEvent,
@@ -89,6 +90,20 @@ function navigateCronRunLink(event: Event, props: ChatThreadProps): boolean {
   }
   event.preventDefault();
   props.onNavigate("cron", { search: anchor.search });
+  return true;
+}
+
+function openAutomationItemLink(event: Event, props: ChatThreadProps): boolean {
+  const anchor = anchorFromNavigationEvent(event);
+  const ref =
+    anchor && props.onOpenAutomationItem
+      ? automationItemRefFromHref(anchor.href, props.basePath ?? "")
+      : undefined;
+  if (!ref) {
+    return false;
+  }
+  event.preventDefault();
+  props.onOpenAutomationItem?.(ref);
   return true;
 }
 
@@ -500,7 +515,7 @@ function ChatThreadContent(
             !event.defaultPrevented &&
             !event.isComposing &&
             (event.key === "Enter" || event.key === " ") &&
-            navigateCronRunLink(event, input.props)
+            (openAutomationItemLink(event, input.props) || navigateCronRunLink(event, input.props))
           ) {
             return;
           }
@@ -526,6 +541,7 @@ function ChatThreadContent(
             navigation &&
             (handleTemplateReference(event) ||
               openManagedArtifactLink(event, input.props) ||
+              openAutomationItemLink(event, input.props) ||
               navigateCronRunLink(event, input.props))
           ) {
             return;

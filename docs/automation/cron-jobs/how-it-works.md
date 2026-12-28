@@ -133,6 +133,8 @@ openclaw cron edit <job-id> --no-result-conversation
 
 In the Control UI, the switch is **Open each result as a conversation**, under **Advanced → Results**.
 
+A result conversation can mark lines of its result as links that each open a conversation about one item, such as the products on a shopping list. See [Result item links](/automation/cron-jobs/result-items).
+
 ## Promoting a repeated job into an automation
 
 Most automations should start as work the agent already did. When you ask for

@@ -555,3 +555,11 @@ export const validateCatalogSearchKeywordsParams = createProtocolValidator(
   S.CatalogSearchKeywordsParamsSchema,
   Checks.isCatalogSearchKeywordsParams,
 );
+export const validateCronItemsOpenParams = createProtocolValidator(
+  S.CronItemsOpenParamsSchema,
+  Checks.isCronItemsOpenParams,
+);
+export const validateCronItemsListParams = createProtocolValidator(
+  S.CronItemsListParamsSchema,
+  Checks.isCronItemsListParams,
+);

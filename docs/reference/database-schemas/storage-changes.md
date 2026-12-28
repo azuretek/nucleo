@@ -3606,6 +3606,35 @@ off is absent. It is left out of the run revision.
 
 There is no SQL migration, table, column, index, or schema-version change.
 
+## Automation result item links
+
+A result conversation's items are saved in data that already exists, plus rows
+in an existing keyed store.
+
+- **Result row:** the first transcript row's `openclawAutomation` marker gains
+  an optional `items` array, each `{ ref, key, line, title, card }`, where
+  `ref` is 128 random bits in base64url. The same row gains
+  `openclawDisplayContent` with each item's line as an in-app link; its model
+  `content` stays the plain result.
+- **Item conversation row:** an ordinary dashboard session whose
+  `parentSessionKey` is the result conversation. Its first transcript row is an
+  `automation-result` assistant message whose `openclawAutomation` marker has
+  `item` (`key`, `title`, `automationTitle`, `sourceSessionKey`) and no
+  top-level `title`, whose `content` is the card inside the untrusted
+  external-content wrapping and whose display content is the card.
+- **Reference index:** `plugin_state_entries` rows with plugin id
+  `core:automation-result-items` and namespace `refs`, keyed by reference,
+  holding the agent, result conversation key, job id and run id, and, per
+  person, the item conversation they opened. No item text. Entries expire
+  after 90 days and the namespace keeps at most 50,000, evicting the oldest.
+- **Upgrade:** nothing is rewritten; results from before the change have no
+  items.
+- **Downgrade:** an older Gateway ignores the `items` and `item` markers and
+  the index rows, shows the linked display content, whose links open the chat
+  without an item, and refuses `cron.items.open` and `cron.items.list`.
+
+There is no SQL migration, table, column, index, or schema-version change.
+
 ## Automation result notifications
 
 An automation's optional `notifyOnResult` flag is saved inside the existing
