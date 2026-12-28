@@ -54,7 +54,6 @@ async function notices(
     enqueueSessionEvent: vi.fn<NonNullable<CronServiceDeps["enqueueSessionEvent"]>>(async () => ({
       ok: true,
     })),
-    requestHeartbeat: vi.fn(),
     runIsolatedAgentJob,
     runCronFailureRepair,
     sendCronFailureAlert,
