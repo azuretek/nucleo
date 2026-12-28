@@ -624,6 +624,7 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
         const diagnostic =
           `imessage: dropped inbound message account=${accountInfo.accountId} reason=${JSON.stringify(decision.reason)} ` +
           `chat_id=${message.chat_id ?? "unknown"} group=${message.is_group === true} ` +
+          `service=${message.service ?? "unknown"} ` +
           `message_id=${messageId} guid=${message.guid ? "present" : "missing"} ` +
           `created_at=${message.created_at ?? "unknown"}${mentionHint}`;
         const throttleKey = `${rateLimitKey}:${decision.reason}`;

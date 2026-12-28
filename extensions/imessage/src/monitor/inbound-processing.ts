@@ -265,6 +265,7 @@ type IMessageInboundDispatchDecision = {
   historyKey?: string;
   sender: string;
   senderNormalized: string;
+  service?: string;
   route: ReturnType<typeof resolveAgentRoute>;
   bindingResolution: ConfiguredBindingRouteResult["bindingResolution"];
   bodyText: string;
@@ -289,6 +290,7 @@ type IMessageInboundReactionDecision = {
   chatIdentifier?: string;
   sender: string;
   senderNormalized: string;
+  service?: string;
   route: ReturnType<typeof resolveAgentRoute>;
   reaction: IMessageReactionContext;
   text: string;
@@ -568,6 +570,7 @@ export async function resolveIMessageInboundDecision(params: {
       chatIdentifier,
       sender,
       senderNormalized,
+      service: params.message.service ?? undefined,
       route,
       reaction: reactionContext,
       text,
@@ -761,6 +764,7 @@ export async function resolveIMessageInboundDecision(params: {
     historyKey,
     sender,
     senderNormalized,
+    service: params.message.service ?? undefined,
     route,
     bindingResolution,
     bodyText,

@@ -1,5 +1,6 @@
 import { isStringArray } from "openclaw/plugin-sdk/collection-input-runtime";
 import { isRecord } from "openclaw/plugin-sdk/string-coerce-runtime";
+import { normalizeIMessageInboundService } from "./message-service.js";
 import { stripImessageLengthPrefixedUtf8Text } from "./strip-imsg-length-prefixed-text.js";
 import type { IMessagePayload } from "./types.js";
 
@@ -57,6 +58,7 @@ export function parseIMessageNotification(raw: unknown): IMessagePayload | null 
     !isOptionalString(message.sender) ||
     !isOptionalString(message.sender_name) ||
     !isOptionalString(message.destination_caller_id) ||
+    !isOptionalString(message.service) ||
     !isOptionalBoolean(message.is_from_me) ||
     !isOptionalString(message.text) ||
     !isOptionalString(message.thread_originator_guid) ||
@@ -84,6 +86,7 @@ export function parseIMessageNotification(raw: unknown): IMessagePayload | null 
 
   return {
     ...message,
+    service: normalizeIMessageInboundService(message.service),
     text:
       typeof message.text === "string"
         ? stripImessageLengthPrefixedUtf8Text(message.text)

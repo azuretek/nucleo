@@ -41,6 +41,7 @@ export type IMessagePayload = {
   sender?: string | null;
   sender_name?: string | null;
   destination_caller_id?: string | null;
+  service?: string | null;
   is_from_me?: boolean | null;
   text?: string | null;
   // Thread origin owns quote identity; direct reply GUID also links poll captions.
