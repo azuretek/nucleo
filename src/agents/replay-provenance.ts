@@ -75,7 +75,12 @@ export function annotateCrossSessionMessage(message: AgentMessage): AgentMessage
       typeof message.content === "string"
         ? [{ type: "text", text: message.content }]
         : message.content.filter((block): block is TextContent => block.type === "text");
-    const seed = automationRunSeed(provenance, blocks.map((block) => block.text).join("\n\n"));
+    // An item conversation's row is written already labelled and framed by its writer
+    // (automation-result-items.ts); the background label would tell the model it sent it.
+    const seed =
+      asOptionalObjectRecord(asOptionalObjectRecord(provenance)?.item) !== undefined
+        ? blocks.map((block) => block.text).join("\n\n")
+        : automationRunSeed(provenance, blocks.map((block) => block.text).join("\n\n"));
     if (seed) {
       return {
         role: "user",
