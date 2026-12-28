@@ -9,6 +9,7 @@
   "tests": [
     "src/gateway/automation-result-conversation.untrusted.test.ts",
     "ui/src/pages/activity/automation-fix-prompt.untrusted.test.ts",
-    "ui/src/pages/activity/automation-fix-prompt.test.ts"
+    "ui/src/pages/activity/automation-fix-prompt.test.ts",
+    "ui/src/e2e/activity-watching.e2e.test.ts"
   ]
 }
