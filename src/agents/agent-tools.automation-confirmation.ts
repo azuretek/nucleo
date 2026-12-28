@@ -79,7 +79,10 @@ function notSaved(outcome: "needs-person" | "declined" | "no-answer", action: st
   return jsonResult({ saved: false, action, outcome, reason });
 }
 
-function confirmAutomationChanges(automations: AnyAgentTool, ask: AnyAgentTool | undefined) {
+function confirmAutomationChanges(
+  automations: AnyAgentTool,
+  ask: AnyAgentTool | undefined,
+): AnyAgentTool {
   const execute: AnyAgentTool["execute"] = async (toolCallId, args, signal, ...rest) => {
     const action = isRecord(args) ? readToolStringParam(args, "action")?.trim() : undefined;
     if (!action || !CONFIRMED_ACTIONS.has(action) || !isRecord(args)) {
@@ -117,7 +120,7 @@ function confirmAutomationChanges(automations: AnyAgentTool, ask: AnyAgentTool |
     automations,
     execute,
     async (operation) => await operation(),
-    (source) => confirmAutomationChanges(source, ask),
+    (source): AnyAgentTool => confirmAutomationChanges(source, ask),
   );
 }
 
@@ -135,15 +138,16 @@ export function requirePersonConfirmationForAutomations<T extends Record<string,
   const all = Object.values(lists).flat();
   const ask = all.find((tool) => tool.name === "ask_user");
   const replaced = new Map<AnyAgentTool, AnyAgentTool>();
-  const swap = (tool: AnyAgentTool) => {
+  const swap = (tool: AnyAgentTool): AnyAgentTool => {
     if (!isAutomationsToolName(tool.name) || !isAgentToolExecutionAvailable(tool)) {
       return tool;
     }
-    let wrapped = replaced.get(tool);
-    if (!wrapped) {
-      wrapped = confirmAutomationChanges(tool, ask);
-      replaced.set(tool, wrapped);
+    const existing = replaced.get(tool);
+    if (existing) {
+      return existing;
     }
+    const wrapped = confirmAutomationChanges(tool, ask);
+    replaced.set(tool, wrapped);
     return wrapped;
   };
   return Object.fromEntries(
