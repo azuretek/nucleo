@@ -401,6 +401,8 @@ export {
   CronListParamsSchema,
   CronStatusParamsSchema,
   CronAcknowledgeFailureParamsSchema,
+  CronRunsOpenConversationParamsSchema,
+  CronRunsOpenConversationResultSchema,
   CronGetParamsSchema,
   CronAddParamsSchema,
   CronAddJobResultSchema,

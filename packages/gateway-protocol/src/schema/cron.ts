@@ -617,6 +617,19 @@ export const CronAcknowledgeFailureParamsSchema = Type.Union([
   closedObject({ id: NonEmptyString, adopt: Type.Literal(true) }),
 ]);
 
+/** Opens one recorded run as a conversation, creating it only while the automation exists. */
+export const CronRunsOpenConversationParamsSchema = closedObject({
+  id: NonEmptyString,
+  runId: NonEmptyString,
+});
+export const CronRunsOpenConversationResultSchema = closedObject({
+  agentId: NonEmptyString,
+  sessionKey: NonEmptyString,
+  created: Type.Boolean(),
+});
+export type CronRunsOpenConversationParams = Static<typeof CronRunsOpenConversationParamsSchema>;
+export type CronRunsOpenConversationResult = Static<typeof CronRunsOpenConversationResultSchema>;
+
 export const CronScratchSchema = closedObject({
   content: Type.String({ maxLength: 262144 }),
   revision: Type.Integer({ minimum: 1 }),

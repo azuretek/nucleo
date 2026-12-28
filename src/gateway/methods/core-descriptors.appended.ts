@@ -51,4 +51,5 @@ export const CORE_GATEWAY_METHOD_SPECS_APPENDED = [
   ["push.native.unregister", "push", "operator.write", "2026.12"],
   ["push.presence.set", "push", "operator.write", "2026.12"],
   ["attention.withdrawals.since", "push", "operator.read", "2026.12"],
+  ["cron.runs.openConversation", "cron", "operator.write", "2026.12"],
 ] as const satisfies readonly CoreGatewayMethodSpecRow[];

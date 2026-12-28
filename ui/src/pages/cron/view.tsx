@@ -11,7 +11,7 @@ import { useApplication } from "../../lib/reactive/context.ts";
 import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
 import { sectionListsItems } from "../../lib/section-navigation.ts";
 import { BackRow, ErrorBanner, NoticeBanner } from "./view-controls.tsx";
-import { RunsSection } from "./view-runs.tsx";
+import { RecordedRun, RunsSection } from "./view-runs.tsx";
 import type { CronProps } from "./view-types.ts";
 import "../../styles/chat/startup-layout.css";
 import "../../styles/chat/text.css";
@@ -28,9 +28,34 @@ export function CronView(props: CronProps) {
       {mode() === "overview" && props.unresolvedJob && props.connected && !props.listError ? (
         <SettingsPage>
           <BackRow {...props} />
-          <ErrorBanner error={props.error} statusError={props.statusError} />
-          <Show when={!props.error}>
-            <p role="status">{t("common.loading")}</p>
+          <Show
+            when={props.removedRun?.ready ? props.removedRun : undefined}
+            fallback={
+              <>
+                <ErrorBanner error={props.error} statusError={props.statusError} />
+                <Show when={!props.error}>
+                  <p role="status">{t("common.loading")}</p>
+                </Show>
+              </>
+            }
+          >
+            {(removed) => (
+              <div class="cron-removed" data-test-id="cron-removed">
+                <PanelEmptyState
+                  icon={<Icon name="automations" />}
+                  heading={t("cron.removed.title")}
+                  description={
+                    removed().entry ? t("cron.removed.withRun") : t("cron.removed.noRun")
+                  }
+                  action={
+                    <a class="btn btn--sm" href="?activity" data-app-route="">
+                      {t("cron.list.runHistory")}
+                    </a>
+                  }
+                />
+                <Show when={removed().entry}>{(entry) => <RecordedRun entry={entry()} />}</Show>
+              </div>
+            )}
           </Show>
         </SettingsPage>
       ) : mode() === "overview" && props.activityOpen ? (
