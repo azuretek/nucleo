@@ -128,7 +128,7 @@ An agent that creates an automation with the `automations` tool directly (`actio
 }
 ```
 
-A daily brief uses `schedule: { kind: "cron", expr: "0 7 * * *", tz: "<your time zone>", staggerMs: 0 }`, the "Always reply with the full result" closing line and `failureAlert: { after: 1, notificationsOnly: true }`; a reminder uses `schedule: { kind: "at", at: "<ISO time>" }` with `deleteAfterRun: true`; a report uses a weekly `cron` schedule. Reminders and reports leave `failureAlert` unset. A direct create goes through the automations tool's normal policy and approvals; the guide's agent path does not use it, so a person always confirms the draft in the review step.
+A daily brief uses `schedule: { kind: "cron", expr: "0 7 * * *", tz: "<your time zone>", staggerMs: 0 }`, the "Always reply with the full result" closing line and `failureAlert: { after: 1, notificationsOnly: true }`; a reminder uses `schedule: { kind: "at", at: "<ISO time>" }` with `deleteAfterRun: true`; a report uses a weekly `cron` schedule. Reminders and reports leave `failureAlert` unset. A direct create goes through the automations tool's normal policy and approvals, and on a turn you did not start the tool first shows you exactly what it would save and waits for **Save it** ([managing automations](/automation/cron-jobs/managing-jobs#when-the-agent-changes-an-automation-on-a-turn-you-did-not-start)). In the guide's agent path you start the turn yourself, so the tool would not ask; that is why the path ends in the review step instead, where you confirm the draft.
 
 ## Security considerations
 
