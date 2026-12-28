@@ -19,8 +19,8 @@ import { CronView } from "./view.tsx";
 
 export function CronPageContent(props: {
   page: ReturnType<typeof createCronPage>;
-  /** The guided setup is open (`?setup`). */
-  setupOpen?: boolean;
+  /** The search that opened the guided setup (`?setup`), with any draft it carries. */
+  setupSearch?: string;
 }) {
   const revision = () => i18nRevision() + props.page.revision();
   // Search publications must not invalidate the retained rows' permission branches.
@@ -119,8 +119,9 @@ export function CronPageContent(props: {
           canManageJob={canPresentJob}
           canCreate={canPresentCreate()}
           setup={
-            props.setupOpen && canPresentCreate()
+            props.setupSearch !== undefined && canPresentCreate()
               ? {
+                  draft: props.setupSearch,
                   onClose: () => props.page.context().replace("cron", { search: "" }),
                   onAdvanced: (form) => {
                     // The guide's choices carry over; with none, the editor starts empty.
@@ -188,11 +189,11 @@ function CronPageBody(props: { routeSearch?: string; host: HTMLElement }) {
       }
     },
   );
-  const setupOpen = createMemo(() => {
+  const setupSearch = createMemo(() => {
     const search = routeSearch();
-    return search !== undefined && resolveCronRouteData(search).setup === true;
+    return search !== undefined && resolveCronRouteData(search).setup === true ? search : undefined;
   });
-  return <CronPageContent page={page} setupOpen={setupOpen()} />;
+  return <CronPageContent page={page} setupSearch={setupSearch()} />;
 }
 
 function CronPage(props: { routeSearch?: string }) {

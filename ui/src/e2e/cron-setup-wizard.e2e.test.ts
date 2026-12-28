@@ -186,7 +186,7 @@ suite.define(() => {
     });
   }
 
-  it("opens a new chat with an unsent prompt from Set this up with the agent", async () => {
+  it("opens a new chat with an unsent prompt that asks for a review link, not a saved automation", async () => {
     await suite.withPage(contextOptions(VIEWPORTS[1]), async ({ page }) => {
       const gateway = await installGateway(page);
       await openGuide(page);
@@ -196,9 +196,44 @@ suite.define(() => {
       await expect.poll(() => new URL(page.url()).pathname).toMatch(/new/u);
       const composer = page.locator("textarea").first();
       await expect.poll(() => composer.inputValue()).toContain("Check the example status page");
-      expect(await composer.inputValue()).toContain("Create it only after I say yes");
+      const prompt = await composer.inputValue();
+      expect(prompt).toContain("do not create or change any automation with the automations tool");
+      const link = /(\S+\?setup&pattern=watch&\S+)/u.exec(prompt)?.[1];
+      expect(link).toBeDefined();
+      expect(new URL(link!).searchParams.get("instruction")).toBe("Check the example status page");
       expect(await gateway.getRequests("cron.add")).toHaveLength(0);
       expect(await gateway.getRequests("chat.send")).toHaveLength(0);
+    });
+  });
+
+  it("opens a draft link on the review step and saves nothing until Create", async () => {
+    await suite.withPage(contextOptions(VIEWPORTS[0]), async ({ page }) => {
+      const gateway = await installGateway(page);
+      const draft = new URLSearchParams({
+        pattern: "brief",
+        title: "Morning brief",
+        instruction: "Summarize my calendar for today.",
+        when: "weekdays~06:45",
+        failures: "off",
+      });
+      await page.goto(`${suite.server.baseUrl}cron?setup&${draft.toString()}`);
+      await page.locator('[data-test-id="cron-setup-from-link"]').waitFor();
+      const summary = await page.locator('[data-test-id="cron-setup-summary"]').textContent();
+      expect(summary).toContain("Weekdays at 06:45");
+      expect(summary).toContain("Morning brief");
+      expect(
+        await page.locator('[data-test-id="cron-setup-instruction-preview"]').textContent(),
+      ).toContain("Summarize my calendar for today.");
+      await capture(page, "7-draft-link", VIEWPORTS[0]);
+      expect(await gateway.getRequests("cron.add")).toHaveLength(0);
+      await page.locator('[data-test-id="cron-setup-create"]').click();
+      await expect.poll(async () => (await gateway.getRequests("cron.add")).length).toBe(1);
+      expect((await gateway.getRequests("cron.add"))[0]?.params).toMatchObject({
+        description: "Morning brief",
+        failureAlert: false,
+        schedule: { kind: "cron", expr: "45 6 * * 1-5", tz: ZONE },
+        labels: { "setup.pattern": "brief" },
+      });
     });
   });
 });

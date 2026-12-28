@@ -7,6 +7,7 @@ import {
   buildSetupForm,
   GUIDED_SETUP_PATTERNS,
   SETUP_ALWAYS_CONTRACT,
+  SETUP_ITEMS_CONTRACT,
   SETUP_PATTERN_LABEL,
   SETUP_QUIET_CONTRACT,
   setupLabels,
@@ -59,7 +60,7 @@ describe("setup guide pattern defaults", () => {
       labels: { [SETUP_PATTERN_LABEL]: "watch" },
       payload: {
         kind: "agentTurn",
-        message: `Check the example status page\n\n${SETUP_QUIET_CONTRACT}`,
+        message: `Check the example status page\n\n${SETUP_QUIET_CONTRACT}\n\n${SETUP_ITEMS_CONTRACT}`,
       },
     });
     expect(request.failureAlert).not.toHaveProperty("cooldownMs");
@@ -71,7 +72,9 @@ describe("setup guide pattern defaults", () => {
       resultConversation: true,
       failureAlert: { after: 1, notificationsOnly: true },
       schedule: { kind: "cron", expr: "0 7 * * *", tz: ZONE, staggerMs: 0 },
-      payload: { message: `Check the example status page\n\n${SETUP_ALWAYS_CONTRACT}` },
+      payload: {
+        message: `Check the example status page\n\n${SETUP_ALWAYS_CONTRACT}\n\n${SETUP_ITEMS_CONTRACT}`,
+      },
     });
   });
 
@@ -94,6 +97,22 @@ describe("setup guide pattern defaults", () => {
       schedule: { kind: "cron", expr: "0 9 * * 1", tz: ZONE, staggerMs: 0 },
     });
     expect(request).not.toHaveProperty("failureAlert");
+  });
+
+  it("asks for item links only when each result opens as a conversation", () => {
+    const message = (request: Record<string, unknown>) =>
+      (request.payload as { message: string }).message;
+    expect(message(createRequest("reminder"))).not.toContain(SETUP_ITEMS_CONTRACT);
+    expect(message(createRequest("report"))).toContain(SETUP_ITEMS_CONTRACT);
+    const base = startSetupAnswers("watch", NOW).hearing;
+    const withoutConversation = createRequest("watch", {
+      hearing: { ...base, conversation: false, items: true },
+    });
+    expect(message(withoutConversation)).not.toContain(SETUP_ITEMS_CONTRACT);
+    expect(withoutConversation).not.toHaveProperty("resultConversation");
+    expect(message(createRequest("watch", { hearing: { ...base, items: false } }))).toBe(
+      `Check the example status page\n\n${SETUP_QUIET_CONTRACT}`,
+    );
   });
 
   it("turns failure alerts off, or sets a cooldown, from the hearing choices", () => {

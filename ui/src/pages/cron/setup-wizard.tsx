@@ -1,4 +1,5 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
+import { pathForRoute } from "../../app-route-paths.ts";
 import { Icon, type IconName } from "../../components/solid/icon.tsx";
 import { InlineAlert } from "../../components/solid/inline-alert.tsx";
 import {
@@ -11,6 +12,7 @@ import { registerCronEnglish } from "../../i18n/locales/en-cron.ts";
 import { hasCronFormErrors, validateCronForm } from "../../lib/cron/form.ts";
 import { buildCronJobRequest } from "../../lib/cron/index.ts";
 import { buildSetupAgentPrompt } from "../../lib/cron/setup-agent-prompt.ts";
+import { parseSetupDraft } from "../../lib/cron/setup-draft.ts";
 import {
   buildSetupForm,
   defaultSetupHearing,
@@ -54,6 +56,8 @@ const FAILURE_CHOICES = ["default", "off", 1, 2, 3, 5] as const;
 const COOLDOWN_CHOICES = [0, 60, 360, 1_440] as const;
 
 export type SetupWizardProps = {
+  /** The page's search; a draft link in it opens the review step filled in. */
+  draft?: string;
   /** Leaves the guide for the automations overview. */
   onClose: () => void;
   /** Opens the advanced editor, prefilled with the guide's choices when there are any. */
@@ -73,9 +77,13 @@ function deviceTimeZone(): string {
 export function SetupWizard(props: SetupWizardProps) {
   const app = useApplication();
   const timeZone = deviceTimeZone();
-  const [step, setStep] = createSignal<Step>("pattern");
-  const [answers, setAnswers] = createSignal<SetupAnswers>(startSetupAnswers("watch", new Date()));
-  const [chosen, setChosen] = createSignal(false);
+  // A draft link (the agent path's answer) opens the review step; nothing is saved until Create.
+  const draft = parseSetupDraft(props.draft ?? "", new Date());
+  const [step, setStep] = createSignal<Step>(draft ? "review" : "pattern");
+  const [answers, setAnswers] = createSignal<SetupAnswers>(
+    draft ?? startSetupAnswers("watch", new Date()),
+  );
+  const [chosen, setChosen] = createSignal(draft !== null);
   const [busy, setBusy] = createSignal<"try" | "create" | null>(null);
   const [trial, setTrial] = createSignal<SetupTrialOutcome | null>(null);
   const [sendTrialNotification, setSendTrialNotification] = createSignal(false);
@@ -125,14 +133,14 @@ export function SetupWizard(props: SetupWizardProps) {
   }
 
   function request(): Record<string, unknown> | null {
-    const draft = form();
-    const errors = validateCronForm(draft);
+    const definition = form();
+    const errors = validateCronForm(definition);
     if (hasCronFormErrors(errors)) {
       setError(t("cron.setup.review.invalid"));
       return null;
     }
     return {
-      ...buildCronJobRequest({ cronEditingJob: null, cronCloningJob: null }, draft),
+      ...buildCronJobRequest({ cronEditingJob: null, cronCloningJob: null }, definition),
       labels: setupLabels(answers().pattern),
     };
   }
@@ -190,7 +198,11 @@ export function SetupWizard(props: SetupWizardProps) {
     handoff.openNewSessionWithDraft(
       app,
       agents?.defaultId ?? "",
-      buildSetupAgentPrompt(answers(), timeZone),
+      buildSetupAgentPrompt(
+        answers(),
+        timeZone,
+        new URL(pathForRoute("cron", app.basePath), window.location.origin).href,
+      ),
     );
   }
 
@@ -289,6 +301,7 @@ export function SetupWizard(props: SetupWizardProps) {
         <Show when={step() === "review"}>
           <ReviewStep
             answers={answers()}
+            fromLink={draft !== null}
             timeZone={timeZone}
             trial={trial()}
             busy={busy()}
@@ -620,11 +633,13 @@ function HearStep(props: {
         checked={hearing().conversation}
         onChange={(conversation) => props.onChange({ conversation })}
       />
-      {/*
-        Extension point: result item links. When an automation can link each item of its result
-        to its own conversation, its switch belongs here, after "Open each result as a
-        conversation", and setup-patterns.ts sets its per-pattern default.
-      */}
+      <SettingsToggleRow
+        title={t("cron.setup.hear.items")}
+        description={t("cron.setup.hear.itemsHelp")}
+        checked={hearing().conversation && hearing().items}
+        disabled={!hearing().conversation}
+        onChange={(items) => props.onChange({ items })}
+      />
       <SettingsToggleRow
         title={t("cron.setup.hear.quiet")}
         description={t("cron.setup.hear.quietHelp")}
@@ -728,6 +743,7 @@ function whenSummary(when: SetupWhen, timeZone: string): string {
 
 function ReviewStep(props: {
   answers: SetupAnswers;
+  fromLink: boolean;
   timeZone: string;
   trial: SetupTrialOutcome | null;
   busy: "try" | "create" | null;
@@ -748,6 +764,11 @@ function ReviewStep(props: {
   };
   return (
     <>
+      <Show when={props.fromLink}>
+        <InlineAlert tone="warning" data-test-id="cron-setup-from-link">
+          {t("cron.setup.review.fromLink")}
+        </InlineAlert>
+      </Show>
       <SettingsSection
         title={t("cron.setup.review.title")}
         description={t("cron.setup.review.help")}
@@ -767,6 +788,8 @@ function ReviewStep(props: {
           <dd>{yes(hearing().notify)}</dd>
           <dt>{t("cron.setup.hear.conversation")}</dt>
           <dd>{yes(hearing().conversation)}</dd>
+          <dt>{t("cron.setup.hear.items")}</dt>
+          <dd>{yes(hearing().conversation && hearing().items)}</dd>
           <dt>{t("cron.setup.hear.quiet")}</dt>
           <dd>{yes(hearing().quiet)}</dd>
           <dt>{t("cron.setup.hear.failures")}</dt>

@@ -119,6 +119,9 @@ const enCron = {
         notifyHelp: "A notification on your devices, titled with this automation's name.",
         conversation: "Open each result as a conversation",
         conversationHelp: "Each result becomes a conversation you can reply to.",
+        items: "Let each item open its own conversation",
+        itemsHelp:
+          "When a result lists things you may act on, each one links to a conversation about it. Needs Open each result as a conversation.",
         quiet: "Stay quiet when there is nothing new",
         quietHelp: "When nothing changed since the last run, it reports nothing.",
         failures: "Notify me if it fails",
@@ -155,6 +158,8 @@ const enCron = {
         create: "Create",
         creating: "Creating…",
         invalid: "Some settings are not complete. Go back and check them.",
+        fromLink:
+          "This draft came from a link. Check every setting and the full instruction before you create it.",
       },
       try: {
         title: "Try it now",
@@ -180,13 +185,15 @@ const enCron = {
       },
       agent: {
         intro:
-          "Help me set up an automation, pattern: {pattern}. Draft it with the automations tool's job fields below, adjusting them if what I describe needs it.",
+          "Help me set up an automation, pattern: {pattern}. Draft it with me, but do not create or change any automation with the automations tool.",
         description: "What it should do, in my words: {value}",
         none: "(not written yet, ask me)",
         timeZone: "My time zone: {value}",
-        fields: "The setup guide's choices, as automations tool job fields:",
+        link: "When the draft is ready, answer with this setup guide link, its values changed to match the draft. It opens the guide's review step, where I check exactly what will run and choose Create myself:",
+        fields:
+          "Link values: pattern (brief, watch, reminder or report); title; instruction (URL-encoded, the exact text the automation runs); when (daily~HH:MM, weekdays~HH:MM, weekly~DAY~HH:MM with 0 for Sunday, hours~N, or once~YYYY-MM-DD~HH:MM, in my time zone); notify, conversation, items and quiet (1 or 0); failures (default, off, 1, 2, 3 or 5); cooldown in minutes (0, 60, 360 or 1440).",
         confirm:
-          "Before saving anything, show me exactly what will run: the schedule in my time zone, the full instruction, and how I will hear about it. Create it only after I say yes.",
+          "With the link, tell me in plain words the schedule in my time zone, the full instruction and how I will hear about it.",
       },
     },
     job: {

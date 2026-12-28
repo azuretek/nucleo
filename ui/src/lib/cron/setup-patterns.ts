@@ -29,6 +29,8 @@ export const SETUP_PATTERN_LABEL = "setup.pattern";
 export type SetupHearing = {
   notify: boolean;
   conversation: boolean;
+  /** Each listed item opens its own conversation; only with `conversation`. */
+  items: boolean;
   quiet: boolean;
   failuresAfter: number | "default" | "off";
   failureCooldownMinutes: number;
@@ -47,6 +49,7 @@ const HEARING: Record<GuidedSetupPattern, SetupHearing> = {
   watch: {
     notify: true,
     conversation: true,
+    items: true,
     quiet: true,
     failuresAfter: 2,
     failureCooldownMinutes: 0,
@@ -55,6 +58,7 @@ const HEARING: Record<GuidedSetupPattern, SetupHearing> = {
   brief: {
     notify: true,
     conversation: true,
+    items: true,
     quiet: false,
     failuresAfter: 1,
     failureCooldownMinutes: 0,
@@ -62,6 +66,7 @@ const HEARING: Record<GuidedSetupPattern, SetupHearing> = {
   reminder: {
     notify: true,
     conversation: true,
+    items: false,
     quiet: false,
     failuresAfter: "default",
     failureCooldownMinutes: 0,
@@ -69,6 +74,7 @@ const HEARING: Record<GuidedSetupPattern, SetupHearing> = {
   report: {
     notify: true,
     conversation: true,
+    items: true,
     quiet: false,
     failuresAfter: "default",
     failureCooldownMinutes: 0,
@@ -123,11 +129,19 @@ export function setupInstructionMessage(answers: Pick<SetupAnswers, "instruction
     return "";
   }
   const contract = answers.hearing.quiet ? SETUP_QUIET_CONTRACT : SETUP_ALWAYS_CONTRACT;
-  return `${instruction}\n\n${contract}`;
+  const items =
+    answers.hearing.conversation && answers.hearing.items ? `\n\n${SETUP_ITEMS_CONTRACT}` : "";
+  return `${instruction}\n\n${contract}${items}`;
 }
 
 export const SETUP_QUIET_CONTRACT =
   "Only report what is new or changed since the last run. If nothing is new, there is nothing to report: stay quiet.";
+/**
+ * Asks an agent turn for the result item links contract (an `openclaw-items` block), the only
+ * way an agent's final reply marks items; the Gateway strips the block from what people see.
+ */
+export const SETUP_ITEMS_CONTRACT =
+  "When the result lists separate things I may want to act on, end your reply with an openclaw-items fenced block that marks each of those lines, with a short title and a card with the details you used.";
 export const SETUP_ALWAYS_CONTRACT =
   "Always reply with the full result, even when nothing changed since the last run.";
 
