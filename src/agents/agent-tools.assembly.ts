@@ -27,6 +27,10 @@ import {
   bindAssembledAgentToolActionDescriptor,
   copyAgentToolMetadata,
 } from "./agent-tool-metadata.js";
+import {
+  isPersonStartedTurn,
+  requirePersonConfirmationForAutomations,
+} from "./agent-tools.automation-confirmation.js";
 import { createCodingToolsGatewayCaller } from "./agent-tools.caller.js";
 import {
   captureLocalBrowserLoopbackConfig,
@@ -670,12 +674,7 @@ export function* assembleOpenClawCodingTools(
   ) {
     participatingTools.push(swarmStructuredOutputTool);
   }
-  const {
-    tools: authorizedTools,
-    turnAuthorized,
-    callableTools,
-    exportedTools,
-  } = resolveTurnToolSurface({
+  const turnSurface = resolveTurnToolSurface({
     turnTools: participatingTools.filter(
       (tool) => tool.name !== "message" || options?.disableMessageTool !== true,
     ),
@@ -701,6 +700,20 @@ export function* assembleOpenClawCodingTools(
     ownerToolCurrentAssertion: sessionToolAccess.ownerToolCurrentAssertion,
     hostSystemTurn: isHostSystemTurn(options ?? {}),
   });
+  const { turnAuthorized } = turnSurface;
+  // An automation saved on a turn the person did not start waits for their confirmation.
+  const {
+    tools: authorizedTools,
+    callableTools,
+    exportedTools,
+  } = requirePersonConfirmationForAutomations(
+    {
+      tools: turnSurface.tools,
+      callableTools: turnSurface.callableTools,
+      exportedTools: turnSurface.exportedTools,
+    },
+    isPersonStartedTurn(options ?? {}),
+  );
   assertMemoryFlushPersistenceToolAvailable(authorizedTools, options?.memoryFlushTools);
   authorizedTools.forEach(bindAssembledAgentToolActionDescriptor);
 

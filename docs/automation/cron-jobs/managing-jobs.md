@@ -280,6 +280,10 @@ Model override note:
 
 </Note>
 
+## When the agent changes an automation on a turn you did not start
+
+An automation runs later with your authority, so the agent creates or edits one without asking only when your own message started the turn. On any other turn, such as a scheduled run, a session event or a message relayed from another session, an `add` or `update` through the automations tool first asks you a question that shows exactly what would be saved, as JSON, with **Save it** and **Don't save**. Nothing is saved unless you choose **Save it**. A turn that has no way to ask you, such as a scheduled run in its own session, saves nothing and tells the agent to describe the change instead, so you can ask for it in a message of your own. Reads, runs and removals are unchanged.
+
 ## Configuration
 
 ```json5
