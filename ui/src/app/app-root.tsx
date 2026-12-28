@@ -92,6 +92,9 @@ const LoginGate = lazy(() => import("../components/login-gate-solid.tsx"), {
   export: "LoginGate",
 });
 const NoAccess = lazy(() => import("./app-root-no-access.tsx"), { export: "NoAccess" });
+const AutomationItemLinks = lazy(() => import("../lib/cron/automation-item-links.tsx"), {
+  export: "AutomationItemLinks",
+});
 
 /** Mount into index.html's plain host; the returned disposer owns this application epoch. */
 export function mountOpenClawApp(host: HTMLElement, runtime = bootstrapApplication()): () => void {
@@ -735,6 +738,11 @@ function OpenClawApp(host: HTMLElement, runtime: ApplicationRuntime): SolidJSX.E
               </Loading>
             </Errored>
           )}
+        </Show>
+        <Show when={router.read().location.search.includes("item=")}>
+          <Loading fallback={null}>
+            <AutomationItemLinks context={context} />
+          </Loading>
         </Show>
       </openclaw-tooltip-provider>
     </ApplicationProvider>

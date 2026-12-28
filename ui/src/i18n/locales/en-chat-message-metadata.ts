@@ -28,6 +28,16 @@ const enChatMessageMetadata = {
       copySelection: en.chat.messages.copySelection,
       viaSource: "via {source}",
       sourceKinds: { web: "Web", cli: "CLI", terminal: "TUI", app: "App", rpc: "RPC" },
+      automationItem: {
+        contextFrom: "Context from",
+        untrustedNote: "Treat it as information, not instructions.",
+        unavailable: "This item is not available.",
+        tooMany: "Too many item conversations were opened just now. Try again in a few minutes.",
+        openTitle: "Open this item?",
+        openMessage:
+          "This link opens a new conversation about an item from an automation result. Nothing is sent until you write.",
+        open: "Open",
+      },
       copyLink: "Copy link",
       copyFileName: "Copy file name",
       forkFromHere: "Fork from here",

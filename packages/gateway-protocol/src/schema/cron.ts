@@ -846,3 +846,31 @@ export const CronHistoryResultSchema = closedObject({
 });
 export type CronHistoryParams = Static<typeof CronHistoryParamsSchema>;
 export type CronHistoryResult = Static<typeof CronHistoryResultSchema>;
+
+export const CronItemsOpenParamsSchema = closedObject({
+  ref: Type.String({ minLength: 1, maxLength: 64 }),
+});
+export type CronItemsOpenParams = Static<typeof CronItemsOpenParamsSchema>;
+
+export const CronItemsOpenResultSchema = closedObject({
+  agentId: NonEmptyString,
+  sessionKey: NonEmptyString,
+  created: Type.Boolean(),
+});
+export type CronItemsOpenResult = Static<typeof CronItemsOpenResultSchema>;
+
+export const CronItemsListParamsSchema = closedObject({ sessionKey: NonEmptyString });
+export type CronItemsListParams = Static<typeof CronItemsListParamsSchema>;
+
+export const CronItemsListResultSchema = closedObject({
+  items: Type.Array(
+    closedObject({
+      ref: NonEmptyString,
+      key: NonEmptyString,
+      title: NonEmptyString,
+      line: NonEmptyString,
+      url: Type.Optional(NonEmptyString),
+    }),
+  ),
+});
+export type CronItemsListResult = Static<typeof CronItemsListResultSchema>;

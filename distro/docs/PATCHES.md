@@ -65,8 +65,10 @@ The tables below are generated from the patch files and from `retired` in `nucle
 | 2026-12-27    | ours, fork issue #326 | `feat/selection-toolbar-copy`                 | copy a selected chat passage from the selection toolbar                                     |
 | 2026-12-27    | ours, fork issue #328 | `fix/result-conversation-admission`           | open the result conversation an automation promised, and say why when it does not           |
 | 2026-12-27    | #234273               | `fix/subagent-yield-webchat-final`            | keep a subagent waiting on its background command when it fetched a file earlier            |
+| 2026-12-28    | ours, fork issue #341 | `docs/security-review`                        | document the outside-text threat model and keep a monthly security review record            |
 | 2026-12-28    | fork #335             | `feat/automation-failure-threshold`           | notify me about a failing automation only after N failed runs in a row                      |
 | 2026-12-28    | fork #340             | `feat/automation-run-conversations`           | open failed and past automation runs as conversations                                       |
+| 2026-12-28    | fork #346             | `feat/result-item-links`                      | let an automation result mark lines as links that open a conversation about one item        |
 | 2026-12-28    | ours, fork issue #339 | `fix/automation-output-untrusted`             | show automation output to the agent as untrusted data, not its own words                    |
 | 2026-12-28    | fork #337             | `fix/composer-send-stall`                     | fail a send with attachments visibly when browser storage stops answering                   |
 

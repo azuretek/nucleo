@@ -58,6 +58,18 @@ export function readAutomationResultSource(message: unknown) {
     : undefined;
 }
 
+export function readAutomationItemSource(message: unknown) {
+  const item = asRecord(asRecord(asRecord(message)?.openclawAutomation)?.item);
+  const { automationTitle, sourceSessionKey } = item ?? {};
+  return assistantMessageIsAutomationResult(message) &&
+    typeof automationTitle === "string" &&
+    automationTitle.trim() &&
+    typeof sourceSessionKey === "string" &&
+    sourceSessionKey.trim()
+    ? { automationTitle, sourceSessionKey }
+    : undefined;
+}
+
 // Background result publication owns this identity independently of the foreground run.
 export function assistantMessageIsAutomationResult(message: unknown): boolean {
   const record = asRecord(message);

@@ -15,6 +15,10 @@ import { withSessionEntryReadOnlyInWorker } from "../config/sessions/session-ent
 import { findTranscriptEvent } from "../config/sessions/session-transcript-match.js";
 import type { SessionTranscriptAssistantMessage } from "../config/sessions/transcript.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
+import type {
+  AutomationResultItemOrigin,
+  StoredAutomationResultItem,
+} from "../cron/automation-result-items.js";
 import { ASSISTANT_DISPLAY_CONTENT_FIELD } from "../shared/assistant-display-content.js";
 import {
   AUTOMATION_RESULT_MODEL,
@@ -29,7 +33,14 @@ type BackgroundSessionResultCommit = { ok: true } | { ok: false; reason: string 
 
 /** Identifies which background producer wrote a result row. */
 export type BackgroundSessionResultProvenance =
-  | { kind: "cron"; jobId: string; runId: string; title?: string }
+  | {
+      kind: "cron";
+      jobId: string;
+      runId: string;
+      title?: string;
+      items?: StoredAutomationResultItem[];
+      item?: AutomationResultItemOrigin;
+    }
   | { kind: typeof SUBAGENT_COMPLETION_RESULT_KIND }
   /** A confirmed send made by another conversation's turn, such as a message-tool send. */
   | { kind: "session"; sessionKey: string };

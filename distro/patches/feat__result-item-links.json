@@ -1,0 +1,19 @@
+{
+  "branch": "feat/result-item-links",
+  "carriedSince": "2026-12-28",
+  "pr": 346,
+  "prRepo": "fork",
+  "issue": 345,
+  "runner": "repo",
+  "subject": "let an automation result mark lines as links that open a conversation about one item",
+  "featureOrFix": "a command, script or agent-turn automation that opens its result as a conversation can add an openclaw-items fenced block of JSON to its result text naming items, each a stable key, the visible line it attaches to, a title and a context card of markdown text, https links and small facts, within documented limits; the Gateway removes every such block from the result conversation and the result notification, drops each invalid item with one cron warning naming the job, and stores the valid items with an opaque 128-bit reference each in the result conversation's first message, whose display content turns each item's line into an in-app link, plus a core keyed-store index from reference to conversation holding no item text; cron.items.open opens, for the authenticated caller who can currently see the result conversation and under that caller's own authority, a new conversation for the job's agent nested under the result conversation and titled by the item, whose first message is the card shown cleanly to the person and given to the model only inside the untrusted external-content wrapping, without starting an agent turn, reopens the same conversation for the same person, limits each person to 20 new item conversations in 10 minutes, and answers anything else with one generic not-available error; cron.items.list returns a conversation's items with absolute links built from gateway.publicOrigin and the Control UI base path; openclaw cron items and open-item expose both; the Control UI opens an item when its line is tapped and asks before opening one from a link loaded from outside",
+  "tests": [
+    "src/cron/automation-result-items.test.ts",
+    "src/gateway/automation-result-items.test.ts",
+    "src/gateway/server-cron.result-items.test.ts",
+    "src/gateway/automation-result-items.access.test.ts",
+    "src/cli/cron-cli/items.test.ts",
+    "ui/src/lib/cron/automation-item-ref.test.ts",
+    "ui/src/e2e/cron-result-items.e2e.test.ts"
+  ]
+}
