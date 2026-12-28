@@ -1,7 +1,8 @@
 {
   "branch": "feat/result-item-links",
   "carriedSince": "2026-12-28",
-  "pr": null,
+  "pr": 346,
+  "prRepo": "fork",
   "issue": 345,
   "runner": "repo",
   "subject": "let an automation result mark lines as links that open a conversation about one item",
