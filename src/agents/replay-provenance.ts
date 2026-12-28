@@ -78,7 +78,7 @@ export function annotateCrossSessionMessage(message: AgentMessage): AgentMessage
     // An item conversation's row is written already labelled and framed by its writer
     // (automation-result-items.ts); the background label would tell the model it sent it.
     const seed =
-      asOptionalObjectRecord(provenance?.item) !== undefined
+      asOptionalObjectRecord(asOptionalObjectRecord(provenance)?.item) !== undefined
         ? blocks.map((block) => block.text).join("\n\n")
         : automationRunSeed(provenance, blocks.map((block) => block.text).join("\n\n"));
     if (seed) {
