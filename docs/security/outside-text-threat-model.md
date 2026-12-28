@@ -19,15 +19,15 @@ Text that came from outside the person can never be taken by the agent as its ow
 
 ## Where outside text enters
 
-| Path | Who can write the text | Reaches |
-| --- | --- | --- |
-| `web_fetch`, `web_search`, browser and mail hook tool results | anyone on the web, any sender | the model, as tool results |
-| Inbound channel messages and their metadata | other chat members | the model |
-| Automation results (command stdout, script results, agent-turn replies) | whatever the run read | a result notification, and with `resultConversation` the first message of a new conversation |
-| Failed runs (last error, diagnostics, delivery error) | whatever the run read, and the processes it ran | the Activity page, and the Fix with agent draft the person sends |
-| Notification bodies at the Detailed level | as above | lock screens, desktop notifications, chat app messages |
-| Presence and withdrawal reports | a connected page or app | which notifications are shown or cleared |
-| Native client bridges (iOS `WKScriptMessageHandler`, Android web message listeners) | any frame the web view loads | the shell's own state, such as its selection menu |
+| Path                                                                                | Who can write the text                          | Reaches                                                                                      |
+| ----------------------------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `web_fetch`, `web_search`, browser and mail hook tool results                       | anyone on the web, any sender                   | the model, as tool results                                                                   |
+| Inbound channel messages and their metadata                                         | other chat members                              | the model                                                                                    |
+| Automation results (command stdout, script results, agent-turn replies)             | whatever the run read                           | a result notification, and with `resultConversation` the first message of a new conversation |
+| Failed runs (last error, diagnostics, delivery error)                               | whatever the run read, and the processes it ran | the Activity page, and the Fix with agent draft the person sends                             |
+| Notification bodies at the Detailed level                                           | as above                                        | lock screens, desktop notifications, chat app messages                                       |
+| Presence and withdrawal reports                                                     | a connected page or app                         | which notifications are shown or cleared                                                     |
+| Native client bridges (iOS `WKScriptMessageHandler`, Android web message listeners) | any frame the web view loads                    | the shell's own state, such as its selection menu                                            |
 
 ## The rules
 
@@ -42,15 +42,15 @@ Text that came from outside the person can never be taken by the agent as its ow
 
 ## Controls and their tests
 
-| Rule | Control | Test |
-| --- | --- | --- |
-| 1, 2 | An automation run's row that opened a conversation replays as user-role data inside the frame (`src/agents/replay-provenance.ts`) | `src/gateway/automation-result-conversation.untrusted.test.ts` |
-| 2 | Forged end markers and special tokens in framed text are neutralized | `src/security/external-content.test.ts` |
-| 3 | The Fix with agent draft quotes each run-provided value as one JSON string capped at 600 characters and says quoted values are data | `ui/src/pages/activity/automation-fix-prompt.untrusted.test.ts` |
-| 4 | `sanitizeNotificationDetail` flattens, masks, escapes and bounds every Detailed body; failure notifications name only the automation | `src/gateway/notification-intent.result-conversation.test.ts`, `src/gateway/event-web-push.test.ts` |
-| 5 | Command payloads need operator authority; exec-asking automations save nothing without an affirmative approval | upstream cron approval tests |
-| 6 | Withdrawals are keyed by the canonical person and the reporting device | `src/gateway/attention-withdraw.test.ts`, `src/gateway/attention-withdraw-store.test.ts` |
-| 7 | Chela's iOS and Android bridges check the frame and origin | Chela's `SelectionMenuParityTests`, `WithdrawalsParityTests` |
+| Rule | Control                                                                                                                              | Test                                                                                                |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| 1, 2 | An automation run's row that opened a conversation replays as user-role data inside the frame (`src/agents/replay-provenance.ts`)    | `src/gateway/automation-result-conversation.untrusted.test.ts`                                      |
+| 2    | Forged end markers and special tokens in framed text are neutralized                                                                 | `src/security/external-content.test.ts`                                                             |
+| 3    | The Fix with agent draft quotes each run-provided value as one JSON string capped at 600 characters and says quoted values are data  | `ui/src/pages/activity/automation-fix-prompt.untrusted.test.ts`                                     |
+| 4    | `sanitizeNotificationDetail` flattens, masks, escapes and bounds every Detailed body; failure notifications name only the automation | `src/gateway/notification-intent.result-conversation.test.ts`, `src/gateway/event-web-push.test.ts` |
+| 5    | Command payloads need operator authority; exec-asking automations save nothing without an affirmative approval                       | upstream cron approval tests                                                                        |
+| 6    | Withdrawals are keyed by the canonical person and the reporting device                                                               | `src/gateway/attention-withdraw.test.ts`, `src/gateway/attention-withdraw-store.test.ts`            |
+| 7    | Chela's iOS and Android bridges check the frame and origin                                                                           | Chela's `SelectionMenuParityTests`, `WithdrawalsParityTests`                                        |
 
 ## Residual risks
 
