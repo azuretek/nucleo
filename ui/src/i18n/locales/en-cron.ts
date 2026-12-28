@@ -433,6 +433,13 @@ const enCron = {
       showDetails: "Show details",
       hideDetails: "Hide details",
       next: "Next {rel}",
+      openConversation: "Open in a conversation",
+      conversationRemoved: "This automation was removed, and this run has no conversation.",
+    },
+    removed: {
+      title: "This automation was removed",
+      withRun: "Its run is still in the history:",
+      noRun: "Its runs are no longer in the history.",
     },
     script: {
       offerTitle: "Run this automation as a script?",

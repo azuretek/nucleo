@@ -87,6 +87,7 @@ import {
 import { cronListHandler } from "./cron-list.js";
 import { respondCronJobConfigRevisionConflict } from "./cron-revision-error.js";
 import { cronRunHandler } from "./cron-run.js";
+import { cronRunsOpenConversationHandler } from "./cron-runs-open-conversation.js";
 import { cronRunsHandler } from "./cron-runs.js";
 import { cronScratchHandlers } from "./cron-scratch.js";
 import { withCronStreamExecApproval } from "./cron-stream-approval.js";
@@ -805,6 +806,7 @@ export const cronHandlers: GatewayRequestHandlers = {
   "cron.run": cronRunHandler,
   "cron.history": cronHistoryHandler,
   "cron.runs": cronRunsHandler,
+  "cron.runs.openConversation": cronRunsOpenConversationHandler,
 };
 
 // The existing one-use management grant remains request-scoped.

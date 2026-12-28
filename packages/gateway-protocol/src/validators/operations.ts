@@ -330,6 +330,10 @@ export const validateCronAcknowledgeFailureParams = createProtocolValidator(
   S.CronAcknowledgeFailureParamsSchema,
   Checks.isCronAcknowledgeFailureParams,
 );
+export const validateCronRunsOpenConversationParams = createProtocolValidator(
+  S.CronRunsOpenConversationParamsSchema,
+  Checks.isCronRunsOpenConversationParams,
+);
 
 export const validateCronGetParams = createProtocolValidator(
   S.CronGetParamsSchema,

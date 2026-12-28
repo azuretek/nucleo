@@ -1,6 +1,7 @@
 import { createMemo, Show } from "solid-js";
 import type { CronCompactJob, CronRunLogEntry } from "../../api/types.ts";
 import { pathForRoute } from "../../app-route-paths.ts";
+import { RunConversationAction } from "../../components/run-conversation-action.tsx";
 import { Icon, type IconName } from "../../components/solid/icon.tsx";
 import { registerActivityEnglish } from "../../i18n/locales/en-activity.ts";
 import { formatRelativeTimestamp } from "../../lib/format.ts";
@@ -133,6 +134,7 @@ export function HistoryRunRow(props: {
           </div>
         )}
       </Show>
+      <RunConversationAction entry={props.entry} class="activity-feed__run-actions" />
     </div>
   );
 }

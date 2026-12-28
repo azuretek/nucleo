@@ -238,6 +238,7 @@ export function createGatewayConnectionState(params: {
               notificationRun: opts.notificationRun,
               notificationAutomationResult: opts.notificationAutomationResult,
               notificationFailureHeld: opts.notificationFailureHeld,
+              notificationFailureConversation: opts.notificationFailureConversation,
             }
           : undefined,
       ),

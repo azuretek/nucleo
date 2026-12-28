@@ -1,4 +1,5 @@
 import { GatewayProtocolRequestError } from "@openclaw/gateway-client/browser";
+import { readCronJobNotFoundError } from "@openclaw/gateway-protocol/gateway-error-details";
 import { createCronExecutionId } from "../../../../src/cron/run-id.js";
 import type { CronJob } from "../../api/types.ts";
 import type { ApplicationContext } from "../../app/context.ts";
@@ -72,6 +73,7 @@ export function createCronRouteSelection() {
     state: CronState,
     isCurrent: () => boolean,
     apply: (job: CronJob, runId: string | null) => void,
+    missing?: (jobId: string, runId: string | null) => Promise<void>,
   ) {
     const target = selection.target;
     if (!target?.jobId || !state.client || !state.connected || selection.requested) {
@@ -86,7 +88,9 @@ export function createCronRouteSelection() {
         apply(job, target.runId);
       }
     } catch (error) {
-      if (ownsSelection()) {
+      if (ownsSelection() && missing && readCronJobNotFoundError(error)?.jobId === target.jobId) {
+        await missing(target.jobId, target.runId);
+      } else if (ownsSelection()) {
         state.cronError =
           error instanceof GatewayProtocolRequestError && error.gatewayCode === "UNAVAILABLE"
             ? t("cron.linkUnavailable")

@@ -657,7 +657,8 @@ a.activity-feed__session::after {
 }
 
 .activity-feed__session-row--link .activity-feed__note-action,
-.activity-feed__session-row--link .activity-feed__git {
+.activity-feed__session-row--link .activity-feed__git,
+.activity-feed__session-row--link .activity-feed__run-actions {
   position: relative;
   z-index: 1;
 }
@@ -669,6 +670,11 @@ a.activity-feed__session::after {
   font-size: var(--control-ui-text-sm);
   line-height: 1.5;
   overflow-wrap: anywhere;
+}
+
+.activity-feed__run-actions {
+  display: flex;
+  padding: 0 var(--space-4) var(--space-3) calc(var(--space-4) + 28px + var(--space-3));
 }
 
 .activity-feed__recap-text {

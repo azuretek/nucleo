@@ -195,8 +195,9 @@ export function registerCronSimpleCommands(cron: Command) {
       }),
   );
 
+  const runs = createCronOutputCommand(cron, "runs");
   addGatewayClientOptions(
-    createCronOutputCommand(cron, "runs")
+    runs
       .description("Show automation run history")
       .argument("[id]", "Job id")
       .option("--id <id>", "Job id (alternative to positional argument)")
@@ -268,6 +269,28 @@ export function registerCronSimpleCommands(cron: Command) {
             limit,
           });
           printCronJson(res);
+        } catch (err) {
+          handleCronCliError(err);
+        }
+      }),
+  );
+
+  addGatewayClientOptions(
+    runs
+      .command("open-conversation")
+      .description("Open one run as a conversation, creating it when there is none yet")
+      .argument("<id>", "Job id")
+      .argument("<runId>", "Run id, as automations runs lists it")
+      .action(async (idArg, runIdArg, opts) => {
+        try {
+          const id = requireCronJobId(idArg);
+          const runId = normalizeOptionalString(runIdArg);
+          if (!runId) {
+            throw new CronCliError("Pass the run id, as automations runs lists it.");
+          }
+          printCronJson(
+            await callGatewayFromCli("cron.runs.openConversation", opts, { id, runId }),
+          );
         } catch (err) {
           handleCronCliError(err);
         }

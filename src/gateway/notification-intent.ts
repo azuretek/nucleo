@@ -373,6 +373,8 @@ export function resolveEventNotificationIntent(
     const jobTag = normalizeWebPushDisplayLabel(jobId) ?? "failed";
     const jobName = normalizeWebPushDisplayLabel(job?.name);
     const body = "A scheduled task needs attention.";
+    const conversation = opts?.notificationFailureConversation;
+    const conversationKeys = conversation ? [conversation.sessionKey] : undefined;
     return {
       category: "scheduled-task-failed",
       title: "Scheduled task failed",
@@ -386,10 +388,21 @@ export function resolveEventNotificationIntent(
             ? "Failed and needs attention."
             : body,
       tag: `openclaw-cron-failed-${jobTag}`,
-      path: automationRunPath(jobId, value),
+      ...(conversation ? {} : { path: automationRunPath(jobId, value) }),
       requiredScopes: [READ_SCOPE],
       urgency: "high",
-      ...routing,
+      ...(conversation && conversationKeys
+        ? {
+            agentId: conversation.agentId,
+            sessionKeys: conversationKeys,
+            canReceive: sessionEventVisibility({
+              event,
+              payload,
+              agentId: conversation.agentId,
+              sessionKeys: conversationKeys,
+            }),
+          }
+        : routing),
     };
   }
   return null;
