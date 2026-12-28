@@ -110,6 +110,12 @@ conversation's `agentId` and `sessionKey` as JSON, with `created: true` when
 it made a new one. A removed automation's run opens only a conversation it
 already has.
 
+A result conversation can carry [item links](/automation/cron-jobs/result-items).
+`automations items <conversation>` lists them, one per line as the item's title
+and its absolute link (or its reference when `gateway.publicOrigin` is unset),
+and `automations open-item <ref>` opens, or reopens, the conversation for one
+item. Both accept `--json`.
+
 ## Schedule types
 
 For positional interval schedules, use `every <duration>`, such as `"every 10m"`.

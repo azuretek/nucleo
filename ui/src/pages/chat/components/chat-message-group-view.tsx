@@ -16,12 +16,13 @@ import {
   hasForwardedSource,
   isInterSessionMessage,
   isSessionActivityGroup,
+  readAutomationItemSource,
   readAutomationResultSource,
   readInterSessionSummary,
 } from "../chat-turn-boundary.ts";
 import { isActivityMessageGroup } from "../chat-turn-presentation.ts";
 import { ChatAuthorAvatar } from "./chat-author-avatar.ts";
-import { AutomationResultFrom } from "./chat-automation-result-from.tsx";
+import { AutomationItemFrom, AutomationResultFrom } from "./chat-automation-result-from.tsx";
 import { ForwardedAttribution } from "./chat-forwarded-attribution.tsx";
 import { ChatHandoffResume } from "./chat-handoff-sessions.tsx";
 import { ChatLazyBoundary } from "./chat-lazy-boundary.tsx";
@@ -546,6 +547,9 @@ function FramedMessageGroup(props: {
         </Show>
         <Show when={readAutomationResultSource(props.group.messages[0]?.message)}>
           {(source) => <AutomationResultFrom source={source()} basePath={options().basePath} />}
+        </Show>
+        <Show when={readAutomationItemSource(props.group.messages[0]?.message)}>
+          {(source) => <AutomationItemFrom source={source()} />}
         </Show>
         <ReplyLineView line={frame().replyLine} actions={options()} elements={replyElements} />
         <Show

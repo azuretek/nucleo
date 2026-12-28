@@ -223,6 +223,7 @@ export type ChatThreadProps = Omit<
     workspaceFileLinkScope?: string;
     onWorkspaceFileLinks?: (links: HTMLElement[]) => void;
     onOpenSessionLink?: (target: SessionLinkTarget) => void;
+    onOpenAutomationItem?: (ref: string) => void;
     onNavigate?: ApplicationContext["navigate"];
     onHistoryIntent?: (event: Event) => void;
     onTranscriptAnnouncementRef?: (element: HTMLElement) => void | (() => void);
