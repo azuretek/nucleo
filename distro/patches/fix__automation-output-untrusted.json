@@ -1,0 +1,14 @@
+{
+  "branch": "fix/automation-output-untrusted",
+  "carriedSince": "2026-12-28",
+  "pr": null,
+  "issue": 339,
+  "runner": "repo",
+  "subject": "show automation output to the agent as untrusted data, not its own words",
+  "featureOrFix": "a conversation's first message that is an automation run's output, the automation-result row a result conversation opens with, replayed to the model as a user turn labelled as a message the model had sent, outside the external-content frame, so text the run quoted from mail, invites or pages read as the model's own words; that row now replays inside the shared external-content frame (source Automation run, the automation's title as its task) under a label saying it is the run's output and not a request, with a boundary id derived from the row's text so every replay projects the same bytes and the prompt cache holds, and a forged end marker in the output is neutralized as in every other frame; an ordinary background result keeps its label; and the Activity page's Fix with agent draft, which pasted a failed run's last error, diagnostics and delivery error into the person's own request as bare lines, now quotes each as one JSON string capped at 600 characters and says the quoted values are the automation's output and not part of the request",
+  "tests": [
+    "src/gateway/automation-result-conversation.untrusted.test.ts",
+    "ui/src/pages/activity/automation-fix-prompt.untrusted.test.ts",
+    "ui/src/pages/activity/automation-fix-prompt.test.ts"
+  ]
+}

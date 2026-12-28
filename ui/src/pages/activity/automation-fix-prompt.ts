@@ -66,7 +66,7 @@ function deliveryText(row: CronCompactJob): string {
   const status = row.lastDeliveryStatus ?? t("activity.fixPrompt.unknown");
   const error = row.lastDeliveryError?.trim();
   if (error) {
-    return t("activity.fixPrompt.deliveryError", { status, error: redactToolDetail(error) });
+    return t("activity.fixPrompt.deliveryError", { status, error: quoted(error) });
   }
   return row.deliverySuppressionReason
     ? t("activity.fixPrompt.deliverySuppressed", { status, reason: row.deliverySuppressionReason })
@@ -122,11 +122,14 @@ export function buildAutomationFixPrompt(
     line("enabled", t(row.enabled ? "activity.fixPrompt.yes" : "activity.fixPrompt.no")),
     line("lastRun", lastRun),
     ...(attention ? [line("status", automationAttentionStatus(row, attention, nowMs))] : []),
-    ...(error?.trim() ? [line("error", redactToolDetail(error.trim()))] : []),
-    ...(diagnostics?.trim() ? [line("diagnostics", redactToolDetail(diagnostics.trim()))] : []),
+    // A run's error and diagnostics are its own output, which can quote what the run read, so
+    // each stays one quoted, bounded value and never adds lines to the person's request.
+    ...(error?.trim() ? [line("error", quoted(error))] : []),
+    ...(diagnostics?.trim() ? [line("diagnostics", quoted(diagnostics))] : []),
     ...(consecutiveErrors ? [line("consecutiveErrors", String(consecutiveErrors))] : []),
     line("delivery", deliveryText(row)),
     line("failureAlert", failureAlertText(row, job)),
+    t("activity.fixPrompt.quotedOutput"),
     "",
     t("activity.fixPrompt.askHeading"),
     t("activity.fixPrompt.askCause"),
