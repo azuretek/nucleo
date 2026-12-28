@@ -382,6 +382,20 @@ export function SidebarAutomations(props: {
       </Show>
       <Show when={readGatewayOperatorAccess(gateway.read().snapshot).canAdmin}>
         <a
+          class="nav-item sidebar-automations__setup"
+          href={`${cronPath()}?setup`}
+          onClick={(event) =>
+            handleNavigationClick(event, () =>
+              props.host.onNavigate?.("cron", { search: "?setup" }),
+            )
+          }
+        >
+          <span class="nav-item__icon" aria-hidden="true">
+            <Icon name="sparkles" />
+          </span>
+          <span class="nav-item__text">{t("cron.setup.entry")}</span>
+        </a>
+        <a
           class="nav-item sidebar-automations__new"
           href={`${cronPath()}?new`}
           onClick={(event) =>

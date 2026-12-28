@@ -244,6 +244,164 @@ export async function acceptCronHandoff(state: CronState, job: CronJob, receiver
   });
 }
 
+/**
+ * The cron.add or cron.update request the editor sends for a form: the one place a form becomes a
+ * saved definition, shared by the editor and the setup guide.
+ */
+export function buildCronJobRequest(
+  state: Pick<CronState, "cronEditingJob" | "cronCloningJob">,
+  form: CronFormState,
+): Record<string, unknown> {
+  const editingJob = state.cronEditingJob;
+  const sourceJob = editingJob ?? state.cronCloningJob;
+  const sourcePayload = sourceJob?.payload ?? null;
+  // Form fields cannot represent process commands, anchors, or full timestamp precision.
+  const schedule =
+    sourceJob && hasUnchangedCronSchedule(form, sourceJob)
+      ? editingJob
+        ? undefined
+        : sourceJob.schedule
+      : buildCronSchedule(form, editingJob?.schedule);
+  const preserveLockedPayload = Boolean(
+    editingJob && form.payloadLocked && isReadOnlyCronPayload(sourcePayload),
+  );
+  const payload = preserveLockedPayload
+    ? undefined
+    : buildCronPayload(form, sourcePayload, Boolean(editingJob));
+  const selectedDeliveryMode = form.deliveryMode;
+  const normalizedDeliveryAccountId = form.deliveryAccountId.trim();
+  // Update patches need null to clear stored routing; create payloads must
+  // omit blanks because the Gateway accountId schema rejects empty strings.
+  const deliveryAccountId =
+    selectedDeliveryMode === "announce"
+      ? normalizedDeliveryAccountId || (editingJob?.delivery?.accountId ? null : undefined)
+      : undefined;
+  const ownerTarget = selectedDeliveryMode === "announce" && form.deliveryTarget === "owner";
+  const previousDelivery =
+    editingJob?.delivery?.mode === "webhook" ? undefined : editingJob?.delivery;
+  // Owner lookup may be account-scoped, but must never inherit a conversation or thread target.
+  const ownerChannel =
+    form.deliveryChannel !== "last" ? form.deliveryChannel.trim() || undefined : undefined;
+  const delivery = selectedDeliveryMode
+    ? {
+        mode: selectedDeliveryMode,
+        ...(selectedDeliveryMode === "none"
+          ? {
+              ...(form.deliveryBestEffort ? { bestEffort: true } : {}),
+              ...(form.deliveryTarget === "owner"
+                ? {
+                    target: "owner",
+                    channel: ownerChannel,
+                    accountId: normalizedDeliveryAccountId || undefined,
+                  }
+                : {}),
+              ...(form.deliveryDirectPolicy ? { directPolicy: form.deliveryDirectPolicy } : {}),
+            }
+          : {
+              channel: ownerTarget
+                ? (ownerChannel ?? (editingJob?.delivery?.channel !== undefined ? null : undefined))
+                : selectedDeliveryMode === "announce"
+                  ? normalizePersistedDeliveryChannel(form.deliveryChannel, {
+                      preserveLast: Boolean(editingJob?.delivery?.channel),
+                    })
+                  : undefined,
+              to:
+                (ownerTarget ? "" : form.deliveryTo.trim()) ||
+                (selectedDeliveryMode === "announce" && editingJob?.delivery?.to
+                  ? null
+                  : undefined),
+              target: ownerTarget ? "owner" : previousDelivery?.target ? null : undefined,
+              directPolicy:
+                selectedDeliveryMode === "announce"
+                  ? form.deliveryDirectPolicy || (previousDelivery?.directPolicy ? null : undefined)
+                  : undefined,
+              accountId: deliveryAccountId,
+              bestEffort:
+                !editingJob ||
+                form.deliveryBestEffort ||
+                editingJob.delivery?.bestEffort !== undefined
+                  ? form.deliveryBestEffort
+                  : undefined,
+            }),
+        threadId:
+          (!ownerTarget ? form.deliveryThreadId : undefined) ??
+          (editingJob?.delivery?.threadId !== undefined ? null : undefined),
+        ...(selectedDeliveryMode === "announce" && form.deliveryCompletionDestination
+          ? { completionDestination: form.deliveryCompletionDestination }
+          : {}),
+        ...(form.deliveryFailureDestination
+          ? { failureDestination: form.deliveryFailureDestination }
+          : {}),
+      }
+    : undefined;
+  const failureAlert = buildFailureAlert(form, sourceJob?.failureAlert, Boolean(editingJob));
+  const triggerScript = form.triggerScript.trim();
+  const trigger = form.triggerEnabled
+    ? editingJob?.trigger?.script === triggerScript &&
+      (editingJob.trigger.once === true) === form.triggerOnce
+      ? undefined
+      : { script: triggerScript, once: form.triggerOnce }
+    : editingJob?.trigger
+      ? null
+      : undefined;
+  const agentId = form.clearAgent ? null : form.agentId.trim();
+  const sessionKeyRaw = form.sessionKey.trim();
+  const sessionKey = sessionKeyRaw || (editingJob?.sessionKey ? null : undefined);
+  const job: Record<string, unknown> = {
+    // Without a name, cron.add names a new automation from its prompt and an edit keeps the old one.
+    name: form.name.trim() || undefined,
+    description: form.description.trim(),
+    agentId: agentId === null ? null : agentId || undefined,
+    sessionKey,
+    enabled: form.enabled,
+    ...(state.cronCloningJob?.payload.kind === "script" ? { activationPending: true } : {}),
+    ...(form.scheduleKind === "at" || form.scheduleKind === "on-exit"
+      ? { deleteAfterRun: form.deleteAfterRun }
+      : {}),
+    sessionTarget: form.sessionTarget,
+    wakeMode: form.wakeMode,
+    trigger,
+    activeHours: form.activeHoursEnabled
+      ? {
+          start: form.activeHoursStart,
+          end: form.activeHoursEnd,
+          ...(form.activeHoursTimezone.trim() ? { timezone: form.activeHoursTimezone.trim() } : {}),
+        }
+      : editingJob?.activeHours
+        ? null
+        : undefined,
+    idleOnly: form.idleOnly || editingJob?.idleOnly !== undefined ? form.idleOnly : undefined,
+    // Off is stored as absent, so turning it off clears a saved opt-in.
+    notifyOnResult: form.notifyOnResult ? true : editingJob?.notifyOnResult ? null : undefined,
+    resultConversation: form.resultConversation
+      ? true
+      : editingJob?.resultConversation
+        ? null
+        : undefined,
+    delivery,
+    failureAlert,
+  };
+  if (editingJob && form.ownerProfileId && form.ownerProfileId !== editingJob.ownerProfileId) {
+    job.ownerProfileId = form.ownerProfileId;
+  }
+  if (schedule) {
+    job.schedule = schedule;
+  }
+  if (sourceJob?.pacing) {
+    if (schedule?.kind === "every" || schedule?.kind === "cron") {
+      if (!editingJob) {
+        job.pacing = { ...sourceJob.pacing };
+      }
+    } else if (editingJob && schedule) {
+      job.pacing = null;
+    }
+  }
+  if (payload) {
+    job.payload = payload;
+  }
+  return job;
+}
+
 export async function addCronJob(state: CronState): Promise<CronSaveResult> {
   let result: CronSaveResult = { saved: false };
   await withCronBusy(state, undefined, async (client, reportFeedback, isCurrent) => {
@@ -258,156 +416,8 @@ export async function addCronJob(state: CronState): Promise<CronSaveResult> {
     }
 
     const editingJob = state.cronEditingJob;
-    const sourceJob = editingJob ?? state.cronCloningJob;
-    const sourcePayload = sourceJob?.payload ?? null;
-    // Form fields cannot represent process commands, anchors, or full timestamp precision.
-    const schedule =
-      sourceJob && hasUnchangedCronSchedule(form, sourceJob)
-        ? editingJob
-          ? undefined
-          : sourceJob.schedule
-        : buildCronSchedule(form, editingJob?.schedule);
-    const preserveLockedPayload = Boolean(
-      editingJob && form.payloadLocked && isReadOnlyCronPayload(sourcePayload),
-    );
-    const payload = preserveLockedPayload
-      ? undefined
-      : buildCronPayload(form, sourcePayload, Boolean(editingJob));
-    const selectedDeliveryMode = form.deliveryMode;
-    const normalizedDeliveryAccountId = form.deliveryAccountId.trim();
-    // Update patches need null to clear stored routing; create payloads must
-    // omit blanks because the Gateway accountId schema rejects empty strings.
-    const deliveryAccountId =
-      selectedDeliveryMode === "announce"
-        ? normalizedDeliveryAccountId || (editingJob?.delivery?.accountId ? null : undefined)
-        : undefined;
-    const ownerTarget = selectedDeliveryMode === "announce" && form.deliveryTarget === "owner";
-    const previousDelivery =
-      editingJob?.delivery?.mode === "webhook" ? undefined : editingJob?.delivery;
-    // Owner lookup may be account-scoped, but must never inherit a conversation or thread target.
-    const ownerChannel =
-      form.deliveryChannel !== "last" ? form.deliveryChannel.trim() || undefined : undefined;
-    const delivery = selectedDeliveryMode
-      ? {
-          mode: selectedDeliveryMode,
-          ...(selectedDeliveryMode === "none"
-            ? {
-                ...(form.deliveryBestEffort ? { bestEffort: true } : {}),
-                ...(form.deliveryTarget === "owner"
-                  ? {
-                      target: "owner",
-                      channel: ownerChannel,
-                      accountId: normalizedDeliveryAccountId || undefined,
-                    }
-                  : {}),
-                ...(form.deliveryDirectPolicy ? { directPolicy: form.deliveryDirectPolicy } : {}),
-              }
-            : {
-                channel: ownerTarget
-                  ? (ownerChannel ??
-                    (editingJob?.delivery?.channel !== undefined ? null : undefined))
-                  : selectedDeliveryMode === "announce"
-                    ? normalizePersistedDeliveryChannel(form.deliveryChannel, {
-                        preserveLast: Boolean(editingJob?.delivery?.channel),
-                      })
-                    : undefined,
-                to:
-                  (ownerTarget ? "" : form.deliveryTo.trim()) ||
-                  (selectedDeliveryMode === "announce" && editingJob?.delivery?.to
-                    ? null
-                    : undefined),
-                target: ownerTarget ? "owner" : previousDelivery?.target ? null : undefined,
-                directPolicy:
-                  selectedDeliveryMode === "announce"
-                    ? form.deliveryDirectPolicy ||
-                      (previousDelivery?.directPolicy ? null : undefined)
-                    : undefined,
-                accountId: deliveryAccountId,
-                bestEffort:
-                  !editingJob ||
-                  form.deliveryBestEffort ||
-                  editingJob.delivery?.bestEffort !== undefined
-                    ? form.deliveryBestEffort
-                    : undefined,
-              }),
-          threadId:
-            (!ownerTarget ? form.deliveryThreadId : undefined) ??
-            (editingJob?.delivery?.threadId !== undefined ? null : undefined),
-          ...(selectedDeliveryMode === "announce" && form.deliveryCompletionDestination
-            ? { completionDestination: form.deliveryCompletionDestination }
-            : {}),
-          ...(form.deliveryFailureDestination
-            ? { failureDestination: form.deliveryFailureDestination }
-            : {}),
-        }
-      : undefined;
-    const failureAlert = buildFailureAlert(form, sourceJob?.failureAlert, Boolean(editingJob));
-    const triggerScript = form.triggerScript.trim();
-    const trigger = form.triggerEnabled
-      ? editingJob?.trigger?.script === triggerScript &&
-        (editingJob.trigger.once === true) === form.triggerOnce
-        ? undefined
-        : { script: triggerScript, once: form.triggerOnce }
-      : editingJob?.trigger
-        ? null
-        : undefined;
+    const job = buildCronJobRequest(state, form);
     const agentId = form.clearAgent ? null : form.agentId.trim();
-    const sessionKeyRaw = form.sessionKey.trim();
-    const sessionKey = sessionKeyRaw || (editingJob?.sessionKey ? null : undefined);
-    const job: Record<string, unknown> = {
-      // Without a name, cron.add names a new automation from its prompt and an edit keeps the old one.
-      name: form.name.trim() || undefined,
-      description: form.description.trim(),
-      agentId: agentId === null ? null : agentId || undefined,
-      sessionKey,
-      enabled: form.enabled,
-      ...(state.cronCloningJob?.payload.kind === "script" ? { activationPending: true } : {}),
-      ...(form.scheduleKind === "at" || form.scheduleKind === "on-exit"
-        ? { deleteAfterRun: form.deleteAfterRun }
-        : {}),
-      sessionTarget: form.sessionTarget,
-      wakeMode: form.wakeMode,
-      trigger,
-      activeHours: form.activeHoursEnabled
-        ? {
-            start: form.activeHoursStart,
-            end: form.activeHoursEnd,
-            ...(form.activeHoursTimezone.trim()
-              ? { timezone: form.activeHoursTimezone.trim() }
-              : {}),
-          }
-        : editingJob?.activeHours
-          ? null
-          : undefined,
-      idleOnly: form.idleOnly || editingJob?.idleOnly !== undefined ? form.idleOnly : undefined,
-      // Off is stored as absent, so turning it off clears a saved opt-in.
-      notifyOnResult: form.notifyOnResult ? true : editingJob?.notifyOnResult ? null : undefined,
-      resultConversation: form.resultConversation
-        ? true
-        : editingJob?.resultConversation
-          ? null
-          : undefined,
-      delivery,
-      failureAlert,
-    };
-    if (editingJob && form.ownerProfileId && form.ownerProfileId !== editingJob.ownerProfileId) {
-      job.ownerProfileId = form.ownerProfileId;
-    }
-    if (schedule) {
-      job.schedule = schedule;
-    }
-    if (sourceJob?.pacing) {
-      if (schedule?.kind === "every" || schedule?.kind === "cron") {
-        if (!editingJob) {
-          job.pacing = { ...sourceJob.pacing };
-        }
-      } else if (editingJob && schedule) {
-        job.pacing = null;
-      }
-    }
-    if (payload) {
-      job.payload = payload;
-    }
     if (editingJob) {
       if (
         !(await updateCronJobDefinition(

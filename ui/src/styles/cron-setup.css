@@ -1,0 +1,305 @@
+/* The guided "Set up an automation" flow: phone first, one column, then two pattern columns. */
+.cron-setup {
+  --cron-setup-gap: var(--space-3);
+}
+
+.cron-setup__header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.cron-setup__heading {
+  min-width: 0;
+}
+
+.cron-setup__heading .page-title {
+  margin: 0;
+}
+
+.cron-setup__progress {
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font-size: var(--control-ui-text-sm);
+}
+
+.cron-setup__close {
+  flex: none;
+}
+
+.cron-setup__steps {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: var(--space-1);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.cron-setup__step {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+.cron-setup__step--done,
+.cron-setup__step--current {
+  background: var(--accent);
+}
+
+.cron-setup__step--current {
+  opacity: 0.6;
+}
+
+.cron-setup__patterns {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--cron-setup-gap);
+  padding: var(--space-3);
+}
+
+.cron-setup__pattern {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  color: var(--text);
+  text-align: start;
+  cursor: var(--cursor-action);
+}
+
+.cron-setup__pattern:hover,
+.cron-setup__pattern:focus-visible {
+  border-color: var(--accent);
+}
+
+.cron-setup__pattern--chosen {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.cron-setup__pattern-icon {
+  flex: none;
+  display: inline-flex;
+  color: var(--accent);
+}
+
+.cron-setup__pattern-text {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.cron-setup__pattern-title {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.cron-setup__pattern-desc,
+.cron-setup__hint {
+  color: var(--muted);
+  font-size: var(--control-ui-text-sm);
+}
+
+.cron-setup__field,
+.cron-setup__examples,
+.cron-setup__agent,
+.cron-setup__advanced,
+.cron-setup__when-fields,
+.cron-setup__try,
+.cron-setup__trial {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+
+.cron-setup__label {
+  color: var(--text-strong);
+  font-size: var(--control-ui-text-sm);
+  font-weight: 600;
+}
+
+.cron-setup__input,
+.cron-setup__textarea {
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-content);
+  color: var(--text);
+  font: inherit;
+}
+
+.cron-setup__textarea {
+  resize: vertical;
+}
+
+.cron-setup__input--time,
+.cron-setup__input--number {
+  width: auto;
+  min-width: 7rem;
+}
+
+.cron-setup__example {
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  text-align: start;
+  cursor: var(--cursor-action);
+}
+
+.cron-setup__example:hover,
+.cron-setup__example:focus-visible {
+  border-color: var(--accent);
+}
+
+.cron-setup__advanced summary {
+  cursor: var(--cursor-action);
+  color: var(--text-strong);
+}
+
+.cron-setup__choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) 0;
+}
+
+.cron-setup__choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: var(--cursor-action);
+}
+
+.cron-setup__choice--chosen {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.cron-setup__inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.cron-setup__value {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.cron-setup__next {
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--text);
+}
+
+.cron-setup__summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+  padding: var(--space-3);
+}
+
+.cron-setup__summary dt {
+  color: var(--muted);
+  font-size: var(--control-ui-text-sm);
+}
+
+.cron-setup__summary dd {
+  margin: 0 0 var(--space-2);
+  color: var(--text);
+}
+
+.cron-setup__instruction,
+.cron-setup__output {
+  margin: 0;
+  padding: var(--space-3);
+  max-height: 16rem;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-content);
+  color: var(--text);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cron-setup__link {
+  justify-self: start;
+  margin: 0 var(--space-3) var(--space-3);
+}
+
+.cron-setup__trial-status {
+  margin: 0;
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.cron-setup__notification {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+
+.cron-setup__notification-source {
+  color: var(--muted-strong);
+  font-size: var(--control-ui-text-xs);
+  font-weight: 600;
+}
+
+.cron-setup__notification-body {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.cron-setup__nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  padding: var(--space-3) 0;
+}
+
+.cron-setup__nav .btn {
+  min-height: 44px;
+}
+
+.cron-setup__nav-spacer {
+  flex: 1;
+}
+
+@media (min-width: 720px) {
+  .cron-setup__patterns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cron-setup__summary {
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+
+  .cron-setup__summary dd {
+    margin: 0;
+  }
+}

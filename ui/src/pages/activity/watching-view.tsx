@@ -194,6 +194,15 @@ export function Watching(props: { basePath: string; navigate: ApplicationContext
         <Show when={readGatewayOperatorAccess(gateway.read().snapshot).canAdmin}>
           <a
             class="btn btn--sm primary"
+            href={`${cronPath()}?setup`}
+            data-test-id="cron-setup-entry"
+            onClick={(event) => handleNavigationClick(event, () => openCron("?setup"))}
+          >
+            <Icon name="sparkles" />
+            {t("cron.setup.entry")}
+          </a>
+          <a
+            class="btn btn--sm"
             href={`${cronPath()}?new`}
             onClick={(event) => handleNavigationClick(event, () => openCron("?new"))}
           >

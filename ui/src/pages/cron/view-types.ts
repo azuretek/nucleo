@@ -1,4 +1,5 @@
 import type { CronCompactJob, CronJob } from "../../api/types.ts";
+import type { SetupWizardProps } from "./setup-wizard.tsx";
 import type { buildCronViewProps } from "./view-props.ts";
 
 type CronViewProps = ReturnType<typeof buildCronViewProps>;
@@ -27,6 +28,8 @@ export type CronProps = Omit<CronViewProps, OptionalViewProp | "gateway"> &
     canManageJob?: (job: CronJob) => boolean;
     /** Automations running now, for the list of every automation's runs. */
     runsInProgress?: CronCompactJob[];
+    /** The guided setup, when it is open. */
+    setup?: SetupWizardProps;
   };
 
 export type CronPanelMode = "overview" | "create" | "job";

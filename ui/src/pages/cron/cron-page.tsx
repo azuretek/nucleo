@@ -17,7 +17,11 @@ import { resolveCronRouteData } from "./route-model.ts";
 import { buildCronViewProps } from "./view-props.ts";
 import { CronView } from "./view.tsx";
 
-export function CronPageContent(props: { page: ReturnType<typeof createCronPage> }) {
+export function CronPageContent(props: {
+  page: ReturnType<typeof createCronPage>;
+  /** The guided setup is open (`?setup`). */
+  setupOpen?: boolean;
+}) {
   const revision = () => i18nRevision() + props.page.revision();
   // Search publications must not invalidate the retained rows' permission branches.
   // Sample values because Gateway auth and identity snapshots can be mutated in place.
@@ -114,6 +118,25 @@ export function CronPageContent(props: { page: ReturnType<typeof createCronPage>
           }}
           canManageJob={canPresentJob}
           canCreate={canPresentCreate()}
+          setup={
+            props.setupOpen && canPresentCreate()
+              ? {
+                  onClose: () => props.page.context().replace("cron", { search: "" }),
+                  onAdvanced: (form) => {
+                    // The guide's choices carry over; with none, the editor starts empty.
+                    if (form) {
+                      props.page.actions.onOpenCreate(form);
+                    } else {
+                      props.page.context().replace("cron", { search: "?new" });
+                    }
+                  },
+                  onCreated: (jobId) =>
+                    props.page
+                      .context()
+                      .navigate("cron", { search: `?job=${encodeURIComponent(jobId)}` }),
+                }
+              : undefined
+          }
         />
       </SettingsWorkspace>
     </>
@@ -165,7 +188,11 @@ function CronPageBody(props: { routeSearch?: string; host: HTMLElement }) {
       }
     },
   );
-  return <CronPageContent page={page} />;
+  const setupOpen = createMemo(() => {
+    const search = routeSearch();
+    return search !== undefined && resolveCronRouteData(search).setup === true;
+  });
+  return <CronPageContent page={page} setupOpen={setupOpen()} />;
 }
 
 function CronPage(props: { routeSearch?: string }) {
