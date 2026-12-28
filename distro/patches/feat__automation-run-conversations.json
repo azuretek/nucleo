@@ -1,7 +1,8 @@
 {
   "branch": "feat/automation-run-conversations",
   "carriedSince": "2026-12-28",
-  "pr": null,
+  "pr": 340,
+  "prRepo": "fork",
   "issue": 338,
   "runner": "repo",
   "subject": "open failed and past automation runs as conversations",
