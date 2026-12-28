@@ -1,7 +1,8 @@
 {
   "branch": "feat/automation-setup-wizard",
   "carriedSince": "2026-12-28",
-  "pr": null,
+  "pr": 347,
+  "prRepo": "fork",
   "issue": 342,
   "runner": "repo",
   "subject": "set up a proactive automation with a guided wizard or the agent",
