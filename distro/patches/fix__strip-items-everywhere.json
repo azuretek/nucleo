@@ -1,0 +1,15 @@
+{
+  "branch": "fix/strip-items-everywhere",
+  "carriedSince": "2026-12-28",
+  "pr": 351,
+  "prRepo": "fork",
+  "issue": 349,
+  "runner": "repo",
+  "subject": "keep result item blocks out of run history, Activity and deliveries",
+  "featureOrFix": "the openclaw-items block an automation adds to its result text for item links is removed, with the same parser that removes it from the result conversation and notification, wherever the run's result is read or sent: cron.runs entries, and so the Automations run history rows, an opened run, the Automations Activity tab, the Activity page History list and openclaw cron runs; announce delivery to a chat for command, script and agent-turn automations, through the one cron delivery payload normalizer; and the summary of a webhook's finished payload, whose other fields are unchanged; the stored run record keeps the raw text the Gateway reads items from, and the docs no longer recommend --no-deliver for automations with item links",
+  "tests": [
+    "src/gateway/server-cron.result-items-surfaces.test.ts",
+    "src/cron/isolated-agent/delivery-payload-normalization.result-items.test.ts",
+    "ui/src/e2e/cron-result-items-history.e2e.test.ts"
+  ]
+}
