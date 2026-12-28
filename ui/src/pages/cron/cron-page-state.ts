@@ -1,6 +1,6 @@
 import { createSignal, onSettled } from "solid-js";
 import { cronRunEntryMatchesLink } from "../../../../src/cron/run-link.js";
-import type { CronJob, CronRunLogEntry } from "../../api/types.ts";
+import type { CronJob, CronRunLogEntry, CronRunsResult } from "../../api/types.ts";
 import { routeIdFromPath } from "../../app-route-paths.ts";
 import type { ApplicationContext } from "../../app/context.ts";
 import { hasOperatorReadAccess, readGatewayOperatorAccess } from "../../app/operator-access.ts";
@@ -30,6 +30,10 @@ import {
 import { isCronInventoryInvalidation } from "../../lib/cron/inventory-connection.ts";
 import { validateCronModelThinkingSelection } from "../../lib/cron/model-thinking-validation.ts";
 import {
+  requestCronRunConversation,
+  showCronRunConversation,
+} from "../../lib/cron/run-conversation.ts";
+import {
   loadCronRuns,
   retryCronRuns,
   selectCronRunsForJob,
@@ -55,6 +59,9 @@ registerEnglishCatalog(registerCronEnglish);
 
 type CronDetailTab = "settings" | "history";
 
+/** A link to an automation that no longer exists, with its run when the history still has it. */
+export type CronRemovedRun = { jobId: string; ready: boolean; entry?: CronRunLogEntry };
+
 /** Owns page presentation; cron admission and mutation chains remain synchronous. */
 export function createCronPage(context: () => ApplicationContext, host: () => HTMLElement) {
   let routeSearch = "";
@@ -62,6 +69,7 @@ export function createCronPage(context: () => ApplicationContext, host: () => HT
   let editorChannelState: CronState | undefined;
   // `?activity` shows every automation's runs in place of the overview.
   const [activityOpen, setActivityOpen] = createSignal(false);
+  const [removedRun, setRemovedRun] = createSignal<CronRemovedRun | null>(null);
   const [detailTab, setDetailTab] = createSignal<CronDetailTab>("history");
   const readingHistory = () => detailTab() === "history";
   let active = false;
@@ -392,6 +400,7 @@ export function createCronPage(context: () => ApplicationContext, host: () => HT
     }
     cron.cronActionFeedback.clear();
     cron.cronError = null;
+    setRemovedRun(null);
     cron.cronNotice = null;
     if (routeData.jobId) {
       // The previous automation's editor and actions don't belong to the new link.
@@ -431,15 +440,16 @@ export function createCronPage(context: () => ApplicationContext, host: () => HT
     const client = cron.client;
     if (routeData?.jobId && client && cron.connected && !routeSelection.requested) {
       const connectionScope = gateway.capture();
-      void presentation.runTask((current) =>
-        routeSelection.resolve(
+      void presentation.runTask((current) => {
+        const isCurrent = () =>
+          active &&
+          host().isConnected &&
+          cron === current &&
+          connectionScope !== null &&
+          gateway.isCurrent(connectionScope);
+        return routeSelection.resolve(
           current,
-          () =>
-            active &&
-            host().isConnected &&
-            cron === current &&
-            connectionScope !== null &&
-            gateway.isCurrent(connectionScope),
+          isCurrent,
           (job, runId) => {
             if (routeData.clone && canCreateCron() && canManageJob(job)) {
               cloneJob(job);
@@ -447,8 +457,9 @@ export function createCronPage(context: () => ApplicationContext, host: () => HT
               selectJob(job, runId, routeData.settings);
             }
           },
-        ),
-      );
+          (jobId, runId) => showRemovedAutomation(current, jobId, runId, isCurrent),
+        );
+      });
     }
     const runId = cron.cronRunsRunId;
     if (pendingRunScroll && runId) {
@@ -457,6 +468,35 @@ export function createCronPage(context: () => ApplicationContext, host: () => HT
         row[0].scrollIntoView?.({ block: "nearest" });
         pendingRunScroll = false;
       }
+    }
+  }
+
+  async function showRemovedAutomation(
+    state: CronState,
+    jobId: string,
+    runId: string | null,
+    isCurrent: () => boolean,
+  ) {
+    setRemovedRun({ jobId, ready: false });
+    const client = state.client;
+    let entry: CronRunLogEntry | undefined;
+    if (client && runId) {
+      const conversation = await requestCronRunConversation(context(), jobId, runId).catch(
+        () => undefined,
+      );
+      if (conversation) {
+        if (isCurrent()) {
+          showCronRunConversation(context(), conversation, { replace: true });
+        }
+        return;
+      }
+      const page = await client
+        .request<CronRunsResult>("cron.runs", { id: jobId, runId, limit: 1 })
+        .catch(() => undefined);
+      entry = page?.entries[0];
+    }
+    if (isCurrent()) {
+      setRemovedRun({ jobId, ready: true, ...(entry ? { entry } : {}) });
     }
   }
 
@@ -799,6 +839,7 @@ export function createCronPage(context: () => ApplicationContext, host: () => HT
     resolveModelAgentId,
     activityOpen,
     unresolvedJob: () => Boolean(routeSelection.target?.jobId && !cron.cronEditingJob),
+    removedRun,
     detailTab,
     actions,
     deliveryDirectory,

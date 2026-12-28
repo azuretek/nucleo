@@ -44,7 +44,10 @@ import { createDeferredCore, type Deferred } from "../shared/deferred.js";
 import { runInDetachedAsyncContext } from "../shared/detached-async-context.js";
 import { truncateUtf16WithEllipsis } from "../shared/text-truncate.js";
 import { readAgentDatabaseAdmissionRefusal } from "../state/agent-database-admission.js";
-import { openAutomationResultConversation } from "./automation-result-conversation.js";
+import {
+  openAutomationFailureConversation,
+  openAutomationResultConversation,
+} from "./automation-result-conversation.js";
 import { runCronCommandUnderSource, withCronHostProcessSource } from "./cron-command-source.js";
 import {
   createCronExitWatchers,
@@ -574,6 +577,9 @@ export function buildGatewayCronService(params: {
           dropIfSlow: true,
           ...(automationResult ? { notificationAutomationResult: automationResult } : {}),
           ...(eventContext?.failureNotificationHeld ? { notificationFailureHeld: true } : {}),
+          ...(evt.status === "error" && conversation
+            ? { notificationFailureConversation: conversation }
+            : {}),
           ...(scopedSessionKey
             ? {
                 sessionKeys: [scopedSessionKey],
@@ -583,8 +589,8 @@ export function buildGatewayCronService(params: {
         });
       };
       if (evt.action === "finished") {
-        // The finished frame follows the result's conversation, so its notification opens it.
-        openAutomationResultConversation({
+        // The finished frame follows the run's conversation, so its notification opens it.
+        const conversationParams: Parameters<typeof openAutomationResultConversation>[0] = {
           evt,
           job: jobSnapshot,
           cfg: getRuntimeConfig(),
@@ -607,7 +613,15 @@ export function buildGatewayCronService(params: {
               { jobId: evt.jobId, reason },
               "cron: result conversation was not opened",
             ),
-        });
+        };
+        if (evt.status === "error") {
+          openAutomationFailureConversation({
+            ...conversationParams,
+            notificationHeld: eventContext?.failureNotificationHeld === true,
+          });
+        } else {
+          openAutomationResultConversation(conversationParams);
+        }
       } else {
         publish();
       }

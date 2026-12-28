@@ -15,7 +15,8 @@ type OptionalViewProp =
   | "channelMeta"
   | "highlightedRunId"
   | "onRunMount"
-  | "onAcceptTransfer";
+  | "onAcceptTransfer"
+  | "removedRun";
 
 export type CronProps = Omit<CronViewProps, OptionalViewProp | "gateway"> &
   Partial<Pick<CronViewProps, OptionalViewProp>> & {

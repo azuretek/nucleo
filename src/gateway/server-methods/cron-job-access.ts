@@ -200,7 +200,8 @@ type ScopedCronMethod =
   | "cron.scratch.get"
   | "cron.scratch.set"
   | "cron.remove"
-  | "cron.run";
+  | "cron.run"
+  | "cron.runs.openConversation";
 
 export function scopedCronJobHandler<P extends CronJobIdParams>(
   method: ScopedCronMethod,
@@ -215,6 +216,10 @@ export function scopedCronJobHandler<P extends CronJobIdParams>(
     allowCurrentJob?: boolean;
     checkVisibility?: boolean;
     preserveCronGetWireMessage?: boolean;
+    missingJob?: (
+      options: Omit<GatewayRequestHandlerOptions, "params"> & { params: P },
+      jobId: string,
+    ) => Promise<void>;
   } = {},
 ): GatewayRequestHandler {
   return defineValidatedGatewayHandler(method, validate, async (options) => {
@@ -226,6 +231,10 @@ export function scopedCronJobHandler<P extends CronJobIdParams>(
     }
     const visibilityRead = createCronSessionVisibility(client, context);
     const loaded = await context.cron.readJob(jobId);
+    if (!loaded && scope.missingJob) {
+      await scope.missingJob(options, jobId);
+      return;
+    }
     const prepareVisibility = scope.checkVisibility && visibilityRead.resolve() !== undefined;
     if (prepareVisibility) {
       await visibilityRead.prepare();

@@ -747,6 +747,8 @@ export type GatewayBroadcastOpts = {
   notificationAutomationResult?: NotificationAutomationResultFacts;
   /** Gateway-internal: the automation's failure-alert policy holds this failed run's notice. */
   notificationFailureHeld?: true;
+  /** Gateway-internal: the conversation this failed run opened, which its notice opens. */
+  notificationFailureConversation?: Readonly<{ agentId: string; sessionKey: string }>;
   /** Private live-text ownership; omitting coalesce flushes this group's progress. */
   liveText?: {
     group: AbortSignal;

@@ -1,0 +1,20 @@
+{
+  "branch": "feat/automation-run-conversations",
+  "carriedSince": "2026-12-28",
+  "pr": 340,
+  "prRepo": "fork",
+  "issue": 338,
+  "runner": "repo",
+  "subject": "open failed and past automation runs as conversations",
+  "featureOrFix": "a failed run of an automation with resultConversation whose Scheduled task failed notification the job's failure-alert policy lets through opens a conversation titled by the automation, failed and the day, seeded with the run's status, error and summary with secrets masked, and that notification opens it and clears on view; every run conversation has a key derived from its job and run, so cron.runs.openConversation, the Control UI's Open in a conversation on Automations run history and Activity run rows, and openclaw automations runs open-conversation open the run's existing conversation or create one for a live automation's result or failure, starting no agent turn; a link to a removed automation's run opens its conversation when it has one and otherwise says the automation was removed and shows the recorded run, never the Gateway's agent-facing refusal; and the model reads a run conversation's seeded row as user-role untrusted data inside the external-content envelope with a marker derived from the row",
+  "tests": [
+    "src/agents/replay-provenance.automation-seed.test.ts",
+    "src/gateway/automation-failure-conversation.test.ts",
+    "src/gateway/server-cron.failure-conversation.test.ts",
+    "src/gateway/server-methods/cron.runs-open-conversation.test.ts",
+    "src/cli/cron-cli/runs-open-conversation.test.ts",
+    "ui/src/lib/cron/run-conversation.node.test.ts",
+    "ui/src/pages/cron/route-model.removed.test.ts",
+    "ui/src/e2e/cron-run-conversation.e2e.test.ts"
+  ]
+}

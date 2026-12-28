@@ -3581,7 +3581,12 @@ off is absent. It is left out of the run revision.
 
 - **Writer:** `cron.add`, `cron.update`, and declaration convergence, through
   the cron service; the Gateway's cron event handler opens a conversation for
-  each successful run with a result.
+  each successful run with a result, and for each failed run whose failure
+  notification is sent; `cron.runs.openConversation` opens one for a recorded
+  run on request.
+- **Key:** conversations opened from this change on use a key derived from the
+  job id and the run id, so a run has at most one. Conversations opened before
+  keep their random key.
 - **Conversation row:** an ordinary session under the key
   `agent:<agentId>:dashboard:automation-result-<uuid>`, whose `entry_json`
   carries a write-once `automationResult` object (`jobId`, `runId`, `title`),
