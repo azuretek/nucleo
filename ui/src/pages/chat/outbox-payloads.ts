@@ -6,6 +6,7 @@ import {
   outboxPayloadTab,
   readOutboxPayload,
   removeOutboxPayloads,
+  retireOutboxPayloadStorage,
   writeOutboxPayload,
   type OutboxPayloadFailure,
 } from "../../lib/chat/outbox-payload-store.runtime.ts";
@@ -22,6 +23,8 @@ type PayloadUpdate = Pick<ChatQueueItem, "attachments" | "attachmentPayload"> & 
 type PayloadResult =
   | { status: "ready"; update: PayloadUpdate }
   | { status: "failed"; reason: OutboxPayloadFailure };
+
+const PAYLOAD_PREPARATION_DEADLINE_MS = 15_000;
 
 export function outboxPayloadError(reason: OutboxPayloadFailure): string {
   return t(
@@ -188,6 +191,31 @@ async function preparePayload(
   };
 }
 
+function preparePayloadWithinDeadline(
+  host: Host,
+  item: ChatQueueItem,
+  purpose: "send" | "handoff",
+): Promise<PayloadResult> {
+  const preparing = preparePayload(host, item, purpose);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stalled = new Promise<PayloadResult>((resolve) => {
+    timer = setTimeout(() => {
+      retireOutboxPayloadStorage();
+      void preparing.then(
+        (late) => {
+          const allocated = late.status === "ready" ? late.update.attachmentPayload : undefined;
+          if (allocated && allocated.key !== item.attachmentPayload?.key) {
+            retireOutboxPayload({ attachmentPayload: allocated });
+          }
+        },
+        () => undefined,
+      );
+      resolve({ status: "failed", reason: "unavailable" });
+    }, PAYLOAD_PREPARATION_DEADLINE_MS);
+  });
+  return Promise.race([preparing, stalled]).finally(() => clearTimeout(timer));
+}
+
 // Preview and drain share reads/copies so a cloned tab cannot create competing refs.
 // Check admission per caller; only equivalent bundle identities and metadata may join.
 // Share attachment updates, never the first caller's delivery state or captured destination.
@@ -200,7 +228,7 @@ export async function prepareOutboxPayload(
   const reference = item.attachmentPayload;
   const scope = payloadScope(host, item);
   if (!reference || isIncognitoComposerScope(host, scope) || !readOfflineStorageScope(host)) {
-    return preparePayload(host, item, purpose);
+    return preparePayloadWithinDeadline(host, item, purpose);
   }
   const key = JSON.stringify([
     item.id,
@@ -221,7 +249,9 @@ export async function prepareOutboxPayload(
   const isCurrent = captureOutboxPayloadOwner(host, scope);
   let pending = pendingPayloads.get(key);
   if (!pending) {
-    pending = preparePayload(host, item, purpose).finally(() => pendingPayloads.delete(key));
+    pending = preparePayloadWithinDeadline(host, item, purpose).finally(() =>
+      pendingPayloads.delete(key),
+    );
     pendingPayloads.set(key, pending);
   }
   const result = await pending;

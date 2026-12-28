@@ -33,6 +33,15 @@ export function transactionComplete(transaction: IDBTransaction): Promise<void> 
   });
 }
 
+export function retireControlUiDatabase(): void {
+  const retired = databasePromise;
+  databasePromise = null;
+  void retired?.then(
+    (database) => database.close(),
+    () => undefined,
+  );
+}
+
 export function openControlUiDatabase(): Promise<IDBDatabase> {
   if (databasePromise) {
     return databasePromise;

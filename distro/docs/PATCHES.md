@@ -67,6 +67,7 @@ The tables below are generated from the patch files and from `retired` in `nucle
 | 2026-12-27    | #234273               | `fix/subagent-yield-webchat-final`            | keep a subagent waiting on its background command when it fetched a file earlier            |
 | 2026-12-28    | fork #335             | `feat/automation-failure-threshold`           | notify me about a failing automation only after N failed runs in a row                      |
 | 2026-12-28    | ours, fork issue #339 | `fix/automation-output-untrusted`             | show automation output to the agent as untrusted data, not its own words                    |
+| 2026-12-28    | fork #337             | `fix/composer-send-stall`                     | fail a send with attachments visibly when browser storage stops answering                   |
 
 ## Retired when the pin moved to v2026.12.12
 
