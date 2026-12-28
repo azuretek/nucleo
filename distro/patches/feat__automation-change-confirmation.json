@@ -1,0 +1,13 @@
+{
+  "branch": "feat/automation-change-confirmation",
+  "carriedSince": "2026-12-28",
+  "pr": null,
+  "issue": 348,
+  "runner": "repo",
+  "subject": "ask before the agent saves an automation on a turn you did not start",
+  "featureOrFix": "on a turn the person did not start (a trigger other than user, or input relayed from another session or a host handoff), the assembled automations tool saves an add or an update only after the turn's own ask_user question shows the exact definition it would save, in a fence the definition cannot close and without the call's transport options, and the person answers Save it; Don't save, no answer, or a turn with no way to ask saves nothing and returns saved false with the outcome declined, no-answer or needs-person; the person's own turn, reads, runs and removals are unchanged, and every list the turn exports carries the same wrapped tool so descendants inherit the gate",
+  "tests": [
+    "src/agents/agent-tools.automation-confirmation.test.ts",
+    "src/agents/agent-tools.automation-confirmation.assembly.test.ts"
+  ]
+}
