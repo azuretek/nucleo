@@ -38,7 +38,12 @@ export const COMMAND_OUTPUT_HEADINGS: ReadonlySet<string> = new Set([
   "action-required output preserved:",
 ]);
 
-export function automationResultText(evt: CronEvent): string | undefined {
+export type AutomationRunOutcome = Pick<
+  CronEvent,
+  "action" | "status" | "deliverySuppressionReason" | "result" | "summary"
+>;
+
+export function automationResultText(evt: AutomationRunOutcome): string | undefined {
   if (
     evt.action !== "finished" ||
     evt.status !== "ok" ||

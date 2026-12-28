@@ -11,6 +11,7 @@ import type {
 } from "../../api/types.ts";
 import { ErrorDetails } from "../../components/config-error.tsx";
 import { toSanitizedMarkdownHtml } from "../../components/markdown.ts";
+import { RunConversationAction } from "../../components/run-conversation-action.tsx";
 import { iconButtonClass } from "../../components/solid/icon-button.tsx";
 import { Icon } from "../../components/solid/icon.tsx";
 import { InlineAlert } from "../../components/solid/inline-alert.tsx";
@@ -627,6 +628,7 @@ function Run(props: {
   formatTimestamp: ReturnType<typeof createCompactMsFormatter>;
   highlightedRunId?: string | null;
   showJobName?: boolean;
+  canOpenConversation?: boolean;
   onRunMount?: (
     ...args: Parameters<NonNullable<CronProps["onRunMount"]>>
   ) => (() => void) | undefined;
@@ -789,7 +791,25 @@ function Run(props: {
             )}
           </div>
         </Show>
+        <Show when={props.canOpenConversation !== false}>
+          <RunConversationAction entry={props.entry} class="cron-run-entry__actions" />
+        </Show>
       </div>
+    </div>
+  );
+}
+
+/** One recorded run on its own and open, as the page shows a removed automation's run. */
+export function RecordedRun(props: { entry: CronRunLogEntry }) {
+  const formatTimestamp = createMemo(() => createCompactMsFormatter(undefined, t("common.na")));
+  return (
+    <div class="cron-runs__list">
+      <Run
+        entry={props.entry}
+        formatTimestamp={formatTimestamp()}
+        highlightedRunId={props.entry.runId ?? null}
+        canOpenConversation={false}
+      />
     </div>
   );
 }

@@ -104,6 +104,12 @@ and `--no-result-conversation` on `automations edit` to turn it off.
 `automations get` and `automations list --json` return it as
 `resultConversation`.
 
+Use `automations runs open-conversation <job-id> <run-id>` to open one
+finished run, its result or its failure, as a conversation. It prints the
+conversation's `agentId` and `sessionKey` as JSON, with `created: true` when
+it made a new one. A removed automation's run opens only a conversation it
+already has.
+
 ## Schedule types
 
 For positional interval schedules, use `every <duration>`, such as `"every 10m"`.

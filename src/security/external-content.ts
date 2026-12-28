@@ -25,6 +25,7 @@ type ExternalContentSource =
   | "channel_metadata"
   | "web_search"
   | "web_fetch"
+  | "automation"
   | "unknown";
 
 const EXTERNAL_SOURCE_LABELS: Record<ExternalContentSource, string> = {
@@ -35,6 +36,7 @@ const EXTERNAL_SOURCE_LABELS: Record<ExternalContentSource, string> = {
   channel_metadata: "Channel metadata",
   web_search: "Web Search",
   web_fetch: "Web Fetch",
+  automation: "Automation run",
   unknown: "External",
 };
 
@@ -324,6 +326,8 @@ type WrapExternalContentOptions = {
   taskName?: string;
   /** Whether to include detailed security warning */
   includeWarning?: boolean;
+  /** A boundary id derived from stored facts, for content replayed byte for byte each turn. */
+  markerId?: string;
 };
 
 /** Wrap untrusted content before including it in model context. */
@@ -348,7 +352,7 @@ export function wrapExternalContent(content: string, options: WrapExternalConten
 
   const metadata = metadataLines.join("\n");
   const warningBlock = includeWarning ? `${EXTERNAL_CONTENT_WARNING}\n\n` : "";
-  const markerId = randomBytes(8).toString("hex");
+  const markerId = options.markerId ?? randomBytes(8).toString("hex");
 
   return [
     warningBlock,
