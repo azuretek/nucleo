@@ -1,7 +1,8 @@
 {
   "branch": "fix/composer-send-stall",
   "carriedSince": "2026-12-28",
-  "pr": null,
+  "pr": 337,
+  "prRepo": "fork",
   "issue": 336,
   "runner": "repo",
   "subject": "fail a send with attachments visibly when browser storage stops answering",
