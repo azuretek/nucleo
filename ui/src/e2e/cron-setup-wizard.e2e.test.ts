@@ -194,10 +194,14 @@ suite.define(() => {
       await page.locator("#cron-setup-instruction").fill("Check the example status page");
       await page.locator('[data-test-id="cron-setup-agent"]').click();
       await expect.poll(() => new URL(page.url()).pathname).toMatch(/new/u);
+      // The guide's own field leaves with the page; only then is the first field the composer.
+      await page.locator("#cron-setup-instruction").waitFor({ state: "detached" });
       const composer = page.locator("textarea").first();
-      await expect.poll(() => composer.inputValue()).toContain("Check the example status page");
+      await expect
+        .poll(() => composer.inputValue())
+        .toContain("do not create or change any automation with the automations tool");
       const prompt = await composer.inputValue();
-      expect(prompt).toContain("do not create or change any automation with the automations tool");
+      expect(prompt).toContain("Check the example status page");
       const link = /(\S+\?setup&pattern=watch&\S+)/u.exec(prompt)?.[1];
       expect(link).toBeDefined();
       expect(new URL(link!).searchParams.get("instruction")).toBe("Check the example status page");
