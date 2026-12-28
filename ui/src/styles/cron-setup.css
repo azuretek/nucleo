@@ -290,7 +290,7 @@
   flex: 1;
 }
 
-@media (min-width: 720px) {
+@media (min-width: 769px) {
   .cron-setup__patterns {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
