@@ -182,6 +182,38 @@ function stripBlocks(text: string): { visible: string; bodies: string[]; unclose
   };
 }
 
+/** The result text a person reads: every items block removed. Stored run text keeps the block. */
+export function stripAutomationResultItems(text: string): string {
+  return parseAutomationResultItems(text).text;
+}
+
+function visibleText(text: string | undefined): string | undefined {
+  const visible = text === undefined ? undefined : stripAutomationResultItems(text);
+  return visible === text ? text : visible || undefined;
+}
+
+function withSummary<T extends { summary?: string }>(value: T, summary: string | undefined): T {
+  const { summary: _raw, ...rest } = value;
+  return (summary === undefined ? rest : { ...rest, summary }) as T;
+}
+
+/** A run's record as it is shown or delivered: its result text, and the diagnostics' copy of
+    it, without items blocks. */
+export function withoutAutomationResultItems<
+  T extends { summary?: string; diagnostics?: { summary?: string } },
+>(entry: T): T {
+  const summary = visibleText(entry.summary);
+  const diagnostics = entry.diagnostics;
+  const diagnosticsSummary = visibleText(diagnostics?.summary);
+  if (summary === entry.summary && diagnosticsSummary === diagnostics?.summary) {
+    return entry;
+  }
+  const visible = withSummary(entry, summary);
+  return diagnostics
+    ? { ...visible, diagnostics: withSummary(diagnostics, diagnosticsSummary) }
+    : visible;
+}
+
 export function parseAutomationResultItems(text: string): AutomationResultItemsParse {
   if (!text.includes(AUTOMATION_RESULT_ITEMS_FENCE)) {
     return { text, items: [], dropped: 0 };

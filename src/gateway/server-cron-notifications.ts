@@ -10,6 +10,7 @@ import type { CliDeps } from "../cli/deps.types.js";
 import { resolveControlUiAutomationRunUrl } from "../config/control-ui-link-base.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { resolveCronJobEffectiveAgentId } from "../cron/agent-id.js";
+import { withoutAutomationResultItems } from "../cron/automation-result-items.js";
 import { redactCronCommandSummaryForExternalDelivery } from "../cron/command-output-summary.js";
 import { commitCronConversationResult } from "../cron/conversation-result.js";
 import { resolveCronDeliveryPlan, sendCronAnnouncePayloadStrict } from "../cron/delivery.js";
@@ -254,7 +255,8 @@ function appendCronFailureAlertDetails(
 
 function buildCronFinishedWebhookPayload(evt: CronEvent) {
   if (evt.status !== "error") {
-    return evt;
+    // summary is the human text; the machine fields go out unchanged.
+    return withoutAutomationResultItems(evt);
   }
   const { summary: _summary, diagnostics: _diagnostics, ...payload } = evt;
   if (evt.job) {

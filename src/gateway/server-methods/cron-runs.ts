@@ -1,4 +1,5 @@
 import { validateCronRunsParams } from "../../../packages/gateway-protocol/src/index.js";
+import { withoutAutomationResultItems } from "../../cron/automation-result-items.js";
 import { resolveCronJobConfigRevision } from "../../cron/config-revision.js";
 import {
   cronRunRecordToScriptEvidence,
@@ -187,7 +188,7 @@ export const cronRunsHandler: GatewayRequestHandler = async (options) => {
         query: undefined,
         runId: undefined,
       },
-    ).entries;
+    ).entries.map(withoutAutomationResultItems);
     // The comparison reads the job's newest runs whatever the page filters show.
     const job = scope === "all" ? undefined : context.cron.getJob(jobId!);
     let scriptOffer: CronScriptOffer | undefined;

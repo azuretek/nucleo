@@ -3,6 +3,7 @@ import { normalizeOptionalString } from "@openclaw/normalization-core/string-coe
 import { copyReplyPayloadMetadata, type ReplyPayload } from "../../auto-reply/reply-payload.js";
 import type { NormalizeReplyOutcome } from "../../auto-reply/reply/normalize-reply.js";
 import { hasReplyPayloadContent } from "../../interactive/payload.js";
+import { stripAutomationResultItems } from "../automation-result-items.js";
 
 type CronChannelTransform = {
   apply: (payload: ReplyPayload) => ReplyPayload | null;
@@ -22,13 +23,20 @@ export function normalizeDirectCronDeliveryPayloads(params: {
   synthesizedText?: string;
   channelTransform?: CronChannelTransform;
 }): NormalizeReplyOutcome<ReplyPayload[]> {
+  // A chat gets the result as a person reads it; the run's record keeps any items block.
+  const visible = (text: string | undefined) =>
+    normalizeOptionalString(text === undefined ? undefined : stripAutomationResultItems(text));
   const fallbackText =
-    normalizeOptionalString(params.outputText) ??
-    normalizeOptionalString(params.summary) ??
-    normalizeOptionalString(params.synthesizedText);
-  const candidates = params.deliveryPayloads.filter((payload) =>
-    hasReplyPayloadContent(payload, { trimText: true }),
-  );
+    visible(params.outputText) ?? visible(params.summary) ?? visible(params.synthesizedText);
+  const candidates = params.deliveryPayloads
+    .map((payload) => {
+      const text =
+        typeof payload.text === "string" ? stripAutomationResultItems(payload.text) : payload.text;
+      return text === payload.text
+        ? payload
+        : copyReplyPayloadMetadata(payload, { ...payload, text });
+    })
+    .filter((payload) => hasReplyPayloadContent(payload, { trimText: true }));
   if (candidates.length === 0 && fallbackText) {
     candidates.push({ text: fallbackText });
   }

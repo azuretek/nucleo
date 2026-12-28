@@ -84,9 +84,16 @@ A list marker such as `-`, `1.`, `- [ ]` or `>` stays in front of the link, so a
 - Whenever something is dropped, the Gateway log has one warning for the run, `cron: result items were dropped`, with the job id and how many items were kept and dropped. It never logs item text.
 - The result itself is never lost: the conversation opens with the rest of the text either way.
 
-### Where the block stays
+### Where the block shows
 
-The block is removed from the result conversation and from the result notification. The run history on the Automations page keeps the run's raw output, block included, since it is the record of what the run printed. A run that also delivers its result to a chat or webhook delivers the text as the run produced it, so automations with item links usually keep delivery off (`--no-deliver`) and let the result conversation and its notification carry the result.
+Nowhere a person reads the result. The block is removed from:
+
+- the result conversation and the result notification;
+- the run history and an opened run on the Automations page, Activity, `openclaw cron runs` and the `cron.runs` method;
+- a chat the result is delivered to (`announce`);
+- the `summary` of a webhook delivery. That is the payload's human text; its other fields, such as `jobId`, `action`, `status`, `runAtMs`, `durationMs` and the delivery fields, are unchanged.
+
+The Gateway still stores the run's raw text, block included, since that is the record it reads the items from, so searching run history matches the stored text. A message an agent sends itself with the `message` tool goes out as the agent wrote it. Delivery works as for any other automation, so an automation with item links can also deliver its result.
 
 ## Examples
 
@@ -97,7 +104,7 @@ Item links need `resultConversation`. Turn it on with `--result-conversation`, o
 A command prints the block on stdout after its result:
 
 ```bash
-openclaw cron add "Shopping list" --cron "0 9 * * 6" --no-deliver --result-conversation \
+openclaw cron add "Shopping list" --cron "0 9 * * 6" --result-conversation \
   --command 'scripts/shopping-list.sh'
 ```
 
@@ -137,7 +144,7 @@ return {
 An agent turn's result is its final reply, so ask for the block in the prompt:
 
 ```bash
-openclaw cron add "Team standup" --cron "0 9 * * 1-5" --no-deliver --result-conversation \
+openclaw cron add "Team standup" --cron "0 9 * * 1-5" --result-conversation \
   --message "Summarize yesterday's updates as a short list. End your reply with an openclaw-items fenced block that marks each blocker line, using a short title and a card with the details you used."
 ```
 
