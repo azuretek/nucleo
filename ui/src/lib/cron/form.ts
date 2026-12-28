@@ -201,7 +201,7 @@ export function validateCronForm(
       errors.deliveryTo = error;
     }
   }
-  if (form.failureAlertMode === "custom") {
+  if (form.failureAlertMode === "custom" || form.failureAlertMode === "notify") {
     const afterRaw = form.failureAlertAfter.trim();
     if (afterRaw) {
       const after = toNumber(afterRaw, 0);
@@ -300,7 +300,14 @@ export function jobToForm(job: CronJob, prev: CronFormState): CronFormState {
     deliveryCompletionDestination:
       job.delivery?.mode === "announce" ? job.delivery.completionDestination : undefined,
     deliveryFailureDestination: job.delivery?.failureDestination,
-    failureAlertMode: job.failureAlert === false ? "disabled" : failureAlert ? "custom" : "inherit",
+    failureAlertMode:
+      job.failureAlert === false
+        ? "disabled"
+        : failureAlert?.notificationsOnly
+          ? "notify"
+          : failureAlert
+            ? "custom"
+            : "inherit",
     failureAlertAfter: typeof failureAlert?.after === "number" ? String(failureAlert.after) : "",
     failureAlertCooldownSeconds:
       typeof failureAlert?.cooldownMs === "number"

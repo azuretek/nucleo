@@ -3628,3 +3628,29 @@ absent.
   `push.web.preferences.set`.
 
 There is no SQL migration, table, column, index, or schema-version change.
+
+## Automation failure notifications only
+
+An automation's failure-alert policy may carry `notificationsOnly: true` inside
+the existing `cron_jobs.job_json` `failureAlert` object, beside `after` and
+`cooldownMs`. Only `true` is stored; off is absent. The job's runtime state,
+saved with the job, may carry `lastFailureAlertRunAtMs`: the start of the run
+whose failure began the current failure-alert cycle.
+
+- **Writer:** `cron.add`, `cron.update` and the automations tool write
+  `notificationsOnly` through the cron service; the Gateway protocol schema
+  accepts a boolean (and `null` on update). Run finalization writes
+  `lastFailureAlertRunAtMs` when a failure-alert cycle begins and removes it
+  when a run succeeds.
+- **Reader:** run finalization, which raises no chat, webhook or repair notice
+  for a notifications-only policy, and the Gateway's cron event handler, which
+  raises a `scheduled-task-failed` notification only for the run that began the
+  cycle when the job has a `failureAlert` policy. `lastFailureAlertRunAtMs` is
+  never projected to clients.
+- **Upgrade:** nothing is rewritten. A job without `failureAlert` notifies on
+  every failed run as before; a job with `failureAlert: false` no longer raises
+  the notification.
+- **Downgrade:** an older Gateway keeps both values in storage but never reads
+  them, and refuses `notificationsOnly` in `cron.add` and `cron.update`.
+
+There is no SQL migration, table, column, index, or schema-version change.

@@ -573,6 +573,7 @@ export function buildGatewayCronService(params: {
         params.broadcast("cron", payload, {
           dropIfSlow: true,
           ...(automationResult ? { notificationAutomationResult: automationResult } : {}),
+          ...(eventContext?.failureNotificationHeld ? { notificationFailureHeld: true } : {}),
           ...(scopedSessionKey
             ? {
                 sessionKeys: [scopedSessionKey],

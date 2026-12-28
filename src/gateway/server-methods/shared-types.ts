@@ -745,6 +745,8 @@ export type GatewayBroadcastOpts = {
   notificationRun?: NotificationRunFacts;
   /** Gateway-internal facts about an automation result a cron terminal reports; never sent. */
   notificationAutomationResult?: NotificationAutomationResultFacts;
+  /** Gateway-internal: the automation's failure-alert policy holds this failed run's notice. */
+  notificationFailureHeld?: true;
   /** Private live-text ownership; omitting coalesce flushes this group's progress. */
   liveText?: {
     group: AbortSignal;

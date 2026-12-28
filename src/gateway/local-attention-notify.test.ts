@@ -7,6 +7,7 @@ import {
 import { resolveAssistantIdentity } from "./assistant-identity.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
 import { createLocalAttentionDestination } from "./local-attention-notify.js";
+import { createNotificationDelivery } from "./notification-delivery.js";
 import { resolveEventNotificationIntent, type NotificationIntent } from "./notification-intent.js";
 import type { GatewayClient } from "./server-methods/client-types.js";
 
@@ -208,6 +209,25 @@ const automationResult = () =>
     ),
   );
 
+const FAILED_RUN = {
+  action: "finished",
+  status: "error",
+  jobId: "watcher",
+  runId: "run-3",
+  job: { name: "Hourly watcher" },
+};
+
+/** The failed runs the shared fan-out hands on, the held one first and then a reported one. */
+function failedRunIntents(): NotificationIntent[] {
+  const intents: NotificationIntent[] = [];
+  const fanOut = createNotificationDelivery([
+    { deliver: (intent) => intents.push(visible(intent)) },
+  ]);
+  fanOut.handleEvent("cron", FAILED_RUN, { notificationFailureHeld: true });
+  fanOut.handleEvent("cron", FAILED_RUN);
+  return intents;
+}
+
 function approvalRecord(): ExecApprovalRecord<unknown> {
   return {
     id: "appr-1",
@@ -398,6 +418,24 @@ describe("local attention notifications", () => {
         tag: "openclaw-automation-result-brief",
         path: "automations?job=brief&run=run-9",
         thread: "automation-result",
+      }),
+    );
+  });
+
+  it("raises no failure notice for a failed run its automation's alert policy holds", async () => {
+    accountDefaults("profile-ana", { categories: { scheduledTaskFailed: true } });
+    const { send, destination } = setup([
+      client({ connId: "desk", deviceId: "device-desk", profileId: "profile-ana" }),
+    ]);
+    const intents = failedRunIntents();
+    expect(intents).toHaveLength(1);
+    await deliver(destination, intents[0]!);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith(
+      ["desk"],
+      expect.objectContaining({
+        category: "scheduled-task-failed",
+        tag: "openclaw-cron-failed-watcher",
       }),
     );
   });

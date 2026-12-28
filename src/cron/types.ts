@@ -393,6 +393,8 @@ export type CronJobState = Omit<
     signature?: string;
     scope: "run" | "trigger";
   };
+  /** Start of the run whose failure began the current notice cycle; never projected. */
+  lastFailureAlertRunAtMs?: number;
   /** Fences notification settlement when multiple cycles share a timestamp. */
   lastFailureNotificationId?: string;
   /** Number of consecutive schedule computation errors. Auto-disables job after threshold. */

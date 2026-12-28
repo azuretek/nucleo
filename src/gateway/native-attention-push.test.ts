@@ -24,6 +24,7 @@ import { ATTENTION_PRESENCE_FRESH_MS, type AttentionPresenceReport } from "./att
 import { withdrawViewedThread } from "./attention-withdraw.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
 import { createNativeAttentionPushDestination } from "./native-attention-push.js";
+import { createNotificationDelivery } from "./notification-delivery.js";
 import { resolveEventNotificationIntent, type NotificationIntent } from "./notification-intent.js";
 import type { GatewayClient } from "./server-methods/client-types.js";
 
@@ -295,6 +296,25 @@ const automationResult = () =>
       },
     ),
   );
+
+const FAILED_RUN = {
+  action: "finished",
+  status: "error",
+  jobId: "watcher",
+  runId: "run-3",
+  job: { name: "Hourly watcher" },
+};
+
+/** The failed runs the shared fan-out hands on, the held one first and then a reported one. */
+function failedRunIntents(): NotificationIntent[] {
+  const intents: NotificationIntent[] = [];
+  const fanOut = createNotificationDelivery([
+    { deliver: (intent) => intents.push(visible(intent)) },
+  ]);
+  fanOut.handleEvent("cron", FAILED_RUN, { notificationFailureHeld: true });
+  fanOut.handleEvent("cron", FAILED_RUN);
+  return intents;
+}
 
 function approvalRecord(): ExecApprovalRecord<unknown> {
   return {
@@ -668,6 +688,21 @@ describe("native attention push", () => {
       tag: "openclaw-automation-result-brief",
       path: "automations?job=brief&run=run-9",
       thread: "automation-result",
+    });
+  });
+
+  it("seals no failure notice for a failed run its automation's alert policy holds", async () => {
+    accountDefaults("profile-ana", { categories: { scheduledTaskFailed: true } });
+    await upsertNativePushRegistration(registration("phone", 1), stateDir);
+    pair("phone");
+    const { calls, destination } = setup();
+    const intents = failedRunIntents();
+    expect(intents).toHaveLength(1);
+    await deliver(destination, intents[0]!);
+    expect(calls).toHaveLength(1);
+    expect(open(String(calls[0]?.body.sealed), deviceKey(1))).toMatchObject({
+      category: "scheduled-task-failed",
+      tag: "openclaw-cron-failed-watcher",
     });
   });
 

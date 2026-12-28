@@ -1,5 +1,4 @@
 import {
-  normalizeOptionalLowercaseString,
   normalizeOptionalString,
   readNonBlankString,
 } from "@openclaw/normalization-core/string-coerce";
@@ -11,13 +10,13 @@ import { defaultRuntime } from "../../runtime.js";
 import { getAsyncWorkSignal } from "../../shared/async-work-scope.js";
 import type { GatewayRpcOpts } from "../gateway-rpc.js";
 import { addGatewayClientOptions, callGatewayFromCli } from "../gateway-rpc.js";
-import { parseDurationMs } from "../parse-duration.js";
 import { CronCliError } from "./cron-cli-error.js";
 import { parseCronCommandArgv } from "./input-options.js";
 import { isUnknownCronGetMethodError, listCronJobsFromGateway } from "./list-jobs.js";
 import { createCronOutputCommand } from "./output-mode.js";
 import {
   parseCronDeliveryPolicyOptions,
+  parseCronFailureAlertOptions,
   parseCronLabelOptions,
   registerCronMutationOptions,
   resolveCronExecutionPolicyOptions,
@@ -36,7 +35,6 @@ import {
   parseCronNoOutputTimeoutOption,
   parseCronStringList,
   parseCronThinkingOption,
-  getCronChannelOptions,
   handleCronCliError,
   parseCronIntegerOption,
   parseCronStringOption,
@@ -123,23 +121,6 @@ export function registerCronEditCommand(cron: Command) {
       .option("--clear-delivery-target", "Remove dynamic owner targeting", false)
       .option("--clear-direct-policy", "Remove the per-job direct-message policy", false)
       .option("--no-best-effort-deliver", "Fail job when delivery fails")
-      .option("--failure-alert", "Enable failure alerts for this job")
-      .option("--no-failure-alert", "Disable failure alerts for this job")
-      .option("--failure-alert-after <n>", "Alert after N consecutive job errors")
-      .option(
-        "--failure-alert-channel <channel>",
-        `Failure alert channel (${getCronChannelOptions()})`,
-      )
-      .option("--failure-alert-to <dest>", "Failure alert destination")
-      .option("--failure-alert-thread-id <id>", "Thread ID for failure alerts")
-      .option("--failure-alert-cooldown <duration>", "Minimum time between alerts (e.g. 1h, 30m)")
-      .option("--failure-alert-include-skipped", "Count consecutive skipped runs toward alerts")
-      .option("--failure-alert-exclude-skipped", "Exclude skips except local-provider outages")
-      .option("--failure-alert-mode <mode>", "Failure alert delivery mode (announce or webhook)")
-      .option(
-        "--failure-alert-account-id <id>",
-        "Account ID for failure alert channel (multi-account setups)",
-      )
       .action(async (idArg, opts: CronEditOptions) => {
         try {
           const id = requireCronJobId(idArg);
@@ -643,78 +624,8 @@ export function registerCronEditCommand(cron: Command) {
             patch.delivery = delivery;
           }
 
-          const hasFailureAlertIncludeSkipped =
-            typeof opts.failureAlertIncludeSkipped === "boolean";
-          const hasFailureAlertExcludeSkipped =
-            typeof opts.failureAlertExcludeSkipped === "boolean";
-          if (hasFailureAlertIncludeSkipped && hasFailureAlertExcludeSkipped) {
-            throw new CronCliError(
-              "Use either --failure-alert-include-skipped or --failure-alert-exclude-skipped.",
-            );
-          }
-          const hasFailureAlertFields =
-            [
-              "failureAlertAfter",
-              "failureAlertChannel",
-              "failureAlertTo",
-              "failureAlertThreadId",
-              "failureAlertCooldown",
-              "failureAlertMode",
-              "failureAlertAccountId",
-            ].some((key) => typeof opts[key] === "string") ||
-            hasFailureAlertIncludeSkipped ||
-            hasFailureAlertExcludeSkipped;
-          const failureAlertFlag =
-            typeof opts.failureAlert === "boolean" ? opts.failureAlert : undefined;
-          if (failureAlertFlag === false && hasFailureAlertFields) {
-            throw new CronCliError(
-              "Use --no-failure-alert alone (without failure-alert-* options).",
-            );
-          }
-          if (failureAlertFlag === false) {
-            patch.failureAlert = false;
-          } else if (failureAlertFlag === true || hasFailureAlertFields) {
-            const failureAlert: Record<string, unknown> = {};
-            if (typeof opts.failureAlertAfter === "string") {
-              failureAlert.after = parseCronIntegerOption(
-                opts.failureAlertAfter,
-                "--failure-alert-after",
-              );
-            }
-            if (typeof opts.failureAlertChannel === "string") {
-              failureAlert.channel =
-                normalizeOptionalLowercaseString(opts.failureAlertChannel) ?? null;
-            }
-            if (typeof opts.failureAlertThreadId === "string") {
-              failureAlert.threadId = normalizeOptionalString(opts.failureAlertThreadId) ?? null;
-            }
-            if (typeof opts.failureAlertTo === "string") {
-              failureAlert.to = normalizeOptionalString(opts.failureAlertTo) ?? null;
-            }
-            if (typeof opts.failureAlertCooldown === "string") {
-              let cooldownMs: number;
-              try {
-                cooldownMs = parseDurationMs(opts.failureAlertCooldown);
-              } catch {
-                throw new CronCliError("Invalid --failure-alert-cooldown.");
-              }
-              failureAlert.cooldownMs = cooldownMs;
-            }
-            if (hasFailureAlertIncludeSkipped || hasFailureAlertExcludeSkipped) {
-              failureAlert.includeSkipped = hasFailureAlertIncludeSkipped;
-            }
-            if (typeof opts.failureAlertMode === "string") {
-              const mode = normalizeOptionalLowercaseString(opts.failureAlertMode);
-              if (mode !== "announce" && mode !== "webhook") {
-                throw new CronCliError(
-                  "Invalid --failure-alert-mode (must be 'announce' or 'webhook').",
-                );
-              }
-              failureAlert.mode = mode;
-            }
-            if (typeof opts.failureAlertAccountId === "string") {
-              failureAlert.accountId = normalizeOptionalString(opts.failureAlertAccountId) ?? null;
-            }
+          const failureAlert = parseCronFailureAlertOptions(opts);
+          if (failureAlert !== undefined) {
             patch.failureAlert = failureAlert;
           }
 

@@ -1,0 +1,20 @@
+{
+  "branch": "feat/automation-failure-threshold",
+  "carriedSince": "2026-12-28",
+  "pr": null,
+  "runner": "repo",
+  "subject": "notify me about a failing automation only after N failed runs in a row",
+  "featureOrFix": "an automation's Scheduled task failed notification on Web Push, native push, local attention notices and chat apps follows the job's own failureAlert policy, reusing the chat failure alert's consecutive-error threshold, skipped-run reset, cooldown, daily same-failure reminder, quick-retry hold and success reset: a job without failureAlert still notifies on every failed run, failureAlert false notifies on none, and a failureAlert object notifies only on the run whose finalization began a failure-alert cycle; failureAlert.notificationsOnly, set through cron.add, cron.update, the automations tool, openclaw automations add and edit --failure-alert-notifications-only and the editor's Notifications only choice, raises that notification alone with no chat, webhook, delivery-failure alert or owner repair, and the editor's Notify me after this many failed runs in a row and cooldown fields apply to every failure destination for every kind of automation",
+  "tests": [
+    "src/cron/service.failure-alert-attention.test.ts",
+    "src/gateway/server-cron.failure-threshold.test.ts",
+    "src/gateway/server-methods/cron.failure-alert-notifications-only.test.ts",
+    "src/cli/cron-cli/failure-alert-threshold.test.ts",
+    "src/gateway/event-web-push.test.ts",
+    "src/gateway/native-attention-push.test.ts",
+    "src/gateway/local-attention-notify.test.ts",
+    "src/gateway/channel-notification-destination.test.ts",
+    "ui/src/lib/cron/editor-failure-threshold.node.test.ts",
+    "ui/src/e2e/cron-failure-threshold.e2e.test.ts"
+  ]
+}

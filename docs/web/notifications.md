@@ -68,7 +68,7 @@ Selecting an attention notification opens its question, conversation, or automat
 
 Either way, the Gateway rechecks that you can still see the session before it sends. Mentions and approvals that ask you personally always reach you, whatever **Sessions** is set to. Account security and **Scheduled task failures** aren't about one session, so **Sessions** doesn't apply to them. **Sessions** is an account default shared by browsers and chat apps; an installed app or a linked chat account can override it.
 
-Automation runs never send **Agent finished**, in browsers or chat apps. That covers runs in an automation's own session and runs an automation starts in an existing conversation. When you send a message into that run, its reply counts as an ordinary reply and notifies normally. A failed automation still alerts through **Scheduled task failures**.
+Automation runs never send **Agent finished**, in browsers or chat apps. That covers runs in an automation's own session and runs an automation starts in an existing conversation. When you send a message into that run, its reply counts as an ordinary reply and notifies normally. A failed automation still alerts through **Scheduled task failures**, subject to the automation's own [failure-alert threshold and cooldown](/automation/cron-jobs/delivery#failure-notifications-on-your-devices): an automation with failure alerts off sends none, and one set to notify after two failed runs in a row stays quiet on a single failure.
 
 ### Automation results
 

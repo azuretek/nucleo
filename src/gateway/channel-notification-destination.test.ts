@@ -6,6 +6,7 @@ import { resolveAssistantIdentity } from "./assistant-identity.js";
 import { createChannelNotificationDestination } from "./channel-notification-destination.js";
 import { readChannelNotificationUnreachableReason } from "./channel-notification-reachability.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.js";
+import { createNotificationDelivery } from "./notification-delivery.js";
 import {
   openclawIdAttentionIntent,
   resolveEventNotificationIntent,
@@ -817,6 +818,29 @@ describe("channel notification destination", () => {
       "An agent completed its response.",
     );
     expect(mocks.send.mock.calls[0]![0].payloads[0].text).not.toContain("research:");
+  });
+
+  it("sends a chat app no failure notice for a failed run its automation's alert policy holds", async () => {
+    const failed = {
+      action: "finished",
+      status: "error",
+      jobId: "watcher",
+      runId: "run-3",
+      job: { name: "Hourly watcher" },
+    };
+    const intents: NotificationIntent[] = [];
+    const fanOut = createNotificationDelivery([
+      { deliver: (intent) => intents.push({ ...intent, canReceive: () => true }) },
+    ]);
+    fanOut.handleEvent("cron", failed, { notificationFailureHeld: true });
+    fanOut.handleEvent("cron", failed);
+    expect(intents).toHaveLength(1);
+    link("alice", SLACK);
+    enable("alice", [[SLACK, { enabled: true, categories: { scheduledTaskFailed: true } }]]);
+    await deliver(intents[0]!);
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+    expect(mocks.send.mock.calls[0]![0]).toMatchObject({ channel: "slack" });
+    expect(mocks.send.mock.calls[0]![0].payloads[0].text).toContain("Scheduled task failed");
   });
 
   describe("OpenClaw ID owner alerts", () => {

@@ -15,6 +15,7 @@ import { listCronJobsFromGateway } from "./list-jobs.js";
 import { createCronOutputCommand } from "./output-mode.js";
 import {
   parseCronDeliveryPolicyOptions,
+  parseCronFailureAlertOptions,
   parseCronLabelOptions,
   registerCronMutationOptions,
   resolveCronExecutionPolicyOptions,
@@ -369,6 +370,7 @@ export function registerCronAddCommand(cron: Command) {
               );
             }
 
+            const failureAlert = parseCronFailureAlertOptions(opts);
             const params = {
               name,
               declarationKey,
@@ -377,6 +379,7 @@ export function registerCronAddCommand(cron: Command) {
               ...(labels ? { labels } : {}),
               ...(opts.notify === true ? { notifyOnResult: true } : {}),
               ...(opts.resultConversation === true ? { resultConversation: true } : {}),
+              ...(failureAlert !== undefined ? { failureAlert } : {}),
               ...(declarationKey && cmd.getOptionValueSource("disabled") !== "cli"
                 ? {}
                 : { enabled: !opts.disabled }),

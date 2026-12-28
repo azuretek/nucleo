@@ -1251,6 +1251,10 @@
                           ],
                           "type": "string"
                         },
+                        "notificationsOnly": {
+                          "description": "Only notify the owner's devices; no chat alert",
+                          "type": "boolean"
+                        },
                         "to": {
                           "description": "Alert target",
                           "type": "string"
