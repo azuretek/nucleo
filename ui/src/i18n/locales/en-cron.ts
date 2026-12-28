@@ -357,10 +357,13 @@ const enCron = {
       failureAlertSend: "Alerts",
       failureAlertInherit: "Default",
       failureAlertDisabled: "Off",
+      failureAlertNotify: "Notifications only",
       failureAlertCustom: "Custom",
-      failureAlertsHelp: "Get a message when this automation fails.",
-      failureAlertAfter: "Alert after (failures)",
-      failureAlertAfterHelp: "How many failures in a row before an alert is sent.",
+      failureAlertsHelp:
+        "Get told when this automation fails. Notifications only uses your notification settings, with no chat message.",
+      failureAlertAfter: "Notify me after this many failed runs in a row",
+      failureAlertAfterHelp:
+        "Applies to every failure alert: notifications on your devices and chat apps, and any chat alert.",
       failureAlertCooldown: "Time between alerts (seconds)",
       failureAlertCooldownHelp: "The shortest wait before another alert is sent.",
       failureAlertChannel: "Channel",

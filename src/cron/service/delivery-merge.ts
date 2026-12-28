@@ -246,6 +246,9 @@ export function mergeCronFailureAlert(
     next.includeSkipped =
       typeof patch.includeSkipped === "boolean" ? patch.includeSkipped : undefined;
   }
+  if ("notificationsOnly" in patch) {
+    next.notificationsOnly = patch.notificationsOnly === true ? true : undefined;
+  }
   if ("mode" in patch) {
     const mode = normalizeOptionalString(patch.mode);
     next.mode = mode === "announce" || mode === "webhook" ? mode : undefined;

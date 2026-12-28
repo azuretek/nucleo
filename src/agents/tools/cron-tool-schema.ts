@@ -398,6 +398,9 @@ function createCronFailureAlertSchema(): TSchema {
             to: Type.Optional(Type.String({ description: "Alert target" })),
             cooldownMs: optionalNonNegativeIntegerSchema({ description: "Alert cooldown ms" }),
             includeSkipped: Type.Optional(Type.Boolean({ description: "Count skipped runs." })),
+            notificationsOnly: Type.Optional(
+              Type.Boolean({ description: "Only notify the owner's devices; no chat alert" }),
+            ),
             mode: optionalStringEnum(["announce", "webhook"] as const),
             accountId: Type.Optional(Type.String()),
           },

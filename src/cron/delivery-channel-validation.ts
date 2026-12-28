@@ -202,7 +202,7 @@ export async function assertValidCronFailureAlert(params: {
       failureAlert: params.failureAlert,
     },
   );
-  if (!failureAlert) {
+  if (!failureAlert || failureAlert.notificationsOnly) {
     return;
   }
   if (failureAlert.mode === "webhook") {

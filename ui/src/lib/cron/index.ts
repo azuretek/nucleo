@@ -181,7 +181,7 @@ function buildFailureAlert(
   if (form.failureAlertMode === "disabled") {
     return false as const;
   }
-  if (form.failureAlertMode !== "custom") {
+  if (form.failureAlertMode !== "custom" && form.failureAlertMode !== "notify") {
     return isUpdate && source !== undefined ? null : undefined;
   }
   const sourceConfig = source && typeof source === "object" ? source : undefined;
@@ -190,14 +190,31 @@ function buildFailureAlert(
   const cooldownMs = parseFailureAlertCooldownMs(form.failureAlertCooldownSeconds);
   const accountId = form.failureAlertAccountId.trim();
   const to = form.failureAlertTo.trim();
+  const threshold = {
+    after: after > 0 ? Math.floor(after) : existingConfig?.after !== undefined ? null : undefined,
+    cooldownMs: cooldownMs ?? (existingConfig?.cooldownMs !== undefined ? null : undefined),
+  };
+  const cleared = (value: unknown) => (value !== undefined ? null : undefined);
+  if (form.failureAlertMode === "notify") {
+    return {
+      ...sourceConfig,
+      ...threshold,
+      channel: cleared(existingConfig?.channel),
+      to: cleared(existingConfig?.to),
+      mode: cleared(existingConfig?.mode),
+      accountId: cleared(existingConfig?.accountId),
+      threadId: cleared(existingConfig?.threadId),
+      notificationsOnly: true,
+    };
+  }
   return {
     ...sourceConfig,
-    after: after > 0 ? Math.floor(after) : existingConfig?.after !== undefined ? null : undefined,
+    ...threshold,
+    notificationsOnly: cleared(existingConfig?.notificationsOnly),
     channel: normalizePersistedDeliveryChannel(form.failureAlertChannel, {
       preserveLast: Boolean(sourceConfig?.channel),
     }),
     to: to || (existingConfig?.to ? null : undefined),
-    cooldownMs: cooldownMs ?? (existingConfig?.cooldownMs !== undefined ? null : undefined),
     mode: form.failureAlertDeliveryMode || (existingConfig?.mode !== undefined ? null : undefined),
     accountId: accountId || (existingConfig?.accountId ? null : undefined),
     threadId:

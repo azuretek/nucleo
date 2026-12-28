@@ -382,6 +382,22 @@ describe("event Web Push classification", () => {
     expect(mocks.send.mock.calls[0]?.[0].payload.tag).toBe("openclaw-cron-failed-loud");
   });
 
+  it("pushes no failure for a failed run its automation's alert policy holds", async () => {
+    setRecipients(makeSubscription("browser-device"));
+    const delivery = createDelivery();
+    const failed = {
+      action: "finished",
+      status: "error",
+      jobId: "watcher",
+      runId: "run-3",
+      job: { name: "Hourly watcher" },
+    };
+    delivery.handleEvent("cron", failed, { notificationFailureHeld: true });
+    delivery.handleEvent("cron", { ...failed, jobId: "reported" });
+    await vi.waitFor(() => expect(mocks.send).toHaveBeenCalledOnce());
+    expect(mocks.send.mock.calls[0]?.[0].payload.tag).toBe("openclaw-cron-failed-reported");
+  });
+
   it("includes the selected avatar only for identified agent notifications", async () => {
     const identified = makeSubscription("identified");
     const privateTarget = makeSubscription("private", PROFILE, { detailLevel: "private" });

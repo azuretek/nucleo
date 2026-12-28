@@ -68,6 +68,25 @@ export function failureNotificationDeliveryFromJobState(
   };
 }
 
+/**
+ * Whether the job's own failure-alert policy holds a failed run's Scheduled task failed
+ * notification. A job without a policy notifies on every failed run and one with alerts off on
+ * none. With a policy, a run notifies only when it began the current failure-alert cycle; a run
+ * the threshold, the cooldown or a quick-retry hold kept quiet did not.
+ */
+export function failureNotificationHeld(
+  job: Pick<CronJob, "failureAlert" | "state"> | undefined,
+  runAtMs: number | undefined,
+): boolean {
+  if (job?.failureAlert === undefined) {
+    return false;
+  }
+  if (job.failureAlert === false) {
+    return true;
+  }
+  return runAtMs === undefined || job.state.lastFailureAlertRunAtMs !== runAtMs;
+}
+
 function resolveFailureAlertChannel(channel: unknown, to?: string): CronMessageChannel | undefined {
   const normalized = normalizeOptionalLowercaseString(channel);
   if (normalized && normalized !== "last") {
@@ -153,6 +172,25 @@ export function resolveFailureAlert(
   }
   if (!jobConfig && globalConfig?.enabled === false) {
     return null;
+  }
+  const after = clampPositiveInt(
+    jobConfig?.after ?? globalConfig?.after,
+    DEFAULT_FAILURE_ALERT_AFTER,
+  );
+  const cooldownMs = clampNonNegativeInt(
+    jobConfig?.cooldownMs ?? globalConfig?.cooldownMs,
+    DEFAULT_FAILURE_ALERT_COOLDOWN_MS,
+  );
+  if (jobConfig?.notificationsOnly) {
+    return {
+      after,
+      cooldownMs,
+      channel: "last",
+      mode: "announce",
+      includeSkipped: false,
+      alternateRoute: false,
+      notificationsOnly: true,
+    };
   }
   const hasJobRoute = Boolean(
     jobConfig &&
@@ -251,11 +289,8 @@ export function resolveFailureAlert(
   const inheritsPrimaryTarget = primaryRouteMatches && !hasAlertRouteSelector;
 
   return {
-    after: clampPositiveInt(jobConfig?.after ?? globalConfig?.after, DEFAULT_FAILURE_ALERT_AFTER),
-    cooldownMs: clampNonNegativeInt(
-      jobConfig?.cooldownMs ?? globalConfig?.cooldownMs,
-      DEFAULT_FAILURE_ALERT_COOLDOWN_MS,
-    ),
+    after,
+    cooldownMs,
     channel,
     to,
     mode,
@@ -270,7 +305,7 @@ export function resolveFailureAlert(
 
 type FailureAlertIncident = NonNullable<CronJob["state"]["failureAlertIncident"]>;
 /** One notification-worthy failure: its dedupe signature and recovery scope. */
-type FailureAlertSignal = Required<FailureAlertIncident>;
+type FailureAlertSignal = Required<FailureAlertIncident> & { runAtMs: number };
 
 /** Dedupe policy of the agent-session notice for a job that has no failure-alert route. */
 const AGENT_SESSION_NOTICE: ResolvedFailureAlert = {
@@ -402,9 +437,17 @@ function startFailureNotification(job: CronJob): void {
   job.state.lastFailureNotificationDeliveryError = undefined;
 }
 
-function startFailureAlertCycle(job: CronJob, incident: FailureAlertSignal, now: number): void {
-  startFailureNotification(job);
+function startFailureAlertCycle(
+  job: CronJob,
+  incident: FailureAlertSignal,
+  now: number,
+  sendsAlert = true,
+): void {
+  if (sendsAlert) {
+    startFailureNotification(job);
+  }
   job.state.lastFailureAlertAtMs = now;
+  job.state.lastFailureAlertRunAtMs = incident.runAtMs;
   const current = job.state.failureAlertIncident;
   job.state.failureAlertIncident = {
     signature: incident.signature,
@@ -436,7 +479,7 @@ function requestFailureNotification(
     startFailureNotification(job);
     return "retry";
   }
-  startFailureAlertCycle(job, incident, now);
+  startFailureAlertCycle(job, incident, now, !alertConfig.notificationsOnly);
   return "new";
 }
 
@@ -456,6 +499,7 @@ function recordUnresolvedFailure(job: CronJob, detail?: CronFailureNotificationD
 
 function failureIncident(params: {
   status: "error" | "skipped" | "delivery";
+  runAtMs: number;
   error?: string;
   errorReason?: FailoverReason;
   failureNotificationDetail?: CronFailureNotificationDetail;
@@ -479,6 +523,7 @@ function failureIncident(params: {
       ]),
     ),
     scope,
+    runAtMs: params.runAtMs,
   };
 }
 
@@ -560,6 +605,18 @@ function maybeEmitFailureAlert(
   if (!terminal && params.consecutiveCount < alertConfig.after) {
     return;
   }
+  if (alertConfig.notificationsOnly) {
+    // The cycle alone is the notice: the run's failure notification reads it.
+    if (params.status === "error") {
+      const incident = failureIncident({ ...params, route: alertConfig });
+      if (terminal) {
+        startFailureAlertCycle(params.job, incident, state.deps.nowMs(), false);
+      } else {
+        requestFailureNotification(state, params.job, alertConfig, incident);
+      }
+    }
+    return;
+  }
   // Best-effort delivery suppresses inherited alert noise, not an independently
   // configured job alert that the operator explicitly requested.
   if (params.job.delivery?.bestEffort === true && !params.job.failureAlert) {
@@ -595,7 +652,11 @@ function maybeEmitFailureAlert(
     !isSignInFailure(params.errorReason) &&
     (terminal || params.job.state.lastFailureAlertAtMs === undefined);
   const incident = repair
-    ? { signature: REPAIR_SIGNATURE, scope: failureRecoveryScope(params.failureNotificationDetail) }
+    ? {
+        signature: REPAIR_SIGNATURE,
+        scope: failureRecoveryScope(params.failureNotificationDetail),
+        runAtMs: params.runAtMs,
+      }
     : failureIncident({ ...params, route: alertConfig });
   if (terminal || (repairPending && !repair)) {
     // The retries' earlier notice shares this incident signature; the final outcome is still news.
@@ -677,6 +738,7 @@ export function resolveFailureIncident(job: CronJob, opts?: { triggerOnly?: bool
     return;
   }
   delete job.state.failureAlertIncident;
+  delete job.state.lastFailureAlertRunAtMs;
   job.state.lastFailureAlertAtMs = undefined;
 }
 
@@ -748,6 +810,7 @@ export function finalizeCronFailureNotifications(
       params.alertConfig,
       failureIncident({
         status: "delivery",
+        runAtMs: params.result.startedAt,
         error: params.job.state.lastDeliveryError,
         errorReason: params.job.state.lastErrorReason,
         route: params.alertConfig,

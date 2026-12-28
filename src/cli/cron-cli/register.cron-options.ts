@@ -1,10 +1,15 @@
+import {
+  normalizeOptionalLowercaseString,
+  normalizeOptionalString,
+} from "@openclaw/normalization-core/string-coerce";
 import type { Command } from "commander";
 import { THINKING_LEVELS_HELP } from "../../auto-reply/thinking.shared.js";
 import { assertCronActiveHours } from "../../cron/active-hours.js";
 import type { CronDeliveryPatch, CronJob, CronJobPatch } from "../../cron/types.js";
+import { parseDurationMs } from "../parse-duration.js";
 import { collectOption } from "../program/helpers.js";
 import { CronCliError } from "./cron-cli-error.js";
-import { getCronChannelOptions } from "./shared.js";
+import { getCronChannelOptions, parseCronIntegerOption } from "./shared.js";
 
 export function registerCronMutationOptions(command: Command, mode: "add" | "edit"): Command {
   const create = mode === "add";
@@ -129,7 +134,119 @@ export function registerCronMutationOptions(command: Command, mode: "add" | "edi
         ? "Do not fail the job if delivery fails"
         : "Do not fail job if delivery fails (also implies --announce when used alone)",
       create ? false : undefined,
+    )
+    .option("--failure-alert", "Enable failure alerts for this job")
+    .option("--no-failure-alert", "Disable failure alerts for this job")
+    .option("--failure-alert-after <n>", "Alert after N consecutive job errors")
+    .option(
+      "--failure-alert-channel <channel>",
+      `Failure alert channel (${getCronChannelOptions()})`,
+    )
+    .option("--failure-alert-to <dest>", "Failure alert destination")
+    .option("--failure-alert-thread-id <id>", "Thread ID for failure alerts")
+    .option("--failure-alert-cooldown <duration>", "Minimum time between alerts (e.g. 1h, 30m)")
+    .option("--failure-alert-include-skipped", "Count consecutive skipped runs toward alerts")
+    .option("--failure-alert-exclude-skipped", "Exclude skips except local-provider outages")
+    .option("--failure-alert-mode <mode>", "Failure alert delivery mode (announce or webhook)")
+    .option(
+      "--failure-alert-account-id <id>",
+      "Account ID for failure alert channel (multi-account setups)",
+    )
+    .option(
+      "--failure-alert-notifications-only",
+      "Send failure alerts only as notifications to your devices and chat apps, with no chat message",
+    )
+    .option(
+      "--no-failure-alert-notifications-only",
+      "Send failure alerts as a chat or webhook message as well",
     );
+}
+
+const FAILURE_ALERT_ROUTE_OPTIONS = {
+  failureAlertChannel: "--failure-alert-channel",
+  failureAlertTo: "--failure-alert-to",
+  failureAlertThreadId: "--failure-alert-thread-id",
+  failureAlertMode: "--failure-alert-mode",
+  failureAlertAccountId: "--failure-alert-account-id",
+} as const;
+
+/** Reads the failure-alert options shared by add and edit into one failure-alert patch. */
+export function parseCronFailureAlertOptions(
+  opts: Record<string, unknown>,
+): CronJobPatch["failureAlert"] | undefined {
+  const hasFailureAlertIncludeSkipped = typeof opts.failureAlertIncludeSkipped === "boolean";
+  const hasFailureAlertExcludeSkipped = typeof opts.failureAlertExcludeSkipped === "boolean";
+  if (hasFailureAlertIncludeSkipped && hasFailureAlertExcludeSkipped) {
+    throw new CronCliError(
+      "Use either --failure-alert-include-skipped or --failure-alert-exclude-skipped.",
+    );
+  }
+  const notificationsOnly =
+    typeof opts.failureAlertNotificationsOnly === "boolean"
+      ? opts.failureAlertNotificationsOnly
+      : undefined;
+  const routeOptions = Object.entries(FAILURE_ALERT_ROUTE_OPTIONS).flatMap(([key, flag]) =>
+    typeof opts[key] === "string" ? [flag] : [],
+  );
+  if (notificationsOnly === true && routeOptions.length > 0) {
+    throw new CronCliError(
+      `Use --failure-alert-notifications-only without ${routeOptions.join(", ")}: those choose a chat alert.`,
+    );
+  }
+  const hasFailureAlertFields =
+    routeOptions.length > 0 ||
+    typeof opts.failureAlertAfter === "string" ||
+    typeof opts.failureAlertCooldown === "string" ||
+    hasFailureAlertIncludeSkipped ||
+    hasFailureAlertExcludeSkipped ||
+    notificationsOnly !== undefined;
+  const failureAlertFlag = typeof opts.failureAlert === "boolean" ? opts.failureAlert : undefined;
+  if (failureAlertFlag === false && hasFailureAlertFields) {
+    throw new CronCliError("Use --no-failure-alert alone (without failure-alert-* options).");
+  }
+  if (failureAlertFlag === false) {
+    return false;
+  }
+  if (failureAlertFlag !== true && !hasFailureAlertFields) {
+    return undefined;
+  }
+  const failureAlert: NonNullable<Exclude<CronJobPatch["failureAlert"], false>> = {};
+  if (typeof opts.failureAlertAfter === "string") {
+    failureAlert.after = parseCronIntegerOption(opts.failureAlertAfter, "--failure-alert-after");
+  }
+  if (typeof opts.failureAlertChannel === "string") {
+    failureAlert.channel = normalizeOptionalLowercaseString(opts.failureAlertChannel) ?? null;
+  }
+  if (typeof opts.failureAlertThreadId === "string") {
+    failureAlert.threadId = normalizeOptionalString(opts.failureAlertThreadId) ?? null;
+  }
+  if (typeof opts.failureAlertTo === "string") {
+    failureAlert.to = normalizeOptionalString(opts.failureAlertTo) ?? null;
+  }
+  if (typeof opts.failureAlertCooldown === "string") {
+    try {
+      failureAlert.cooldownMs = parseDurationMs(opts.failureAlertCooldown);
+    } catch {
+      throw new CronCliError("Invalid --failure-alert-cooldown.");
+    }
+  }
+  if (hasFailureAlertIncludeSkipped || hasFailureAlertExcludeSkipped) {
+    failureAlert.includeSkipped = hasFailureAlertIncludeSkipped;
+  }
+  if (typeof opts.failureAlertMode === "string") {
+    const mode = normalizeOptionalLowercaseString(opts.failureAlertMode);
+    if (mode !== "announce" && mode !== "webhook") {
+      throw new CronCliError("Invalid --failure-alert-mode (must be 'announce' or 'webhook').");
+    }
+    failureAlert.mode = mode;
+  }
+  if (typeof opts.failureAlertAccountId === "string") {
+    failureAlert.accountId = normalizeOptionalString(opts.failureAlertAccountId) ?? null;
+  }
+  if (notificationsOnly !== undefined) {
+    failureAlert.notificationsOnly = notificationsOnly;
+  }
+  return failureAlert;
 }
 
 export function parseCronLabelOptions(values: unknown): Record<string, string> | undefined {

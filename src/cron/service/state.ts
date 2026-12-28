@@ -45,6 +45,7 @@ import type {
   CronStoredJob,
   CronStoreFile,
 } from "../types.js";
+import { failureNotificationHeld } from "./failure-alerts.js";
 import type { CronAddOptions } from "./job-options.types.js";
 import type { CronJobsSortBy, CronSortDir } from "./list-page-types.js";
 import type {
@@ -63,6 +64,8 @@ type CronEventContext = {
   admissionDeferredReason?: "busy" | "active-hours";
   quietTrigger?: boolean;
   failureNotificationDetail?: CronFailureNotificationDetail;
+  /** The job's failure-alert policy holds this failed run's Scheduled task failed notice. */
+  failureNotificationHeld?: true;
 };
 
 export function cronFailureNotificationEventContext(
@@ -584,8 +587,16 @@ export function emit(state: CronServiceState, evt: CronEvent, context?: CronEven
   }
   try {
     const publicEvent = evt.job ? { ...evt, job: toPublicCronJob(evt.job) } : evt;
-    if (context) {
-      state.deps.onEvent?.(publicEvent, context);
+    // Decided on the stored job: the run that began the alert cycle is private state.
+    const eventContext: CronEventContext | undefined =
+      evt.action === "finished" &&
+      evt.status === "error" &&
+      evt.job &&
+      failureNotificationHeld(evt.job, evt.runAtMs)
+        ? { ...context, failureNotificationHeld: true }
+        : context;
+    if (eventContext) {
+      state.deps.onEvent?.(publicEvent, eventContext);
     } else {
       state.deps.onEvent?.(publicEvent);
     }

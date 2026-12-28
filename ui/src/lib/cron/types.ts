@@ -80,7 +80,7 @@ export type CronFormState = {
   deliveryThreadId: CronDelivery["threadId"] | undefined;
   deliveryCompletionDestination: CronFormAnnounceDelivery["completionDestination"] | undefined;
   deliveryFailureDestination: CronDelivery["failureDestination"] | undefined;
-  failureAlertMode: "inherit" | "disabled" | "custom";
+  failureAlertMode: "inherit" | "disabled" | "notify" | "custom";
   failureAlertAfter: string;
   failureAlertCooldownSeconds: string;
   failureAlertChannel: string;

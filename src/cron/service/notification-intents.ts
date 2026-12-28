@@ -142,6 +142,8 @@ export type ResolvedFailureAlert = CronFailureAlertRoute & {
   after: number;
   cooldownMs: number;
   includeSkipped: boolean;
+  /** The policy raises only the owner's notifications; its route is never used. */
+  notificationsOnly?: true;
 };
 
 type CronFailureAlertNotification = {

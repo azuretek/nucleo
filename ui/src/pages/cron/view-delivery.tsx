@@ -292,11 +292,9 @@ export function Advanced(
         <SettingsSection title={t("cron.form.advancedResults")}>
           <DeliveryRows {...props} channelOptions={channelOptions()} />
         </SettingsSection>
-        {props.isAgentTurn ? (
-          <SettingsSection title={t("cron.form.failureAlerts")}>
-            <FailureAlertRows {...props} channelOptions={channelOptions()} />
-          </SettingsSection>
-        ) : undefined}
+        <SettingsSection title={t("cron.form.failureAlerts")}>
+          <FailureAlertRows {...props} channelOptions={channelOptions()} />
+        </SettingsSection>
       </div>
     </details>
   );
@@ -407,10 +405,11 @@ function FailureAlertRows(
         options={[
           { value: "inherit", label: t("cron.form.failureAlertInherit") },
           { value: "disabled", label: t("cron.form.failureAlertDisabled") },
+          { value: "notify", label: t("cron.form.failureAlertNotify") },
           { value: "custom", label: t("cron.form.failureAlertCustom") },
         ]}
       />
-      {props.form.failureAlertMode === "custom" ? (
+      {props.form.failureAlertMode === "custom" || props.form.failureAlertMode === "notify" ? (
         <>
           <CronInput
             {...props}
@@ -428,6 +427,10 @@ function FailureAlertRows(
             errorKey="failureAlertCooldownSeconds"
             placeholder={t("cron.form.failureAlertInherit")}
           />
+        </>
+      ) : undefined}
+      {props.form.failureAlertMode === "custom" ? (
+        <>
           <CronSelect
             {...props}
             field="failureAlertDeliveryMode"

@@ -362,7 +362,12 @@ export function resolveEventNotificationIntent(
         : routing),
     };
   }
-  if (event === "cron" && value.action === "finished" && value.status === "error") {
+  if (
+    event === "cron" &&
+    value.action === "finished" &&
+    value.status === "error" &&
+    !opts?.notificationFailureHeld
+  ) {
     const job = isRecord(value.job) ? value.job : null;
     const jobId = normalizeOptionalString(value.jobId);
     const jobTag = normalizeWebPushDisplayLabel(jobId) ?? "failed";

@@ -285,6 +285,8 @@ const CronFailureAlertSchema = closedObject({
   to: Type.Optional(NonBlankString),
   cooldownMs: Type.Optional(Type.Integer({ minimum: 0 })),
   includeSkipped: Type.Optional(Type.Boolean()),
+  /** Alert only through the owner's notification categories, never a chat, webhook or repair. */
+  notificationsOnly: Type.Optional(Type.Boolean()),
   mode: Type.Optional(stringLiteralUnion(["announce", "webhook"])),
   accountId: Type.Optional(NonEmptyString),
 });
@@ -296,6 +298,7 @@ const CronFailureAlertPatchSchema = closedObject({
   to: Type.Optional(Type.Union([NonBlankString, Type.Null()])),
   cooldownMs: Type.Optional(Type.Union([Type.Integer({ minimum: 0 }), Type.Null()])),
   includeSkipped: Type.Optional(Type.Union([Type.Boolean(), Type.Null()])),
+  notificationsOnly: Type.Optional(Type.Union([Type.Boolean(), Type.Null()])),
   mode: Type.Optional(Type.Union([Type.Literal("announce"), Type.Literal("webhook"), Type.Null()])),
   accountId: Type.Optional(Type.Union([NonEmptyString, Type.Null()])),
 });
