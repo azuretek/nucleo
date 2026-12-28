@@ -19,13 +19,18 @@ import "../../styles/cron.css";
 import "../../components/tooltip.ts";
 registerEnglishCatalog(registerCronEnglish);
 const DetailView = lazy(() => import("./view-detail.tsx"), { export: "DetailView" });
+const SetupWizard = lazy(() => import("./setup-wizard.tsx"), { export: "SetupWizard" });
 export function CronView(props: CronProps) {
   const mode = () => (props.editingJob ? "job" : props.createOpen ? "create" : "overview");
   const canCreate = () => props.canCreate ?? props.canManage;
   const sidebarListsJobs = () => sectionListsItems("automations");
   return (
     <>
-      {mode() === "overview" && props.unresolvedJob && props.connected && !props.listError ? (
+      {mode() === "overview" && props.setup ? (
+        <Loading fallback={<p role="status">{t("common.loading")}</p>}>
+          <SetupWizard {...props.setup} />
+        </Loading>
+      ) : mode() === "overview" && props.unresolvedJob && props.connected && !props.listError ? (
         <SettingsPage>
           <BackRow {...props} />
           <Show
@@ -86,9 +91,12 @@ export function CronView(props: CronProps) {
                 ) : canCreate() || !sidebarListsJobs() ? (
                   <span class="row">
                     <Show when={canCreate()}>
+                      <a class="btn primary btn--sm" href="?setup" data-app-route="">
+                        <Icon name="sparkles" /> {t("cron.setup.entry")}
+                      </a>
                       <button
                         type="button"
-                        class="btn primary btn--sm"
+                        class="btn btn--sm"
                         data-test-id="cron-new-task"
                         onClick={() => props.onOpenCreate()}
                       >

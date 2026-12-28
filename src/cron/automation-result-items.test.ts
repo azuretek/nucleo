@@ -3,7 +3,7 @@ import {
   AUTOMATION_RESULT_ITEM_LIMITS,
   parseAutomationResultItems,
 } from "./automation-result-items.js";
-import { automationResultText } from "./automation-result.js";
+import { automationResultText } from "./automation-result-text.js";
 
 const block = (value: unknown) =>
   "```openclaw-items\n" + (typeof value === "string" ? value : JSON.stringify(value)) + "\n```";

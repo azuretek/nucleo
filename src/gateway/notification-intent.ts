@@ -10,7 +10,12 @@ import type {
   WebPushNotificationCategory,
 } from "../../packages/gateway-protocol/src/schema/push.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
-import { automationResultText, COMMAND_OUTPUT_HEADINGS } from "../cron/automation-result.js";
+import {
+  automationResultNotificationLines,
+  automationResultText,
+  NOTIFICATION_PUSH_BODY_MAX,
+  stripResultLinks,
+} from "../cron/automation-result-text.js";
 import { automationTitle } from "../cron/automation-title.js";
 import { createCronExecutionId } from "../cron/run-id.js";
 import { resolveCronSessionTargetSessionKey } from "../cron/session-target.js";
@@ -127,11 +132,7 @@ export type NotificationIntent = {
 /** The three alerts about one session that may ask a person to act, each titled by that session. */
 export type NotificationAttention = "replied" | "question" | "approval";
 
-/**
- * The most user-visible characters a phone or desktop notification body carries: what a phone
- * lock screen shows of it, so no content is cut that a person could otherwise have read there.
- */
-export const NOTIFICATION_PUSH_BODY_MAX = 170;
+export { NOTIFICATION_PUSH_BODY_MAX };
 
 /** Conversation content a utility model condenses into a `detailed` notification body. */
 export type NotificationSummarySource =
@@ -444,11 +445,9 @@ export function automationResultNotificationFacts(
   }
   const command = job.payload.kind === "command";
   let text: string | undefined;
-  for (const line of result.split(/\r?\n/u)) {
-    if (command && COMMAND_OUTPUT_HEADINGS.has(line.trim())) {
-      continue;
-    }
-    text = sanitizeNotificationDetail(line, NOTIFICATION_PUSH_BODY_MAX);
+  for (const line of automationResultNotificationLines(result, command)) {
+    // The result is the automation's output, not the assistant's: its links never reach a notice.
+    text = sanitizeNotificationDetail(stripResultLinks(line), NOTIFICATION_PUSH_BODY_MAX);
     if (text) {
       break;
     }

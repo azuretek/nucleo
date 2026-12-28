@@ -9,7 +9,7 @@ import {
   type AutomationResultItem,
   parseAutomationResultItems,
 } from "../cron/automation-result-items.js";
-import { automationResultText, type AutomationRunOutcome } from "../cron/automation-result.js";
+import { automationResultText, type AutomationRunOutcome } from "../cron/automation-result-text.js";
 import { automationTitle } from "../cron/automation-title.js";
 import { cronExecutionActor } from "../cron/human-owner.js";
 import { createCronExecutionId } from "../cron/run-id.js";

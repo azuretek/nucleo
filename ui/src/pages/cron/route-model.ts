@@ -17,6 +17,8 @@ export function resolveCronRouteData(search: string): {
   clone?: true;
   /** `?new` opens the create panel, as the sidebar's New automation does. */
   create?: true;
+  /** `?setup` opens the guided setup, as Set up an automation does. */
+  setup?: true;
   /** `?activity` opens every automation's run history, as the sidebar's Activity does. */
   activity?: true;
 } {
@@ -30,6 +32,7 @@ export function resolveCronRouteData(search: string): {
       ? { settings: true as const }
       : {}),
     ...(!jobId && params.has("new") ? { create: true as const } : {}),
+    ...(!jobId && !params.has("new") && params.has("setup") ? { setup: true as const } : {}),
     ...(!jobId && params.has("activity") ? { activity: true as const } : {}),
   };
 }
