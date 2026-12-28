@@ -6,6 +6,7 @@ import type { ChatQueueItem, DurableComposerDraftAttachment } from "./chat-types
 import {
   openControlUiDatabase,
   requestResult,
+  retireControlUiDatabase,
   transactionComplete,
 } from "./control-ui-database.runtime.ts";
 import { readChatSelectionAnnotation } from "./selection-annotation.ts";
@@ -184,6 +185,15 @@ export async function removeOutboxPayloads(references: readonly PayloadReference
 
 const TAB_STORAGE_KEY = "openclaw.control.outboxTab.v1";
 let tabPromise: Promise<string> | null = null;
+let tabClaimed = false;
+
+export function retireOutboxPayloadStorage(): void {
+  if (!tabClaimed) {
+    tabPromise = null;
+  }
+  retireControlUiDatabase();
+}
+
 export function outboxPayloadTab(): Promise<string> {
   return (tabPromise ??= (async () => {
     const storage = getSafeSessionStorage();
@@ -216,6 +226,7 @@ export function outboxPayloadTab(): Promise<string> {
       throw new Error("Outbox ownership unavailable");
     }
     storage.setItem(TAB_STORAGE_KEY, id);
+    tabClaimed = true;
     return id;
   })().catch((error: unknown) => {
     tabPromise = null;
