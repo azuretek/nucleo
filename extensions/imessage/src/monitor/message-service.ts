@@ -15,6 +15,7 @@ export function normalizeIMessageInboundService(
 }
 
 export const IMESSAGE_INBOUND_SERVICES = ["iMessage", "SMS", "RCS"] as const;
+export const DEFAULT_IMESSAGE_SELF_CHAT_SERVICES: readonly string[] = ["iMessage"];
 
 export function isIMessageInboundServiceAllowed(
   allowed: readonly string[] | undefined,

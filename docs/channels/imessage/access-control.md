@@ -178,6 +178,30 @@ An iMessage is end-to-end authenticated by Apple. An SMS or RCS message is not: 
 - Unset (the default) accepts every service, as before.
 - The service needs an imsg build that reports it on each message (openclaw/imsg#537). With an older imsg every message reports none, so setting the list drops everything; check the channel log for `service=unknown` on dropped messages.
 
+## Owner self-chat
+
+Messages you send to yourself (a note-to-self thread on your own phone number or Apple ID email) can be your own private line to your agent. `channels.imessage.selfChat` routes them to one agent without a binding:
+
+```json5
+{
+  channels: {
+    imessage: {
+      selfChat: { agentId: "main" },
+      allowFrom: ["+15550100001", "you@example.com"],
+    },
+  },
+}
+```
+
+- Only rows Messages marks as sent by you, in a thread whose sender, chat and receiving handle are all the same handle, take this route. Every one of your own handles works, because the receiving handle names the one that got the row.
+- The route accepts only the services in `selfChat.inboundServices`, which defaults to `["iMessage"]`. An SMS or RCS row in your self-chat is dropped as `service not allowed`.
+- Messages also writes a received copy of every self-chat note. With `selfChat` set, every received row in a self-chat thread is dropped as `self-chat reflection`: it is either that copy or someone spoofing your number. The 10 second duplicate cache is no longer what keeps it out.
+- The agent named in `selfChat.agentId` is reserved for this route. Any other iMessage conversation that would route to it, through a binding or as the default agent, is dropped as `owner agent reserved for self-chat`. Give other people their own agents.
+- Your own handles must still pass `dmPolicy` and `allowFrom`.
+- Messages you send in other people's chats are still dropped as `from me`; the owner route answers only in your self-chat.
+- Tapback and poll approvals follow `inboundServices` when it is set and otherwise `selfChat.inboundServices` (default `["iMessage"]`), so a spoofed SMS from your number cannot resolve an approval.
+- Under `session.dmScope: "per-channel-peer"` the self-chat session is `agent:<agentId>:imessage:direct:<your handle>`, separate from the Control UI's main session.
+
 ## ACP conversation bindings
 
 iMessage chats can be bound to ACP sessions.
