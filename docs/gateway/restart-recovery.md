@@ -683,6 +683,7 @@ in history; external effects are not guaranteed exactly once.
 Background commands that were waiting to wake the conversation are reported
 separately, with a notice for each command, after any restart, including a crash.
 A finished root receives this lost-process exit notice instead of a resume input.
+A hidden subagent gets no exit notice; its resume input names the lost command instead.
 Accepted edge case: an interrupted root with a notifying background command receives
 both inputs and may reply twice. This rare, visible, recoverable case is intentionally
 retained to keep restart recovery independent of process reporting. See
