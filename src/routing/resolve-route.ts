@@ -8,7 +8,7 @@ import {
 import type { ChatType } from "../channels/chat-type.js";
 import { normalizeChatType } from "../channels/chat-type.js";
 import { listRouteBindings } from "../config/bindings.js";
-import type { AgentRouteBinding } from "../config/types.agents.js";
+import type { AgentRouteBinding, AgentRouteBindingAddressing } from "../config/types.agents.js";
 import type { DmScope, GroupScope } from "../config/types.base.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { shouldLogVerbose } from "../globals.js";
@@ -313,6 +313,7 @@ export type ResolvedAgentRoute = {
   mainSessionKey: string;
   /** Which session should receive inbound last-route updates. */
   lastRoutePolicy: "main" | "session";
+  addressing?: AgentRouteBindingAddressing;
   /** Match description for debugging/logging. */
   matchedBy:
     | "binding.peer"
@@ -496,6 +497,7 @@ export function resolveAgentRoute(input: ResolveAgentRouteInput): ResolvedAgentR
     agentId: string,
     matchedBy: ResolvedAgentRoute["matchedBy"],
     sessionOverride?: { dmScope?: DmScope; groupScope?: GroupScope },
+    addressing?: AgentRouteBindingAddressing,
   ) => {
     const resolvedAgentId = pickFirstExistingAgentId(input.cfg, agentId);
     const effectiveDmScope = sessionOverride?.dmScope ?? dmScope;
@@ -524,6 +526,7 @@ export function resolveAgentRoute(input: ResolveAgentRouteInput): ResolvedAgentR
       mainSessionKey,
       lastRoutePolicy: deriveLastRoutePolicy({ sessionKey, mainSessionKey }),
       matchedBy,
+      ...(addressing ? { addressing } : {}),
     };
   };
 
@@ -573,7 +576,12 @@ export function resolveAgentRoute(input: ResolveAgentRouteInput): ResolvedAgentR
     if (shouldLogDebug) {
       logDebug(`[routing] match: matchedBy=${matchedBy} agentId=${matched.binding.agentId}`);
     }
-    return choose(matched.binding.agentId, matchedBy, matched.binding.session);
+    return choose(
+      matched.binding.agentId,
+      matchedBy,
+      matched.binding.session,
+      matched.binding.addressing,
+    );
   };
   const route =
     (peer &&

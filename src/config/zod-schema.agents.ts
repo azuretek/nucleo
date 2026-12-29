@@ -130,6 +130,12 @@ const BindingSessionSchema = z.strictObject({
   groupScope: z.enum(["main", "per-group"]).optional(),
 });
 
+const BindingAddressingSchema = z.strictObject({
+  mode: z.enum(["always", "triggers", "mention"]),
+  triggers: z.array(z.string().min(1)).min(1).optional(),
+  stripTrigger: z.boolean().optional(),
+});
+
 const RouteBindingSchema = z.strictObject({
   /** Missing type is interpreted as route for backward compatibility. */
   type: z.literal("route").optional(),
@@ -137,6 +143,7 @@ const RouteBindingSchema = z.strictObject({
   comment: z.string().optional(),
   match: BindingMatchSchema,
   session: BindingSessionSchema.optional(),
+  addressing: BindingAddressingSchema.optional(),
 });
 
 const AcpBindingSchema = z

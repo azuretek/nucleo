@@ -202,6 +202,10 @@ Messages you send to yourself (a note-to-self thread on your own phone number or
 - Tapback and poll approvals follow `inboundServices` when it is set and otherwise `selfChat.inboundServices` (default `["iMessage"]`), so a spoofed SMS from your number cannot resolve an approval.
 - Under `session.dmScope: "per-channel-peer"` the self-chat session is `agent:<agentId>:imessage:direct:<your handle>`, separate from the Control UI's main session.
 
+## Addressing per person
+
+Guests usually text your own Apple ID, so the agent's account also carries your personal conversations with them. Give each guest binding an `addressing` policy so only messages meant for the agent reach it, for example `addressing: { mode: "triggers", triggers: ["^\\\\s*robo\\\\b"] }`. Unaddressed texts are dropped as `not addressed` before a typing indicator or read receipt. The owner self-chat route has no binding and answers every note. See [Agent bindings](/concepts/agent-bindings#decide-which-messages-reach-the-agent).
+
 ## Unbound senders
 
 `channels.imessage.requireBinding: true` makes routing fail closed: an admitted sender whose conversation matches no binding (a configured route binding, an ACP binding or a runtime conversation binding) is dropped and logged as `no binding`. It never falls through to a default agent. Use it with one agent per person: one peer binding per handle, and `dmPolicy: "allowlist"` with `allowFrom` listing the same handles.
