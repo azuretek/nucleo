@@ -183,6 +183,7 @@ const IMESSAGE_DIAGNOSTIC_DROP_REASONS = new Set([
   "agent echo in self-chat",
   "echo",
   "from me",
+  "no binding",
   "no mention",
   "reflected assistant content",
   "owner agent reserved for self-chat",
@@ -192,6 +193,7 @@ const IMESSAGE_DIAGNOSTIC_DROP_REASONS = new Set([
 ]);
 const IMESSAGE_THROTTLED_DIAGNOSTIC_DROP_REASONS = new Set([
   "from me",
+  "no binding",
   "no mention",
   "service not allowed",
 ]);
@@ -606,6 +608,7 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
       reactionNotifications: imessageCfg.reactionNotifications,
       inboundServices: imessageCfg.inboundServices,
       selfChat: imessageCfg.selfChat,
+      requireBinding: imessageCfg.requireBinding,
     });
 
     const chatId = message.chat_id ?? undefined;

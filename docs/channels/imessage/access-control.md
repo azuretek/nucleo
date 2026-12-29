@@ -202,6 +202,37 @@ Messages you send to yourself (a note-to-self thread on your own phone number or
 - Tapback and poll approvals follow `inboundServices` when it is set and otherwise `selfChat.inboundServices` (default `["iMessage"]`), so a spoofed SMS from your number cannot resolve an approval.
 - Under `session.dmScope: "per-channel-peer"` the self-chat session is `agent:<agentId>:imessage:direct:<your handle>`, separate from the Control UI's main session.
 
+## Unbound senders
+
+`channels.imessage.requireBinding: true` makes routing fail closed: an admitted sender whose conversation matches no binding (a configured route binding, an ACP binding or a runtime conversation binding) is dropped and logged as `no binding`. It never falls through to a default agent. Use it with one agent per person: one peer binding per handle, and `dmPolicy: "allowlist"` with `allowFrom` listing the same handles.
+
+```json5
+{
+  channels: {
+    imessage: {
+      dmPolicy: "allowlist",
+      allowFrom: ["+15550100002", "ann@example.com"],
+      requireBinding: true,
+    },
+  },
+  bindings: [
+    {
+      agentId: "guest-ann",
+      match: { channel: "imessage", peer: { kind: "direct", id: "+15550100002" } },
+    },
+    {
+      agentId: "guest-ann",
+      match: { channel: "imessage", peer: { kind: "direct", id: "ann@example.com" } },
+    },
+  ],
+}
+```
+
+- The allowlist is checked before any route is resolved, so a sender outside it is dropped as `dmPolicy blocked` without touching routing, also under `agents.ownership: "explicit"`.
+- The owner self-chat route needs no binding and is not affected.
+- Never add a channel-wide iMessage binding (`match: { channel: "imessage" }` alone) when guests text you: it turns every unbound sender into a match for that agent.
+- Text from other people is untrusted input to the agent it reaches. Give each person their own agent, workspace and tool policy; an agent's memory is scoped to that agent, so one guest's agent cannot recall another's or the owner's.
+
 ## ACP conversation bindings
 
 iMessage chats can be bound to ACP sessions.

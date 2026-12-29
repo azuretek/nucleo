@@ -8,6 +8,8 @@ import {
 import { resolveAgentRoute } from "openclaw/plugin-sdk/routing";
 import { resolveIMessageInboundConversationId } from "./conversation-id.js";
 
+const UNBOUND_LOOKUP_AGENT_ID = "main";
+
 export async function resolveIMessageConversationRoute(params: {
   cfg: OpenClawConfig;
   accountId: string;
@@ -15,7 +17,8 @@ export async function resolveIMessageConversationRoute(params: {
   peerId: string;
   sender: string;
   chatId?: number;
-}): Promise<ConfiguredBindingRouteResult> {
+  requireBinding?: boolean;
+}): Promise<ConfiguredBindingRouteResult | null> {
   const routeInput = {
     channel: "imessage",
     accountId: params.accountId,
@@ -23,6 +26,7 @@ export async function resolveIMessageConversationRoute(params: {
       kind: params.isGroup ? ("group" as const) : ("direct" as const),
       id: params.peerId,
     },
+    ...(params.requireBinding ? { defaultAgentId: UNBOUND_LOOKUP_AGENT_ID } : {}),
   };
 
   const conversationId = resolveIMessageInboundConversationId({
@@ -31,10 +35,10 @@ export async function resolveIMessageConversationRoute(params: {
     chatId: params.chatId,
   });
   if (!conversationId) {
-    return {
-      route: resolveAgentRoute({ ...routeInput, cfg: params.cfg }),
-      bindingResolution: null,
-    };
+    const route = resolveAgentRoute({ ...routeInput, cfg: params.cfg });
+    return params.requireBinding && route.matchedBy === "default"
+      ? null
+      : { route, bindingResolution: null };
   }
 
   const conversation = {
@@ -77,6 +81,14 @@ export async function resolveIMessageConversationRoute(params: {
       undefined,
       runtimeRoute.bindingRecord.conversation,
     );
+  }
+  if (
+    params.requireBinding &&
+    !runtimeRoute.bindingRecord &&
+    !bindingResolution &&
+    runtimeRoute.route.matchedBy === "default"
+  ) {
+    return null;
   }
   return {
     route: runtimeRoute.route,

@@ -48,6 +48,7 @@ export type IMessageAccountConfig = Omit<
     /** Optional default send service (imessage|sms|auto). */
     service?: "imessage" | "sms" | "auto";
     inboundServices?: IMessageInboundService[];
+    requireBinding?: boolean;
     selfChat?: {
       agentId: string;
       inboundServices?: IMessageInboundService[];

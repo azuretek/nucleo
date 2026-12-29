@@ -47,6 +47,10 @@ const iMessageChannelConfigUiHints = {
     label: "iMessage Inbound Services",
     help: 'Services an inbound message must have arrived on to be accepted, for example ["iMessage"]. SMS and RCS sender numbers are not authenticated. A message that reports no service is refused while this is set, and tapback or poll approvals follow the same list. Unset accepts every service.',
   },
+  requireBinding: {
+    label: "iMessage Require Binding",
+    help: "Drop and log a sender whose conversation matches no binding instead of routing it to a default agent. Use with one agent per person.",
+  },
   selfChat: {
     label: "iMessage Owner Self-Chat",
     help: "Route messages you send to yourself, in your own self-chat thread, to one agent. That agent is reserved for this route; other conversations that would reach it are dropped. Received copies of self-chat rows are always dropped.",
@@ -101,6 +105,7 @@ const IMessageAccountSchemaBase = z
     actions: IMessageActionSchema,
     service: z.union([z.literal("imessage"), z.literal("sms"), z.literal("auto")]).optional(),
     inboundServices: z.array(z.enum(IMESSAGE_INBOUND_SERVICES)).min(1).optional(),
+    requireBinding: z.boolean().optional(),
     selfChat: z
       .object({
         agentId: z.string().trim().min(1),
