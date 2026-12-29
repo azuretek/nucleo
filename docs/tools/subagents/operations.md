@@ -104,7 +104,11 @@ sign-in was not saved) or fails, the run settles once as interrupted and the par
 is woken once. Background commands follow the usual restart rules: an ordinary
 background command reports that it was lost, and a durable `background: true` service
 can still be polled by id. A sub-agent waiting in `sessions_yield` on a durable service
-is not resumed by the restart; the service's exit resumes it once.
+is not resumed by the restart; the service's exit resumes it once. A sub-agent waiting on
+an ordinary command, which the restart stops, is resumed by the restart with no one
+acting, and its resume input names that command (its process session id and title, quoted
+as untrusted data) and says its output is unavailable, so the sub-agent reruns it or
+reports it as lost instead of waiting for an exit that never comes. It is told once.
 
 Shutdown alone is not a requester cancellation. Shutdown clears a live child's
 pending Stop and records the child as killed, unless its run deadline expired before

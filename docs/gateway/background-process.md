@@ -91,12 +91,18 @@ Behavior:
 
 When the Gateway restarts while an ordinary background command is still running and its
 exit would wake the conversation, the next Gateway start sends that conversation a
-notice for each such command, which starts a turn. The notice names the command's process handle and start time, so
-the agent can find the command in its transcript and decide whether to run it again.
+notice for each such command, which starts a turn. The notice names the command's full process
+session id, its start time and its title, quoted as untrusted data, so the agent can find the
+command in its transcript and decide whether to run it again. The title is the exec call's own
+`title` when redaction leaves it unchanged, otherwise only the program name.
 This covers crashes too, not only graceful restarts. The notice runs as the requester who
-started the command, admitted again against current access, like a durable completion. Reset, archived, hidden subagent and ended cron sessions
+started the command, admitted again against current access, like a durable completion. Reset, archived and ended cron sessions
 get no notice, incognito sessions are never recorded, and disabling
 `tools.exec.notifyOnExit` suppresses the notice.
+A hidden subagent gets no notice of its own either. Its restart resume carries the news instead: when
+the restart resumes it, the resume input names each lost command the same way and says its output is
+unavailable and its exit will not wake it, so the subagent reruns the command or reports it as lost
+rather than waiting for it. It is told once; a later restart does not repeat it.
 A command whose exit would not wake the conversation, such as a service started with
 `notifyOnExit` off, gets no notice.
 
@@ -107,7 +113,7 @@ What happened to the command depends on how the Gateway stopped:
 - On macOS, a killed Gateway can leave a command running: it keeps going until it next writes output, then ends. The notice says the command may still be running but its result will not wake the conversation. Other platforms get the same cautious notice after a crash.
 - A command that ran in a sandbox container gets the same cautious notice, because the Gateway cannot observe the container.
 
-The stored row carries no command text or output. If the Gateway cannot record the
+The stored row carries no command arguments or output, only that title. If the Gateway cannot record the
 row, the command still runs normally; only the restart notice is missing. Start the
 command with `background: true` when it must survive a restart.
 

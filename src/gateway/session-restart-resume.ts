@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { truncateUtf16Safe } from "@openclaw/normalization-core/utf16-slice";
+import {
+  listLostCommandsForRestartResume,
+  settleLostCommandsForRestartResume,
+} from "../agents/bash-process-restart-lost.js";
 import { hasExecYieldWake } from "../agents/bash-tools.exec-notify.js";
 import { getSubagentRunsForRequesterSession } from "../agents/subagents/registry/subagent-registry-memory.js";
 import {
@@ -711,11 +715,17 @@ async function resumeRestartStore(
             const originalRoute =
               unresolved && resolveInterruptedShellNoticeRoute(unresolved, marker);
             admissionStage = "session-event";
+            // A worker's lost command sends no exit notice; this resume is its only news of it.
+            const lostCommands = listLostCommandsForRestartResume({ agentId, sessionKey });
             const receipt = withPluginRuntimeGatewayContextResolver(
               context.resolveGatewayContext,
               () =>
                 enqueueSessionEventForHost(
-                  buildGatewayRestartResumeText(marker.sourceRunId, Boolean(unresolved)),
+                  buildGatewayRestartResumeText(
+                    marker.sourceRunId,
+                    Boolean(unresolved),
+                    lostCommands,
+                  ),
                   {
                     agentId,
                     sessionKey,
@@ -749,6 +759,7 @@ async function resumeRestartStore(
             const accepted = acceptRestartResumeReceipt(receipt, sessionKey, authority, log);
             authority = undefined;
             await accepted;
+            settleLostCommandsForRestartResume({ agentId, sessionKey }, lostCommands);
             replacement = memoryImport ? receipt.settled : undefined;
             summary.record(agentId, sessionKey, "resumed");
           } catch (error) {

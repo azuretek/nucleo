@@ -40,6 +40,11 @@ import {
   type ProcessSession,
   waitForExecSession,
 } from "./bash-process-registry.js";
+import {
+  clearLostCommandsForRestartResume,
+  formatLostBackgroundCommands,
+  recordLostCommandForRestartResume,
+} from "./bash-process-restart-lost.js";
 import { systemdDurableSupervisor } from "./bash-process-systemd.js";
 import { settleHostExecDescendants } from "./bash-tools.exec-descendants.js";
 import { captureExecRequesterSource, maybeNotifyOnExit } from "./bash-tools.exec-notify.js";
@@ -113,8 +118,12 @@ function canWakeRestoredChat(record: DurableProcessRecord): boolean {
     // A cron run's yield resume lives in its executor, which the restart ended.
     !isCronSessionKey(record.sessionKey) &&
     // A worker whose command the restart lost resumes from its restart marker instead.
-    !(record.kind === "ordinary" && isSubagentSessionKey(record.sessionKey))
+    !resumesFromRestartMarker(record)
   );
+}
+/** A hidden worker hears of its lost command from its restart resume, not from an exit notice. */
+function resumesFromRestartMarker(record: DurableProcessRecord): boolean {
+  return record.kind === "ordinary" && isSubagentSessionKey(record.sessionKey);
 }
 function isExecNotifyOnExitEnabled(agentId: string): boolean {
   const cfg = getRuntimeConfigSnapshot();
@@ -166,8 +175,10 @@ const ordinaryExitWakeRecorder = {
       // An older reader finds no unit and records the process as lost, which stays true.
       unitName,
       logPath: path.join(resolveStateDir(), "processes", `${unitName}.log`),
-      // Arguments may contain credentials; the transcript keeps the command.
+      // Arguments may contain credentials; the transcript keeps the command. The title is the
+      // call's own, kept only when redaction leaves it unchanged, else just the program name.
       command: "Background exec",
+      title: durableProcessTitle(session),
       cwd: session.cwd,
       startedAt: session.startedAt,
       startedByRunId: session.startedByRunId,
@@ -224,6 +235,10 @@ async function settleLostOrdinaryProcess(
     cursorKeyMode: "normal",
   });
   const startedAt = new Date(record.startedAt).toISOString();
+  // The full id and title, framed as data, so the agent can find the call it would rerun.
+  const lost = formatLostBackgroundCommands([
+    { id: record.id, title: record.title, startedAt: record.startedAt },
+  ]);
   // The boot owner records each unclean Gateway lifetime; outside one, shutdown stopped it.
   const crashed = crashWindows?.[record.agentId]?.some(
     (window) => record.startedAt >= window.startedAt && record.startedAt < window.endedAt,
@@ -235,8 +250,8 @@ async function settleLostOrdinaryProcess(
     session,
     "stderr",
     stopped
-      ? `This background command (started ${startedAt}) was stopped when the Gateway ${crashed ? "restarted unexpectedly" : "shut down"}, so its result will not arrive. If you still need it, check its output and side effects, then run it again.\n`
-      : `The Gateway ${crashed ? "restarted unexpectedly" : "restarted"} while this background command (started ${startedAt}) was running. It may still be running, but its result will not wake this conversation. Check its output and side effects before running it again.\n`,
+      ? `This background command (started ${startedAt}) was stopped when the Gateway ${crashed ? "restarted unexpectedly" : "shut down"}, so its result will not arrive. If you still need it, check its output and side effects, then run it again.\n${lost}\n`
+      : `The Gateway ${crashed ? "restarted unexpectedly" : "restarted"} while this background command (started ${startedAt}) was running. It may still be running, but its result will not wake this conversation. Check its output and side effects before running it again.\n${lost}\n`,
   );
   session.finalizing = true;
   session.notifyOnExit = canWakeRestoredChat(record);
@@ -300,8 +315,22 @@ export async function initializeDurableProcesses(
   );
   store = current;
   setExitWakeRecorder(ordinaryExitWakeRecorder);
+  clearLostCommandsForRestartResume();
   for (const record of await current.list()) {
     if (record.kind === "ordinary") {
+      // Restart resume runs after this returns, so the worker's resume can name the command.
+      if (
+        resumesFromRestartMarker(record) &&
+        record.notifyOnExit === true &&
+        !record.cancellationRequested &&
+        !record.notificationSettled
+      ) {
+        recordLostCommandForRestartResume(record, {
+          id: record.id,
+          title: record.title,
+          startedAt: record.startedAt,
+        });
+      }
       if (canWakeRestoredChat(record)) {
         pendingRestartWakes.add(record);
       }
@@ -387,6 +416,7 @@ export async function disposeDurableProcesses() {
   setDurableProcessObserver(undefined);
   setExitWakeRecorder(undefined);
   pendingRestartWakes.clear();
+  clearLostCommandsForRestartResume();
   await Promise.all(ordinaryWrites.values());
   await Promise.allSettled(sessions().map((session) => session.durable!.drain()));
   await Promise.all(
