@@ -28,7 +28,7 @@ import type { OpenClawConfig } from "openclaw/plugin-sdk/config-contracts";
 import { resolveChannelContextVisibilityMode } from "openclaw/plugin-sdk/context-visibility-runtime";
 import type { ConfiguredBindingRouteResult } from "openclaw/plugin-sdk/conversation-runtime";
 import { createChannelHistoryWindow, type HistoryEntry } from "openclaw/plugin-sdk/reply-history";
-import { resolveAgentRoute } from "openclaw/plugin-sdk/routing";
+import { normalizeAgentId, resolveAgentRoute } from "openclaw/plugin-sdk/routing";
 import { logVerbose } from "openclaw/plugin-sdk/runtime-env";
 import { normalizeOptionalString, uniqueStrings } from "openclaw/plugin-sdk/string-coerce-runtime";
 import { truncateUtf16Safe } from "openclaw/plugin-sdk/text-utility-runtime";
@@ -47,7 +47,10 @@ import {
 import type { IMessageDmHistoryContext } from "./dm-history.js";
 import type { SentMessageCache } from "./echo-cache.js";
 import { resolveIMessageInboundMentionPolicy } from "./mention-policy.js";
-import { isIMessageInboundServiceAllowed } from "./message-service.js";
+import {
+  DEFAULT_IMESSAGE_SELF_CHAT_SERVICES,
+  isIMessageInboundServiceAllowed,
+} from "./message-service.js";
 import {
   type IMessageReactionContext,
   resolveIMessageReactionContext,
@@ -324,6 +327,7 @@ export async function resolveIMessageInboundDecision(params: {
   selfChatCache?: SelfChatCache;
   reactionNotifications?: IMessageReactionNotificationMode;
   inboundServices?: readonly string[];
+  selfChat?: { agentId: string; inboundServices?: readonly string[] };
 }): Promise<IMessageInboundDecision> {
   const senderRaw = params.message.sender ?? "";
   const sender = senderRaw.trim();
@@ -380,8 +384,15 @@ export async function resolveIMessageInboundDecision(params: {
     isGroup,
     senderNormalized,
   );
-  if (!isIMessageInboundServiceAllowed(params.inboundServices, params.message.service)) {
+  const ownerSelfChat = isSelfChat ? params.selfChat : undefined;
+  const allowedServices = ownerSelfChat
+    ? (ownerSelfChat.inboundServices ?? DEFAULT_IMESSAGE_SELF_CHAT_SERVICES)
+    : params.inboundServices;
+  if (!isIMessageInboundServiceAllowed(allowedServices, params.message.service)) {
     return { kind: "drop", reason: "service not allowed" };
+  }
+  if (ownerSelfChat && !params.message.is_from_me) {
+    return { kind: "drop", reason: "self-chat reflection" };
   }
   let skipSelfChatHasCheck = false;
   const inboundMessageIds = uniqueStrings(
@@ -445,14 +456,32 @@ export async function resolveIMessageInboundDecision(params: {
   const groupAllowFromForAccess = isGroup
     ? groupAllowFromWithLegacyChatTargets
     : params.groupAllowFrom;
-  const { route, bindingResolution } = await resolveIMessageConversationRoute({
-    cfg: params.cfg,
-    accountId: params.accountId,
-    isGroup,
-    peerId: isGroup ? String(chatId ?? "unknown") : senderNormalized,
-    sender,
-    chatId,
-  });
+  const { route, bindingResolution } = ownerSelfChat
+    ? {
+        route: resolveAgentRoute({
+          cfg: { session: params.cfg.session },
+          channel: "imessage",
+          accountId: params.accountId,
+          peer: { kind: "direct", id: senderNormalized },
+          defaultAgentId: ownerSelfChat.agentId,
+        }),
+        bindingResolution: null,
+      }
+    : await resolveIMessageConversationRoute({
+        cfg: params.cfg,
+        accountId: params.accountId,
+        isGroup,
+        peerId: isGroup ? String(chatId ?? "unknown") : senderNormalized,
+        sender,
+        chatId,
+      });
+  if (
+    !ownerSelfChat &&
+    params.selfChat &&
+    route.agentId === normalizeAgentId(params.selfChat.agentId)
+  ) {
+    return { kind: "drop", reason: "owner agent reserved for self-chat" };
+  }
   let storeAllowFrom: Promise<string[]> | undefined;
   const ingressResolver = getIMessageRuntime().channel.inbound.ingress.createResolver({
     channelId: "imessage",

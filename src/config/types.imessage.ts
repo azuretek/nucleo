@@ -48,6 +48,10 @@ export type IMessageAccountConfig = Omit<
     /** Optional default send service (imessage|sms|auto). */
     service?: "imessage" | "sms" | "auto";
     inboundServices?: IMessageInboundService[];
+    selfChat?: {
+      agentId: string;
+      inboundServices?: IMessageInboundService[];
+    };
     /** Preferred imsg RPC send transport. Default: auto. */
     sendTransport?: IMessageSendTransport;
     /** Optional default region (used when sending SMS). */

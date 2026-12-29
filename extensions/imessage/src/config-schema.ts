@@ -47,6 +47,18 @@ const iMessageChannelConfigUiHints = {
     label: "iMessage Inbound Services",
     help: 'Services an inbound message must have arrived on to be accepted, for example ["iMessage"]. SMS and RCS sender numbers are not authenticated. A message that reports no service is refused while this is set, and tapback or poll approvals follow the same list. Unset accepts every service.',
   },
+  selfChat: {
+    label: "iMessage Owner Self-Chat",
+    help: "Route messages you send to yourself, in your own self-chat thread, to one agent. That agent is reserved for this route; other conversations that would reach it are dropped. Received copies of self-chat rows are always dropped.",
+  },
+  "selfChat.agentId": {
+    label: "iMessage Owner Self-Chat Agent",
+    help: "Agent that answers your self-chat thread, for example main.",
+  },
+  "selfChat.inboundServices": {
+    label: "iMessage Owner Self-Chat Services",
+    help: 'Services a self-chat row must use to reach the owner agent. Default: ["iMessage"].',
+  },
   sendTransport: {
     label: "iMessage Send Transport",
     help: 'Preferred imsg RPC send transport for normal outbound replies. "auto" uses the IMCore bridge when available, "bridge" requires it, and "applescript" forces Messages automation.',
@@ -89,6 +101,13 @@ const IMessageAccountSchemaBase = z
     actions: IMessageActionSchema,
     service: z.union([z.literal("imessage"), z.literal("sms"), z.literal("auto")]).optional(),
     inboundServices: z.array(z.enum(IMESSAGE_INBOUND_SERVICES)).min(1).optional(),
+    selfChat: z
+      .object({
+        agentId: z.string().trim().min(1),
+        inboundServices: z.array(z.enum(IMESSAGE_INBOUND_SERVICES)).min(1).optional(),
+      })
+      .strict()
+      .optional(),
     sendTransport: z.enum(["auto", "bridge", "applescript"]).optional(),
     region: z.string().optional(),
     includeAttachments: z.boolean().optional(),
