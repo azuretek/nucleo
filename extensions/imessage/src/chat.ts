@@ -38,7 +38,14 @@ async function runChatAction(
     cliPath,
     remoteHost: opts.remoteHost ?? account.config.remoteHost,
   });
-  const client = opts.client ?? (await createIMessageRpcClient({ cliPath, dbPath, remoteHost }));
+  const client =
+    opts.client ??
+    (await createIMessageRpcClient({
+      cliPath,
+      dbPath,
+      remoteHost,
+      manageBridge: account.config.manageBridge,
+    }));
   const shouldClose = !opts.client;
   try {
     await client.request(method, params);

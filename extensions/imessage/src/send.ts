@@ -375,6 +375,7 @@ async function sendMessageIMessageForAccount(
       cliPath,
       dbPath,
       remoteHost,
+      manageBridge: account.config.manageBridge,
     });
     try {
       return await requestIMessageRpcSend(rpcClient, method, rpcParams, timeoutMs, opts);
@@ -720,7 +721,14 @@ async function sendMessageIMessageForAccount(
   }
 
   opts.assertDirectAdapterHandoff?.();
-  const client = opts.client ?? (await createIMessageRpcClient({ cliPath, dbPath, remoteHost }));
+  const client =
+    opts.client ??
+    (await createIMessageRpcClient({
+      cliPath,
+      dbPath,
+      remoteHost,
+      manageBridge: account.config.manageBridge,
+    }));
   const shouldClose = !opts.client;
   const requestSuccessfulSend = async (sendParams: Record<string, unknown>) => {
     const request = async (nativeParams: Record<string, unknown>) =>

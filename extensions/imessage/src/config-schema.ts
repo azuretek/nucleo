@@ -47,6 +47,10 @@ const iMessageChannelConfigUiHints = {
     label: "iMessage Inbound Services",
     help: 'Services an inbound message must have arrived on to be accepted, for example ["iMessage"]. SMS and RCS sender numbers are not authenticated. A message that reports no service is refused while this is set, and tapback or poll approvals follow the same list. Unset accepts every service.',
   },
+  manageBridge: {
+    label: "iMessage Manage Bridge",
+    help: "Set false when another program on the Mac supervises Messages and the imsg private API helper. OpenClaw then never runs `imsg launch` on a bridge stall and reports the stall instead. Default: true.",
+  },
   requireBinding: {
     label: "iMessage Require Binding",
     help: "Drop and log a sender whose conversation matches no binding instead of routing it to a default agent. Use with one agent per person.",
@@ -105,6 +109,7 @@ const IMessageAccountSchemaBase = z
     actions: IMessageActionSchema,
     service: z.union([z.literal("imessage"), z.literal("sms"), z.literal("auto")]).optional(),
     inboundServices: z.array(z.enum(IMESSAGE_INBOUND_SERVICES)).min(1).optional(),
+    manageBridge: z.boolean().optional(),
     requireBinding: z.boolean().optional(),
     selfChat: z
       .object({

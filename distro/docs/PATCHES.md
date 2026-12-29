@@ -70,6 +70,7 @@ The tables below are generated from the patch files and from `retired` in `nucle
 | 2026-12-28    | fork #335             | `feat/automation-failure-threshold`           | notify me about a failing automation only after N failed runs in a row                      |
 | 2026-12-28    | fork #340             | `feat/automation-run-conversations`           | open failed and past automation runs as conversations                                       |
 | 2026-12-28    | fork #347             | `feat/automation-setup-wizard`                | set up a proactive automation with a guided wizard or the agent                             |
+| 2026-12-28    | ours, fork issue #366 | `feat/imessage-bridge-managed-elsewhere`      | use the Messages bridge without relaunching Messages when another program manages it        |
 | 2026-12-28    | ours, fork issue #361 | `feat/imessage-drop-unbound`                  | check the iMessage allowlist before routing and drop senders with no binding                |
 | 2026-12-28    | ours, fork issue #355 | `feat/imessage-inbound-service-gate`          | accept only the services an iMessage account lists, for messages and approvals              |
 | 2026-12-28    | ours, fork issue #357 | `feat/imessage-owner-self-chat`               | route the owner's own iMessage self-chat to the owner's agent, and nothing else to it       |

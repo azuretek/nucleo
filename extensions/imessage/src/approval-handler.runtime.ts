@@ -371,6 +371,7 @@ export const imessageApprovalNativeRuntime = createChannelApprovalNativeRuntimeA
                 const cliOptions = {
                   cliPath: account.config.cliPath?.trim() || "imsg",
                   dbPath: account.config.dbPath?.trim() || undefined,
+                  manageBridge: account.config.manageBridge,
                   timeoutMs: account.config.probeTimeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS,
                 };
                 const target = parseIMessageTarget(preparedTarget.to);

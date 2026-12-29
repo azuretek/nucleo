@@ -210,6 +210,7 @@ async function resolveIMessageConversationTarget(params: {
         cliPath: account.config.cliPath?.trim() || "imsg",
         dbPath: account.config.dbPath,
         remoteHost: account.config.remoteHost,
+        manageBridge: account.config.manageBridge,
       },
       conversationReadOrigin: "delegated",
     });
@@ -380,6 +381,7 @@ export const imessagePlugin: ChannelPlugin<ResolvedIMessageAccount, IMessageProb
             timeoutMs,
             cliPath: account.config.cliPath,
             dbPath: account.config.dbPath,
+            manageBridge: account.config.manageBridge,
             ...(account.config.remoteHost ? { remoteHost: account.config.remoteHost } : {}),
           }),
         resolveAccountSnapshot: ({ account, runtime }) => ({

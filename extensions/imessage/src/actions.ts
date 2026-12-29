@@ -334,6 +334,7 @@ export const imessageMessageActions: ChannelMessageActionAdapter = {
       cliPath: cliPathForProbe,
       dbPath: account.config.dbPath?.trim() || undefined,
       remoteHost,
+      manageBridge: account.config.manageBridge,
       timeoutMs: account.config.probeTimeoutMs,
     };
     const attestedConversationReadOrigin = conversationReadOrigin ?? "delegated";

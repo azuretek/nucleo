@@ -1199,6 +1199,7 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
     try {
       attemptClient = await createIMessageRpcClient({
         cliPath,
+        manageBridge: imessageCfg.manageBridge,
         dbPath,
         remoteHost,
         runtime,

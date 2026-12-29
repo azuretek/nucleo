@@ -77,6 +77,22 @@ Treat this as a deliberate operational choice, especially on a primary personal 
 
 If `openclaw channels status --probe` reports the channel as `works` but specific actions throw "iMessage `<action>` requires the imsg private API bridge" at dispatch time, run `imsg launch` again — the helper can fall out (Messages.app restart, OS update, etc.) and the cached `available: true` status will keep advertising actions until the next check refreshes.
 
+### When another program manages the bridge
+
+On a bridge stall, OpenClaw normally runs `imsg launch`, which relaunches Messages to inject the helper again. If another program on the Mac already supervises Messages and its helper, two supervisors would relaunch Messages against each other. Set:
+
+```json5
+{
+  channels: {
+    imessage: {
+      manageBridge: false,
+    },
+  },
+}
+```
+
+With `manageBridge: false`, OpenClaw never runs `imsg launch`. A stall fails the request with a message saying the bridge is managed elsewhere, and the cached capability verdict is dropped so the next probe reads the bridge's real state. Restart the bridge with the program that manages it, then run `openclaw channels status --probe`. Use the same imsg build as that program, so the helper and the client agree.
+
 ### When SIP stays enabled
 
 If disabling SIP is not acceptable for your threat model:
