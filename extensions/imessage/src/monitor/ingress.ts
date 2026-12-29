@@ -60,6 +60,12 @@ function rawRowid(raw: unknown): number | null {
   return asSafeIntegerInRange(rawMessageRecord(raw)?.id, { min: 0 }) ?? null;
 }
 
+function rawCuateEventId(raw: unknown): string | null {
+  return isRecord(raw) && isRecord(raw.cuate) && typeof raw.cuate.eventId === "string"
+    ? raw.cuate.eventId.trim() || null
+    : null;
+}
+
 /** Read only stable transport metadata; payload normalization waits for dispatch. */
 function inspectIMessageIngress(raw: unknown) {
   const message = rawMessageRecord(raw);
@@ -67,8 +73,9 @@ function inspectIMessageIngress(raw: unknown) {
   if (!guid) {
     throw new IMessageIngressPayloadError("iMessage ingress row is missing its stable GUID.");
   }
+  const cuateEventId = rawCuateEventId(raw);
   const rowid = rawRowid(raw);
-  if (rowid === null) {
+  if (rowid === null && !cuateEventId) {
     throw new IMessageIngressPayloadError("iMessage ingress row is missing its ROWID.");
   }
   const chatId = message?.chat_id;
@@ -77,7 +84,7 @@ function inspectIMessageIngress(raw: unknown) {
   }
   const createdAt = message?.created_at;
   return {
-    eventId: guid,
+    eventId: cuateEventId ?? guid,
     laneKey: `chat:${chatId}`,
     rowid,
     ...(typeof createdAt === "string" ? { createdAt } : {}),

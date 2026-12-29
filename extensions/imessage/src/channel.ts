@@ -201,7 +201,36 @@ async function resolveIMessageConversationTarget(params: {
   let parsed = parseIMessageTarget(params.target);
   const account = resolveIMessageAccount({ cfg: params.cfg, accountId: params.accountId });
   const deliveryTarget = parsed.kind === "handle" ? undefined : params.target;
-  if (parsed.kind !== "handle") {
+  if (account.config.transport === "cuate" && parsed.kind !== "handle") {
+    if (parsed.kind !== "chat_id") {
+      return null;
+    }
+    const chat = await (
+      await loadIMessageChannelRuntime()
+    ).lookupCuateChat({
+      accountId: account.accountId,
+      config: account.config,
+      chatId: parsed.chatId,
+    });
+    if (!chat) {
+      return null;
+    }
+    if (chat.isGroup || chat.participants.length !== 1) {
+      return {
+        accountId: account.accountId,
+        peer: { kind: "group" as const, id: chat.id },
+        from: `imessage:group:${chat.id}`,
+        to: params.target,
+        recipientSessionExact: false,
+      };
+    }
+    parsed = {
+      kind: "handle",
+      to: chat.participants[0] ?? "",
+      service: chat.service === "SMS" ? "sms" : chat.service === "iMessage" ? "imessage" : "auto",
+      serviceExplicit: true,
+    };
+  } else if (parsed.kind !== "handle") {
     const chat = await (
       await loadIMessageChatLookup()
     ).resolveIMessageChat({
@@ -375,15 +404,17 @@ export const imessagePlugin: ChannelPlugin<ResolvedIMessageAccount, IMessageProb
             dbPath: snapshot.dbPath ?? null,
           }),
         probeAccount: async ({ account, timeoutMs }) =>
-          await (
-            await loadIMessageChannelRuntime()
-          ).probeIMessageAccount({
-            timeoutMs,
-            cliPath: account.config.cliPath,
-            dbPath: account.config.dbPath,
-            manageBridge: account.config.manageBridge,
-            ...(account.config.remoteHost ? { remoteHost: account.config.remoteHost } : {}),
-          }),
+          account.config.transport === "cuate"
+            ? await (await loadIMessageChannelRuntime()).probeCuateAccount(account)
+            : await (
+                await loadIMessageChannelRuntime()
+              ).probeIMessageAccount({
+                timeoutMs,
+                cliPath: account.config.cliPath,
+                dbPath: account.config.dbPath,
+                manageBridge: account.config.manageBridge,
+                ...(account.config.remoteHost ? { remoteHost: account.config.remoteHost } : {}),
+              }),
         resolveAccountSnapshot: ({ account, runtime }) => ({
           accountId: account.accountId,
           name: account.name,

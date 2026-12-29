@@ -16,6 +16,10 @@ For the usual OpenClaw iMessage deployment, run the Gateway and `imsg` on the sa
 BlueBubbles support was removed. Migrate `channels.bluebubbles` configs to `channels.imessage`. OpenClaw supports iMessage through `imsg` only. Start with [BlueBubbles removal and the imsg iMessage path](/announcements/bluebubbles-imessage) for the short announcement, or [Coming from BlueBubbles](/channels/imessage-from-bluebubbles) for the full migration table.
 </Warning>
 
+## Choose a transport
+
+Each account reaches Messages through one of two transports, set with `channels.imessage.transport`. **We recommend `cuate`**: a [Cuate server](/channels/imessage/cuate) on the Mac owns Messages and its bridge, and the Gateway receives signed, encrypted hooks and sends through Cuate's API from anywhere on your tailnet, with typing, read receipts, reactions, edits and catch-up. `imsg`, the default so existing configs keep working, has the Gateway run `imsg` itself, as the rest of this page describes. [iMessage through Cuate](/channels/imessage/cuate) compares the two and documents the config, the hook receiver at `/webhooks/imessage/cuate`, catch-up and security.
+
 Status: native external CLI integration. The Gateway spawns `imsg rpc` and speaks JSON-RPC over stdio — no separate daemon or port. Private API mode is strongly encouraged for a complete iMessage channel. Replies, tapbacks, effects, polls, attachment replies, and group actions require `imsg launch` and a successful private API check.
 
 For the common local setup, OpenClaw setup can offer a user-confirmed Homebrew install or update for `imsg` on the signed-in Messages Mac. Manual setup and SSH-wrapper topologies remain operator-managed: install or update `imsg` in the same user context that will run the Gateway or wrapper.
@@ -34,6 +38,7 @@ For the common local setup, OpenClaw setup can offer a user-confirmed Homebrew i
 
 ## What each page covers
 
+- [iMessage through Cuate](/channels/imessage/cuate): the recommended transport, its config, hook receiver, catch-up and security.
 - [iMessage setup](/channels/imessage/setup) — install the plugin, set up `imsg` on the Messages Mac, and grant Full Disk Access and Automation.
 - [Enabling the imsg private API](/channels/imessage/private-api) — the SIP and library-validation procedure, helper injection, and what stays available when SIP stays on.
 - [iMessage access control and routing](/channels/imessage/access-control) — DM and group policy, mention gating, per-group prompts, ACP bindings, and config writes.

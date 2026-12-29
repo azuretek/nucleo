@@ -63,6 +63,12 @@ Source generation fails if a present channel secret-contract artifact cannot loa
 - `channels.feishu.verificationToken`
 - `channels.googlechat.accounts.*.serviceAccount`
 - `channels.googlechat.serviceAccount`
+- `channels.imessage.accounts.*.cuate.hook.keyRef`
+- `channels.imessage.accounts.*.cuate.hook.secretRef`
+- `channels.imessage.accounts.*.cuate.tokenRef`
+- `channels.imessage.cuate.hook.keyRef`
+- `channels.imessage.cuate.hook.secretRef`
+- `channels.imessage.cuate.tokenRef`
 - `channels.irc.accounts.*.nickserv.password`
 - `channels.irc.accounts.*.password`
 - `channels.irc.nickserv.password`

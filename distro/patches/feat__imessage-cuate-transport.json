@@ -1,0 +1,18 @@
+{
+  "branch": "feat/imessage-cuate-transport",
+  "carriedSince": "2026-12-29",
+  "pr": null,
+  "issue": 375,
+  "runner": "repo",
+  "subject": "let an iMessage account read and send through a Cuate server",
+  "featureOrFix": "channels.imessage.transport \"cuate\" receives Cuate hooks at /webhooks/imessage/cuate, refusing a bad signature, a timestamp more than five minutes away, a replayed delivery id and a plaintext body, accepting every secret held during rotation and decrypting dir/A256GCM by kid; maps message.new, message.edited and reaction into the imsg row shape so inboundServices, selfChat, requireBinding and addressing decide through the one shared path; catches up through /api/v1/changes from a stored cursor at start and every five minutes; sends, types, marks read, reacts and edits through Cuate's API with a SecretRef token; transport \"imsg\" stays the default and is unchanged",
+  "tests": [
+    "extensions/imessage/src/cuate/hook.test.ts",
+    "extensions/imessage/src/cuate/map.test.ts",
+    "extensions/imessage/src/cuate/source.test.ts",
+    "extensions/imessage/src/cuate/client.test.ts",
+    "extensions/imessage/src/cuate/gates.test.ts",
+    "extensions/imessage/src/cuate/config.test.ts",
+    "extensions/imessage/src/cuate/transport-end-to-end.test.ts"
+  ]
+}

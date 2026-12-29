@@ -2,6 +2,8 @@ import type { OpenClawConfig } from "openclaw/plugin-sdk/config-contracts";
 import { requireRuntimeConfig } from "openclaw/plugin-sdk/plugin-config-runtime";
 import { resolveIMessageAccount } from "./accounts.js";
 import { createIMessageRpcClient, type IMessageRpcClient } from "./client.js";
+import { resolveCuateClientParams } from "./cuate/account.js";
+import { createCuateClient, resolveCuateChatId } from "./cuate/client.js";
 import { resolveIMessageRemoteHost } from "./remote-host.js";
 import { iMessageTargetRpcParams, parseIMessageTarget } from "./targets.js";
 
@@ -22,6 +24,14 @@ async function runChatAction(
 ): Promise<void> {
   const cfg = requireRuntimeConfig(opts.cfg, "iMessage chat action");
   const account = resolveIMessageAccount({ cfg, accountId: opts.accountId });
+  if (account.config.transport === "cuate") {
+    const cuate = createCuateClient(
+      resolveCuateClientParams({ accountId: account.accountId, config: account.config }),
+    );
+    const chatId = await resolveCuateChatId(to, cuate);
+    await (method === "typing" ? cuate.typing(chatId, isTyping === true) : cuate.read(chatId));
+    return;
+  }
   const target = parseIMessageTarget(to);
   const params = iMessageTargetRpcParams(target);
   if (method === "typing") {

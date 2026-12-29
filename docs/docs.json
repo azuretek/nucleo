@@ -1537,6 +1537,7 @@
                     "pages": [
                       "channels/imessage",
                       "channels/imessage/setup",
+                      "channels/imessage/cuate",
                       "channels/imessage/private-api",
                       "channels/imessage/access-control",
                       "channels/imessage/deployment",

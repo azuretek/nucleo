@@ -1,4 +1,5 @@
 import { constants, accessSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import type { ChannelApprovalKind } from "openclaw/plugin-sdk/approval-handler-runtime";
 import { addApprovalReactionHintToText } from "openclaw/plugin-sdk/approval-reaction-runtime";
@@ -42,6 +43,8 @@ import { withIMessageReceiptGuidReader } from "./chat-db.js";
 import { resolveIMessageChatDbLookupPath } from "./cli-path.js";
 import { createIMessageRpcClient, type IMessageRpcClient } from "./client.js";
 import { DEFAULT_IMESSAGE_SEND_TIMEOUT_MS } from "./constants.js";
+import { resolveCuateClientParams } from "./cuate/account.js";
+import { createCuateClient, resolveCuateChatId } from "./cuate/client.js";
 import { normalizeIMessageMessageId, resolveIMessageSendResultId } from "./message-guid.js";
 import { resolveAuthorizedIMessageReplyReference } from "./message-resource.js";
 import { rememberIMessageReplyCache } from "./monitor-reply-cache.js";
@@ -391,6 +394,52 @@ async function sendMessageIMessageForAccount(
         : target.kind === "chat_identifier"
           ? `${account.accountId}:chat_identifier:${target.chatIdentifier}`
           : `${account.accountId}:imessage:${target.to}`;
+
+  if (account.config.transport === "cuate") {
+    const cuateClient = createCuateClient(
+      resolveCuateClientParams({ accountId: account.accountId, config: account.config }),
+    );
+    const cuateChatId = await resolveCuateChatId(
+      opts.chatId ? formatIMessageChatTarget(opts.chatId) : to,
+      cuateClient,
+    );
+    const cuateFile = filePath
+      ? (
+          await cuateClient.upload({
+            name: basename(filePath),
+            ...(mediaContentType ? { mime: mediaContentType } : {}),
+            data: (await readFile(filePath)).toString("base64"),
+          })
+        ).id
+      : undefined;
+    const startedAtMs = Date.now();
+    const pendingCuateEchoKey = await rememberPersistedIMessageEcho({
+      scope: echoScope,
+      text: echoText,
+      media: echoMedia,
+      ttlMs: pendingEchoTtlMs,
+      pending: true,
+    });
+    try {
+      opts.assertDirectAdapterHandoff?.();
+      await opts.onPlatformSendDispatch?.();
+      const sent = await cuateClient.send(cuateChatId, {
+        ...(message.trim() ? { text: message } : {}),
+        ...(cuateFile ? { file: cuateFile } : {}),
+        ...(effectiveReplyToId ? { replyTo: effectiveReplyToId } : {}),
+        ...(cuateFile && opts.audioAsVoice ? { voice: true } : {}),
+      });
+      return await recordAcceptedSend(
+        sent.messageId
+          ? { status: "sent", messageId: sent.messageId, guid: sent.messageId }
+          : { status: "sent" },
+        { kind: "message", startedAtMs },
+      );
+    } catch (error) {
+      await forgetPersistedIMessageEchoKey(pendingCuateEchoKey);
+      throw error;
+    }
+  }
 
   async function recordAcceptedSend(
     result: Record<string, unknown>,

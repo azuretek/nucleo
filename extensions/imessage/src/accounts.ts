@@ -94,6 +94,8 @@ export function resolveIMessageAccount(params: {
     merged.dbPath?.trim() ||
     merged.service ||
     merged.sendTransport ||
+    merged.transport ||
+    merged.cuate ||
     merged.region?.trim() ||
     (merged.allowFrom && merged.allowFrom.length > 0) ||
     (merged.groupAllowFrom && merged.groupAllowFrom.length > 0) ||
@@ -127,6 +129,9 @@ function normalizeIMessageDbPath(value: string | undefined | null): string {
 // Enabled accounts with the same signature watch the same source. Starting both
 // watchers can deliver every inbound message twice.
 function resolveIMessageAccountSourceSignature(account: ResolvedIMessageAccount): string {
+  if (account.config.transport === "cuate") {
+    return JSON.stringify(["cuate", account.config.cuate?.url ?? ""]);
+  }
   const cliPath = normalizeIMessageCliPath(account.config.cliPath);
   const dbPath = normalizeIMessageDbPath(account.config.dbPath);
   const remoteHost = getCachedIMessageRemoteHost({
