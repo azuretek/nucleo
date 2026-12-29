@@ -29,6 +29,7 @@ export type IMessageActionConfig = {
 /** Inbound tapback notification policy. */
 export type IMessageReactionNotificationMode = "off" | "own" | "all";
 export type IMessageSendTransport = "auto" | "bridge" | "applescript";
+export type IMessageInboundService = "iMessage" | "SMS" | "RCS";
 
 export type IMessageAccountConfig = Omit<
   CommonChannelMessagingConfig,
@@ -46,6 +47,7 @@ export type IMessageAccountConfig = Omit<
     actions?: IMessageActionConfig;
     /** Optional default send service (imessage|sms|auto). */
     service?: "imessage" | "sms" | "auto";
+    inboundServices?: IMessageInboundService[];
     /** Preferred imsg RPC send transport. Default: auto. */
     sendTransport?: IMessageSendTransport;
     /** Optional default region (used when sending SMS). */

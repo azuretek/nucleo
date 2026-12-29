@@ -1,5 +1,7 @@
 import { createChannelApprovalAuth } from "openclaw/plugin-sdk/approval-auth-runtime";
+import type { OpenClawConfig } from "openclaw/plugin-sdk/config-contracts";
 import { resolveIMessageAccount } from "./accounts.js";
+import { isIMessageInboundServiceAllowed } from "./monitor/message-service.js";
 import { normalizeIMessageHandle } from "./targets.js";
 
 function normalizeIMessageApproverId(value: string | number): string | undefined {
@@ -37,4 +39,13 @@ const imessageApproval = createChannelApprovalAuth({
 });
 
 export const getIMessageApprovalApprovers = imessageApproval.resolveApprovers;
+
+export function isIMessageApprovalServiceAllowed(params: {
+  cfg: OpenClawConfig;
+  accountId?: string | null;
+  service: string | null | undefined;
+}): boolean {
+  const account = resolveIMessageAccount({ cfg: params.cfg, accountId: params.accountId });
+  return isIMessageInboundServiceAllowed(account.config.inboundServices, params.service);
+}
 export const imessageApprovalAuth = imessageApproval.approvalAuth;

@@ -158,6 +158,26 @@ Who is admitted, how messages route to sessions, and which chats can write confi
   </Tab>
 </Tabs>
 
+## Inbound services
+
+An iMessage is end-to-end authenticated by Apple. An SMS or RCS message is not: its sender number can be spoofed. `channels.imessage.inboundServices` lists the services a message must have arrived on to be accepted:
+
+```json5
+{
+  channels: {
+    imessage: {
+      inboundServices: ["iMessage"],
+    },
+  },
+}
+```
+
+- The service is the message's own, read from its row in the Messages database, never the chat's. One direct chat can mix iMessage, SMS and RCS.
+- A message whose service is not listed, or that reports no service at all, is dropped before any other rule, with the reason `service not allowed` in the channel log.
+- The same list applies to approvals: a tapback or poll vote that would resolve an approval is ignored unless its own service is listed. Approval tapbacks recovered by the background reaction poll carry no service, so with a list set they are ignored and only tapbacks delivered live resolve an approval.
+- Unset (the default) accepts every service, as before.
+- The service needs an imsg build that reports it on each message (openclaw/imsg#537). With an older imsg every message reports none, so setting the list drops everything; check the channel log for `service=unknown` on dropped messages.
+
 ## ACP conversation bindings
 
 iMessage chats can be bound to ACP sessions.

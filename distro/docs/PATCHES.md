@@ -70,6 +70,7 @@ The tables below are generated from the patch files and from `retired` in `nucle
 | 2026-12-28    | fork #335             | `feat/automation-failure-threshold`           | notify me about a failing automation only after N failed runs in a row                      |
 | 2026-12-28    | fork #340             | `feat/automation-run-conversations`           | open failed and past automation runs as conversations                                       |
 | 2026-12-28    | fork #347             | `feat/automation-setup-wizard`                | set up a proactive automation with a guided wizard or the agent                             |
+| 2026-12-28    | ours, fork issue #355 | `feat/imessage-inbound-service-gate`          | accept only the services an iMessage account lists, for messages and approvals              |
 | 2026-12-28    | ours, fork issue #353 | `feat/imessage-service-field`                 | know whether an inbound iMessage came over iMessage, SMS or RCS                             |
 | 2026-12-28    | fork #346             | `feat/result-item-links`                      | let an automation result mark lines as links that open a conversation about one item        |
 | 2026-12-28    | ours, fork issue #339 | `fix/automation-output-untrusted`             | show automation output to the agent as untrusted data, not its own words                    |

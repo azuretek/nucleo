@@ -47,6 +47,7 @@ import {
 import type { IMessageDmHistoryContext } from "./dm-history.js";
 import type { SentMessageCache } from "./echo-cache.js";
 import { resolveIMessageInboundMentionPolicy } from "./mention-policy.js";
+import { isIMessageInboundServiceAllowed } from "./message-service.js";
 import {
   type IMessageReactionContext,
   resolveIMessageReactionContext,
@@ -322,6 +323,7 @@ export async function resolveIMessageInboundDecision(params: {
   echoCache?: IMessageEchoCache;
   selfChatCache?: SelfChatCache;
   reactionNotifications?: IMessageReactionNotificationMode;
+  inboundServices?: readonly string[];
 }): Promise<IMessageInboundDecision> {
   const senderRaw = params.message.sender ?? "";
   const sender = senderRaw.trim();
@@ -378,6 +380,9 @@ export async function resolveIMessageInboundDecision(params: {
     isGroup,
     senderNormalized,
   );
+  if (!isIMessageInboundServiceAllowed(params.inboundServices, params.message.service)) {
+    return { kind: "drop", reason: "service not allowed" };
+  }
   let skipSelfChatHasCheck = false;
   const inboundMessageIds = uniqueStrings(
     [
