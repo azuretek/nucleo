@@ -23,7 +23,11 @@ import { createLazyRuntimeSurface } from "openclaw/plugin-sdk/lazy-runtime";
 import { createPluginStateErrorReporter } from "openclaw/plugin-sdk/plugin-state-runtime";
 import type { ReplyPayload } from "openclaw/plugin-sdk/reply-runtime";
 import { logVerbose } from "openclaw/plugin-sdk/runtime-env";
-import { getIMessageApprovalApprovers, imessageApprovalAuth } from "./approval-auth.js";
+import {
+  getIMessageApprovalApprovers,
+  imessageApprovalAuth,
+  isIMessageApprovalServiceAllowed,
+} from "./approval-auth.js";
 import type { IMessageApprovalGatewayRuntime } from "./approval-gateway-types.js";
 import {
   deleteIMessageApprovalReactionPollTargets,
@@ -444,6 +448,18 @@ export async function handleIMessageApprovalReaction(params: {
   }
   // Removing a tapback is not a fresh approval decision.
   if (event.action === "removed") {
+    return { handled: false, stopPolling: false };
+  }
+  if (
+    !isIMessageApprovalServiceAllowed({
+      cfg: params.cfg,
+      accountId: params.accountId,
+      service: params.message.service,
+    })
+  ) {
+    logVerbose(
+      `imessage: approval reaction ignored, service=${params.message.service ?? "unknown"} not allowed`,
+    );
     return { handled: false, stopPolling: false };
   }
   let matchedTarget: IMessageApprovalReactionResolution | null = null;

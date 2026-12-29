@@ -13,6 +13,7 @@ import {
 import { createChannelConfigUiHints } from "openclaw/plugin-sdk/channel-core";
 import type { ChannelConfigUiHint } from "openclaw/plugin-sdk/core";
 import { z } from "zod";
+import { IMESSAGE_INBOUND_SERVICES } from "./monitor/message-service.js";
 
 const iMessageChannelConfigUiHints = {
   "": {
@@ -41,6 +42,10 @@ const iMessageChannelConfigUiHints = {
   cliPath: {
     label: "iMessage CLI Path",
     help: "Filesystem path to the iMessage bridge CLI binary used for send/receive operations. Set explicitly when the binary is not on PATH in service runtime environments.",
+  },
+  inboundServices: {
+    label: "iMessage Inbound Services",
+    help: 'Services an inbound message must have arrived on to be accepted, for example ["iMessage"]. SMS and RCS sender numbers are not authenticated. A message that reports no service is refused while this is set, and tapback or poll approvals follow the same list. Unset accepts every service.',
   },
   sendTransport: {
     label: "iMessage Send Transport",
@@ -83,6 +88,7 @@ const IMessageAccountSchemaBase = z
       .optional(),
     actions: IMessageActionSchema,
     service: z.union([z.literal("imessage"), z.literal("sms"), z.literal("auto")]).optional(),
+    inboundServices: z.array(z.enum(IMESSAGE_INBOUND_SERVICES)).min(1).optional(),
     sendTransport: z.enum(["auto", "bridge", "applescript"]).optional(),
     region: z.string().optional(),
     includeAttachments: z.boolean().optional(),

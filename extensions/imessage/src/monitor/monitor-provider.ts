@@ -186,8 +186,13 @@ const IMESSAGE_DIAGNOSTIC_DROP_REASONS = new Set([
   "no mention",
   "reflected assistant content",
   "self-chat echo",
+  "service not allowed",
 ]);
-const IMESSAGE_THROTTLED_DIAGNOSTIC_DROP_REASONS = new Set(["from me", "no mention"]);
+const IMESSAGE_THROTTLED_DIAGNOSTIC_DROP_REASONS = new Set([
+  "from me",
+  "no mention",
+  "service not allowed",
+]);
 
 export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promise<void> {
   const { scheduler } = opts;
@@ -597,6 +602,7 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
       echoCache: sentMessageCache,
       selfChatCache,
       reactionNotifications: imessageCfg.reactionNotifications,
+      inboundServices: imessageCfg.inboundServices,
     });
 
     const chatId = message.chat_id ?? undefined;

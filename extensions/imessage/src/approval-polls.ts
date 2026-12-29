@@ -12,7 +12,11 @@ import { isApprovalNotFoundError } from "openclaw/plugin-sdk/error-runtime";
 import { createLazyRuntimeSurface } from "openclaw/plugin-sdk/lazy-runtime";
 import { asDateTimestampMs } from "openclaw/plugin-sdk/number-runtime";
 import { createPluginStateErrorReporter } from "openclaw/plugin-sdk/plugin-state-runtime";
-import { getIMessageApprovalApprovers, imessageApprovalAuth } from "./approval-auth.js";
+import {
+  getIMessageApprovalApprovers,
+  imessageApprovalAuth,
+  isIMessageApprovalServiceAllowed,
+} from "./approval-auth.js";
 import type { IMessageApprovalGatewayRuntime } from "./approval-gateway-types.js";
 import {
   buildIMessageApprovalConversationKeyForInbound,
@@ -411,6 +415,19 @@ export async function maybeResolveIMessageApprovalPollVote(params: {
 }): Promise<boolean> {
   const event = readPollVoteEvent(params.message);
   if (!event) {
+    return false;
+  }
+  if (
+    !isIMessageApprovalServiceAllowed({
+      cfg: params.cfg,
+      accountId: params.accountId,
+      service: params.message.service,
+    })
+  ) {
+    logPollVote("warn", "approval poll vote ignored: service not allowed", {
+      actorHandle: event.actorHandle,
+      service: params.message.service ?? "unknown",
+    });
     return false;
   }
   const lookupKey = {

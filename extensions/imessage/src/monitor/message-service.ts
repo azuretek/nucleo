@@ -13,3 +13,15 @@ export function normalizeIMessageInboundService(
   }
   return KNOWN_IMESSAGE_INBOUND_SERVICES.get(trimmed.toLowerCase()) ?? trimmed;
 }
+
+export const IMESSAGE_INBOUND_SERVICES = ["iMessage", "SMS", "RCS"] as const;
+
+export function isIMessageInboundServiceAllowed(
+  allowed: readonly string[] | undefined,
+  service: string | null | undefined,
+): boolean {
+  if (!allowed) {
+    return true;
+  }
+  return typeof service === "string" && allowed.includes(service);
+}
