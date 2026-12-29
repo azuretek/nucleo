@@ -185,6 +185,7 @@ const IMESSAGE_DIAGNOSTIC_DROP_REASONS = new Set([
   "from me",
   "no binding",
   "no mention",
+  "not addressed",
   "reflected assistant content",
   "owner agent reserved for self-chat",
   "self-chat echo",
@@ -195,6 +196,7 @@ const IMESSAGE_THROTTLED_DIAGNOSTIC_DROP_REASONS = new Set([
   "from me",
   "no binding",
   "no mention",
+  "not addressed",
   "service not allowed",
 ]);
 

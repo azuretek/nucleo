@@ -124,6 +124,8 @@ export {
   implicitMentionKindWhen,
   resolveInboundMentionDecision,
 } from "../channels/mention-gating.js";
+export type { InboundAddressingDecision } from "../channels/inbound-addressing.js";
+export { resolveInboundAddressing } from "../channels/inbound-addressing.js";
 export type { LocationSource, NormalizedLocation, OutboundLocation } from "../channels/location.js";
 export {
   formatLocationText,

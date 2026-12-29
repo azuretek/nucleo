@@ -1,0 +1,14 @@
+{
+  "branch": "feat/channel-route-addressing",
+  "carriedSince": "2026-12-28",
+  "pr": null,
+  "issue": 368,
+  "runner": "repo",
+  "subject": "let a route binding decide which messages reach its agent",
+  "featureOrFix": "a route binding's addressing policy (always, triggers with the leading trigger stripped, or mention) rides on the resolved route and one shared resolver decides whether a message addresses the agent; iMessage drops unaddressed messages as not addressed before typing or read receipts and hands the agent the text after the trigger; bindings without addressing are unchanged",
+  "tests": [
+    "src/channels/inbound-addressing.test.ts",
+    "src/routing/resolve-route.addressing.test.ts",
+    "extensions/imessage/src/monitor/route-addressing.test.ts"
+  ]
+}

@@ -8,6 +8,7 @@ import {
   logInboundDrop,
   matchesMentionPatterns,
   resolveEnvelopeFormatOptions,
+  resolveInboundAddressing,
   resolveInboundMentionDecision,
   resolveInboundSupplementalSenderAllowed,
   toInboundMediaFactsWithMetadata,
@@ -782,6 +783,16 @@ export async function resolveIMessageInboundDecision(params: {
     });
     return { kind: "drop", reason: "no mention" };
   }
+  const addressing = resolveInboundAddressing({
+    policy: route.addressing,
+    body: bodyText,
+    wasMentioned: isGroup && effectiveWasMentioned,
+    mentionRegexes,
+  });
+  if (!addressing.addressed) {
+    logVerbose("imessage: skipping message that does not address the agent");
+    return { kind: "drop", reason: "not addressed" };
+  }
 
   // Per-chat_id `systemPrompt` wins; fall back to the `groups["*"]` wildcard
   // ONLY when the matched group does not define the key at all. If the matched
@@ -810,6 +821,7 @@ export async function resolveIMessageInboundDecision(params: {
     route,
     bindingResolution,
     bodyText,
+    ...(addressing.body !== bodyText ? { agentBodyText: addressing.body } : {}),
     createdAt,
     replyContext: filteredReplyContext,
     effectiveWasMentioned,

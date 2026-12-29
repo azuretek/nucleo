@@ -97,6 +97,30 @@ Add `match.peer` when only one direct message, group, or channel should reach th
 
 `peer.kind` accepts `direct`, `group`, or `channel`. Use the channel's stable peer ID, not a display name.
 
+## Decide which messages reach the agent
+
+A binding can say which of the matched messages the agent should answer, with `addressing`. It works the same on every channel that supports it (iMessage first):
+
+```json5
+{
+  bindings: [
+    {
+      agentId: "guest-ann",
+      match: { channel: "imessage", peer: { kind: "direct", id: "+15550100002" } },
+      addressing: { mode: "triggers", triggers: ["^\\s*robo\\b"] },
+    },
+  ],
+}
+```
+
+- `mode: "always"` (the default, and what a binding without `addressing` does): every matched message reaches the agent.
+- `mode: "triggers"`: only messages that match one of `triggers` (case-insensitive regular expressions) reach the agent. Without `triggers`, the agent's own mention patterns are used. A trigger at the start of the message is removed before the agent sees it; set `stripTrigger: false` to keep it. A message that is only the trigger is passed whole.
+- `mode: "mention"`: only messages that mention the agent, natively or through its mention patterns, reach it.
+
+A message that does not address the agent is dropped as `not addressed` before any typing indicator or read receipt, so a personal conversation in the same chat stays untouched. Use `triggers` when people who text you also text the agent's account for their own reasons.
+
+Accepted edge case: if a reply the agent sends starts with its own trigger and its echo is not recognized, it could address the agent again. Sent rows are dropped as the account's own messages outside self-chat, and self-chat echoes are matched against what was sent, so this needs both checks to miss.
+
 ## Match fields and precedence
 
 Every binding requires `agentId` and `match.channel`. Additional fields control matching and session scope:
@@ -107,6 +131,7 @@ Every binding requires `agentId` and `match.channel`. Additional fields control 
 - `roles`: Discord role IDs, evaluated together with the guild constraint
 - `session.dmScope`: an optional session-scoping override for matched direct messages
 - `session.groupScope`: an optional `main` or `per-group` override for matched groups and channels
+- `addressing`: which matched messages reach the agent (`always`, `triggers` or `mention`); see above
 
 Precedence is by specificity: concrete conversation and group-space matches win over account and channel fallbacks. Within the same tier, the first binding in config order wins — put narrow rules before broad ones when they share a tier.
 

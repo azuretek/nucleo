@@ -12,6 +12,8 @@ export type AgentBindingMatch = AgentRouteBinding["match"];
 
 export type AgentRouteBinding = Extract<SchemaAgentBinding, { type?: "route" }>;
 
+export type AgentRouteBindingAddressing = NonNullable<AgentRouteBinding["addressing"]>;
+
 export type AgentAcpBinding = Extract<SchemaAgentBinding, { type: "acp" }>;
 
 export type AgentBinding = AgentRouteBinding | AgentAcpBinding;
