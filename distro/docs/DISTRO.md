@@ -2,7 +2,7 @@
 
 **Núcleo** (accent in branding, `nucleo` in every identifier) is our OpenClaw distribution: OpenClaw pinned to an official upstream release tag, carrying our patches, built from our own source, and gated before any tag moves. The source and code name inside stay OpenClaw so upstream merges keep working; what people see from outside the code is Núcleo.
 
-**Everything shared lives in `nucleo.json`.** The upstream repo, the pinned tag, the distro branch, the retired patches, the image and tag scheme, the gate steps and the log directory. Change a value there, never in a script. **Each carried patch is one file in `patches/`**, named after its `branch` field (`/` becomes `__`), so adding a patch never edits another one and two patch PRs never conflict over a shared list or a number. That field is the patch's name, not a ref: **every patch lives on `main`**, which is the one source of truth, and no per-patch branch is read. Patches are listed in the order of each file's `carriedSince` date, ties broken by name. `scripts/manifest.mjs` is the one reader every script uses; [PATCHES.md](PATCHES.md) documents the file and carries the generated table. **Everything about one host lives in `nucleo.local.json`** beside it (see [Setting up a host](#setting-up-a-host)).
+**Everything shared lives in `nucleo.json`.** The upstream repo, the pinned tag, the distro branch, the retired patches, the image and tag scheme, the gate steps and the log directory. Change a value there, never in a script. **Each carried patch is one file in `patches/`**, named after its `branch` field (`/` becomes `__`), so adding a patch never edits another one and two patch PRs never conflict over a shared list or a number. That field is the patch's name, not a ref: **every patch lives on `main`**, which is the one source of truth, and no per-patch branch is read. Patches are listed in the order of each file's `carriedSince` date, ties broken by name. `scripts/manifest.mjs` is the one reader every script uses; [PATCHES.md](PATCHES.md) documents the file. No committed file lists the patches: the site and `scripts/patches-doc.mjs` render the list from the files when it is read. **Everything about one host lives in `nucleo.local.json`** beside it (see [Setting up a host](#setting-up-a-host)).
 
 **This file is the whole procedure.** Nothing outside this repository is needed to re-pin, gate, build or watch the distro.
 
@@ -25,8 +25,8 @@ node scripts/nucleo.mjs build   [--dry-run]  # build the gateway image from the 
 node scripts/nucleo.mjs publish [--dry-run]  # push the tag, only with a green gate log for that commit
 node scripts/nucleo.mjs status               # where the pin, the branch and the last gate log stand
 
-node scripts/validate-manifest.mjs           # the manifest, every patch file, and PATCHES.md agree
-node scripts/patches-doc.mjs --write         # regenerate the tables in docs/PATCHES.md from the files
+node scripts/validate-manifest.mjs           # the manifest and every patch file are valid, and no patch table is committed
+node scripts/patches-doc.mjs                 # print the carried and retired patch tables from the files
 node scripts/patch-tests.mjs <checkout> [branch] [--list]  # run, or with --list only resolve, the patch tests
 ```
 

@@ -6,12 +6,12 @@ What the review protects is in [docs/security/outside-text-threat-model.md](../.
 
 ## Inputs and outputs
 
-| What | Where |
-| --- | --- |
-| The last reviewed commit | `distro/security-review/last-reviewed.json`: `commit` (a full commit of `main`), `date` (`YYYY-MM-DD`), `report` (the report's path in this repository) |
-| The carried patches | `distro/patches/*.json` and `distro/docs/PATCHES.md` |
-| This month's report | `docs/security/reviews/YYYY-MM.md` |
-| The run's one-line result | the last line the review prints, for a notification |
+| What                      | Where                                                                                                                                                   |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The last reviewed commit  | `distro/security-review/last-reviewed.json`: `commit` (a full commit of `main`), `date` (`YYYY-MM-DD`), `report` (the report's path in this repository) |
+| The carried patches       | `distro/patches/*.json` (`node distro/scripts/patches-doc.mjs` prints them as a table)                                                                  |
+| This month's report       | `docs/security/reviews/YYYY-MM.md`                                                                                                                      |
+| The run's one-line result | the last line the review prints, for a notification                                                                                                     |
 
 `distro/scripts/security-review.test.mjs` checks that `last-reviewed.json` is well formed and that the report it names exists, so the gate refuses a half-recorded review.
 
@@ -90,7 +90,7 @@ Read the whole diff of the item and answer every checklist question with yes, no
 1. Reproduce it with a failing test first. A finding without a test that fails is a lead, not a finding.
 2. Decide its class. A vulnerability under [SECURITY.md](../../SECURITY.md) (one that crosses the trust model) is reported privately through the repository's private vulnerability reporting and never filed as a public issue or pull request. Hardening, including prompt injection on its own, is filed publicly.
 3. For hardening, file a bug report issue that describes the problem plainly. Never put exploit detail for an unfixed problem in a public issue: the reproduction lives in the test.
-4. Open the fix as a pull request per [CONTRIBUTING.md](../../CONTRIBUTING.md): `Closes #N`, the template's sections, its patch file in `distro/patches/` with the failing-first test listed, `distro/docs/PATCHES.md` regenerated with `node scripts/patches-doc.mjs --write` (from `distro/`), and the test's output before and after the change in the Evidence section. Group findings by theme, one pull request per theme. Never edit, skip or weaken an upstream test; if one must change, stop and report the diff.
+4. Open the fix as a pull request per [CONTRIBUTING.md](../../CONTRIBUTING.md): `Closes #N`, the template's sections, its patch file in `distro/patches/` with the failing-first test listed and no patch table edited anywhere (the list is rendered from the files), and the test's output before and after the change in the Evidence section. Group findings by theme, one pull request per theme. Never edit, skip or weaken an upstream test; if one must change, stop and report the diff.
 5. A finding in upstream OpenClaw that is severe is reported privately to OpenClaw, never filed publicly here.
 
 ### (f) Write the report and record the review

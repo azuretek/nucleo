@@ -46,7 +46,7 @@ Núcleo has its own semver version, separate from upstream's.
 
 ## Patches we carry
 
-`distro/docs/PATCHES.md` lists every patch, its upstream status and the behaviour it exists for. A fix leaves the series once the upstream release we pin includes it. Performance work that upstream does not want stays here on purpose.
+[What we change](https://nucleo.azuretek.com/changes) lists every patch and its upstream status, rendered from its file in `distro/patches/`, which also names the behaviour it exists for; `distro/docs/PATCHES.md` describes those files. A fix leaves the series once the upstream release we pin includes it. Performance work that upstream does not want stays here on purpose.
 
 ## Contributing
 
