@@ -1,8 +1,8 @@
 {
   "branch": "fix/cron-output-untrusted",
   "carriedSince": "2026-12-28",
-  "pr": 363,
-  "prRepo": "fork",
+  "pr": 235156,
+  "prRepo": "upstream",
   "issue": 359,
   "runner": "repo",
   "subject": "show a command's or script's announced output to the agent as untrusted data, not its own message",
