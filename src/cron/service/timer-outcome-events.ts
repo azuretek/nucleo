@@ -39,7 +39,7 @@ export async function emitCronRunFinished(
     ...(details?.scriptResult ? { scriptResult: details.scriptResult } : {}),
     ...(details?.triggerEval ? { triggerEval: details.triggerEval } : {}),
   });
-  emit(state, event, cronFailureNotificationEventContext(details?.failureNotificationDetail));
+  emit(state, event, cronFailureNotificationEventContext(details));
   if (tracker) {
     tracker.emitted = true;
   }

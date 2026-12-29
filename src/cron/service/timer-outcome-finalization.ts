@@ -174,7 +174,7 @@ export async function finalizeCompletedCronRunOutcomes(
         finalized.push(outcome);
         const quietTrigger = outcome.status === "ok" && outcome.triggerEval?.fired === false;
         if (!quietTrigger || outcome.request?.runId) {
-          let eventContext = cronFailureNotificationEventContext(outcome.failureNotificationDetail);
+          let eventContext = cronFailureNotificationEventContext(outcome);
           if (quietTrigger) {
             eventContext = { ...eventContext, quietTrigger: true };
           }
