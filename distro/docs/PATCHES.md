@@ -80,7 +80,7 @@ The tables below are generated from the patch files and from `retired` in `nucle
 | 2026-12-28    | ours, fork issue #369 | `feat/tts-requested-mode`                     | speak replies only when the person asks for voice                                                 |
 | 2026-12-28    | ours, fork issue #339 | `fix/automation-output-untrusted`             | show automation output to the agent as untrusted data, not its own words                          |
 | 2026-12-28    | fork #337             | `fix/composer-send-stall`                     | fail a send with attachments visibly when browser storage stops answering                         |
-| 2026-12-28    | ours, fork issue #359 | `fix/cron-output-untrusted`                   | show a command's or script's announced output to the agent as untrusted data, not its own message |
+| 2026-12-28    | fork #363             | `fix/cron-output-untrusted`                   | show a command's or script's announced output to the agent as untrusted data, not its own message |
 | 2026-12-28    | ours, fork issue #332 | `fix/restart-lost-background-command`         | tell a resumed subagent and its parent which background command a Gateway restart lost            |
 | 2026-12-28    | fork #362             | `fix/result-items-invisible-chars`            | keep invisible bidi and zero-width characters out of result item titles and labels                |
 | 2026-12-28    | fork #351             | `fix/strip-items-everywhere`                  | keep result item blocks out of run history, Activity and deliveries                               |
