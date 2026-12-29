@@ -4,6 +4,7 @@ import type { TtsAutoMode } from "../config/types.tts.js";
 import { resolveConfiguredTtsMode } from "./tts-config.js";
 import type { PreparedTtsPreferences } from "./tts-preferences.js";
 import { resolveTtsSettingsSnapshotAsync } from "./tts-settings.js";
+import { isTtsVoiceRequested } from "./tts-voice-request.js";
 
 export async function shouldDeferFinalTtsText(params: {
   cfg: OpenClawConfig;
@@ -13,6 +14,7 @@ export async function shouldDeferFinalTtsText(params: {
   channelId?: string;
   accountId?: string;
   inboundAudio: boolean;
+  voiceRequestText?: string;
 }): Promise<boolean> {
   if (!resolveChannelTtsVoiceDelivery(params.channelId)?.captionedFinalText) {
     return false;
@@ -37,6 +39,8 @@ export async function shouldDeferFinalTtsText(params: {
   return (
     settings.autoMode !== "off" &&
     settings.autoMode !== "tagged" &&
-    (settings.autoMode !== "inbound" || params.inboundAudio)
+    (settings.autoMode !== "inbound" || params.inboundAudio) &&
+    (settings.autoMode !== "requested" ||
+      isTtsVoiceRequested(settings.config, params.voiceRequestText))
   );
 }

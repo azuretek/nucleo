@@ -339,7 +339,9 @@ function renderTtsSystemPromptHint(
         ? structured
           ? "Use TTS only through message(action=send) speech fields."
           : "Only use TTS when you include [[tts:key=value]] directives or a [[tts:text]]...[[/tts:text]] block."
-        : undefined;
+        : settings.autoMode === "requested"
+          ? "Replies are spoken only when the user asks for a voice reply; otherwise they are sent as text."
+          : undefined;
   return [
     "Voice (TTS) is enabled.",
     autoHint,

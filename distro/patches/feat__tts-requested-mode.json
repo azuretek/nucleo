@@ -1,0 +1,14 @@
+{
+  "branch": "feat/tts-requested-mode",
+  "carriedSince": "2026-12-28",
+  "pr": null,
+  "issue": 369,
+  "runner": "repo",
+  "subject": "speak replies only when the person asks for voice",
+  "featureOrFix": "with tts.auto set to requested, a reply is synthesized only when the inbound message matches tts.requestPhrases (case-insensitive, with a short default list); then it is sent as the audio clip alone, falling back to text when synthesis fails, and otherwise no audio is made and speech the agent tagged is delivered as plain text; paths that do not see the inbound message send text",
+  "tests": [
+    "src/tts/tts-requested-mode.test.ts",
+    "src/tts/captioned-final-eligibility.requested.test.ts",
+    "src/auto-reply/reply/dispatch-from-config.tts-requested.test.ts"
+  ]
+}

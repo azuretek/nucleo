@@ -547,6 +547,7 @@ const TtsPersonaSchema = z.strictObject({
 export const TtsConfigSchema = z
   .strictObject({
     auto: TtsAutoSchema.optional(),
+    requestPhrases: z.array(z.string()).optional(),
     enabled: z.boolean().optional(),
     mode: TtsModeSchema.optional(),
     provider: TtsProviderSchema.optional(),

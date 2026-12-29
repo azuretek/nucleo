@@ -69,6 +69,34 @@ explicit OpenAI `responseFormat` overrides that selection; a format that is not
 voice-note compatible may be delivered as an audio file or transcoded by a
 channel that supports conversion.
 
+## Requested mode
+
+With `tts.auto: "requested"`, replies are text unless the person asks for
+voice. OpenClaw checks the inbound message text against `tts.requestPhrases`
+(case-insensitive regular expressions; agent, channel, and account TTS blocks
+can override the list).
+
+- **No match:** no audio is synthesized. Speech the agent tagged with
+  `[[tts:text]]...[[/tts:text]]` is delivered as plain text after the visible
+  reply.
+- **Match:** the reply is sent as the audio clip alone, with no text beside
+  it. If synthesis fails, the reply falls back to text.
+- Delivery paths that do not see the inbound message, such as ACP sessions
+  and follow-up deliveries, send text.
+
+The inbound message is untrusted input. The phrase check only chooses
+between text and audio for the reply; it never grants tools, permissions, or
+any other authority.
+
+```json5
+{
+  tts: {
+    auto: "requested",
+    requestPhrases: ["\\bout loud\\b", "\\bvoice (?:note|reply)\\b"],
+  },
+}
+```
+
 ## Auto-TTS behavior
 
 When `tts.auto` is enabled, OpenClaw:

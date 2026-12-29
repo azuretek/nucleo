@@ -74,6 +74,7 @@ The tables below are generated from the patch files and from `retired` in `nucle
 | 2026-12-28    | ours, fork issue #357 | `feat/imessage-owner-self-chat`               | route the owner's own iMessage self-chat to the owner's agent, and nothing else to it       |
 | 2026-12-28    | ours, fork issue #353 | `feat/imessage-service-field`                 | know whether an inbound iMessage came over iMessage, SMS or RCS                             |
 | 2026-12-28    | fork #346             | `feat/result-item-links`                      | let an automation result mark lines as links that open a conversation about one item        |
+| 2026-12-28    | ours, fork issue #369 | `feat/tts-requested-mode`                     | speak replies only when the person asks for voice                                           |
 | 2026-12-28    | ours, fork issue #339 | `fix/automation-output-untrusted`             | show automation output to the agent as untrusted data, not its own words                    |
 | 2026-12-28    | fork #337             | `fix/composer-send-stall`                     | fail a send with attachments visibly when browser storage stops answering                   |
 | 2026-12-28    | fork #362             | `fix/result-items-invisible-chars`            | keep invisible bidi and zero-width characters out of result item titles and labels          |
