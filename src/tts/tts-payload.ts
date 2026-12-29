@@ -29,6 +29,7 @@ import {
   type ResolvedTtsConfig,
 } from "./tts-settings.js";
 import { textToSpeechCore, type TtsAudioPersistence } from "./tts-synthesis.js";
+import { isTtsVoiceRequested } from "./tts-voice-request.js";
 
 let lastTtsAttempt: TtsStatusEntry | undefined;
 
@@ -97,6 +98,18 @@ function applyExplicitSpeechVisibleFallback(
   return { ...payload, text: explicitText };
 }
 
+function applySpeechAsVisibleText(
+  payload: ReplyPayload,
+  channel: string | undefined,
+  spokenText: string,
+): ReplyPayload {
+  const visibleText = payload.text?.trim();
+  if (!spokenText || !visibleText || visibleText.includes(spokenText)) {
+    return applyExplicitSpeechVisibleFallback(payload, channel, spokenText);
+  }
+  return { ...payload, text: `${visibleText}\n\n${spokenText}` };
+}
+
 export async function maybeApplyTtsToPayloadCore(
   params: {
     payload: ReplyPayload;
@@ -105,6 +118,7 @@ export async function maybeApplyTtsToPayloadCore(
     channel?: string;
     kind?: "tool" | "block" | "final";
     inboundAudio?: boolean;
+    voiceRequestText?: string;
     ttsAuto?: string;
     agentId?: string;
     accountId?: string;
@@ -175,6 +189,13 @@ export async function maybeApplyTtsToPayloadCore(
   if (!explicitTts && autoMode === "inbound" && params.inboundAudio !== true) {
     return nextPayload;
   }
+  const speakOnly =
+    !explicitTts &&
+    autoMode === "requested" &&
+    isTtsVoiceRequested(config, params.voiceRequestText);
+  if (!explicitTts && autoMode === "requested" && !speakOnly) {
+    return applySpeechAsVisibleText(nextPayload, params.channel, explicitTtsText);
+  }
 
   const mode = config.mode;
   if (mode === "final" && params.kind && params.kind !== "final") {
@@ -185,7 +206,9 @@ export async function maybeApplyTtsToPayloadCore(
     return nextPayload;
   }
   if (reply.hasMedia || hasLegacyFinalMediaDirective(text)) {
-    return nextPayload;
+    return speakOnly
+      ? applySpeechAsVisibleText(nextPayload, params.channel, explicitTtsText)
+      : nextPayload;
   }
   if (!explicitTtsText && ttsText.length < 10) {
     return nextPayload;
@@ -281,6 +304,9 @@ export async function maybeApplyTtsToPayloadCore(
       spokenText: textForAudio,
       trustedLocalMedia: true,
     };
+    if (speakOnly) {
+      return { ...payloadWithAudio, text: undefined };
+    }
     return nextPayload.text?.trim()
       ? markReplyPayloadAsTtsSupplement(payloadWithAudio)
       : payloadWithAudio;
@@ -288,5 +314,7 @@ export async function maybeApplyTtsToPayloadCore(
 
   const latency = Date.now() - ttsStart;
   logVerbose(`TTS: conversion failed after ${latency}ms.`);
-  return applyExplicitSpeechVisibleFallback(nextPayload, params.channel, explicitTtsText);
+  return speakOnly
+    ? applySpeechAsVisibleText(nextPayload, params.channel, explicitTtsText)
+    : applyExplicitSpeechVisibleFallback(nextPayload, params.channel, explicitTtsText);
 }

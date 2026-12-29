@@ -156,6 +156,7 @@ export async function prepareDispatchDelivery(state: GatherDispatchRequestReadyS
         inboundAudio:
           state.inboundAudio ||
           state.getDispatchReplyOperation()?.acceptedSteeredInboundAudio === true,
+        voiceRequestText: state.voiceRequestText,
       });
       replyOperation?.watchdog.progress("finalization", "reply:tts_prepared");
       return ttsPayload;

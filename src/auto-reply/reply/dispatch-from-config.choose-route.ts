@@ -172,6 +172,7 @@ export async function chooseDispatchRoute(state: PrepareDispatchOperationReadySt
     channelId: deliveryChannel,
     accountId: replyRoute.accountId,
     inboundAudio: state.inboundAudio,
+    voiceRequestText: state.voiceRequestText,
   };
   const deferFinalTtsText = await shouldDeferFinalTtsText(captionedFinalTtsContext);
   let commandReplyIndex = 0;

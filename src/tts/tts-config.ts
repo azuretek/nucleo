@@ -32,6 +32,7 @@ const TTS_CONFIG_RESERVED_KEYS = new Set([
   "prefsPath",
   "provider",
   "providers",
+  "requestPhrases",
   "summaryModel",
   "timeoutMs",
 ]);

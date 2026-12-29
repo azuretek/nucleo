@@ -680,6 +680,7 @@ export async function gatherDispatchRequest(
     replyRoute,
     routeReplyThreadId,
     inboundAudio,
+    voiceRequestText: ctx.rawText,
     sessionTtsAuto,
     workspaceDir,
     preparedReplyDispatchRuntime,

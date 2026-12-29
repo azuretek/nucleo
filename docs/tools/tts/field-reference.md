@@ -24,8 +24,11 @@ and resolved values still fail startup or reject the update.
 
 <AccordionGroup>
   <Accordion title="Top-level tts.*">
-    <ParamField path="auto" type='"off" | "always" | "inbound" | "tagged"'>
-      Auto-TTS mode. `inbound` only sends audio after an inbound voice message; `tagged` only sends audio when the reply includes `[[tts:...]]` directives or a `[[tts:text]]` block.
+    <ParamField path="auto" type='"off" | "always" | "inbound" | "tagged" | "requested"'>
+      Auto-TTS mode. `inbound` only sends audio after an inbound voice message; `tagged` only sends audio when the reply includes `[[tts:...]]` directives or a `[[tts:text]]` block; `requested` only sends audio when the inbound message matches one of `requestPhrases`, and then sends the audio clip without the reply text. See [Requested mode](/tools/tts/output#requested-mode).
+    </ParamField>
+    <ParamField path="requestPhrases" type="string[]">
+      Case-insensitive regular expressions that mark an inbound message as asking for a voice reply in `requested` mode. Setting the list replaces the defaults: `\bout loud\b`, `\bin your voice\b`, `\bvoice (?:message|note|reply|memo)\b`, `\bread (?:it|this|that) (?:to|for) me\b`, and `\bas (?:an )?audio\b`. Unsafe patterns are skipped.
     </ParamField>
     <ParamField path="enabled" type="boolean" deprecated>
       Legacy toggle. `openclaw doctor --fix` migrates this to `auto`.

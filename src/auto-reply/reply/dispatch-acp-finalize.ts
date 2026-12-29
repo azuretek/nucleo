@@ -55,6 +55,7 @@ export async function finalizeAcpTurnOutput(params: {
     ttsMode === "final" &&
     hasAccumulatedBlockText &&
     autoMode !== "off" &&
+    autoMode !== "requested" &&
     !(autoMode === "inbound" && !params.inboundAudio);
   const shouldDeferVisibleTextForTts = params.shouldDeferVisibleTextForTts && canAttemptFinalTts;
   const accumulatedVisibleBlockText = shouldDeferVisibleTextForTts
