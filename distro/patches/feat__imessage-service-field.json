@@ -1,0 +1,12 @@
+{
+  "branch": "feat/imessage-service-field",
+  "carriedSince": "2026-12-28",
+  "pr": null,
+  "issue": 353,
+  "runner": "repo",
+  "subject": "know whether an inbound iMessage came over iMessage, SMS or RCS",
+  "featureOrFix": "the iMessage channel reads each message's own service from imsg at the payload parser, normalized to iMessage, SMS or RCS (other values kept as reported, a missing or blank one left unset, a non-string one rejecting the payload), carries it on the inbound decision and names it in the dropped-message log line",
+  "tests": [
+    "extensions/imessage/src/monitor/message-service.test.ts"
+  ]
+}
