@@ -12,7 +12,7 @@ import {
   patchFileName,
   readPatchFiles,
 } from "./manifest.mjs";
-import { renderGenerated } from "./patches-doc.mjs";
+import * as patchesDoc from "./patches-doc.mjs";
 
 const distro = fileURLToPath(new URL("..", import.meta.url));
 
@@ -83,7 +83,7 @@ test("a release made before the split is read from its inline list", () => {
   );
 });
 
-test("the shipped patch files validate and PATCHES.md matches them", () => {
+test("the shipped manifest and patch files validate", () => {
   const r = spawnSync(process.execPath, ["scripts/validate-manifest.mjs"], {
     cwd: distro,
     encoding: "utf8",
@@ -93,7 +93,7 @@ test("the shipped patch files validate and PATCHES.md matches them", () => {
 });
 
 test("the generated table names where each patch stands upstream", () => {
-  const text = renderGenerated({
+  const text = patchesDoc.renderTables({
     patches: [
       { branch: "fix/u", carriedSince: "2026-01-01", pr: 5, prRepo: "upstream", subject: "u" },
       { branch: "fix/f", carriedSince: "2026-01-02", pr: 6, prRepo: "fork", subject: "f" },
@@ -148,4 +148,96 @@ test("validation refuses a patch file that breaks the rules", () => {
     );
     assert.match(r.stdout, /wrong-name\.json: must be named fix__named\.json/);
   });
+});
+
+// A copy of distro/ to change, without the proof directory, which no check reads.
+function distroCopy(run) {
+  fixture((root) => {
+    fs.cpSync(distro, root, {
+      recursive: true,
+      filter: (src) => !src.includes(`${path.sep}docs${path.sep}proof`),
+    });
+    run(root);
+  });
+}
+
+const validate = (cwd) =>
+  spawnSync(process.execPath, ["scripts/validate-manifest.mjs"], {
+    cwd,
+    encoding: "utf8",
+    timeout: 60_000,
+  });
+
+// Two patch pull requests each add their own file and nothing else, so neither can conflict with the
+// other: no file both of them must edit, generated or not, may stand between a patch file and a green.
+test("a new patch file alone validates, with no shared file to regenerate", () => {
+  distroCopy((root) => {
+    fs.writeFileSync(
+      path.join(root, "patches", "fix__brand-new.json"),
+      JSON.stringify({
+        branch: "fix/brand-new",
+        carriedSince: "2099-01-01",
+        pr: null,
+        subject: "a patch nothing else names",
+        featureOrFix: "proves a patch pull request touches only its own file",
+        tests: [],
+      }),
+    );
+    const r = validate(root);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /manifest ok/);
+  });
+});
+
+test("validation refuses PATCHES.md once a generated patch table is committed in it again", () => {
+  distroCopy((root) => {
+    const manifest = loadManifest(path.join(root, "nucleo.json"));
+    const doc = path.join(root, "docs", "PATCHES.md");
+    fs.appendFileSync(doc, "\n" + patchesDoc.renderTables(manifest) + "\n");
+    const r = validate(root);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /docs\/PATCHES\.md must not carry the patch table/);
+  });
+});
+
+test("the site's change list is rendered from the patch files, carried and retired", () => {
+  const text = patchesDoc.renderSiteChanges({
+    patches: [
+      {
+        branch: "fix/u",
+        carriedSince: "2026-01-01",
+        pr: 5,
+        prRepo: "upstream",
+        subject: "upstream one",
+      },
+      { branch: "fix/f", carriedSince: "2026-01-02", pr: 6, prRepo: "fork", subject: "fork one" },
+      { branch: "fix/o", carriedSince: "2026-01-04", pr: null, subject: "ours" },
+    ],
+    retired: [{ branch: "fix/r", subject: "gone", retiredOn: "v1", reason: "upstream has it" }],
+  });
+  assert.match(
+    text,
+    /\| Upstream one \| \[#5\]\(https:\/\/github\.com\/openclaw\/openclaw\/pull\/5\) \| 2026-01-01 \|/,
+  );
+  assert.match(
+    text,
+    /\| Fork one \| \[fork #6\]\(https:\/\/github\.com\/azuretek\/nucleo\/pull\/6\) \| 2026-01-02 \|/,
+  );
+  assert.match(text, /\| Ours \| ours \| 2026-01-04 \|/);
+  assert.match(text, /^3 changes\./mu);
+  assert.match(text, /Retired when the pin moved to v1/);
+  assert.match(text, /\| Gone \| upstream has it \|/);
+});
+
+test("the patch tables are the same however often they are rendered, and follow carried order", () => {
+  const manifest = loadManifest(path.join(distro, "nucleo.json"));
+  const once = patchesDoc.renderTables(manifest);
+  assert.equal(patchesDoc.renderTables(loadManifest(path.join(distro, "nucleo.json"))), once);
+  const rows = once
+    .split("## Retired")[0]
+    .split("\n")
+    .filter((l) => l.startsWith("| "))
+    .slice(2);
+  assert.equal(rows.length, manifest.patches.length);
+  manifest.patches.forEach((p, i) => assert.ok(rows[i].includes("`" + p.branch + "`"), rows[i]));
 });
