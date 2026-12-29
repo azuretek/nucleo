@@ -1,7 +1,8 @@
 {
   "branch": "fix/result-items-invisible-chars",
   "carriedSince": "2026-12-28",
-  "pr": null,
+  "pr": 362,
+  "prRepo": "fork",
   "issue": 358,
   "runner": "repo",
   "subject": "keep invisible bidi and zero-width characters out of result item titles and labels",
