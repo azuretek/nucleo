@@ -1,0 +1,14 @@
+{
+  "branch": "fix/result-items-invisible-chars",
+  "carriedSince": "2026-12-28",
+  "pr": 362,
+  "prRepo": "fork",
+  "issue": 358,
+  "runner": "repo",
+  "subject": "keep invisible bidi and zero-width characters out of result item titles and labels",
+  "featureOrFix": "every single-line display field the result items parser accepts, an item's title, a card link's label and a fact's label and value, passes through the Gateway's shared display sanitizer sanitizeChatDisplayText, the one session opening titles use, so a bidi override or isolate (U+202A to U+202E, U+2066 to U+2069) or a zero-width character (U+200B to U+200D, U+2060, U+FEFF) shows as a visible ? and can no longer make an item conversation's name or card read as other text, such as a right-to-left override turning fdp.exe into exe.pdf; ordinary accented and right-to-left text is unchanged",
+  "tests": [
+    "src/cron/automation-result-items.invisible.test.ts",
+    "src/cron/automation-result-items.test.ts"
+  ]
+}
