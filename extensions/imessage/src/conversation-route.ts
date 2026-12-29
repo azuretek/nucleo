@@ -10,15 +10,24 @@ import { resolveIMessageInboundConversationId } from "./conversation-id.js";
 
 const UNBOUND_LOOKUP_AGENT_ID = "main";
 
-export async function resolveIMessageConversationRoute(params: {
+type IMessageConversationRouteParams = {
   cfg: OpenClawConfig;
   accountId: string;
   isGroup: boolean;
   peerId: string;
   sender: string;
   chatId?: number;
-  requireBinding?: boolean;
-}): Promise<ConfiguredBindingRouteResult | null> {
+};
+
+export async function resolveIMessageConversationRoute(
+  params: IMessageConversationRouteParams & { requireBinding?: false },
+): Promise<ConfiguredBindingRouteResult>;
+export async function resolveIMessageConversationRoute(
+  params: IMessageConversationRouteParams & { requireBinding?: boolean },
+): Promise<ConfiguredBindingRouteResult | null>;
+export async function resolveIMessageConversationRoute(
+  params: IMessageConversationRouteParams & { requireBinding?: boolean },
+): Promise<ConfiguredBindingRouteResult | null> {
   const routeInput = {
     channel: "imessage",
     accountId: params.accountId,
