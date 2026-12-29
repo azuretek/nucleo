@@ -1,4 +1,5 @@
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
+import { sanitizeChatDisplayText } from "../shared/text/chat-display.js";
 
 export const AUTOMATION_RESULT_ITEMS_FENCE = "openclaw-items";
 
@@ -53,8 +54,10 @@ function singleLine(value: unknown, max: number): string | undefined {
   if (typeof value !== "string") {
     return undefined;
   }
-  const text = value
-    .replace(/\p{Cc}+/gu, " ")
+  // A title or label is shown as a conversation name and a card line. A bidi override, isolate or
+  // zero-width character there can make it read as other text, so the shared display sanitizer
+  // turns each one into a visible "?" instead of letting it act.
+  const text = sanitizeChatDisplayText(value.replace(/\p{Cc}+/gu, " "))
     .replace(/\s+/gu, " ")
     .trim();
   return text && text.length <= max ? text : undefined;
