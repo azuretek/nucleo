@@ -1,6 +1,7 @@
 import type { ReplyPayload } from "../auto-reply/reply-payload.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { commitBackgroundPayloadsToSession } from "../sessions/background-result-payloads.js";
+import type { CronResultOutput } from "../sessions/background-session-result.js";
 import type { CronCompletionDeliveryFence } from "./delivery-attempt-fence.js";
 import { createCronRunDiagnosticsFromError } from "./run-diagnostics.js";
 import { createCronExecutionId } from "./run-id.js";
@@ -16,6 +17,8 @@ export type CronConversationResultParams = {
   conversation: { sessionKey: string };
   /** The cron turn ran in this conversation; see `commitBackgroundResultToSession`. */
   displayOnly?: true;
+  /** The payloads are a command's or script's output, not an agent's reply. */
+  output?: CronResultOutput;
   payloads: ReplyPayload[];
   signal?: AbortSignal;
   deliveryAttemptFence: CronCompletionDeliveryFence | null;
@@ -34,7 +37,12 @@ export async function commitCronConversationResult(
     sessionKey: params.conversation.sessionKey,
     payloads: params.payloads,
     idempotencyKey: params.idempotencyKey ?? `cron-current-completion:${runId}`,
-    provenance: { kind: "cron", jobId: params.jobId, runId },
+    provenance: {
+      kind: "cron",
+      jobId: params.jobId,
+      runId,
+      ...(params.output ? { output: params.output } : {}),
+    },
     displayOnly: params.displayOnly,
     config: params.config,
     signal: params.signal,

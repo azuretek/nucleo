@@ -10,7 +10,11 @@ import {
   resolveCronDeliveryDefaultsScope,
   resolveCronDeliveryMode,
 } from "../cron/delivery-defaults.js";
-import { resolveCronDeliveryPlan, sendCronAnnouncePayloadStrict } from "../cron/delivery.js";
+import {
+  cronResultOutput,
+  resolveCronDeliveryPlan,
+  sendCronAnnouncePayloadStrict,
+} from "../cron/delivery.js";
 import { normalizeDirectCronDeliveryPayloads } from "../cron/isolated-agent/delivery-payload-normalization.js";
 import {
   resolveDeliveryTarget,
@@ -202,6 +206,7 @@ export async function finalizeCronCompletionAnnouncement(params: {
         jobId: params.job.id,
         runStartedAt: params.runStartedAtMs,
         conversation,
+        output: cronResultOutput(params.job),
         payloads: normalized.payload,
         signal: abortSignal,
         deliveryAttemptFence: params.deliveryAttemptFence,

@@ -1,0 +1,13 @@
+{
+  "branch": "fix/cron-output-untrusted",
+  "carriedSince": "2026-12-28",
+  "pr": null,
+  "issue": 359,
+  "runner": "repo",
+  "subject": "show a command's or script's announced output to the agent as untrusted data, not its own message",
+  "featureOrFix": "when a command or script automation announces its result into an existing chat, the job's own conversation or an existing channel chat, the result row names its output kind in an openclawAutomationOutput field beside the unchanged openclawAutomation marker, and replay shows that row to the model as user-role data inside the shared external-content frame, labelled as the output of the named job's command or script that the model did not write, with a marker derived from the text so every replay is byte-identical for the prompt cache; an agent turn's reply carries no output field and keeps the background-result label",
+  "tests": [
+    "src/gateway/server-cron-completion.untrusted-output.test.ts",
+    "src/gateway/server-cron-completion.test.ts"
+  ]
+}

@@ -12,6 +12,8 @@ export const OPENCLAW_DELIVERY_MIRROR_MODEL = "delivery-mirror" as const;
 export const SUBAGENT_COMPLETION_DIRECT_DELIVERY_KIND = "subagent-completion-direct" as const;
 /** Model-visible background result rows written by the destination history owner. */
 export const AUTOMATION_RESULT_MODEL = "automation-result" as const;
+/** Row field naming the command or script that printed a cron result, absent for an agent reply. */
+export const AUTOMATION_RESULT_OUTPUT_FIELD = "openclawAutomationOutput" as const;
 export const SUBAGENT_COMPLETION_RESULT_KIND = "subagent-completion" as const;
 export const CRON_DIRECT_DELIVERY_CONTEXT_KIND = "cron-direct-delivery-context" as const;
 /** Marker kind of a plugin-posted notice; `plugin-notice.ts` owns its shape. */
