@@ -74,9 +74,11 @@ export async function probeIMessageAccount(params?: {
   cliPath?: string;
   dbPath?: string;
   remoteHost?: string;
+  manageBridge?: boolean;
 }) {
   return await probeIMessage(params?.timeoutMs, {
     cliPath: params?.cliPath,
+    manageBridge: params?.manageBridge,
     dbPath: params?.dbPath,
     remoteHost: params?.remoteHost,
     forceRefresh: true,

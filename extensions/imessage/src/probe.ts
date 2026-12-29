@@ -32,6 +32,7 @@ export type IMessageProbe = BaseProbeResult & {
 
 export type IMessageProbeOptions = {
   cliPath?: string;
+  manageBridge?: boolean;
   dbPath?: string;
   remoteHost?: string;
   forceRefresh?: boolean;
@@ -300,6 +301,7 @@ export async function probeIMessage(
     cliPath,
     dbPath,
     remoteHost,
+    manageBridge: opts.manageBridge ?? cfg?.channels?.imessage?.manageBridge,
     runtime: opts.runtime,
   });
   try {

@@ -7,6 +7,7 @@ import { createIMessageRpcClient } from "./client.js";
 
 export type IMessageActionTransportOptions = {
   cliPath: string;
+  manageBridge?: boolean;
   dbPath?: string;
   remoteHost?: string;
   timeoutMs?: number;
@@ -41,6 +42,7 @@ export async function runIMessageAction(
     cliPath: options.cliPath,
     dbPath: options.dbPath,
     remoteHost: options.remoteHost,
+    manageBridge: options.manageBridge,
   });
   try {
     return await client.request<Record<string, unknown>>(method, params, {

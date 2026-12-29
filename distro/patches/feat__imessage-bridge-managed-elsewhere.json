@@ -1,0 +1,12 @@
+{
+  "branch": "feat/imessage-bridge-managed-elsewhere",
+  "carriedSince": "2026-12-28",
+  "pr": null,
+  "issue": 366,
+  "runner": "repo",
+  "subject": "use the Messages bridge without relaunching Messages when another program manages it",
+  "featureOrFix": "with channels.imessage.manageBridge set to false, a bridge stall never runs imsg launch from any iMessage RPC client; the cached capability verdict is still dropped and the request fails with guidance that the bridge is managed elsewhere, while the default keeps automatic recovery",
+  "tests": [
+    "extensions/imessage/src/client.bridge-managed-elsewhere.test.ts"
+  ]
+}

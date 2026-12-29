@@ -48,6 +48,7 @@ type IMessageRpcNotification = {
 
 type IMessageRpcClientOptions = {
   cliPath?: string;
+  manageBridge?: boolean;
   dbPath?: string;
   remoteHost?: string;
   runtime?: RuntimeEnv;
@@ -87,19 +88,17 @@ function isIMessageBridgeStall(error: unknown): boolean {
 const BRIDGE_STALL_GUIDANCE =
   "The imsg private API bridge stopped responding. Run `imsg launch` to re-inject the dylib, " +
   "then `openclaw channels status --probe` to refresh capability detection.";
+const BRIDGE_MANAGED_ELSEWHERE_GUIDANCE =
+  "The imsg private API bridge stopped responding. It is managed outside OpenClaw (channels.imessage.manageBridge: false), so OpenClaw did not relaunch Messages. Restart the bridge with the program that manages it, then run `openclaw channels status --probe`.";
 
 // Direct sends bypass the capability cache. Preserve the original error prefix,
 // class, code, and data so recovery guidance does not break send reconciliation.
-function describeIMessageBridgeStall(error: unknown): unknown {
+function describeIMessageBridgeStall(error: unknown, guidance: string): unknown {
   if (error instanceof IMessageRpcRequestError) {
-    return new IMessageRpcRequestError(
-      `${error.message} ${BRIDGE_STALL_GUIDANCE}`,
-      error.code,
-      error.data,
-    );
+    return new IMessageRpcRequestError(`${error.message} ${guidance}`, error.code, error.data);
   }
   if (error instanceof Error) {
-    return new Error(`${error.message} ${BRIDGE_STALL_GUIDANCE}`, { cause: error });
+    return new Error(`${error.message} ${guidance}`, { cause: error });
   }
   return error;
 }
@@ -155,6 +154,7 @@ export class IMessageRpcClient {
   // this client), so invalidation has to use the same unexpanded string. Using
   // the expanded one silently misses for any `~`-relative cliPath.
   private readonly configuredCliPath: string;
+  private readonly manageBridge: boolean;
   private readonly dbPath?: string;
   private readonly remoteHost?: string;
   private readonly runtime?: RuntimeEnv;
@@ -173,6 +173,7 @@ export class IMessageRpcClient {
 
   constructor(opts: IMessageRpcClientOptions = {}) {
     this.configuredCliPath = opts.cliPath?.trim() || "imsg";
+    this.manageBridge = opts.manageBridge !== false;
     this.cliPath = expandIMessageUserPath(this.configuredCliPath);
     const dbPath = opts.dbPath?.trim();
     this.remoteHost = opts.remoteHost?.trim();
@@ -333,6 +334,9 @@ export class IMessageRpcClient {
       // so later actions cannot reuse the stalled bridge's available verdict.
       if (isIMessageBridgeStall(err)) {
         invalidateCachedIMessagePrivateApiStatus(this.configuredCliPath);
+        if (!this.manageBridge) {
+          throw describeIMessageBridgeStall(err, BRIDGE_MANAGED_ELSEWHERE_GUIDANCE);
+        }
         try {
           await recoverIMessageBridge(this.configuredCliPath);
         } catch (recoveryError) {
@@ -341,7 +345,7 @@ export class IMessageRpcClient {
               `imessage: automatic bridge recovery failed. ${BRIDGE_STALL_GUIDANCE}`,
           );
         }
-        throw describeIMessageBridgeStall(err);
+        throw describeIMessageBridgeStall(err, BRIDGE_STALL_GUIDANCE);
       }
       throw err;
     }
