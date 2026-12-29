@@ -101,3 +101,56 @@ describe("Scheduled task failed notifications follow the automation's failure th
     ]);
   });
 });
+
+async function removedMidRunNotice(failureAlert: CronJobCreate["failureAlert"]) {
+  const broadcast = vi.fn();
+  const service = loadCronService(createCronConfig("server-cron-removed-mid-run"), {
+    broadcast,
+    scheduler: createTestGatewayScheduler("fake-timers"),
+  });
+  try {
+    const job = await addAgentTurnJob(service, "Nightly tidy", "Tidy the notes", {
+      schedule: { kind: "every", everyMs: 3_600_000 },
+      delivery: { mode: "none" },
+      ...(failureAlert === undefined ? {} : { failureAlert }),
+    });
+    runCronIsolatedAgentTurnMock.mockImplementationOnce((async (params: {
+      abortSignal?: AbortSignal;
+    }) => {
+      void service.cron.remove(job.id);
+      await new Promise<void>((resolve) => {
+        if (params.abortSignal?.aborted) {
+          resolve();
+        } else {
+          params.abortSignal?.addEventListener("abort", () => resolve(), { once: true });
+        }
+      });
+      return { status: "error", error: "aborted" };
+    }) as never);
+    await service.cron.run(job.id, "force");
+    const [event, payload, opts] = await vi.waitFor(() => {
+      const call = broadcast.mock.calls.find(
+        ([name, frame]) =>
+          name === "cron" &&
+          isRecord(frame) &&
+          frame.action === "finished" &&
+          frame.jobId === job.id,
+      );
+      expect(call).toBeDefined();
+      return call!;
+    });
+    return { payload, intent: resolveEventNotificationIntent(event, payload, opts) };
+  } finally {
+    service.cron.stop();
+  }
+}
+
+describe("A run whose automation is removed while it finishes", () => {
+  it.each([
+    ["without a failure-alert policy", undefined],
+    ["with a failure-alert threshold", { after: 3, notificationsOnly: true }],
+  ] as const)("raises no Scheduled task failed notification %s", async (_label, failureAlert) => {
+    const { intent } = await removedMidRunNotice(failureAlert);
+    expect(intent?.category).not.toBe("scheduled-task-failed");
+  });
+});

@@ -193,6 +193,45 @@ describe(
       });
     });
 
+    it("opens none and sends no notification for a run whose automation is removed while it finishes", async () => {
+      await withCron(async ({ service, broadcasts }) => {
+        const job = await service.cron.add(watcher());
+        runCronIsolatedAgentTurnMock.mockImplementationOnce((async (params: {
+          abortSignal?: AbortSignal;
+        }) => {
+          void service.cron.remove(job.id);
+          await new Promise<void>((resolve) => {
+            if (params.abortSignal?.aborted) {
+              resolve();
+            } else {
+              params.abortSignal?.addEventListener("abort", () => resolve(), { once: true });
+            }
+          });
+          return FAILED;
+        }) as never);
+        await runWithGatewayIndependentRootWorkAdmission(
+          async () => await service.cron.run(job.id, "force"),
+          "ws:cron.run",
+        );
+        const frame = await vi.waitFor(
+          () => {
+            const found = broadcasts.find(
+              (entry) =>
+                entry.event === "cron" &&
+                isRecord(entry.payload) &&
+                entry.payload.action === "finished" &&
+                entry.payload.jobId === job.id,
+            );
+            expect(found).toBeDefined();
+            return found!;
+          },
+          { timeout: 60_000, interval: 5 },
+        );
+        expect(frame.opts?.notificationFailureConversation).toBeUndefined();
+        expect(failureNotice(frame)).toBeNull();
+      });
+    });
+
     it("keeps opening the run page for an automation that did not opt in", async () => {
       await withCron(async ({ service, broadcasts }) => {
         const job = await service.cron.add(watcher({ resultConversation: undefined }));

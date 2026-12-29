@@ -31,6 +31,7 @@ import type {
   CronAgentExecutionStarted,
   CronFailureNotificationDelivery,
   CronFailureNotificationDetail,
+  CronRunErrorClassification,
   CronEvent,
   CronJob,
   CronNextCheckProposal,
@@ -64,14 +65,23 @@ type CronEventContext = {
   admissionDeferredReason?: "busy" | "active-hours";
   quietTrigger?: boolean;
   failureNotificationDetail?: CronFailureNotificationDetail;
-  /** The job's failure-alert policy holds this failed run's Scheduled task failed notice. */
+  /** The job's failure-alert policy or an operator cancellation holds this run's Scheduled task failed notice. */
   failureNotificationHeld?: true;
 };
 
-export function cronFailureNotificationEventContext(
-  failureNotificationDetail?: CronFailureNotificationDetail,
-): CronEventContext | undefined {
-  return failureNotificationDetail ? { failureNotificationDetail } : undefined;
+export function cronFailureNotificationEventContext(result?: {
+  failureNotificationDetail?: CronFailureNotificationDetail;
+  errorClassification?: CronRunErrorClassification;
+}): CronEventContext | undefined {
+  const failureNotificationDetail = result?.failureNotificationDetail;
+  const cancelled = result?.errorClassification?.kind === "aborted";
+  if (!failureNotificationDetail && !cancelled) {
+    return undefined;
+  }
+  return {
+    ...(failureNotificationDetail ? { failureNotificationDetail } : {}),
+    ...(cancelled ? { failureNotificationHeld: true as const } : {}),
+  };
 }
 
 export type Logger = {
