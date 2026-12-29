@@ -22,13 +22,17 @@ import { hasExclusiveIMessageLocalDatabase, resolveIMessageAccount } from "./acc
 import { IMESSAGE_ACTION_NAMES, IMESSAGE_ACTIONS } from "./actions-contract.js";
 import { chatContextFromIMessageTarget } from "./chat-context.js";
 import { DEFAULT_IMESSAGE_PROBE_TIMEOUT_MS } from "./constants.js";
+import { resolveCuateClientParams } from "./cuate/account.js";
+import { createCuateClient, resolveCuateChatId } from "./cuate/client.js";
 import { resolveAuthorizedIMessageActionReference } from "./message-action-reference.js";
 import { normalizeIMessageMessageId } from "./message-guid.js";
-import { describeIMessageMessageTool } from "./message-tool-api.js";
+import { CUATE_MESSAGE_ACTIONS, describeIMessageMessageTool } from "./message-tool-api.js";
 import {
   findLatestIMessageEntryForChat,
   isIMessageCurrentMessageInChatAsync,
   rememberIMessageReplyCache,
+  resolveIMessageCachedResourceBinding,
+  resolveIMessageMessageId,
   type IMessageChatContext,
 } from "./monitor-reply-cache.js";
 import {
@@ -240,6 +244,95 @@ function effectIdFromParam(raw?: string): string | undefined {
   );
 }
 
+const CUATE_TAPBACK_EMOJI: Record<string, string> = {
+  love: "❤️",
+  like: "👍",
+  dislike: "👎",
+  laugh: "😂",
+  emphasize: "‼️",
+  question: "❓",
+};
+
+async function handleCuateMessageAction(params: {
+  action: ChannelMessageActionName;
+  params: Record<string, unknown>;
+  cfg: Parameters<typeof resolveIMessageAccount>[0]["cfg"];
+  account: ReturnType<typeof resolveIMessageAccount>;
+  toolContext?: { currentChannelId?: string };
+}) {
+  const { action, account } = params;
+  if (!CUATE_MESSAGE_ACTIONS.has(action)) {
+    throw new Error(
+      `iMessage ${action} is not offered on the Cuate transport; it offers react, edit and reply.`,
+    );
+  }
+  const target = resolveIMessageActionTarget({
+    actionParams: params.params,
+    currentChannelId: params.toolContext?.currentChannelId,
+  });
+  if (!target) {
+    throw new Error(`iMessage ${action} requires chatId or a chat target.`);
+  }
+  const client = createCuateClient(
+    resolveCuateClientParams({ accountId: account.accountId, config: account.config }),
+  );
+  const chatId =
+    target.kind === "chat_id"
+      ? String(target.chatId)
+      : target.kind === "handle"
+        ? await resolveCuateChatId(`${target.service}:${target.to}`, client)
+        : undefined;
+  if (!chatId) {
+    throw new Error(
+      `iMessage ${action} on the Cuate transport addresses a chat by chatId or handle.`,
+    );
+  }
+  const chatContext = { chatId: Number(chatId) };
+  const requireFromMe = action === "edit";
+  const messageId = await resolveIMessageMessageId(
+    readMessageIdWithChatFallback(params.params, { ...chatContext, accountId: account.accountId }),
+    { chatContext, ...(requireFromMe ? { requireFromMe } : {}) },
+  );
+  if (
+    (await resolveIMessageCachedResourceBinding(messageId, {
+      ...chatContext,
+      accountId: account.accountId,
+    })) !== "match"
+  ) {
+    throw new Error(`iMessage ${action} needs a message this conversation has seen.`);
+  }
+  if (action === "react") {
+    const { emoji, remove, isEmpty } = readReactionParams(params.params, {
+      removeErrorMessage: "Emoji is required to remove an iMessage reaction.",
+    });
+    if (isEmpty || !emoji) {
+      throw new Error("iMessage react requires an emoji.");
+    }
+    const kind = mapTapbackReaction(emoji);
+    await client.react(chatId, messageId, {
+      emoji: (kind ? CUATE_TAPBACK_EMOJI[kind] : undefined) ?? emoji,
+      ...(remove ? { remove: true } : {}),
+    });
+    return jsonResult({ ok: true, ...(remove ? { removed: true } : { added: kind ?? emoji }) });
+  }
+  const text = readMessageText(params.params) ?? readStringParam(params.params, "newText");
+  if (!text) {
+    throw new Error(`iMessage ${action} requires text.`);
+  }
+  if (action === "edit") {
+    await client.edit(chatId, messageId, text);
+    return jsonResult({ ok: true, edited: messageId });
+  }
+  const { sendMessageIMessage } = await import("./send.js");
+  const sent = await sendMessageIMessage(`chat_id:${chatId}`, text, {
+    config: params.cfg,
+    accountId: account.accountId,
+    replyToId: messageId,
+    replyToIdSource: "explicit",
+  });
+  return jsonResult({ ok: true, messageId: sent.messageId, repliedTo: messageId });
+}
+
 function assertActionEnabled(
   action: ChannelMessageActionName,
   actionsConfig: Record<string, boolean | undefined> | undefined,
@@ -299,6 +392,9 @@ export const imessageMessageActions: ChannelMessageActionAdapter = {
       accountId: accountId ?? undefined,
     });
     assertActionEnabled(action, account.config.actions);
+    if (account.config.transport === "cuate") {
+      return await handleCuateMessageAction({ action, params, cfg, account, toolContext });
+    }
     const cliPathForProbe = account.config.cliPath?.trim() || "imsg";
     const remoteHost = await resolveIMessageRemoteHost({
       cliPath: cliPathForProbe,

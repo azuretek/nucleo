@@ -429,6 +429,7 @@ export const databaseWorkerExtensionTestFiles = [
   "extensions/imessage/src/monitor.last-route.test.ts",
   "extensions/imessage/src/monitor.plugin-payload.test.ts",
   "extensions/imessage/src/monitor.watch-subscribe-retry.test.ts",
+  "extensions/imessage/src/cuate/transport-end-to-end.test.ts",
   "extensions/matrix/doctor-contract-api.account-state.test.ts",
   "extensions/matrix/doctor-contract-api.import.test.ts",
   "extensions/matrix/doctor-contract-api.test.ts",

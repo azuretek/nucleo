@@ -74,6 +74,8 @@ import { markIMessageChatRead, sendIMessageTyping } from "../chat.js";
 import { resolveIMessageChatDbLookupPath } from "../cli-path.js";
 import { createIMessageRpcClient, type IMessageRpcClient } from "../client.js";
 import { DEFAULT_IMESSAGE_PROBE_TIMEOUT_MS } from "../constants.js";
+import { resolveCuateAccount } from "../cuate/account.js";
+import { runCuateMonitor } from "../cuate/monitor.js";
 import {
   resolveIMessageAttachmentRoots,
   resolveIMessageRemoteAttachmentRoots,
@@ -222,6 +224,10 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
       capability: CHANNEL_APPROVAL_GATEWAY_RUNTIME_CONTEXT_CAPABILITY,
     });
   const imessageCfg = accountInfo.config;
+  const cuate =
+    imessageCfg.transport === "cuate"
+      ? resolveCuateAccount({ accountId: accountInfo.accountId, config: imessageCfg })
+      : undefined;
   const historyLimit = resolvePromptHistoryLimit(
     imessageCfg.historyLimit ?? cfg.messages?.groupChat?.historyLimit,
   );
@@ -278,10 +284,12 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
     accountId: accountInfo.accountId,
   });
 
-  const remoteHost = await resolveIMessageRemoteHost({
-    cliPath,
-    remoteHost: imessageCfg.remoteHost,
-  });
+  const remoteHost = cuate
+    ? undefined
+    : await resolveIMessageRemoteHost({
+        cliPath,
+        remoteHost: imessageCfg.remoteHost,
+      });
   const sendTyping = (target: string, isTyping: boolean, client?: IMessageRpcClient) =>
     sendIMessageTyping(target, isTyping, {
       cfg,
@@ -299,7 +307,9 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
 
   // Capture local MAX(ROWID) before probing: it caps replay and separates recovery
   // from fresh-rowid Push backlog. Remote bridges lack this boundary and use the live age fence.
-  const watchSourceDbPath = resolveIMessageChatDbLookupPath({ cliPath, dbPath, remoteHost });
+  const watchSourceDbPath = cuate
+    ? undefined
+    : resolveIMessageChatDbLookupPath({ cliPath, dbPath, remoteHost });
   const recoveryBoundaryRowid = watchSourceDbPath
     ? await resolveIMessageStartupRowidWatermark(watchSourceDbPath)
     : null;
@@ -310,11 +320,12 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
     dbPath,
     remoteHost,
   });
-  const recoveryCursorRowid = catchupCfg.enabled
-    ? null
-    : await loadIMessageRecoveryCursor(accountInfo.accountId, recoveryCursorDbIdentity, {
-        watermarkRowid: recoveryBoundaryRowid,
-      });
+  const recoveryCursorRowid =
+    catchupCfg.enabled || cuate
+      ? null
+      : await loadIMessageRecoveryCursor(accountInfo.accountId, recoveryCursorDbIdentity, {
+          watermarkRowid: recoveryBoundaryRowid,
+        });
   const reconciledWatchSinceRowid = catchupCfg.enabled
     ? null
     : recoveryCursorRowid !== null
@@ -455,10 +466,14 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
     }
     return client;
   };
+  const typingClient = () => (cuate ? undefined : getActiveClient());
 
   async function repairMessageConversationAnchor(
     message: IMessagePayload,
   ): Promise<IMessagePayload | null> {
+    if (cuate) {
+      return message;
+    }
     return await repairIMessageConversationAnchor({
       client: getActiveClient(),
       message,
@@ -701,7 +716,7 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
         sendPairingReply: async (text) => {
           await sendMessageIMessage(sender, text, {
             config: cfg,
-            client: getActiveClient(),
+            ...(cuate ? {} : { client: getActiveClient() }),
             maxBytes: mediaMaxBytes,
             accountId: accountInfo.accountId,
             ...(chatId ? { chatId } : {}),
@@ -736,10 +751,12 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
       agentId: decision.route.agentId,
     });
     // A stall invalidates capabilities; re-probing here restores typing/read after recovery.
-    const privateApiStatus = await probeIMessagePrivateApi(cliPath, probeTimeoutMs);
-    const supportsTyping = imessageRpcSupportsMethod(privateApiStatus, "typing");
-    const supportsRead = imessageRpcSupportsMethod(privateApiStatus, "read");
-    if (privateApiStatus.available) {
+    const privateApiStatus = cuate
+      ? undefined
+      : await probeIMessagePrivateApi(cliPath, probeTimeoutMs);
+    const supportsTyping = cuate ? true : imessageRpcSupportsMethod(privateApiStatus, "typing");
+    const supportsRead = cuate ? true : imessageRpcSupportsMethod(privateApiStatus, "read");
+    if (privateApiStatus?.available) {
       if (!supportsTyping || !supportsRead) {
         warnIfImsgUpgradeNeeded.fireOnce(privateApiStatus.rpcMethods, runtime);
       }
@@ -828,7 +845,7 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
         })
       : 0;
     const dmHistory =
-      !decision.isGroup && dmHistoryLimit > 0 && !previousTimestamp
+      !cuate && !decision.isGroup && dmHistoryLimit > 0 && !previousTimestamp
         ? await resolveIMessageDmHistoryContext({
             client: getActiveClient(),
             message,
@@ -891,10 +908,10 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
         supportsTyping && typingTarget
           ? {
               start: async () => {
-                await sendTyping(typingTarget, true, getActiveClient());
+                await sendTyping(typingTarget, true, typingClient());
               },
               stop: async () => {
-                await sendTyping(typingTarget, false, getActiveClient());
+                await sendTyping(typingTarget, false, typingClient());
               },
               // Keep the native typing bubble alive through long tool chains.
               // The dispatcher idle path below still owns teardown on final,
@@ -1153,6 +1170,9 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
       return { kind: "deferred" };
     },
     onDurableEnqueue: async (facts) => {
+      if (facts.rowid === null) {
+        return;
+      }
       await advanceRecoveryCursorAfterDurableEnqueue(facts.rowid);
       await maybeAdvanceLiveCatchupCursor({ id: facts.rowid, created_at: facts.createdAt });
     },
@@ -1160,6 +1180,33 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
       holdRecoveryCursorBeforeFailedEnqueue(rowid);
     },
   });
+
+  if (cuate) {
+    const cuateApprovalContextLease = opts.channelRuntime
+      ? registerChannelRuntimeContext({
+          channelRuntime: opts.channelRuntime,
+          channelId: "imessage",
+          accountId: accountInfo.accountId,
+          capability: CHANNEL_APPROVAL_NATIVE_RUNTIME_CONTEXT_CAPABILITY,
+          context: { accountId: accountInfo.accountId },
+          abortSignal: opts.abortSignal,
+        })
+      : undefined;
+    try {
+      await runCuateMonitor({
+        accountId: accountInfo.accountId,
+        cuate,
+        ingress,
+        scheduler,
+        runtime,
+        abortSignal: opts.abortSignal,
+        statusSink: opts.statusSink,
+      });
+    } finally {
+      cuateApprovalContextLease?.dispose();
+    }
+    return;
+  }
 
   await waitForTransportReady({
     label: "imsg rpc",

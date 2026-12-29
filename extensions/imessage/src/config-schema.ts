@@ -12,6 +12,10 @@ import {
 } from "openclaw/plugin-sdk/channel-config-schema";
 import { createChannelConfigUiHints } from "openclaw/plugin-sdk/channel-core";
 import type { ChannelConfigUiHint } from "openclaw/plugin-sdk/core";
+import {
+  buildSecretInputSchema,
+  registerSensitiveConfigSchema,
+} from "openclaw/plugin-sdk/secret-input";
 import { z } from "zod";
 import { IMESSAGE_INBOUND_SERVICES } from "./monitor/message-service.js";
 
@@ -67,6 +71,34 @@ const iMessageChannelConfigUiHints = {
     label: "iMessage Owner Self-Chat Services",
     help: 'Services a self-chat row must use to reach the owner agent. Default: ["iMessage"].',
   },
+  transport: {
+    label: "iMessage Transport",
+    help: 'How this account reaches Messages. "cuate" reads and sends through a Cuate server on the Mac: text, the service, typing, read receipts, reactions, edits and catch-up. "imsg" (the default) runs imsg here and is limited to text in and out plus the service. Cuate is recommended.',
+  },
+  cuate: {
+    label: "iMessage Cuate Server",
+    help: "The Cuate server this account uses when transport is cuate. Secrets are SecretRefs, never inline values.",
+  },
+  "cuate.url": {
+    label: "Cuate Server URL",
+    help: "https base URL of the Cuate server on your tailnet, for example https://mac.example.ts.net.",
+  },
+  "cuate.tokenRef": {
+    label: "Cuate Token",
+    help: "SecretRef to a Cuate token with the agent scope.",
+  },
+  "cuate.hook.secretRef": {
+    label: "Cuate Hook Secret",
+    help: "SecretRef to the hook's signing secret. While Cuate rotates, it may hold both secrets, one per line.",
+  },
+  "cuate.hook.keyRef": {
+    label: "Cuate Hook Key",
+    help: 'SecretRef to the hook encryption key as Cuate prints it, "<kid> <key>", one line per key while rotating.',
+  },
+  "cuate.catchUp": {
+    label: "Cuate Catch-Up",
+    help: "Read back what changed while the Gateway was down or a delivery was lost, from a stored cursor. Default: true.",
+  },
   sendTransport: {
     label: "iMessage Send Transport",
     help: 'Preferred imsg RPC send transport for normal outbound replies. "auto" uses the IMCore bridge when available, "bridge" requires it, and "applescript" forces Messages automation.',
@@ -90,6 +122,39 @@ const IMessageActionSchema = z
   })
   .strict()
   .optional();
+
+const CuateSecretRefSchema = registerSensitiveConfigSchema(
+  buildSecretInputSchema().refine((value) => typeof value !== "string", {
+    message: "expected a SecretRef; Cuate credentials are never written inline",
+  }),
+);
+
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+function isCuateServerUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (
+      (url.protocol === "https:" ||
+        (url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname))) &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash
+    );
+  } catch {
+    return false;
+  }
+}
+
+const IMessageCuateSchema = z
+  .object({
+    url: z.string().refine(isCuateServerUrl, "expected an https base URL (http only for loopback)"),
+    tokenRef: CuateSecretRefSchema,
+    hook: z.object({ secretRef: CuateSecretRefSchema, keyRef: CuateSecretRefSchema }).strict(),
+    catchUp: z.boolean().optional(),
+  })
+  .strict();
 
 const { accountShape, rootPolicyShape } = buildChannelAccountSchemaParts({
   omit: ["mentionPatterns", "replyToMode"],
@@ -119,6 +184,8 @@ const IMessageAccountSchemaBase = z
       .strict()
       .optional(),
     sendTransport: z.enum(["auto", "bridge", "applescript"]).optional(),
+    transport: z.enum(["cuate", "imsg"]).optional(),
+    cuate: IMessageCuateSchema.optional(),
     region: z.string().optional(),
     includeAttachments: z.boolean().optional(),
     attachmentRoots: z
@@ -160,6 +227,14 @@ export const IMessageConfigSchema = IMessageAccountSchemaBase.extend({
   defaultAccount: z.string().optional(),
 }).superRefine((value, ctx) => {
   refineChannelDmPolicy({ channelId: "imessage", value, ctx });
+  const rootUsesCuate = value.transport === "cuate";
+  if (rootUsesCuate && !value.cuate) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["cuate"],
+      message: 'transport "cuate" needs channels.imessage.cuate with url, tokenRef and hook',
+    });
+  }
 
   if (!value.accounts) {
     return;
@@ -169,6 +244,13 @@ export const IMessageConfigSchema = IMessageAccountSchemaBase.extend({
       continue;
     }
     refineChannelDmPolicy({ channelId: "imessage", value, accountId, ctx });
+    if ((account.transport ?? value.transport) === "cuate" && !(account.cuate ?? value.cuate)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["accounts", accountId, "cuate"],
+        message: `transport "cuate" needs a cuate block for account ${accountId} or at the channel root`,
+      });
+    }
   }
 });
 

@@ -1,0 +1,160 @@
+import { createHash } from "node:crypto";
+import { isRecord } from "openclaw/plugin-sdk/string-coerce-runtime";
+import type { IMessageAttachment, IMessagePayload } from "../monitor/types.js";
+
+export type CuateChat = {
+  id: string;
+  name: string;
+  isGroup: boolean;
+  service: string;
+  participants: string[];
+};
+
+export type CuateIngressRaw = {
+  message: IMessagePayload;
+  cuate: { eventId: string };
+};
+
+export type CuateMappedEvent = { eventId: string; raw: CuateIngressRaw };
+
+export const CUATE_INBOUND_EVENTS = ["message.new", "message.edited", "reaction"] as const;
+
+const EDITED_PREFIX = "[edited] ";
+
+function optionalString(value: unknown): string | undefined {
+  return typeof value === "string" && value ? value : undefined;
+}
+
+function chatRowId(chatId: unknown): number | null {
+  if (typeof chatId !== "string" || !/^\d{1,15}$/.test(chatId)) {
+    return null;
+  }
+  const id = Number(chatId);
+  return Number.isSafeInteger(id) ? id : null;
+}
+
+export function cuateEventChatId(event: string, data: unknown): string | null {
+  if (!isRecord(data)) {
+    return null;
+  }
+  if (event === "reaction") {
+    return optionalString(data.chatId) ?? null;
+  }
+  return isRecord(data.message) ? (optionalString(data.message.chatId) ?? null) : null;
+}
+
+function chatFields(chat: CuateChat, chatId: number) {
+  const directHandle =
+    !chat.isGroup && chat.participants.length === 1 ? chat.participants[0] : undefined;
+  return {
+    chat_id: chatId,
+    is_group: chat.isGroup,
+    participants: chat.participants,
+    ...(chat.isGroup ? { chat_name: chat.name } : {}),
+    ...(directHandle ? { chat_identifier: directHandle } : {}),
+    directHandle,
+  };
+}
+
+function attachmentsOf(value: unknown): IMessageAttachment[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.filter(isRecord).map((attachment) => ({
+    mime_type: optionalString(attachment.mime) ?? null,
+    transfer_name: optionalString(attachment.name) ?? null,
+    missing: true,
+  }));
+}
+
+function mapMessage(event: "message.new" | "message.edited", data: unknown, chat: CuateChat) {
+  const message = isRecord(data) && isRecord(data.message) ? data.message : null;
+  const guid = optionalString(message?.id);
+  const chatId = chatRowId(message?.chatId);
+  if (
+    !message ||
+    !guid ||
+    chatId === null ||
+    String(chatId) !== chat.id ||
+    typeof message.text !== "string"
+  ) {
+    return null;
+  }
+  const fromMe = message.fromMe === true;
+  const { directHandle, ...fields } = chatFields(chat, chatId);
+  const text = event === "message.edited" ? EDITED_PREFIX + message.text : message.text;
+  const payload: IMessagePayload = {
+    guid,
+    ...fields,
+    sender: fromMe ? (directHandle ?? null) : (optionalString(message.sender) ?? null),
+    sender_name: fromMe ? null : (optionalString(message.senderName) ?? null),
+    destination_caller_id: optionalString(message.destination) ?? null,
+    service: optionalString(message.service) ?? chat.service,
+    is_from_me: fromMe,
+    text,
+    created_at: optionalString(message.sentAt) ?? null,
+    thread_originator_guid: optionalString(message.replyTo) ?? null,
+    attachments: attachmentsOf(message.attachments),
+  };
+  const eventId =
+    event === "message.new"
+      ? `message.new:${guid}`
+      : `message.edited:${guid}:${createHash("sha256").update(message.text, "utf8").digest("hex").slice(0, 16)}`;
+  return { eventId, raw: { message: payload, cuate: { eventId } } };
+}
+
+function mapReaction(data: unknown, chat: CuateChat) {
+  if (!isRecord(data)) {
+    return null;
+  }
+  const chatId = chatRowId(data.chatId);
+  const targetId = optionalString(data.targetId);
+  const type = optionalString(data.type);
+  if (chatId === null || String(chatId) !== chat.id || !targetId || !type) {
+    return null;
+  }
+  const fromMe = data.fromMe === true;
+  const { directHandle, ...fields } = chatFields(chat, chatId);
+  const sender = fromMe ? (directHandle ?? null) : (optionalString(data.sender) ?? null);
+  const emoji = optionalString(data.emoji);
+  const add = data.add !== false;
+  const eventId = [
+    "reaction",
+    targetId,
+    fromMe ? "me" : (sender ?? ""),
+    type,
+    emoji ?? "",
+    add ? "add" : "remove",
+  ].join(":");
+  const payload: IMessagePayload = {
+    guid: eventId,
+    ...fields,
+    sender,
+    service: chat.service,
+    is_from_me: fromMe,
+    text: "",
+    is_reaction: true,
+    reacted_to_guid: targetId,
+    reaction_type: type,
+    reaction_emoji: emoji ?? null,
+    is_reaction_add: add,
+  };
+  return { eventId, raw: { message: payload, cuate: { eventId } } };
+}
+
+export function mapCuateEvent(params: {
+  event: string;
+  data: unknown;
+  chat: CuateChat | undefined;
+}): CuateMappedEvent | null {
+  if (!params.chat) {
+    return null;
+  }
+  if (params.event === "message.new" || params.event === "message.edited") {
+    return mapMessage(params.event, params.data, params.chat);
+  }
+  if (params.event === "reaction") {
+    return mapReaction(params.data, params.chat);
+  }
+  return null;
+}

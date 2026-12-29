@@ -27,6 +27,12 @@ function isGroupTarget(
   return inferIMessageTargetChatType(raw) === "group";
 }
 
+export const CUATE_MESSAGE_ACTIONS: ReadonlySet<ChannelMessageActionName> = new Set([
+  "react",
+  "edit",
+  "reply",
+]);
+
 export function describeIMessageMessageTool({
   cfg,
   accountId,
@@ -50,6 +56,12 @@ export function describeIMessageMessageTool({
   for (const action of IMESSAGE_ACTION_NAMES) {
     const spec = IMESSAGE_ACTIONS[action];
     if (!gate(spec.gate)) {
+      continue;
+    }
+    if (account.config.transport === "cuate") {
+      if (CUATE_MESSAGE_ACTIONS.has(action)) {
+        actions.add(action);
+      }
       continue;
     }
     if (privateApiStatus?.available === false) {

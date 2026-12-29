@@ -11,6 +11,8 @@ import {
   resolveIMessageDuplicateSourceOwner,
   type ResolvedIMessageAccount,
 } from "./accounts.js";
+import { resolveCuateClientParams } from "./cuate/account.js";
+import { createCuateClient } from "./cuate/client.js";
 import { monitorIMessageProvider } from "./monitor/monitor-provider.js";
 import { IMESSAGE_LEGACY_OUTBOUND_SEND_DEP_KEYS } from "./outbound-send-deps.js";
 import { probeIMessage } from "./probe.js";
@@ -69,6 +71,27 @@ export async function sendIMessageOutbound(params: {
   return Object.keys(meta).length > 0 ? { ...result, meta } : result;
 }
 
+export async function lookupCuateChat(params: {
+  accountId: string;
+  config: ResolvedIMessageAccount["config"];
+  chatId: number;
+}) {
+  const chats = await createCuateClient(resolveCuateClientParams(params)).chats();
+  return chats.find((chat) => chat.id === String(params.chatId)) ?? null;
+}
+
+export async function probeCuateAccount(params: {
+  accountId: string;
+  config: ResolvedIMessageAccount["config"];
+}): Promise<{ ok: boolean; error?: string | null }> {
+  try {
+    await createCuateClient(resolveCuateClientParams(params)).info();
+    return { ok: true, error: null };
+  } catch (error) {
+    return { ok: false, error: String(error) };
+  }
+}
+
 export async function probeIMessageAccount(params?: {
   timeoutMs?: number;
   cliPath?: string;
@@ -96,6 +119,31 @@ export async function startIMessageGatewayAccount(
     cliPath,
     dbPath: dbPath ?? null,
   });
+  if (account.config.transport === "cuate") {
+    const ownerAccountId = resolveIMessageDuplicateSourceOwner({ cfg: ctx.cfg, account });
+    if (ownerAccountId) {
+      ctx.log?.info?.(
+        `[${account.accountId}] skipping Cuate hooks: same Cuate server as account "${ownerAccountId}"`,
+      );
+      await waitForAbortSignal(ctx.abortSignal);
+      return;
+    }
+    const statusSink = createAccountStatusSink({
+      accountId: account.accountId,
+      setStatus: ctx.setStatus,
+    });
+    statusSink({ lifecycle: "starting" });
+    ctx.log?.info?.(`[${account.accountId}] starting provider (cuate)`);
+    return await monitorIMessageProvider({
+      scheduler: ctx.scheduler,
+      accountId: account.accountId,
+      config: ctx.cfg,
+      runtime: ctx.runtime,
+      abortSignal: ctx.abortSignal,
+      channelRuntime: ctx.channelRuntime,
+      statusSink,
+    });
+  }
   // Seed the shared process-stable locality cache before comparing account
   // sources so legacy SSH wrappers and explicit remoteHost configs dedupe alike.
   await Promise.all(

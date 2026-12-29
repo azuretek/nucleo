@@ -1,7 +1,3 @@
-/**
- * iMessage channel config types shared by core schema, bundled plugin runtime, and plugin SDK exports.
- * Root fields apply to the default account; `accounts` entries override them per account.
- */
 import type {
   ChannelReactionConfig,
   ChannelReadReceiptConfig,
@@ -9,6 +5,11 @@ import type {
   CommonChannelMessagingConfig,
   MultiAccountChannelConfig,
 } from "./types.channel-messaging-common.js";
+/**
+ * iMessage channel config types shared by core schema, bundled plugin runtime, and plugin SDK exports.
+ * Root fields apply to the default account; `accounts` entries override them per account.
+ */
+import type { SecretInput } from "./types.secrets.js";
 
 /** Private-API and helper actions the iMessage runtime may expose to agents. */
 export type IMessageActionConfig = {
@@ -30,6 +31,17 @@ export type IMessageActionConfig = {
 export type IMessageReactionNotificationMode = "off" | "own" | "all";
 export type IMessageSendTransport = "auto" | "bridge" | "applescript";
 export type IMessageInboundService = "iMessage" | "SMS" | "RCS";
+export type IMessageTransport = "cuate" | "imsg";
+
+export type IMessageCuateConfig = {
+  url: string;
+  tokenRef: SecretInput;
+  hook: {
+    secretRef: SecretInput;
+    keyRef: SecretInput;
+  };
+  catchUp?: boolean;
+};
 
 export type IMessageAccountConfig = Omit<
   CommonChannelMessagingConfig,
@@ -56,6 +68,10 @@ export type IMessageAccountConfig = Omit<
     };
     /** Preferred imsg RPC send transport. Default: auto. */
     sendTransport?: IMessageSendTransport;
+    /** How this account reaches Messages. Default: imsg (text and service only). */
+    transport?: IMessageTransport;
+    /** Cuate server this account reads and sends through when transport is cuate. */
+    cuate?: IMessageCuateConfig;
     /** Optional default region (used when sending SMS). */
     region?: string;
     /** Include attachments + reactions in watch payloads. */
