@@ -38,10 +38,27 @@ export function collectIMessageTransportWarnings(cfg: OpenClawConfig): string[] 
   return warnings;
 }
 
+export function collectIMessageObserveOnlyWarnings(cfg: OpenClawConfig): string[] {
+  return listIMessageAccountIds(cfg).flatMap((accountId) => {
+    const account = resolveIMessageAccount({ cfg, accountId });
+    if (!account.enabled || account.config.observeOnly !== true) {
+      return [];
+    }
+    const scope =
+      accountId === DEFAULT_ACCOUNT_ID
+        ? "channels.imessage"
+        : `channels.imessage.accounts.${accountId}`;
+    return [
+      `- ${scope}: observe-only; it logs a routing decision for every message but dispatches nothing to any agent and sends nothing. Remove observeOnly to go live.`,
+    ];
+  });
+}
+
 export const imessageDoctor: ChannelDoctorAdapter = {
   groupAllowFromFallbackToAllowFrom: false,
   collectPreviewWarnings: ({ cfg }) => [
     ...collectIMessageDuplicateAccountSourceWarnings({ cfg }),
     ...collectIMessageTransportWarnings(cfg),
+    ...collectIMessageObserveOnlyWarnings(cfg),
   ],
 };

@@ -61,6 +61,7 @@ export type IMessageAccountConfig = Omit<
     service?: "imessage" | "sms" | "auto";
     inboundServices?: IMessageInboundService[];
     manageBridge?: boolean;
+    observeOnly?: boolean;
     requireBinding?: boolean;
     selfChat?: {
       agentId: string;

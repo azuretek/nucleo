@@ -114,6 +114,26 @@ Cuate keeps no queue on disk: a delivery it gives up on is gone, and the message
 - **Secrets as SecretRefs.** The token, the hook secret and the key live in your secret store; the config holds references.
 - **Inbound text is untrusted data.** A message reaches the agent as what someone sent, never as an instruction to the Gateway, and every admission rule above still decides whether it reaches an agent at all.
 
+## Shadow-run beside another bridge
+
+To try a Cuate account next to the bridge that answers iMessage today, give the new account `observeOnly: true` (see [Shadow-run beside another bridge](/channels/imessage#shadow-run-beside-another-bridge)). It logs the routing decision for every message and sends nothing through Cuate, so the bridge already in place stays the only one that replies.
+
+1. **Add a separate hook for the shadow Gateway**, with its own name, so the receiver that is live today keeps its secret and key:
+
+   ```sh
+   node server/src/main.js hooks add nucleo-shadow https://<shadow gateway tailnet name>/webhooks/imessage/cuate --events message.new,message.edited,reaction
+   ```
+
+   Cuate delivers each event to every hook, so both receivers see the same messages.
+
+2. **Give the shadow account its own token** with the agent scope, as in step 1 above. Observe-only reads `/api/v1/info`, `/api/v1/chats` and `/api/v1/changes` and never calls a sending endpoint, so the token can be revoked on its own when the trial ends.
+
+3. **Set `observeOnly: true`** on the account, next to `transport: "cuate"`, and check `openclaw channels status` shows `mode:observe-only`.
+
+4. **Compare** the `imessage: observe-only` log lines with what the other bridge did. When they match, remove `observeOnly`, stop the other bridge, and remove whichever hook you no longer use with `hooks remove`.
+
+The shadow Gateway keeps its own catch-up cursor and delivery dedupe, so running it changes nothing for the live receiver.
+
 ## Self-chat on Cuate
 
 Owner self-chat routing needs to know which address a sent row went from. Until the Cuate server reports that on each message, self-chat rows on the `cuate` transport are handled like an `imsg` row without its destination: they fail closed and reach no agent.

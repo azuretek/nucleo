@@ -18,7 +18,11 @@ import { normalizePollInput } from "openclaw/plugin-sdk/poll-runtime";
 import { createSubsystemLogger } from "openclaw/plugin-sdk/runtime-env";
 import { normalizeOptionalLowercaseString } from "openclaw/plugin-sdk/string-coerce-runtime";
 import { extractToolSend } from "openclaw/plugin-sdk/tool-send";
-import { hasExclusiveIMessageLocalDatabase, resolveIMessageAccount } from "./accounts.js";
+import {
+  assertIMessageAccountSends,
+  hasExclusiveIMessageLocalDatabase,
+  resolveIMessageAccount,
+} from "./accounts.js";
 import { IMESSAGE_ACTION_NAMES, IMESSAGE_ACTIONS } from "./actions-contract.js";
 import { chatContextFromIMessageTarget } from "./chat-context.js";
 import { DEFAULT_IMESSAGE_PROBE_TIMEOUT_MS } from "./constants.js";
@@ -392,6 +396,7 @@ export const imessageMessageActions: ChannelMessageActionAdapter = {
       accountId: accountId ?? undefined,
     });
     assertActionEnabled(action, account.config.actions);
+    assertIMessageAccountSends(account);
     if (account.config.transport === "cuate") {
       return await handleCuateMessageAction({ action, params, cfg, account, toolContext });
     }

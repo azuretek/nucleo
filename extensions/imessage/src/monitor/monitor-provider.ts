@@ -224,6 +224,7 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
       capability: CHANNEL_APPROVAL_GATEWAY_RUNTIME_CONTEXT_CAPABILITY,
     });
   const imessageCfg = accountInfo.config;
+  const observeOnly = imessageCfg.observeOnly === true;
   const cuate =
     imessageCfg.transport === "cuate"
       ? resolveCuateAccount({ accountId: accountInfo.accountId, config: imessageCfg })
@@ -627,6 +628,27 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
       selfChat: imessageCfg.selfChat,
       requireBinding: imessageCfg.requireBinding,
     });
+
+    if (observeOnly) {
+      const routed = decision.kind === "dispatch" || decision.kind === "reaction";
+      runtime.log?.(
+        `imessage: observe-only ${JSON.stringify({
+          account: accountInfo.accountId,
+          decision: routed ? "agent" : "drop",
+          ...(routed
+            ? {
+                agentId: decision.route.agentId,
+                event: decision.kind === "reaction" ? "reaction" : "message",
+              }
+            : { reason: decision.kind === "pairing" ? "pairing required" : decision.reason }),
+          service: message.service ?? "unknown",
+          sender: redactIdentifier(message.sender ?? undefined),
+          chat: message.is_group === true ? "group" : "direct",
+          messageId: message.guid ? redactIdentifier(message.guid) : "missing",
+        })}`,
+      );
+      return;
+    }
 
     const chatId = message.chat_id ?? undefined;
     const senderForKey = (message.sender ?? "").trim();
@@ -1096,6 +1118,9 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
   };
 
   const maybeHandleApprovalControl = async (message: IMessagePayload): Promise<boolean> => {
+    if (observeOnly) {
+      return false;
+    }
     if (
       await maybeResolveIMessageApprovalPollVote({
         cfg,
@@ -1182,16 +1207,17 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
   });
 
   if (cuate) {
-    const cuateApprovalContextLease = opts.channelRuntime
-      ? registerChannelRuntimeContext({
-          channelRuntime: opts.channelRuntime,
-          channelId: "imessage",
-          accountId: accountInfo.accountId,
-          capability: CHANNEL_APPROVAL_NATIVE_RUNTIME_CONTEXT_CAPABILITY,
-          context: { accountId: accountInfo.accountId },
-          abortSignal: opts.abortSignal,
-        })
-      : undefined;
+    const cuateApprovalContextLease =
+      opts.channelRuntime && !observeOnly
+        ? registerChannelRuntimeContext({
+            channelRuntime: opts.channelRuntime,
+            channelId: "imessage",
+            accountId: accountInfo.accountId,
+            capability: CHANNEL_APPROVAL_NATIVE_RUNTIME_CONTEXT_CAPABILITY,
+            context: { accountId: accountInfo.accountId },
+            abortSignal: opts.abortSignal,
+          })
+        : undefined;
     try {
       await runCuateMonitor({
         accountId: accountInfo.accountId,
@@ -1222,6 +1248,7 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
         dbPath,
         remoteHost,
         runtime,
+        ...(observeOnly ? { manageBridge: false } : {}),
       });
       if (probe.ok) {
         return { ok: true };
@@ -1248,7 +1275,7 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
     try {
       attemptClient = await createIMessageRpcClient({
         cliPath,
-        manageBridge: imessageCfg.manageBridge,
+        manageBridge: observeOnly ? false : imessageCfg.manageBridge,
         dbPath,
         remoteHost,
         runtime,
@@ -1347,40 +1374,43 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
   ingress.start();
 
   // The lazy native approval adapter requires a live account runtime context.
-  const approvalContextLease = opts.channelRuntime
-    ? registerChannelRuntimeContext({
-        channelRuntime: opts.channelRuntime,
-        channelId: "imessage",
-        accountId: accountInfo.accountId,
-        capability: CHANNEL_APPROVAL_NATIVE_RUNTIME_CONTEXT_CAPABILITY,
-        context: { accountId: accountInfo.accountId },
-        abortSignal: abort,
-      })
-    : undefined;
+  const approvalContextLease =
+    opts.channelRuntime && !observeOnly
+      ? registerChannelRuntimeContext({
+          channelRuntime: opts.channelRuntime,
+          channelId: "imessage",
+          accountId: accountInfo.accountId,
+          capability: CHANNEL_APPROVAL_NATIVE_RUNTIME_CONTEXT_CAPABILITY,
+          context: { accountId: accountInfo.accountId },
+          abortSignal: abort,
+        })
+      : undefined;
   const approvalScheduler = scheduler.scope();
   let nextDiscoveryAt = 0;
-  approvalScheduler.schedule({
-    id: "approval-reactions",
-    delayMs: 0,
-    everyMs: APPROVAL_REACTION_POLL_INTERVAL_MS,
-    run: () => {
-      const now = approvalScheduler.now();
-      const allowRecentChatDiscovery = now >= nextDiscoveryAt;
-      if (allowRecentChatDiscovery) {
-        nextDiscoveryAt = now + APPROVAL_REACTION_DISCOVERY_INTERVAL_MS;
-      }
-      return pollPendingIMessageApprovalReactions({
-        signal: approvalScheduler.signal,
-        client: activeClient,
-        cfg,
-        accountId: accountInfo.accountId,
-        allowRecentChatDiscovery,
-        gatewayRuntime: approvalGatewayRuntime,
-      }).catch((err: unknown) => {
-        logVerbose(`imessage: approval reaction poll failed: ${String(err)}`);
-      });
-    },
-  });
+  if (!observeOnly) {
+    approvalScheduler.schedule({
+      id: "approval-reactions",
+      delayMs: 0,
+      everyMs: APPROVAL_REACTION_POLL_INTERVAL_MS,
+      run: () => {
+        const now = approvalScheduler.now();
+        const allowRecentChatDiscovery = now >= nextDiscoveryAt;
+        if (allowRecentChatDiscovery) {
+          nextDiscoveryAt = now + APPROVAL_REACTION_DISCOVERY_INTERVAL_MS;
+        }
+        return pollPendingIMessageApprovalReactions({
+          signal: approvalScheduler.signal,
+          client: activeClient,
+          cfg,
+          accountId: accountInfo.accountId,
+          allowRecentChatDiscovery,
+          gatewayRuntime: approvalGatewayRuntime,
+        }).catch((err: unknown) => {
+          logVerbose(`imessage: approval reaction poll failed: ${String(err)}`);
+        });
+      },
+    });
+  }
 
   // Legacy opt-in catchup remains the compatibility path for users who
   // explicitly enabled it, including remote SSH setups where the gateway

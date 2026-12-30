@@ -36,6 +36,23 @@ For the common local setup, OpenClaw setup can offer a user-confirmed Homebrew i
   </Card>
 </CardGroup>
 
+## Shadow-run beside another bridge
+
+Set `channels.imessage.observeOnly: true` (or `accounts.<id>.observeOnly`) to run an account next to whatever answers iMessage today, a second Gateway or another bridge, without either one seeing the other's replies. It works the same on both transports.
+
+An observe-only account receives every message and decides it exactly as a live account would: `inboundServices`, `selfChat`, the DM and group allowlists, `requireBinding`, bindings and their addressing triggers all apply. Then, instead of handing the message on, it logs one line with the decision and stops:
+
+```text
+imessage: observe-only {"account":"default","decision":"agent","agentId":"guest-ann","event":"message","service":"iMessage","sender":"sha256:6f1c0b6e2a4d","chat":"direct","messageId":"sha256:0c9a51e7d2b3"}
+imessage: observe-only {"account":"default","decision":"drop","reason":"not addressed","service":"iMessage","sender":"sha256:6f1c0b6e2a4d","chat":"direct","messageId":"sha256:9e41f3a07c55"}
+```
+
+`decision` is `agent` with the `agentId` the message would have reached, or `drop` with the gate's `reason`. The sender and the message GUID are hashed, so the line can be compared with the other bridge's routing without carrying anyone's handle; hash the same value on the other side to match them up.
+
+Nothing else happens. No agent run, session record or system event is created, and the account sends nothing: no reply, pairing reply, typing indicator, read receipt, reaction, edit or approval prompt, and approval votes and tapbacks are not acted on. Any outbound call through the account, including the `message` tool, fails with an observe-only error. On `imsg` the account never runs `imsg launch`, whatever `manageBridge` says. `openclaw channels status` shows the account with `mode:observe-only`, and `openclaw doctor` lists it.
+
+To go live, remove `observeOnly` once the logged decisions match what you expect, and stop the other bridge. [iMessage through Cuate](/channels/imessage/cuate#shadow-run-beside-another-bridge) covers adding a second hook for a shadow Gateway.
+
 ## What each page covers
 
 - [iMessage through Cuate](/channels/imessage/cuate): the recommended transport, its config, hook receiver, catch-up and security.

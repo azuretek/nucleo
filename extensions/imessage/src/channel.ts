@@ -423,6 +423,7 @@ export const imessagePlugin: ChannelPlugin<ResolvedIMessageAccount, IMessageProb
           extra: {
             cliPath: runtime?.cliPath ?? account.config.cliPath ?? null,
             dbPath: runtime?.dbPath ?? account.config.dbPath ?? null,
+            ...(account.config.observeOnly === true ? { mode: "observe-only" } : {}),
           },
         }),
         resolveAccountState: ({ enabled }) => (enabled ? "enabled" : "disabled"),
