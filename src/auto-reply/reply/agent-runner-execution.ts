@@ -18,6 +18,7 @@ import { renderRateLimitOrOverloadedCopy } from "../../agents/failover/user-copy
 import { LiveSessionModelSwitchError } from "../../agents/live-model-switch-error.js";
 import { leaseMcpAppModelContextForSessionTurn } from "../../agents/mcp-ui-resource.js";
 import { createAgentPatchedSessionModelRunGuard } from "../../agents/session-model-auto-revert.js";
+import { isAgentDrivenHelperTurn } from "../../agents/subagents/hidden-helper-turn.js";
 import { captureAgentWorkspaceReadiness } from "../../agents/workspace-readiness.js";
 import { prepareChildSessionPublication } from "../../channels/message-access/child-session-publication.js";
 import { selectLiveRuntimeConfig } from "../../config/runtime-snapshot.js";
@@ -166,6 +167,14 @@ async function executeAgentTurnInternalLoop(
       verboseLevel: params.resolvedVerboseLevel,
       isControlUiVisible: shouldSurfaceToControlUi,
       ...progressCardRefreshRunProjection(params.followupRun.run.inputProvenance),
+      // A queued continuation of a helper by its agent answers that agent, not a person.
+      ...(isAgentDrivenHelperTurn({
+        sessionKey: params.sessionKey,
+        entry: params.activeSessionStore?.[params.sessionKey] ?? params.getActiveSessionEntry(),
+        inputProvenance: params.followupRun.run.inputProvenance,
+      })
+        ? { hiddenHelper: true }
+        : {}),
       ...(isCronExecutionInputProvenance(params.followupRun.run.inputProvenance) && {
         preserveSessionActivity: true,
       }),

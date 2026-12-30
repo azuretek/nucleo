@@ -710,7 +710,8 @@ allow-once/deny decision subset. Direct Watch Gateway mode does not carry
 approval prompts.
 
 Reply alerts on iPhone follow the same rules as the browser's **Agent finished**
-([Notifications](/web/notifications)): a helper an agent started sends none, and the
+([Notifications](/web/notifications)): a helper an agent started sends none, however
+often the agent continues it, and the
 agent that started it notifies you when it replies. Questions and approvals from a
 helper still alert you.
 
