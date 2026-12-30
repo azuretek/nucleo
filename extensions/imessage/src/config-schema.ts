@@ -55,6 +55,10 @@ const iMessageChannelConfigUiHints = {
     label: "iMessage Manage Bridge",
     help: "Set false when another program on the Mac supervises Messages and the imsg private API helper. OpenClaw then never runs `imsg launch` on a bridge stall and reports the stall instead. Default: true.",
   },
+  observeOnly: {
+    label: "iMessage Observe Only",
+    help: "Receive and decide every message exactly as live, and log one line per message with the routing decision, but hand nothing to any agent and send nothing: no replies, typing, read receipts, reactions, edits, approvals or bridge launch. Use it to shadow-run beside another bridge. Default: false.",
+  },
   requireBinding: {
     label: "iMessage Require Binding",
     help: "Drop and log a sender whose conversation matches no binding instead of routing it to a default agent. Use with one agent per person.",
@@ -175,6 +179,7 @@ const IMessageAccountSchemaBase = z
     service: z.union([z.literal("imessage"), z.literal("sms"), z.literal("auto")]).optional(),
     inboundServices: z.array(z.enum(IMESSAGE_INBOUND_SERVICES)).min(1).optional(),
     manageBridge: z.boolean().optional(),
+    observeOnly: z.boolean().optional(),
     requireBinding: z.boolean().optional(),
     selfChat: z
       .object({

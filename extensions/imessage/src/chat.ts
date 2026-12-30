@@ -1,6 +1,6 @@
 import type { OpenClawConfig } from "openclaw/plugin-sdk/config-contracts";
 import { requireRuntimeConfig } from "openclaw/plugin-sdk/plugin-config-runtime";
-import { resolveIMessageAccount } from "./accounts.js";
+import { assertIMessageAccountSends, resolveIMessageAccount } from "./accounts.js";
 import { createIMessageRpcClient, type IMessageRpcClient } from "./client.js";
 import { resolveCuateClientParams } from "./cuate/account.js";
 import { createCuateClient, resolveCuateChatId } from "./cuate/client.js";
@@ -24,6 +24,7 @@ async function runChatAction(
 ): Promise<void> {
   const cfg = requireRuntimeConfig(opts.cfg, "iMessage chat action");
   const account = resolveIMessageAccount({ cfg, accountId: opts.accountId });
+  assertIMessageAccountSends(account);
   if (account.config.transport === "cuate") {
     const cuate = createCuateClient(
       resolveCuateClientParams({ accountId: account.accountId, config: account.config }),

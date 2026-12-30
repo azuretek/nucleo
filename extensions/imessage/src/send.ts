@@ -30,6 +30,7 @@ import {
   stripInlineDirectiveTagsForDelivery,
 } from "openclaw/plugin-sdk/text-chunking";
 import {
+  assertIMessageAccountSends,
   hasExclusiveIMessageLocalDatabase,
   resolveIMessageAccount,
   type ResolvedIMessageAccount,
@@ -253,6 +254,7 @@ export async function sendMessageIMessage(
       cfg,
       accountId: opts.accountId,
     });
+  assertIMessageAccountSends(account);
   return await withIMessageSendFailureStatus(account.accountId, () =>
     sendMessageIMessageForAccount(to, text, opts, cfg, account),
   );

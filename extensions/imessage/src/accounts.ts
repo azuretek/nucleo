@@ -117,6 +117,14 @@ export function resolveIMessageAccount(params: {
   };
 }
 
+export function assertIMessageAccountSends(account: ResolvedIMessageAccount): void {
+  if (account.config.observeOnly === true) {
+    throw new Error(
+      `iMessage account ${account.accountId} is observe-only (observeOnly: true) and sends nothing`,
+    );
+  }
+}
+
 function normalizeIMessageCliPath(value: string | undefined | null): string {
   return value?.trim() || "imsg";
 }
