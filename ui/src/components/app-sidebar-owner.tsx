@@ -5,12 +5,14 @@ import { isSessionRouteId } from "../app-route-paths.ts";
 import { finishBootFrame } from "../app/boot-composer.ts";
 import type { NativeGatewaysSnapshot } from "../app/native-gateways.runtime.ts";
 import { beginNativeWindowDragFromTopInset } from "../app/native-window-drag.ts";
+import { canCallGatewayMethod } from "../lib/gateway-methods.ts";
 import {
   buildCatalogSessionKey,
   catalogSessionKeyFromSearch,
 } from "../lib/sessions/catalog-key.ts";
 import type { CatalogProjectGrouping } from "../lib/sessions/catalog-project-grouping.ts";
 import { projectSessionGroupId } from "../lib/sessions/grouping.ts";
+import { parseAgentSessionKey } from "../lib/sessions/session-key.ts";
 import { createSidebarNarrationLoader } from "./app-sidebar-narration-loader.ts";
 import { SidebarPluginSection } from "./app-sidebar-pages.tsx";
 import { SidebarPanelHeader } from "./app-sidebar-panel-headers.tsx";
@@ -38,6 +40,7 @@ import {
 } from "./app-sidebar-session-types.ts";
 import { SessionOrganizer } from "./session-organizer.ts";
 import { SidebarScrollContext, type createSidebarScroll } from "./sidebar-context-controller.ts";
+import { SidebarDisclosureStore } from "./sidebar-disclosure-store.ts";
 import { createSidebarMenus } from "./sidebar-menus.tsx";
 import { sidebarOnlineOrder } from "./sidebar-online-state.ts";
 import { createSidebarPeople, SidebarPeoplePreferences } from "./sidebar-people.ts";
@@ -111,6 +114,18 @@ export class AppSidebarOwner extends AppSidebarSessionNavigationElement implemen
     },
   });
   readonly disposeMenus = this.sidebarMenus.dispose;
+  /** Open and closed sidebar disclosures, saved to the person's profile. */
+  readonly sidebarDisclosure = new SidebarDisclosureStore({
+    onChange: () => {
+      this.sessionProjection.revision += 1;
+      this.invalidate();
+    },
+  });
+  // The saved state last applied to a section header and to its "Earlier" results, so a
+  // section opened to reveal the selected chat is not closed again until the choice changes.
+  private readonly appliedSections = new Map<string, boolean>();
+  private readonly appliedEarlier = new Map<string, boolean>();
+  private prunedResult: unknown = null;
   readonly people = new SidebarPeoplePreferences(() => this.invalidate());
   peopleView?: ReturnType<typeof createSidebarPeople>;
   // A connected host retains its pending boot read when Solid recreates the view.
@@ -134,6 +149,9 @@ export class AppSidebarOwner extends AppSidebarSessionNavigationElement implemen
 
   restoreSidebarSnapshot(model: SidebarSnapshotModel): void {
     this.sidebarSnapshot = model;
+    // The snapshot replaces the section set; the saved choices apply over it again.
+    this.appliedSections.clear();
+    this.appliedEarlier.clear();
     this.navigationView = model.navigationView;
     this.sessionOrganizer.collapsedSessionSections = new Set([
       ...model.collapsedSections,
@@ -260,12 +278,15 @@ export class AppSidebarOwner extends AppSidebarSessionNavigationElement implemen
     this.sessionData.disconnect();
     this.peopleView?.dismiss();
     this.narrationLoader.disconnect();
+    // Unsent choices stay in the local copy and go out on the next connection.
+    this.sidebarDisclosure.dispose();
     super.disconnectedCallback();
     this.snapshot.disconnect();
   }
 
   protected override willUpdate() {
     super.willUpdate();
+    this.synchronizeDisclosure();
     if (this.context.plugins.registryStatus === "complete") {
       this.sidebarPluginSnapshot = null;
     }
@@ -309,7 +330,124 @@ export class AppSidebarOwner extends AppSidebarSessionNavigationElement implemen
     };
   }
 
+  disclosureAgentId(): string {
+    return this.selectedAgentIdForSessions();
+  }
+
+  synchronizeDisclosure(): void {
+    const gateway = this.context.gateway;
+    const snapshot = gateway.snapshot;
+    // A Gateway without profile preferences keeps today's behaviour: nothing saved or applied.
+    const connected = snapshot.phase === "connected" && snapshot.client !== null;
+    const readable = canCallGatewayMethod(snapshot, "users.prefs.get", "operator.read");
+    this.sidebarDisclosure.synchronize({
+      scope: gateway.connection.gatewayUrl,
+      supported: connected ? readable : null,
+      client: readable ? snapshot.client : null,
+      profileId: readable ? (snapshot.selfUser?.id ?? null) : null,
+      writable: canCallGatewayMethod(snapshot, "users.prefs.set", "operator.read"),
+      subscribeEvents: (listener) => gateway.subscribeEvents(listener),
+      // The profile read waits for the first screen, like the sidebar's other reads.
+      schedule: (key, task) => {
+        void this.context.connectionBootstrap.run(key, task, { afterFirstScreen: true });
+      },
+    });
+  }
+
+  /** Applies saved section and "Earlier" choices that changed since they were last applied. */
+  applySavedDisclosure(sections: readonly { id: string }[]): void {
+    const store = this.sidebarDisclosure;
+    const agentId = this.disclosureAgentId();
+    const collapsed = this.sessionOrganizer.collapsedSessionSections;
+    let next: Set<string> | null = null;
+    for (const id of new Set([...collapsed, "pinned", ...sections.map((section) => section.id)])) {
+      const open = store.get(id.startsWith("automation:") ? "automation" : "section", id, agentId);
+      if (open === undefined || this.appliedSections.get(id) === open) {
+        continue;
+      }
+      this.appliedSections.set(id, open);
+      if (open !== collapsed.has(id)) {
+        continue;
+      }
+      next ??= new Set(collapsed);
+      if (open) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+    }
+    if (next) {
+      this.sessionOrganizer.saveCollapsedSessionSections(next);
+    }
+    const grouping = this.effectiveSessionsGrouping();
+    for (const { id } of sections) {
+      if (!id.startsWith("automation:")) {
+        continue;
+      }
+      const open = store.get("earlier", id, agentId);
+      if (open === undefined || this.appliedEarlier.get(id) === open) {
+        continue;
+      }
+      this.appliedEarlier.set(id, open);
+      const { key, initialLimit } = sidebarSessionPagination(grouping, id);
+      const limit = this.sessionData.visibleSessionLimits.get(key) ?? initialLimit;
+      if (open && limit <= initialLimit) {
+        this.sessionData.setVisibleSessionLimit(key, initialLimit + SIDEBAR_SESSION_PAGE_SIZE);
+      } else if (!open && limit > initialLimit) {
+        this.sessionProjection.resetMembership(id);
+        this.sessionData.setVisibleSessionLimit(key, initialLimit);
+      }
+    }
+  }
+
+  /**
+   * Drops saved choices for chats and automation groups that are gone. Only a complete,
+   * unfiltered, live list of this agent's chats can say a key is gone.
+   */
+  pruneSavedDisclosure(rows: readonly SidebarRecentSession[]): void {
+    const result = this.sessionData.sessionsResult;
+    if (
+      !result ||
+      result === this.prunedResult ||
+      result.hasMore ||
+      this.sidebarSnapshot ||
+      this.sidebarAgentsMode !== "chip" ||
+      this.sessionsStatusFilter !== "active" ||
+      this.sessionOwnershipVisibility.filters ||
+      this.sessionOwnerFilterId ||
+      this.sessionData.sessionsLoading ||
+      this.sessionData.sessionListError !== null ||
+      this.sidebarDisclosure.mode !== "profile"
+    ) {
+      return;
+    }
+    this.prunedResult = result;
+    const keys: string[] = [];
+    const automations: string[] = [];
+    const visit = (row: SidebarRecentSession) => {
+      keys.push(row.key);
+      if (row.automationResult) {
+        automations.push("automation:" + row.automationResult.jobId);
+      }
+      row.children.forEach(visit);
+    };
+    rows.forEach(visit);
+    const agentId = this.disclosureAgentId();
+    this.sidebarDisclosure.prune(["children"], agentId, keys);
+    this.sidebarDisclosure.prune(["automation", "earlier"], agentId, automations);
+  }
+
+  /** Opens a section for the selected chat without saving that as the person's choice. */
+  revealSection(sectionId: string): void {
+    this.sessionOrganizer.toggleSection(sectionId);
+  }
+
   override connectedCallback() {
+    this.sessionProjection.children.persistence = {
+      get: (key) => this.sidebarDisclosure.get("children", key, parseAgentSessionKey(key)?.agentId),
+      set: (key, expanded) =>
+        this.sidebarDisclosure.set("children", key, expanded, parseAgentSessionKey(key)?.agentId),
+    };
     this.sidebarMenus.connect();
     this.sessionData.connect();
     this.snapshot.connect();
@@ -318,9 +456,10 @@ export class AppSidebarOwner extends AppSidebarSessionNavigationElement implemen
 
   override updated() {
     super.updated();
-    const sections = this.zonedVisibleSections(
-      this.selectedAgentSessionRows(this.getSessionNavigationState()),
-    ).sections;
+    const rows = this.selectedAgentSessionRows(this.getSessionNavigationState());
+    const sections = this.zonedVisibleSections(rows).sections;
+    this.applySavedDisclosure(sections);
+    this.pruneSavedDisclosure(rows);
     const disclosure = this.sessionProjection.children;
     for (const section of sections) {
       for (const row of section.rows) {
@@ -355,10 +494,18 @@ export class AppSidebarOwner extends AppSidebarSessionNavigationElement implemen
   }
 
   toggleSection(sectionId: string): void {
-    if (!this.collapsedSessionSections.has(sectionId)) {
+    const opening = this.collapsedSessionSections.has(sectionId);
+    if (!opening) {
       this.sessionProjection.resetMembership(sectionId);
     }
     this.sessionOrganizer.toggleSection(sectionId);
+    this.appliedSections.set(sectionId, opening);
+    this.sidebarDisclosure.set(
+      sectionId.startsWith("automation:") ? "automation" : "section",
+      sectionId,
+      opening,
+      this.disclosureAgentId(),
+    );
   }
 
   setVisibleSessionLimit(sectionId: string, limit: number): void {
@@ -377,6 +524,12 @@ export class AppSidebarOwner extends AppSidebarSessionNavigationElement implemen
       this.invalidate();
     } else {
       this.sessionData.setVisibleSessionLimit(key, limit);
+    }
+    // An automation group's "Earlier" results are a disclosure the person opens or closes.
+    if (sectionId.startsWith("automation:")) {
+      const open = limit > initialLimit;
+      this.appliedEarlier.set(sectionId, open);
+      this.sidebarDisclosure.set("earlier", sectionId, open, this.disclosureAgentId());
     }
   }
 

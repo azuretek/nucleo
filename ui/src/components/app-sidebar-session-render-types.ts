@@ -153,6 +153,8 @@ export interface SessionListHost {
   toggleSessionMenu(session: SidebarRecentSession, trigger: HTMLElement): void;
   showMoreChildren(sessionKey: string): void;
   toggleSection(sectionId: string): void;
+  /** Opens a section for the selected chat without saving it as the person's choice. */
+  revealSection?(sectionId: string): void;
   expandedAgentId(): string;
   readNewSessionAccess(): SessionMethodAccess;
   readSessionMutationAccess(request: SessionMethodAccessRequest): SessionMethodAccess;
