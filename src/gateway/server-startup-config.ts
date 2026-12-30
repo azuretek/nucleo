@@ -7,6 +7,7 @@ import { getRuntimeAuthProfileStoreSnapshotsRevision } from "../agents/auth-prof
 import type { AmbientEnvTriggerPolicy } from "../channels/config-presence.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { measureDiagnosticsTimelineSpan } from "../infra/diagnostics-timeline.js";
+import { formatErrorMessage } from "../infra/errors.js";
 import type { PluginManifestRegistry } from "../plugins/manifest-registry.js";
 import type { PluginMetadataSnapshot } from "../plugins/plugin-metadata-snapshot.js";
 import {
@@ -117,6 +118,25 @@ type DeferredSecretsStateTransition = {
   reason: RuntimeSecretsActivationParams["reason"];
   activationScope: SecretsStateScope;
 } & ({ kind: "degraded" } | { kind: "recovered"; degradationGeneration: number });
+
+async function scrubActivatedModelsJsonSecrets(
+  sourceConfig: OpenClawConfig,
+  env: NodeJS.ProcessEnv | undefined,
+  log: GatewayStartupLog,
+): Promise<void> {
+  try {
+    const { scrubSourceManagedModelsJsonSecrets } =
+      await import("../agents/models-config.scrub.js");
+    for (const pathname of await scrubSourceManagedModelsJsonSecrets({
+      sourceConfig,
+      ...(env ? { env } : {}),
+    })) {
+      log.info(`replaced a stored provider key with its SecretRef marker in ${pathname}`);
+    }
+  } catch (error) {
+    log.warn(`models.json SecretRef scrub failed: ${formatErrorMessage(error)}`);
+  }
+}
 
 /** Create the serialized secrets activation function used by startup and reload paths. */
 export function createRuntimeSecretsActivator(params: {
@@ -339,6 +359,11 @@ export function createRuntimeSecretsActivator(params: {
     }
     if (activationParams.activate) {
       logGatewayAuthSurfaceDiagnostics(prepared, params.logSecrets);
+      await scrubActivatedModelsJsonSecrets(
+        prepared.sourceConfig,
+        activationParams.env,
+        params.logSecrets,
+      );
     }
     logRuntimeSecretWarnings({
       snapshot: prepared,
