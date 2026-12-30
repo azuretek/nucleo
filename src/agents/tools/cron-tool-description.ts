@@ -61,5 +61,5 @@ DELIVERY: omitted = announce the final result to ${resultRoute}. Set channel/to/
 
 AUTHORING: keep repeatable logic in workspace scripts and long instructions in files; cap toolsAllow to what the run needs.
 
-Inside a scheduled run of this conversation only the current job is in scope: scratch_get/scratch_set (job checklist), record_result (no_change only for quiet checks; a required status or digest is still the final reply), next_check (pacing).${commandPolicySuffix}`;
+Inside a scheduled run of this conversation only the current job is in scope: scratch_get/scratch_set (job checklist), record_result (no_change only for quiet checks; a required status or digest is still the final reply), next_check (pacing), current_run (this occurrence's executionId).${commandPolicySuffix}`;
 }
