@@ -172,6 +172,7 @@ wizard.accessMode wizard.appRecommendations
   .split(/\s+/);
 
 const ADVANCED_TUNING_PATHS = new Set([
+  "bindings.*.addressing",
   "agents.entries.*.tools.github.allowInSandbox",
   "agents.entries.*.tools.github.app",
   "session.maintenance.preserveRecent",

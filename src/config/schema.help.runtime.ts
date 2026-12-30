@@ -395,6 +395,14 @@ export const RUNTIME_FIELD_HELP: Record<string, string> = {
     'Optional DM session scope override for this route binding. For example, keep global session.dmScope="main" while using "per-account-channel-peer" for selected direct peers.',
   "bindings[].session.groupScope":
     'Optional group/channel session scope override for this route binding. "per-group" keeps matched rooms separate and ambiently watched by the agent main session regardless of dmScope; "main" merges their context into main and needs no watch.',
+  "bindings[].addressing":
+    "Optional policy for which matched messages reach the bound agent. Leave unset, or use mode always, to pass every matched message; use triggers or mention when the same conversation also carries messages not meant for the agent, which are then dropped as not addressed before typing indicators or read receipts.",
+  "bindings[].addressing.mode":
+    'Addressing mode: "always" passes every matched message, "triggers" passes only messages matching one of the triggers (or the agent mention patterns when triggers is unset), and "mention" passes only messages that mention the agent natively or through its mention patterns.',
+  "bindings[].addressing.triggers":
+    "Case-insensitive regular expressions for triggers mode, compiled with the same safe config regex rules as mention patterns. Leave unset to use the agent mention patterns, and anchor a trigger with ^ to require it at the start of the message.",
+  "bindings[].addressing.stripTrigger":
+    "Whether a trigger matched at the start of a message is removed before the agent sees the text (default true). Set false to hand the agent the message as sent; a message that is only the trigger is always passed whole.",
   "bindings[].match":
     "Match rule object for deciding when a binding applies, including channel and optional account/peer constraints. Keep rules narrow to avoid accidental agent takeover across contexts.",
   "bindings[].match.channel":

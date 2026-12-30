@@ -13,9 +13,10 @@ import { readSessionMaintenanceAgeQueries } from "./session-accessor.sqlite-main
 import { hasCanonicalSessionValidationProjection } from "./session-canonical-key.js";
 import { getSessionMaintenanceActivityAt } from "./store-maintenance-activity.js";
 import {
+  resolveAutomationResultArchiveAfterMs,
+  type ResolvedSessionMaintenanceConfig,
   shouldPreserveMaintenanceEntry,
   shouldRunSessionEntryMaintenance,
-  type ResolvedSessionMaintenanceConfig,
 } from "./store-maintenance.js";
 import type { SessionEntry } from "./types.js";
 
@@ -302,7 +303,7 @@ function agePolicy(maintenance: ResolvedSessionMaintenanceConfig): string {
   return JSON.stringify([
     maintenance.pruneAfterMs,
     maintenance.archiveDashboardAfterMs,
-    maintenance.archiveAutomationResultsAfterMs,
+    resolveAutomationResultArchiveAfterMs(maintenance),
     maintenance.preserveRecentMs,
   ]);
 }
@@ -323,7 +324,7 @@ function nextEntryAgeAt(
     [activityAt, isDashboardKey(key) ? maintenance.archiveDashboardAfterMs : null],
     [
       activityAt,
-      isAutomationResultSessionKey(key) ? maintenance.archiveAutomationResultsAfterMs : null,
+      isAutomationResultSessionKey(key) ? resolveAutomationResultArchiveAfterMs(maintenance) : null,
     ],
     [activityAt, maintenance.preserveRecentMs],
   ]) {
@@ -391,9 +392,15 @@ export function recordSessionEntryMaintenanceAgeFact(
   }
   const dashboardAge = maintenance.archiveDashboardAfterMs;
   if (dashboardAge != null && dashboardAge > 0) {
+    // Result conversations are dashboard sessions, so this one probe serves both cutoffs: each
+    // row ages by the shorter cutoff that applies to it.
+    const resultAge = resolveAutomationResultArchiveAfterMs(maintenance);
+    const shortestAge = resultAge == null ? dashboardAge : Math.min(resultAge, dashboardAge);
+    const rowAge = (key: string) =>
+      resultAge != null && isAutomationResultSessionKey(key) ? shortestAge : dashboardAge;
     // Certified keys support indexed namespaces; pending aliases retain the canonical decoder.
     // Older maintenance readers have no pending projection and keep their full row path.
-    const dashboardMaximum = activityUpdatedAtBefore(next.at, dashboardAge);
+    const dashboardMaximum = activityUpdatedAtBefore(next.at, shortestAge);
     const dashboardRows = hasCanonicalSessionValidationProjection(database)
       ? dashboardMaximum === undefined
         ? queries.dashboards(undefined)
@@ -408,27 +415,10 @@ export function recordSessionEntryMaintenanceAgeFact(
       ) {
         continue;
       }
-      next.at = Math.min(next.at, nextAgeAt(readActivityAt(row), dashboardAge, plannedAt));
-    }
-  }
-  const resultAge = maintenance.archiveAutomationResultsAfterMs;
-  if (resultAge != null && resultAge > 0) {
-    const resultMaximum = activityUpdatedAtBefore(next.at, resultAge);
-    const resultRows = hasCanonicalSessionValidationProjection(database)
-      ? resultMaximum === undefined
-        ? queries.dashboards(undefined)
-        : queries.dashboardsBefore(resultMaximum)
-      : resultMaximum === undefined
-        ? queries.activity(undefined)
-        : queries.activityBefore(resultMaximum);
-    for (const row of resultRows) {
-      if (
-        !isAutomationResultSessionKey(row.session_key) ||
-        shouldPreserveMaintenanceEntry({ key: row.session_key, entry: undefined })
-      ) {
-        continue;
-      }
-      next.at = Math.min(next.at, nextAgeAt(readActivityAt(row), resultAge, plannedAt));
+      next.at = Math.min(
+        next.at,
+        nextAgeAt(readActivityAt(row), rowAge(row.session_key), plannedAt),
+      );
     }
   }
   const recentAge = maintenance.preserveRecentMs;

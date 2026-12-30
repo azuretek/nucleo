@@ -410,6 +410,23 @@ export function archiveStaleDashboardEntries(
   );
 }
 
+/**
+ * The result conversation archive cutoff that applies. Result conversations are dashboard sessions,
+ * so it applies only while dashboard archiving is on.
+ */
+export function resolveAutomationResultArchiveAfterMs(
+  maintenance: Pick<
+    ResolvedSessionMaintenanceConfig,
+    "archiveDashboardAfterMs" | "archiveAutomationResultsAfterMs"
+  >,
+): number | null {
+  const dashboardAge = maintenance.archiveDashboardAfterMs;
+  const resultAge = maintenance.archiveAutomationResultsAfterMs;
+  return dashboardAge != null && dashboardAge > 0 && resultAge != null && resultAge > 0
+    ? resultAge
+    : null;
+}
+
 export function archiveIdleAutomationResultEntries(
   store: Record<string, SessionEntry>,
   archiveAfterMs: number | null,

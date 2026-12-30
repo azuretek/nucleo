@@ -94,7 +94,7 @@ export const AUTOMATION_FIELD_HELP: Record<string, string> = {
   "session.maintenance.archiveDashboardAfter":
     "Archives inactive sessions started in the OpenClaw app after this duration (for example `7d`) so they remain available without crowding the active session list. Set `false` or `0` to disable this automatic archiving.",
   "session.maintenance.archiveAutomationResultsAfter":
-    "Archives a conversation an automation opened for one result after this much inactivity (default `3d`; a reply restarts the clock). Pinned conversations stay, and archived ones can be restored. Set `false` or `0` to leave them to `archiveDashboardAfter`.",
+    "Archives a conversation an automation opened for one result after this much inactivity (default `3d`; a reply restarts the clock). Pinned conversations stay, and archived ones can be restored. Set `false` or `0` to leave them to `archiveDashboardAfter`. Result conversations are dashboard sessions, so nothing archives them while `archiveDashboardAfter` is off.",
   "session.maintenance.maxEntries":
     "Caps unarchived session entries (default 5000). Eligible durable overflow conversations are archived with their history; disposable automation entries are removed. Existing archives do not consume the cap. Protected active entries still count and can keep the store above the limit.",
   "session.maintenance.preserveRecent":

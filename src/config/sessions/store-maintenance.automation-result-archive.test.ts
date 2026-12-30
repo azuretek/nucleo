@@ -5,6 +5,7 @@ import { closeOpenClawAgentDatabasesForTest } from "../../state/openclaw-agent-d
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const maintenanceState = vi.hoisted(() => ({
+  archiveDashboardAfterMs: (7 * 24 * 60 * 60 * 1000) as number | null,
   archiveAutomationResultsAfterMs: (3 * 24 * 60 * 60 * 1000) as number | null,
 }));
 
@@ -12,7 +13,7 @@ vi.mock("./store-maintenance-runtime.js", () => ({
   resolveMaintenanceConfig: () => ({
     mode: "enforce",
     pruneAfterMs: 30 * DAY_MS,
-    archiveDashboardAfterMs: 7 * DAY_MS,
+    archiveDashboardAfterMs: maintenanceState.archiveDashboardAfterMs,
     archiveAutomationResultsAfterMs: maintenanceState.archiveAutomationResultsAfterMs,
     modelRunPruneAfterMs: DAY_MS,
     maxEntries: 500,
@@ -56,6 +57,7 @@ async function cleanUp(entries: Record<string, Record<string, number>>) {
 describe("automation result conversation archiving", () => {
   afterEach(() => {
     closeOpenClawAgentDatabasesForTest();
+    maintenanceState.archiveDashboardAfterMs = 7 * DAY_MS;
     maintenanceState.archiveAutomationResultsAfterMs = 3 * DAY_MS;
   });
 
@@ -86,6 +88,16 @@ describe("automation result conversation archiving", () => {
     });
     expect(read(result("idle"))?.archivedAt).toBeUndefined();
     expect(read(result("old"))).toMatchObject({ archiveReason: "stale-dashboard" });
+  });
+
+  it("archives no result conversation while dashboard archiving is off", async () => {
+    maintenanceState.archiveDashboardAfterMs = null;
+    const read = await cleanUp({
+      [result("idle")]: { updatedAt: 4 * DAY_MS },
+      [result("old")]: { updatedAt: 8 * DAY_MS },
+    });
+    expect(read(result("idle"))?.archivedAt).toBeUndefined();
+    expect(read(result("old"))?.archivedAt).toBeUndefined();
   });
 
   it("defaults to three days, accepts a duration, and turns off with false or 0", () => {
