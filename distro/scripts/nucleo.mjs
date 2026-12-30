@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import { nextDevBuildNumber, tagNamesFromLsRemote } from "./build-number.mjs";
 import { lintCommands, wholeLintCommands } from "./gate-parts.mjs";
 import { failureReport, failureSummary, workflowCommands } from "./gate-report.mjs";
+import { checkImage } from "./image-extensions.mjs";
 import { loadManifest, patchesAtCommit, repinBranchName } from "./manifest.mjs";
 import { patchSection, previousReleaseTag } from "./release-notes.mjs";
 
@@ -534,7 +535,7 @@ function build() {
       "--build-arg",
       // Update notices name this fork's releases, never the upstream npm package (nucleo/update-source).
       "OPENCLAW_UPDATE_GITHUB_REPO=" + MANIFEST.fork.repo,
-      // Plugins the Dockerfile leaves out unless named: lobster carries one of our patches.
+      // Plugins the Dockerfile leaves out unless named, each built in because a carried patch changes it.
       ...(MANIFEST.image.extensions?.length
         ? ["--build-arg", "OPENCLAW_EXTENSIONS=" + MANIFEST.image.extensions.join(",")]
         : []),
@@ -552,6 +553,16 @@ function build() {
   event("build " + (r.status === 0 ? "ok" : "failed rc=" + r.status) + " " + image);
   if (r.status !== 0) throw new Error("image build failed");
   log("built " + image + ". The previous tag stays on the host for rollback.");
+  // A local build has the image on this host, so it is checked here; a registry build pushes it, and the
+  // release job checks the pushed image before publishing it. Either way an image that lacks a plugin a
+  // carried patch changes goes no further (azuretek/nucleo#394).
+  if (!REGISTRY) {
+    const missing = checkImage({ root: MANIFEST.checkout, manifest: MANIFEST, imageRef: image });
+    for (const p of missing) log("FAIL " + p);
+    event("build plugins " + (missing.length ? "missing " + missing.length : "ok") + " " + image);
+    if (missing.length) throw new Error("the image lacks a plugin a carried patch changes");
+    log("the image carries every plugin the carried patches change");
+  }
   // The build cache is what makes the next image build reuse its dependency layers, so it is
   // kept, and trimmed least recently used first to its bound rather than left to grow.
   const maxGb = MANIFEST.caches?.dockerBuildMaxGb;

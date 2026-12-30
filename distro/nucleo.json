@@ -22,9 +22,21 @@
     "buildCache": "nucleo-gateway-cache:main",
     "buildCacheNote": "The registry reference the image build keeps its layer cache in, beside the image. A package of its own, so the dev image pruning never counts or deletes it; the release job deletes its untagged versions, which each build leaves behind.",
     "extensions": [
+      "imessage",
       "lobster"
     ],
-    "extensionsNote": "Plugins upstream publishes on their own and the Dockerfile leaves out unless named in OPENCLAW_EXTENSIONS. lobster is built in because a carried patch changes it (fix/lobster-llm-adapter-pin), so the image runs the code the gate tested instead of a separately installed copy.",
+    "extensionsNote": "Plugins upstream publishes on their own and the Dockerfile leaves out unless named in OPENCLAW_EXTENSIONS. Each is built in because a carried patch changes it, so the image runs the code the gate tested instead of a separately installed copy without the patch: imessage for the feat/imessage-* patches and fix/imessage-default-parity, lobster for fix/lobster-llm-adapter-pin. distro/scripts/image-extensions.mjs fails the manifest check when a patched plugin that upstream leaves out is in neither this list nor patchedNotShipped, and fails the release when the built image lacks a patched plugin.",
+    "patchedNotShipped": [
+      {
+        "id": "diagnostics-otel",
+        "reason": "nucleo/native-attention-push adds its attention notification metric and trace to this opt-in exporter, so the exporter keeps up with the event the patch adds. Upstream leaves the exporter out of its image and so does this one: built in, it would load at every gateway start (activation.onStartup), which is a change to every deployment and a decision of its own. A deployment that installs it gets upstream's package, without that metric."
+      },
+      {
+        "id": "diagnostics-prometheus",
+        "reason": "nucleo/native-attention-push adds its attention notification metric to this opt-in exporter, so the exporter keeps up with the event the patch adds. Upstream leaves the exporter out of its image and so does this one: built in, it would load at every gateway start (activation.onStartup), which is a change to every deployment and a decision of its own. A deployment that installs it gets upstream's package, without that metric."
+      }
+    ],
+    "patchedNotShippedNote": "Plugins a carried patch changes that the image leaves out on purpose, each with its reason. The image check expects every other patched plugin in the built image, and an entry no carried patch still changes fails the manifest check, so this list cannot outlive its reason.",
     "keepDevReleases": 10,
     "labels": {
       "title": "Núcleo",

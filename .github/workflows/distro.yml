@@ -473,6 +473,18 @@ jobs:
           printf '%s\n' "$version" | grep -q "Núcleo"
           printf '%s\n' "$version" | grep -q -- "-dev.$NUCLEO_BUILD_NUMBER"
           printf '%s\n' "$version" | grep -q -- "OpenClaw $pin"
+      # A plugin upstream leaves out of its image is in ours only when image.extensions names it, and a
+      # patch to one the image lacks reaches nobody: every iMessage patch went unshipped that way through
+      # 0.0.1-dev.193 (azuretek/nucleo#394). This reads the pushed image itself, so an image that lacks a
+      # plugin a carried patch changes is never published.
+      - name: every plugin a carried patch changes is in the pushed image
+        env:
+          NUCLEO_IMAGE_REGISTRY: ghcr.io/${{ github.repository_owner }}
+          NUCLEO_BUILD_NUMBER: ${{ needs.build.outputs.build }}
+        run: |
+          image=$(node distro/scripts/nucleo.mjs build --dry-run | sed -n 's/^image \([^ ]*\) from .*/\1/p' | tail -1)
+          test -n "$image" || { echo "could not resolve the built image tag" >&2; exit 1; }
+          node distro/scripts/image-extensions.mjs image "$image"
       # A gateway built to stop within 30 seconds must also keep the turn a stop cuts short
       # (azuretek/nucleo#233): this stops the pushed image mid-turn under a 30 second stop
       # timeout, checks it exits on its own with the turn marked for resume, and that the turn
