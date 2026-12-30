@@ -1,6 +1,10 @@
 /** Writes one secret value through the configured provider a SecretRef reads it from. */
 import path from "node:path";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
+import type {
+  ExecSecretProviderConfig,
+  ManualExecSecretProviderConfig,
+} from "../config/types.secrets.js";
 import { resolveUpdateRehearsalRoot } from "../infra/update-rehearsal-paths.js";
 import { registerSecretValueForRedaction } from "../logging/secret-redaction-registry.js";
 import { getCurrentPluginMetadataSnapshot } from "../plugins/current-plugin-metadata-snapshot.js";
@@ -57,28 +61,43 @@ function withoutValue(text: string, value: string): string {
   return text.replaceAll(value, "(removed)").trim().slice(0, MAX_WRITE_ERROR_CHARS);
 }
 
-async function writeExec(params: {
+/**
+ * The command a manual exec provider writes with: its declared `write` entry, run with the
+ * provider's own env, passEnv and trustedDirs so it is held to the read command's trust rules.
+ */
+function manualWriteCommand(
+  provider: string,
+  providerConfig: ManualExecSecretProviderConfig,
+): ManualExecSecretProviderConfig {
+  const write = providerConfig.write;
+  if (!write) {
+    throw unsupported(
+      provider,
+      `a manual exec provider has no write command. Declare one in secrets.providers.${provider}.write, or write through a store or plugin provider.`,
+    );
+  }
+  return {
+    source: "exec",
+    command: write.command,
+    args: write.args,
+    timeoutMs: write.timeoutMs,
+    noOutputTimeoutMs: write.noOutputTimeoutMs,
+    env: providerConfig.env,
+    passEnv: providerConfig.passEnv,
+    trustedDirs: providerConfig.trustedDirs,
+  };
+}
+
+function pluginWriteCommand(params: {
   config: OpenClawConfig;
   env: NodeJS.ProcessEnv;
   provider: string;
   providerConfig: Parameters<
     typeof resolveSecretProviderIntegrationWriteConfig
   >[0]["providerConfig"];
-  id: string;
-  value: string;
   manifestRegistry?: Pick<PluginManifestRegistry, "plugins">;
-}): Promise<void> {
-  const { provider, value } = params;
-  if (!isValidExecSecretRefId(params.id)) {
-    throw new SecretProviderWriteError(
-      "SECRET_PROVIDER_WRITE_INVALID",
-      `Secret id is invalid for exec provider "${provider}": ${formatExecSecretRefIdValidationMessage()}`,
-    );
-  }
-  // A disposable update-rehearsal Gateway must never change the serving credentials.
-  if (resolveUpdateRehearsalRoot(params.env)) {
-    throw unsupported(provider, "exec providers are not written during update rehearsal.");
-  }
+}): ManualExecSecretProviderConfig {
+  const { provider } = params;
   const manifestRegistry =
     params.manifestRegistry ??
     getCurrentPluginMetadataSnapshot({
@@ -97,7 +116,32 @@ async function writeExec(params: {
   if (!resolved.ok) {
     throw unsupported(provider, `${resolved.reason}.`);
   }
-  const command = resolved.providerConfig;
+  return resolved.providerConfig;
+}
+
+async function writeExec(params: {
+  config: OpenClawConfig;
+  env: NodeJS.ProcessEnv;
+  provider: string;
+  providerConfig: ExecSecretProviderConfig;
+  id: string;
+  value: string;
+  manifestRegistry?: Pick<PluginManifestRegistry, "plugins">;
+}): Promise<void> {
+  const { provider, value } = params;
+  if (!isValidExecSecretRefId(params.id)) {
+    throw new SecretProviderWriteError(
+      "SECRET_PROVIDER_WRITE_INVALID",
+      `Secret id is invalid for exec provider "${provider}": ${formatExecSecretRefIdValidationMessage()}`,
+    );
+  }
+  // A disposable update-rehearsal Gateway must never change the serving credentials.
+  if (resolveUpdateRehearsalRoot(params.env)) {
+    throw unsupported(provider, "exec providers are not written during update rehearsal.");
+  }
+  const command = isPluginIntegrationSecretProviderConfig(params.providerConfig)
+    ? pluginWriteCommand({ ...params, providerConfig: params.providerConfig })
+    : manualWriteCommand(provider, params.providerConfig);
   const secureCommandPath = await assertSecureExecCommandPath({
     command: command.command,
     label: `secrets.providers.${provider} write command`,
@@ -159,7 +203,10 @@ async function writeExec(params: {
   throw failed(message || "the write command reported a failure.");
 }
 
-/** Writes `value` where `{ provider, id }` reads it; env and file providers are read-only. */
+/**
+ * Writes `value` where `{ provider, id }` reads it. Env and file providers are read-only, and an
+ * exec provider is writable only through a write command it or its plugin declares.
+ */
 export async function writeSecretThroughProvider(params: {
   config: OpenClawConfig;
   provider: string;
@@ -213,11 +260,12 @@ export async function writeSecretThroughProvider(params: {
       "a file provider reads a file OpenClaw does not write. Edit that file with its own tool, or write through a store or plugin provider.",
     );
   }
+  if (!providerConfig || providerConfig.source !== "exec") {
+    throw unsupported(provider, "it is not an exec provider.");
+  }
   if (!isPluginIntegrationSecretProviderConfig(providerConfig)) {
-    throw unsupported(
-      provider,
-      "a manual exec provider has no write command. Only a plugin integration that declares one can be written.",
-    );
+    // Refused before the id check, as before a write command could be declared.
+    manualWriteCommand(provider, providerConfig);
   }
   await writeExec({
     config,

@@ -281,6 +281,22 @@ export async function collectConfigSecretProviderErrors(params: {
       } catch (err) {
         issues.push({ path: `${providerPath}.command`, message: formatErrorMessage(err) });
       }
+      // A write command runs under the same trust rules, so it is checked the same way.
+      const write = provider.write;
+      if (write) {
+        try {
+          await assertSecureExecCommandPath({
+            command: write.command,
+            label: `${providerPath}.write.command`,
+            trustedDirs: provider.trustedDirs,
+          });
+        } catch (err) {
+          issues.push({
+            path: `${providerPath}.write.command`,
+            message: formatErrorMessage(err),
+          });
+        }
+      }
     }
   }
   return issues;
