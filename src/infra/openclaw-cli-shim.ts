@@ -19,15 +19,18 @@ import { SUPERVISOR_HINT_ENV_VARS } from "./supervisor-markers.js";
 const AGENT_CLI_BIN_DIR = path.join("tmp", "agent-cli");
 const AGENT_GIT_BIN_DIR = path.join("tmp", "agent-git");
 const AGENT_GITHUB_BIN_DIR = path.join("tmp", "agent-github");
+const GATEWAY_SECRET_ENV_KEYS = ["OPENCLAW_GATEWAY_TOKEN", "OPENCLAW_GATEWAY_PASSWORD"] as const;
 // How a CLI or nested Gateway finds, authenticates to, and supervises the running Gateway.
 const GATEWAY_IDENTITY_ENV_KEYS = [
   ...SUPERVISOR_HINT_ENV_VARS,
   GATEWAY_SERVICE_RUNTIME_PID_ENV,
   "OPENCLAW_SERVICE_MANAGED_ENV_KEYS",
   "OPENCLAW_GATEWAY_PORT",
-  "OPENCLAW_GATEWAY_TOKEN",
-  "OPENCLAW_GATEWAY_PASSWORD",
+  ...GATEWAY_SECRET_ENV_KEYS,
 ];
+const isGatewaySecretEnvKey = (key: string) =>
+  (GATEWAY_SECRET_ENV_KEYS as readonly string[]).includes(key);
+const gatewaySecretCarrierKey = (key: string) => key.replace(/^OPENCLAW_/, "OPENCLAW_AGENT_CLI_");
 const GATEWAY_AGENT_CLI_STATE_KEY = Symbol.for("openclaw.gatewayAgentCliShim");
 const gatewayAgentCliState = resolveGlobalSingleton(
   GATEWAY_AGENT_CLI_STATE_KEY,
@@ -66,10 +69,28 @@ export async function prepareGatewayAgentCliShim(): Promise<void> {
   // Exec children do not inherit Gateway identity. Grant it back only while the caller
   // still selects this Gateway's state, so a scratch state never reaches this Gateway;
   // a value the caller set on purpose wins.
+  const secretKeys = GATEWAY_SECRET_ENV_KEYS.filter((key) => env[key]);
   const identity = GATEWAY_IDENTITY_ENV_KEYS.flatMap((key) => {
     const value = env[key];
     if (!value) {
       return [];
+    }
+    if (isGatewaySecretEnvKey(key)) {
+      const carrier = gatewaySecretCarrierKey(key);
+      if (platform !== "win32") {
+        return [
+          `[ -n "\${${key}+x}" ] || [ -z "\${${carrier}+x}" ] || export ${key}="\$${carrier}"`,
+        ];
+      }
+      const granted = `${key.toLowerCase()}_granted`;
+      return [
+        `if defined ${key} goto ${granted}`,
+        `if not defined ${carrier} goto ${granted}`,
+        "setlocal EnableDelayedExpansion",
+        `set "${key}=!${carrier}!"`,
+        "setlocal DisableDelayedExpansion",
+        `:${granted}`,
+      ];
     }
     const [assignment] = render([[key, value]]);
     return [
@@ -94,6 +115,7 @@ export async function prepareGatewayAgentCliShim(): Promise<void> {
                 ":launch",
               ]
             : []),
+          ...secretKeys.map((key) => `set "${gatewaySecretCarrierKey(key)}="`),
           `${[command, ...args].map((arg) => quoteCmdScriptArg(arg, context)).join(" ")} %*`,
           "",
         ].join("\r\n")
@@ -108,6 +130,7 @@ ${[
         "fi",
       ]
     : []),
+  ...(secretKeys.length > 0 ? [`unset ${secretKeys.map(gatewaySecretCarrierKey).join(" ")}`] : []),
 ].join("\n")}
 exec ${[command, ...args].map(quoteCliArg).join(" ")} "$@"
 `;
@@ -115,7 +138,7 @@ exec ${[command, ...args].map(quoteCliArg).join(" ")} "$@"
   await fs.mkdir(binDir, { recursive: true, mode: 0o700 });
   await fs.chmod(binDir, 0o700).catch(() => undefined);
   await writeTextAtomic(executablePath, content, {
-    mode: 0o700,
+    mode: 0o500,
     dirMode: 0o700,
     durable: false,
     tempPrefix: "openclaw-agent-cli",
@@ -156,6 +179,20 @@ export function omitGatewayIdentityEnv(env: Record<string, string>): Record<stri
     delete env[key];
   }
   return env;
+}
+
+export function resolveGatewayAgentCliSecretEnv(): Record<string, string> {
+  if (!gatewayAgentCliState.binDir) {
+    return {};
+  }
+  const carried: Record<string, string> = {};
+  for (const key of GATEWAY_SECRET_ENV_KEYS) {
+    const value = process.env[key];
+    if (value) {
+      carried[gatewaySecretCarrierKey(key)] = value;
+    }
+  }
+  return carried;
 }
 
 /** Contains only the portable Git tool; safe to mount read-only inside a sandbox. */
