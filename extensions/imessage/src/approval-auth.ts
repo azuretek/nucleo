@@ -46,7 +46,7 @@ export const getIMessageApprovalApprovers = imessageApproval.resolveApprovers;
 export function isIMessageApprovalServiceAllowed(params: {
   cfg: OpenClawConfig;
   accountId?: string | null;
-  service: string | null | undefined;
+  service: unknown;
 }): boolean {
   const account = resolveIMessageAccount({ cfg: params.cfg, accountId: params.accountId });
   const { inboundServices, selfChat } = account.config;

@@ -16,9 +16,43 @@ For the usual OpenClaw iMessage deployment, run the Gateway and `imsg` on the sa
 BlueBubbles support was removed. Migrate `channels.bluebubbles` configs to `channels.imessage`. OpenClaw supports iMessage through `imsg` only. Start with [BlueBubbles removal and the imsg iMessage path](/announcements/bluebubbles-imessage) for the short announcement, or [Coming from BlueBubbles](/channels/imessage-from-bluebubbles) for the full migration table.
 </Warning>
 
-## Choose a transport
+## Nothing changes unless you opt in
 
-Each account reaches Messages through one of two transports, set with `channels.imessage.transport`. **We recommend `cuate`**: a [Cuate server](/channels/imessage/cuate) on the Mac owns Messages and its bridge, and the Gateway receives signed, encrypted hooks and sends through Cuate's API from anywhere on your tailnet, with typing, read receipts, reactions, edits and catch-up. `imsg`, the default so existing configs keep working, has the Gateway run `imsg` itself, as the rest of this page describes. [iMessage through Cuate](/channels/imessage/cuate) compares the two and documents the config, the hook receiver at `/webhooks/imessage/cuate`, catch-up and security.
+With none of the keys below set, the iMessage channel behaves exactly as upstream OpenClaw's: the Gateway runs `imsg`, routing, admission, approvals, the bridge, logging, `openclaw doctor` and config validation work as the rest of these pages describe, and doctor and validation say nothing about the keys you did not set. Each key turns on one behaviour, for the account that sets it:
+
+| Key                                                                     | Unset (the default)                                      | Set                                                                                       |
+| ----------------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `transport` and `cuate`                                                 | `imsg`, run by the Gateway                               | `"cuate"` reads and sends through a [Cuate server](/channels/imessage/cuate) on the Mac   |
+| [`inboundServices`](/channels/imessage/access-control#inbound-services) | Every service is accepted, for messages and approvals    | Only the listed services (iMessage, SMS, RCS) are accepted                                |
+| [`selfChat`](/channels/imessage/access-control#owner-self-chat)         | Self-chat rows are handled as upstream handles them      | Your own self-chat thread reaches one reserved agent                                      |
+| [`requireBinding`](/channels/imessage/access-control#unbound-senders)   | An unbound sender reaches the default agent              | An unbound sender is dropped as `no binding`, and the allowlist is checked before routing |
+| [`manageBridge`](/channels/imessage/private-api)                        | A bridge stall runs `imsg launch` to recover             | `false` leaves the bridge to the program that manages it                                  |
+| [`observeOnly`](#shadow-run-beside-another-bridge)                      | The account dispatches to agents and sends               | `true` logs each routing decision and sends nothing                                       |
+| A binding's [`addressing`](/concepts/agent-bindings)                    | Every admitted message reaches the agent, text unchanged | Only messages that address the agent reach it                                             |
+
+### What each transport offers
+
+The `imsg` column is upstream's iMessage channel, unchanged. The `cuate` column is what an account gets when it opts in to Cuate.
+
+| Feature                                             | `imsg` (default)                         | `cuate` (opt-in)           |
+| --------------------------------------------------- | ---------------------------------------- | -------------------------- |
+| Text in and out                                     | Yes                                      | Yes                        |
+| Inbound attachments                                 | Yes                                      | Named as unavailable       |
+| Outbound attachments and voice notes                | Yes                                      | Yes                        |
+| Inbound tapbacks                                    | Yes                                      | Yes                        |
+| Inbound edits                                       | Not read                                 | Yes, marked `[edited]`     |
+| Typing indicators and read receipts                 | Yes, with the private API bridge         | Yes, through Cuate         |
+| Tapbacks, edits and threaded replies from the agent | Yes, with the private API bridge         | Yes, through Cuate         |
+| Unsend and send with an effect                      | Yes, with the private API bridge         | No                         |
+| Native polls, poll votes and poll approvals         | Yes, with the private API bridge         | No                         |
+| Group management (rename, icon, add, remove, leave) | Yes, with the private API bridge         | No                         |
+| Approval tapbacks                                   | Yes                                      | Yes                        |
+| DM history for a new conversation                   | Yes                                      | No                         |
+| Catch-up after downtime                             | From the local `chat.db` cursor          | From Cuate's change cursor |
+| Who runs Messages and the bridge                    | The Gateway, with `imsg launch`          | Cuate, on the Mac          |
+| Where the Gateway runs                              | On the Mac, or with an SSH wrapper to it | Anywhere on the tailnet    |
+
+[iMessage through Cuate](/channels/imessage/cuate) documents the Cuate config, the hook receiver at `/webhooks/imessage/cuate`, catch-up and security.
 
 Status: native external CLI integration. The Gateway spawns `imsg rpc` and speaks JSON-RPC over stdio — no separate daemon or port. Private API mode is strongly encouraged for a complete iMessage channel. Replies, tapbacks, effects, polls, attachment replies, and group actions require `imsg launch` and a successful private API check.
 
@@ -55,7 +89,7 @@ To go live, remove `observeOnly` once the logged decisions match what you expect
 
 ## What each page covers
 
-- [iMessage through Cuate](/channels/imessage/cuate): the recommended transport, its config, hook receiver, catch-up and security.
+- [iMessage through Cuate](/channels/imessage/cuate): the opt-in Cuate transport, its config, hook receiver, catch-up and security.
 - [iMessage setup](/channels/imessage/setup) — install the plugin, set up `imsg` on the Messages Mac, and grant Full Disk Access and Automation.
 - [Enabling the imsg private API](/channels/imessage/private-api) — the SIP and library-validation procedure, helper injection, and what stays available when SIP stays on.
 - [iMessage access control and routing](/channels/imessage/access-control) — DM and group policy, mention gating, per-group prompts, ACP bindings, and config writes.

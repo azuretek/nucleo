@@ -1,0 +1,14 @@
+{
+  "branch": "fix/imessage-default-parity",
+  "carriedSince": "2026-12-29",
+  "pr": null,
+  "issue": 380,
+  "runner": "repo",
+  "subject": "keep the iMessage channel exactly as upstream for a config that sets none of the Núcleo keys",
+  "featureOrFix": "with none of transport, cuate, inboundServices, selfChat, requireBinding, manageBridge, observeOnly or binding addressing set, the iMessage channel matches the pinned upstream release: imsg rows pass through with their own service value whatever its type, the route resolves before admission, the dropped-message log line has upstream's fields, typing, read receipts, every message action, approvals over any service and bridge recovery behave as upstream, and doctor, validation and secrets add nothing",
+  "tests": [
+    "extensions/imessage/src/upstream-parity.test.ts",
+    "extensions/imessage/src/upstream-parity.bridge.test.ts",
+    "extensions/imessage/src/upstream-parity.monitor.test.ts"
+  ]
+}

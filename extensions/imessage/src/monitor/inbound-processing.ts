@@ -51,6 +51,7 @@ import { resolveIMessageInboundMentionPolicy } from "./mention-policy.js";
 import {
   DEFAULT_IMESSAGE_SELF_CHAT_SERVICES,
   isIMessageInboundServiceAllowed,
+  normalizeIMessageInboundService,
 } from "./message-service.js";
 import {
   type IMessageReactionContext,
@@ -458,6 +459,30 @@ export async function resolveIMessageInboundDecision(params: {
   const groupAllowFromForAccess = isGroup
     ? groupAllowFromWithLegacyChatTargets
     : params.groupAllowFrom;
+  const resolveConversationRoute = async () =>
+    ownerSelfChat
+      ? {
+          route: resolveAgentRoute({
+            cfg: { session: params.cfg.session },
+            channel: "imessage",
+            accountId: params.accountId,
+            peer: { kind: "direct" as const, id: senderNormalized },
+            defaultAgentId: ownerSelfChat.agentId,
+          }),
+          bindingResolution: null,
+        }
+      : await resolveIMessageConversationRoute({
+          cfg: params.cfg,
+          accountId: params.accountId,
+          isGroup,
+          peerId: isGroup ? String(chatId ?? "unknown") : senderNormalized,
+          sender,
+          chatId,
+          requireBinding: params.requireBinding,
+        });
+  // Without requireBinding or selfChat the route resolves before admission, as upstream does.
+  const admitBeforeRouting = params.requireBinding === true || params.selfChat !== undefined;
+  const routeBeforeAdmission = admitBeforeRouting ? undefined : await resolveConversationRoute();
   let storeAllowFrom: Promise<string[]> | undefined;
   const ingressResolver = getIMessageRuntime().channel.inbound.ingress.createResolver({
     channelId: "imessage",
@@ -531,26 +556,7 @@ export async function resolveIMessageInboundDecision(params: {
     return { kind: "drop", reason: "group id not in allowlist" };
   }
 
-  const conversationRoute = ownerSelfChat
-    ? {
-        route: resolveAgentRoute({
-          cfg: { session: params.cfg.session },
-          channel: "imessage",
-          accountId: params.accountId,
-          peer: { kind: "direct", id: senderNormalized },
-          defaultAgentId: ownerSelfChat.agentId,
-        }),
-        bindingResolution: null,
-      }
-    : await resolveIMessageConversationRoute({
-        cfg: params.cfg,
-        accountId: params.accountId,
-        isGroup,
-        peerId: isGroup ? String(chatId ?? "unknown") : senderNormalized,
-        sender,
-        chatId,
-        requireBinding: params.requireBinding,
-      });
+  const conversationRoute = routeBeforeAdmission ?? (await resolveConversationRoute());
   if (!conversationRoute) {
     logVerbose(`imessage: dropping message from ${sender}: no binding`);
     return { kind: "drop", reason: "no binding" };
@@ -613,7 +619,7 @@ export async function resolveIMessageInboundDecision(params: {
       chatIdentifier,
       sender,
       senderNormalized,
-      service: params.message.service ?? undefined,
+      service: normalizeIMessageInboundService(params.message.service),
       route,
       reaction: reactionContext,
       text,
@@ -817,7 +823,7 @@ export async function resolveIMessageInboundDecision(params: {
     historyKey,
     sender,
     senderNormalized,
-    service: params.message.service ?? undefined,
+    service: normalizeIMessageInboundService(params.message.service),
     route,
     bindingResolution,
     bodyText,

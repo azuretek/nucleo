@@ -232,7 +232,7 @@ Guests usually text your own Apple ID, so the agent's account also carries your 
 }
 ```
 
-- The allowlist is checked before any route is resolved, so a sender outside it is dropped as `dmPolicy blocked` without touching routing, also under `agents.ownership: "explicit"`.
+- With `requireBinding` set, the allowlist is checked before any route is resolved, so a sender outside it is dropped as `dmPolicy blocked` without touching routing, also under `agents.ownership: "explicit"`. Without it the route is resolved first, as upstream does.
 - The owner self-chat route needs no binding and is not affected.
 - Never add a channel-wide iMessage binding (`match: { channel: "imessage" }` alone) when guests text you: it turns every unbound sender into a match for that agent.
 - Text from other people is untrusted input to the agent it reaches. Give each person their own agent, workspace and tool policy; an agent's memory is scoped to that agent, so one guest's agent cannot recall another's or the owner's.

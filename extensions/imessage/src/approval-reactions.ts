@@ -41,6 +41,7 @@ import {
   normalizeConversationKey,
   type IMessageApprovalConversationKey,
 } from "./approval-target-keys.js";
+import { normalizeIMessageInboundService } from "./monitor/message-service.js";
 import { resolveIMessageReactionContext } from "./monitor/reaction-context.js";
 import type { IMessagePayload } from "./monitor/types.js";
 import { getOptionalIMessageRuntime } from "./runtime.js";
@@ -458,7 +459,7 @@ export async function handleIMessageApprovalReaction(params: {
     })
   ) {
     logVerbose(
-      `imessage: approval reaction ignored, service=${params.message.service ?? "unknown"} not allowed`,
+      `imessage: approval reaction ignored, service=${normalizeIMessageInboundService(params.message.service) ?? "unknown"} not allowed`,
     );
     return { handled: false, stopPolling: false };
   }
