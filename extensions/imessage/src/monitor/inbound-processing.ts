@@ -4,6 +4,7 @@ import {
   formatMediaPlaceholderText,
   filterChannelInboundQuoteContext,
   formatInboundEnvelope,
+  buildOwnerAudienceNotice,
   formatInboundFromLabel,
   logInboundDrop,
   matchesMentionPatterns,
@@ -29,7 +30,11 @@ import type { OpenClawConfig } from "openclaw/plugin-sdk/config-contracts";
 import { resolveChannelContextVisibilityMode } from "openclaw/plugin-sdk/context-visibility-runtime";
 import type { ConfiguredBindingRouteResult } from "openclaw/plugin-sdk/conversation-runtime";
 import { createChannelHistoryWindow, type HistoryEntry } from "openclaw/plugin-sdk/reply-history";
-import { normalizeAgentId, resolveAgentRoute } from "openclaw/plugin-sdk/routing";
+import {
+  normalizeAgentId,
+  resolveAgentRoute,
+  resolveOwnerAgentRoute,
+} from "openclaw/plugin-sdk/routing";
 import { logVerbose } from "openclaw/plugin-sdk/runtime-env";
 import { normalizeOptionalString, uniqueStrings } from "openclaw/plugin-sdk/string-coerce-runtime";
 import { truncateUtf16Safe } from "openclaw/plugin-sdk/text-utility-runtime";
@@ -260,6 +265,9 @@ async function hasIMessageEchoMatch(params: {
 
 type IMessageInboundDispatchDecision = {
   kind: "dispatch";
+  // Set for the owner's own message in another chat, routed by a match.from "owner" binding.
+  ownerCommand?: true;
+  ownerHandle?: string;
   resolveChannelIngress: (
     contextBinding: ChannelIngressContextBinding,
   ) => Promise<ResolvedChannelMessageIngress>;
@@ -336,6 +344,10 @@ export async function resolveIMessageInboundDecision(params: {
   };
   requireBinding?: boolean;
 }): Promise<IMessageInboundDecision> {
+  const ownerCommand = await resolveIMessageOwnerMessageInOtherChat(params);
+  if (ownerCommand) {
+    return ownerCommand;
+  }
   const senderRaw = params.message.sender ?? "";
   const sender = senderRaw.trim();
   if (!sender) {
@@ -846,6 +858,198 @@ export async function resolveIMessageInboundDecision(params: {
   };
 }
 
+/**
+ * The owner's own message in someone else's chat or a group, routed by a binding with
+ * match.from "owner". The channel supplies the facts (sent by the owner, the chat it was
+ * sent in); core routing picks the binding. Every other message returns undefined and takes
+ * the path above unchanged: with no owner binding, or none matching, or a message that does
+ * not address the bound agent, the owner's message is dropped as before.
+ */
+async function resolveIMessageOwnerMessageInOtherChat(
+  params: Parameters<typeof resolveIMessageInboundDecision>[0],
+): Promise<IMessageInboundDecision | undefined> {
+  const { message } = params;
+  if (message.is_from_me !== true) {
+    return undefined;
+  }
+  const bodyText = params.bodyText.trim();
+  if (!bodyText || resolveIMessageReactionContext(message, bodyText)) {
+    return undefined;
+  }
+  const isGroup = Boolean(message.is_group);
+  const senderNormalized = normalizeIMessageHandle(message.sender?.trim() ?? "");
+  if (!isGroup) {
+    const { isSelfChat, isAmbiguousSelfThread } = classifyIMessageSelfChat(
+      message,
+      false,
+      senderNormalized,
+    );
+    if (isSelfChat || isAmbiguousSelfThread) {
+      return undefined;
+    }
+  }
+  // The chat's own handle in a one-to-one chat: imsg names it as chat_identifier, Cuate as both.
+  const chatHandle = normalizeIMessageHandle(
+    message.chat_identifier?.trim() || message.sender?.trim() || "",
+  );
+  const ownerHandle = normalizeIMessageHandle(message.destination_caller_id ?? "");
+  if (!isGroup && chatHandle && chatHandle === ownerHandle) {
+    return undefined;
+  }
+  const chatId = message.chat_id ?? undefined;
+  const peerId = isGroup ? (chatId != null ? String(chatId) : "") : chatHandle;
+  if (!peerId) {
+    return undefined;
+  }
+  const route = resolveOwnerAgentRoute({
+    cfg: params.cfg,
+    channel: "imessage",
+    accountId: params.accountId,
+    peer: { kind: isGroup ? "group" : "direct", id: peerId },
+  });
+  if (!route) {
+    return undefined;
+  }
+  const addressing = resolveInboundAddressing({
+    policy: route.addressing,
+    body: bodyText,
+    wasMentioned: false,
+    mentionRegexes: buildMentionRegexes(params.cfg, route.agentId),
+  });
+  if (!addressing.addressed) {
+    return undefined;
+  }
+  // The proof that the owner sent it is an Apple-authenticated service, never the flag alone.
+  const services =
+    params.inboundServices ??
+    params.selfChat?.inboundServices ??
+    DEFAULT_IMESSAGE_SELF_CHAT_SERVICES;
+  if (!isIMessageInboundServiceAllowed(services, message.service)) {
+    return { kind: "drop", reason: "service not allowed" };
+  }
+  if (!ownerHandle) {
+    return { kind: "drop", reason: "owner message without owner handle" };
+  }
+  if (chatId == null) {
+    return { kind: "drop", reason: "owner message without chat_id" };
+  }
+  const chatGuid = message.chat_guid ?? undefined;
+  const chatIdentifier = message.chat_identifier ?? undefined;
+  // The agent's reply goes back to this chat from the owner's own account, so it arrives here
+  // as the owner's message too. Its echo is keyed by the chat the reply was sent to.
+  const messageIds = uniqueStrings(
+    [message.id != null ? String(message.id) : undefined, normalizeReplyField(message.guid)].filter(
+      (value): value is string => Boolean(value),
+    ),
+  );
+  const echoScope = [`${params.accountId}:${formatIMessageChatTarget(chatId)}`];
+  if (chatGuid) {
+    echoScope.push(`${params.accountId}:chat_guid:${chatGuid}`);
+  }
+  if (chatIdentifier) {
+    echoScope.push(`${params.accountId}:chat_identifier:${chatIdentifier}`);
+  }
+  if (!isGroup) {
+    echoScope.push(`${params.accountId}:imessage:${chatHandle}`);
+  }
+  const mediaFacts = params.mediaFacts ?? [];
+  if (
+    params.echoCache &&
+    (await hasIMessageEchoMatch({
+      echoCache: params.echoCache,
+      scope: echoScope,
+      text: bodyText,
+      media: mediaFacts[0],
+      messageIds,
+      skipIdShortCircuit: !normalizeReplyField(message.guid),
+      includePendingText: true,
+    }))
+  ) {
+    return { kind: "drop", reason: "echo" };
+  }
+  if (detectReflectedContent(params.messageText.trim()).isReflection) {
+    return { kind: "drop", reason: "reflected assistant content" };
+  }
+  // The owner's handle passes the same dmPolicy and allowFrom the self-chat does, as a direct
+  // conversation with the owner, so no group policy or pairing applies to it.
+  const ingressResolver = getIMessageRuntime().channel.inbound.ingress.createResolver({
+    channelId: "imessage",
+    accountId: params.accountId,
+    identity: imessageIngressIdentity,
+    cfg: params.cfg,
+    readStoreAllowFrom: params.readStoreAllowFrom,
+  });
+  const hasControlCommandInMessage = hasControlCommand(bodyText, params.cfg);
+  const resolveChannelIngress = (contextBinding?: ChannelIngressContextBinding) =>
+    ingressResolver.message({
+      subject: { stableId: ownerHandle, aliases: {} },
+      conversation: { kind: "direct", id: ownerHandle },
+      contextBinding,
+      dmPolicy: normalizeChannelDmPolicy(params.dmPolicy) ?? "pairing",
+      groupPolicy: "disabled",
+      policy: { groupAllowFromFallbackToAllowFrom: false },
+      allowFrom: params.allowFrom,
+      groupAllowFrom: [],
+      command: {
+        allowTextCommands: false,
+        hasControlCommand: hasControlCommandInMessage,
+        directGroupAllowFrom: "effective",
+      },
+    });
+  const access = await resolveChannelIngress();
+  if (access.senderAccess.decision !== "allow") {
+    return { kind: "drop", reason: "owner not allowed" };
+  }
+  const createdAt = message.created_at ? Date.parse(message.created_at) : undefined;
+  return {
+    kind: "dispatch",
+    ownerCommand: true,
+    ownerHandle,
+    resolveChannelIngress,
+    isGroup,
+    chatId,
+    chatGuid,
+    chatIdentifier,
+    groupId: isGroup ? String(chatId) : undefined,
+    historyKey: undefined,
+    // The chat's handle, so typing and the reply reach this chat, never the owner's self-chat.
+    sender: isGroup ? ownerHandle : chatHandle,
+    senderNormalized: isGroup ? ownerHandle : chatHandle,
+    service: normalizeIMessageInboundService(message.service),
+    route,
+    bindingResolution: null,
+    bodyText,
+    ...(addressing.body !== bodyText ? { agentBodyText: addressing.body } : {}),
+    createdAt,
+    replyContext: null,
+    effectiveWasMentioned: true,
+    groupRequireMention: false,
+    commandAuthorized: access.commandAccess.authorized,
+    hasControlCommand: hasControlCommandInMessage,
+    groupSystemPrompt: undefined,
+  };
+}
+
+/**
+ * A reply to an owner command that would itself match a trigger is marked with "» ", so it can
+ * never re-trigger in that chat. Not "> ": the iMessage Markdown formatter strips blockquotes.
+ */
+export function guardIMessageOwnerCommandReply(
+  text: string,
+  policy: ReturnType<typeof resolveAgentRoute>["addressing"],
+): string {
+  if (!text || policy?.mode !== "triggers") {
+    return text;
+  }
+  const { addressed } = resolveInboundAddressing({
+    policy,
+    body: text,
+    wasMentioned: false,
+    mentionRegexes: [],
+  });
+  return addressed ? `» ${text}` : text;
+}
+
 export async function buildIMessageInboundContext(params: {
   cfg: OpenClawConfig;
   accountService: IMessageService | undefined;
@@ -894,18 +1098,36 @@ export async function buildIMessageInboundContext(params: {
       }]\n${decision.replyContext.body}\n[/Replying]`
     : "";
 
+  // An owner command in another chat carries nothing the other participants set or wrote: no
+  // group name or member list, no history and no quoted message, as the watcher it replaces.
+  const ownerHandle = decision.ownerCommand ? decision.ownerHandle : undefined;
+  // Who will read the reply, written by the gateway: handles, since the row carries no names.
+  const ownerAudienceNotice =
+    ownerHandle && decision.route.owner
+      ? buildOwnerAudienceNotice({
+          agentId: decision.route.agentId,
+          chatKind: decision.isGroup ? "group" : "direct",
+          participants: (decision.isGroup
+            ? (params.message.participants ?? [])
+            : [decision.senderNormalized]
+          )
+            .map((id) => normalizeIMessageHandle(id))
+            .filter((id) => id && id !== ownerHandle)
+            .map((id) => ({ id })),
+          policy: decision.route.owner,
+        })
+      : undefined;
+  const chatName = ownerHandle ? undefined : (params.message.chat_name ?? undefined);
   const senderDisplayName = normalizeNonEmpty(params.message.sender_name ?? "");
   const directConversationName =
-    senderDisplayName ??
-    normalizeNonEmpty(params.message.chat_name ?? "") ??
-    decision.senderNormalized;
+    senderDisplayName ?? normalizeNonEmpty(chatName ?? "") ?? decision.senderNormalized;
   const conversationName = decision.isGroup
-    ? (normalizeNonEmpty(params.message.chat_name ?? "") ?? undefined)
+    ? (normalizeNonEmpty(chatName ?? "") ?? undefined)
     : directConversationName;
 
   const fromLabel = formatInboundFromLabel({
     isGroup: decision.isGroup,
-    groupLabel: params.message.chat_name ?? undefined,
+    groupLabel: chatName,
     groupId: chatId !== undefined ? String(chatId) : "unknown",
     groupFallback: "Group",
     directLabel: directConversationName,
@@ -918,13 +1140,16 @@ export async function buildIMessageInboundContext(params: {
     timestamp: decision.createdAt,
     body: `${decision.agentBodyText ?? decision.bodyText}${replySuffix}`,
     chatType: decision.isGroup ? "group" : "direct",
-    sender: { name: senderDisplayName ?? decision.senderNormalized, id: decision.sender },
+    sender: ownerHandle
+      ? { name: ownerHandle, id: ownerHandle }
+      : { name: senderDisplayName ?? decision.senderNormalized, id: decision.sender },
     previousTimestamp: params.previousTimestamp,
     envelope: envelopeOptions,
+    ...(ownerHandle ? { fromMe: true } : {}),
   });
 
   let combinedBody = body;
-  if (!decision.isGroup && params.dmHistory?.body) {
+  if (!ownerHandle && !decision.isGroup && params.dmHistory?.body) {
     combinedBody = `${params.dmHistory.body}\n\n${combinedBody}`;
   }
   if (decision.isGroup && decision.historyKey) {
@@ -962,7 +1187,7 @@ export async function buildIMessageInboundContext(params: {
         ? `chat_guid:${decision.chatGuid}`
         : imessageTo;
   const inboundHistory =
-    !decision.isGroup && params.dmHistory?.inboundHistory
+    !ownerHandle && !decision.isGroup && params.dmHistory?.inboundHistory
       ? params.dmHistory.inboundHistory
       : decision.isGroup && decision.historyKey && params.historyLimit > 0
         ? createChannelHistoryWindow({ historyMap: params.groupHistories }).buildInboundHistory({
@@ -991,22 +1216,29 @@ export async function buildIMessageInboundContext(params: {
             sender: decision.replyContext.sender,
           }
         : undefined,
-      groupSystemPrompt: decision.isGroup ? decision.groupSystemPrompt : undefined,
+      groupSystemPrompt: ownerHandle
+        ? ownerAudienceNotice
+        : decision.isGroup
+          ? decision.groupSystemPrompt
+          : undefined,
     },
     media,
     messageId: messageSid,
     messageIdFull: messageGuid,
     timestamp: decision.createdAt,
     from: imessageFrom,
-    sender: {
-      id: decision.sender,
-      name: senderDisplayName ?? decision.senderNormalized,
-      isSelf: params.message.is_from_me === true,
-    },
+    sender: ownerHandle
+      ? { id: ownerHandle, name: ownerHandle, isSelf: true }
+      : {
+          id: decision.sender,
+          name: senderDisplayName ?? decision.senderNormalized,
+          isSelf: params.message.is_from_me === true,
+        },
     conversation: {
       kind: decision.isGroup ? "group" : "direct",
       id: chatId != null ? String(chatId) : decision.sender,
-      ...(decision.isGroup && chatId == null
+      // The owner's session keeps its own conversation; this chat never becomes its route.
+      ...((decision.isGroup && chatId == null) || ownerHandle
         ? {}
         : {
             routePeer: {
@@ -1030,7 +1262,7 @@ export async function buildIMessageInboundContext(params: {
       rawBody: decision.bodyText,
       commandBody: decision.bodyText,
     },
-    sessionTranscript: { historyLimit: decision.isGroup ? params.historyLimit : 0 },
+    sessionTranscript: { historyLimit: decision.isGroup && !ownerHandle ? params.historyLimit : 0 },
     access: {
       mentions: {
         canDetectMention: decision.isGroup,
@@ -1041,11 +1273,12 @@ export async function buildIMessageInboundContext(params: {
       },
     },
     extra: {
-      GroupSubject: decision.isGroup ? (params.message.chat_name ?? undefined) : undefined,
+      GroupSubject: decision.isGroup ? chatName : undefined,
       GroupRequireMention: decision.isGroup ? decision.groupRequireMention : undefined,
-      GroupMembers: decision.isGroup
-        ? (params.message.participants ?? []).filter(Boolean).join(", ")
-        : undefined,
+      GroupMembers:
+        decision.isGroup && !ownerHandle
+          ? (params.message.participants ?? []).filter(Boolean).join(", ")
+          : undefined,
       MediaRemoteHost: params.remoteHost,
       CommandSource:
         decision.commandAuthorized && decision.hasControlCommand ? ("text" as const) : undefined,

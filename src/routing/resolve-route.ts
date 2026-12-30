@@ -7,6 +7,11 @@ import {
 } from "../agents/agent-scope.js";
 import type { ChatType } from "../channels/chat-type.js";
 import { normalizeChatType } from "../channels/chat-type.js";
+import {
+  isOwnerBindingRoutingEnabled,
+  resolveOwnerMessagePolicy,
+  type OwnerMessagePolicy,
+} from "../channels/owner-message-policy.js";
 import { listRouteBindings } from "../config/bindings.js";
 import type { AgentRouteBinding, AgentRouteBindingAddressing } from "../config/types.agents.js";
 import type { DmScope, GroupScope } from "../config/types.base.js";
@@ -36,6 +41,8 @@ type NormalizedPeerConstraint =
 
 type NormalizedBindingMatch = {
   accountPattern: string;
+  /** match.from "owner": the binding takes only messages the account owner sent. */
+  fromOwner: boolean;
   peer: NormalizedPeerConstraint;
   guildId: string | null;
   teamId: string | null;
@@ -60,6 +67,8 @@ const MAX_EVALUATED_BINDINGS_CACHE_KEYS = 2000;
 type EvaluatedBindingsEntry = {
   bindings: EvaluatedBinding[];
   index: ReturnType<typeof buildEvaluatedBindingsIndex>;
+  // Owner bindings route only the owner's own messages, so they never join the ordinary index.
+  ownerIndex: ReturnType<typeof buildEvaluatedBindingsIndex>;
 };
 
 type EvaluatedBindingsByChannel = {
@@ -235,7 +244,15 @@ function getEvaluatedBindingsForChannelAccount(
   const accountScoped = channelBindings?.byAccount.get(accountId) ?? [];
   const anyAccount = channelBindings?.byAnyAccount ?? [];
   const bindings = mergeEvaluatedBindingsInSourceOrder(accountScoped, anyAccount);
-  const evaluated = { bindings, index: buildEvaluatedBindingsIndex(bindings) };
+  const evaluated = {
+    bindings,
+    index: buildEvaluatedBindingsIndex(bindings.filter((binding) => !binding.match.fromOwner)),
+    ownerIndex: buildEvaluatedBindingsIndex(
+      bindings.filter(
+        (binding) => binding.match.fromOwner && binding.binding.owner?.enabled !== false,
+      ),
+    ),
+  };
 
   cache.byChannelAccount.set(cacheKey, evaluated);
   if (cache.byChannelAccount.size > MAX_EVALUATED_BINDINGS_CACHE_KEYS) {
@@ -268,6 +285,7 @@ function normalizeBindingMatch(
 ): NormalizedBindingMatch {
   return {
     accountPattern: (match?.accountId ?? "").trim(),
+    fromOwner: match?.from === "owner",
     peer: normalizePeerConstraint(match?.peer),
     guildId: normalizeRouteBindingId(match?.guildId) || null,
     teamId: normalizeRouteBindingId(match?.teamId) || null,
@@ -314,6 +332,8 @@ export type ResolvedAgentRoute = {
   /** Which session should receive inbound last-route updates. */
   lastRoutePolicy: "main" | "session";
   addressing?: AgentRouteBindingAddressing;
+  /** For an owner binding's route: how it answers (reply destination, confirmation). */
+  owner?: OwnerMessagePolicy;
   /** Match description for debugging/logging. */
   matchedBy:
     | "binding.peer"
@@ -473,6 +493,27 @@ function normalizeRoutePeer(peer: RoutePeer | null | undefined): RoutePeer | nul
 }
 
 export function resolveAgentRoute(input: ResolveAgentRouteInput): ResolvedAgentRoute {
+  return resolveAgentRouteFor(input, false) as ResolvedAgentRoute;
+}
+
+/**
+ * Route a message the channel reports as sent by the account owner. Only bindings with
+ * match.from "owner" take it, with the same precedence as any binding; with none matching
+ * this returns null and the channel drops the message, never routing it to a default agent.
+ */
+export function resolveOwnerAgentRoute(
+  input: Omit<ResolveAgentRouteInput, "defaultAgentId">,
+): ResolvedAgentRoute | null {
+  if (!isOwnerBindingRoutingEnabled(input.cfg, normalizeLowercaseStringOrEmpty(input.channel))) {
+    return null;
+  }
+  return resolveAgentRouteFor(input, true);
+}
+
+function resolveAgentRouteFor(
+  input: ResolveAgentRouteInput,
+  fromOwner: boolean,
+): ResolvedAgentRoute | null {
   const channel = normalizeLowercaseStringOrEmpty(input.channel);
   const defaultAgentId = normalizeLowercaseStringOrEmpty(input.defaultAgentId);
   const accountId = normalizeAccountId(input.accountId);
@@ -487,17 +528,16 @@ export function resolveAgentRoute(input: ResolveAgentRouteInput): ResolvedAgentR
   const parentPeer = normalizeRoutePeer(input.parentPeer);
 
   const memberRoleIdSet = new Set(memberRoleIds);
-  const { bindings, index: bindingsIndex } = getEvaluatedBindingsForChannelAccount(
-    input.cfg,
-    channel,
-    accountId,
-  );
+  const evaluatedBindings = getEvaluatedBindingsForChannelAccount(input.cfg, channel, accountId);
+  const { bindings } = evaluatedBindings;
+  const bindingsIndex = fromOwner ? evaluatedBindings.ownerIndex : evaluatedBindings.index;
 
   const choose = (
     agentId: string,
     matchedBy: ResolvedAgentRoute["matchedBy"],
     sessionOverride?: { dmScope?: DmScope; groupScope?: GroupScope },
     addressing?: AgentRouteBindingAddressing,
+    owner?: OwnerMessagePolicy,
   ) => {
     const resolvedAgentId = pickFirstExistingAgentId(input.cfg, agentId);
     const effectiveDmScope = sessionOverride?.dmScope ?? dmScope;
@@ -527,6 +567,7 @@ export function resolveAgentRoute(input: ResolveAgentRouteInput): ResolvedAgentR
       lastRoutePolicy: deriveLastRoutePolicy({ sessionKey, mainSessionKey }),
       matchedBy,
       ...(addressing ? { addressing } : {}),
+      ...(owner ? { owner } : {}),
     };
   };
 
@@ -581,6 +622,7 @@ export function resolveAgentRoute(input: ResolveAgentRouteInput): ResolvedAgentR
       matchedBy,
       matched.binding.session,
       matched.binding.addressing,
+      fromOwner ? resolveOwnerMessagePolicy(input.cfg, channel, matched.binding.owner) : undefined,
     );
   };
   const route =
@@ -602,6 +644,9 @@ export function resolveAgentRoute(input: ResolveAgentRouteInput): ResolvedAgentR
     chooseFrom(bindingsIndex.byChannel, "binding.channel");
   if (route) {
     return route;
+  }
+  if (fromOwner) {
+    return null;
   }
 
   const unboundAgentId = defaultAgentId || tryResolveLegacyCompatibilityAgentId(input.cfg);

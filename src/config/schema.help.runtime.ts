@@ -421,6 +421,8 @@ export const RUNTIME_FIELD_HELP: Record<string, string> = {
     "Optional team/workspace ID constraint used by providers that scope chats under teams. Add this when you need bindings isolated to one workspace context.",
   "bindings[].match.roles":
     "Optional role-based filter list used by providers that attach roles to chat context. Use this to route privileged or operational role traffic to specialized agents.",
+  "bindings[].match.from":
+    'Whose messages the binding takes. "owner" takes only messages the channel reports as sent by the account owner in the matched conversation, and requires addressing mode "triggers" with a triggers list; leave unset for everyone else\'s messages, as before. An owner message no owner binding matches is dropped.',
   "bindings[].acp":
     "Optional per-binding ACP overrides for bindings[].type=acp. This layer overrides agents.entries.*.runtime.acp defaults for the matched conversation.",
   "bindings[].acp.mode": "ACP session mode override for this binding (persistent or oneshot).",

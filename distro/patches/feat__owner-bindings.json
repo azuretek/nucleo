@@ -1,0 +1,15 @@
+{
+  "branch": "feat/owner-bindings",
+  "carriedSince": "2026-12-30",
+  "pr": null,
+  "issue": 405,
+  "runner": "repo",
+  "subject": "route the account owner's own trigger-addressed messages in other chats through route bindings with match.from owner",
+  "featureOrFix": "a route binding with match.from \"owner\" takes only messages a channel reports as sent by the account owner, with ordinary precedence and trigger addressing required, and never sees anyone else's messages while ordinary bindings never see the owner's; with none matching, or switched off by owner.enabled or messages.ownerBindings.enabled (globally or per channel), the owner's message is dropped as before; the route carries the answer policy (reply chat or private, confirm never, risky or always, timeout, sensitive categories) from the binding over channel and global defaults; the turn gets a trusted gateway notice naming the audience, the agent and the untrusted status of relayed text, and nothing the other participants wrote; a reply reaches the shared chat only through the owner reply gate, which sends privately when asked, holds a reply marked [[confirm]], screened as sensitive or under confirm always for an approval on the owner's private route and sends nothing on denial, timeout or no approval route; on iMessage the channel supplies the facts (sent by the owner over an allowed service, the chat, the owner handle and participants), replies into the originating chat without a read receipt or a last-route move, drops the agent's own reply as echo and marks a reply that would re-trigger with '» ', and observe-only logs the route and policy and sends and asks nothing; with no owner binding every message decides exactly as before",
+  "tests": [
+    "src/routing/resolve-route.owner.test.ts",
+    "src/channels/owner-messages.test.ts",
+    "extensions/imessage/src/monitor/owner-commands-elsewhere.test.ts",
+    "extensions/imessage/src/cuate/owner-commands-elsewhere.test.ts"
+  ]
+}

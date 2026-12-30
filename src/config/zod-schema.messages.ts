@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OwnerBindingDefaultsSchema } from "./zod-schema.owner-bindings.js";
 
 const VisibleRepliesSchema = z
   .union([z.enum(["automatic", "message_tool"]), z.boolean()])
@@ -86,6 +87,8 @@ export const MessagesSchema = z
       .enum(["group-mentions", "group-all", "direct", "all", "off", "none"])
       .optional(),
     statusReactions: z.strictObject({ enabled: z.boolean().optional() }).optional(),
+    /** Defaults and a switch for bindings with match.from "owner". */
+    ownerBindings: OwnerBindingDefaultsSchema,
   })
   .optional();
 

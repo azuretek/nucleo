@@ -121,6 +121,40 @@ A message that does not address the agent is dropped as `not addressed` before a
 
 Accepted edge case: if a reply the agent sends starts with its own trigger and its echo is not recognized, it could address the agent again. Sent rows are dropped as the account's own messages outside self-chat, and self-chat echoes are matched against what was sent, so this needs both checks to miss.
 
+## Route the owner's own messages
+
+Messages the account owner sends in other people's chats are normally not routed at all. A binding with `match.from: "owner"` takes exactly those messages, in the conversations it matches, and nothing else:
+
+```json5
+{
+  bindings: [
+    {
+      agentId: "guest-ann",
+      match: {
+        channel: "imessage",
+        peer: { kind: "direct", id: "+15550100002" },
+        from: "owner",
+      },
+      addressing: { mode: "triggers", triggers: ["^\\s*robo\\b[\\s,:.-]*"] },
+    },
+    {
+      agentId: "main",
+      match: { channel: "imessage", from: "owner" },
+      addressing: { mode: "triggers", triggers: ["^\\s*robo\\b[\\s,:.-]*"] },
+    },
+  ],
+}
+```
+
+- Owner bindings use the ordinary match fields and precedence: a peer match wins over an account or channel-wide one, and within a tier the first in config order wins. A channel-wide owner binding, as in the second entry, is the default for every chat no narrower owner binding matches.
+- An owner message no owner binding matches is dropped, never sent to a default agent. With no owner bindings at all, the owner's messages are dropped exactly as before.
+- Owner bindings and ordinary bindings never see each other's messages: the first binding above takes the owner's `robo` messages in that chat, and the other person's messages there keep their own binding.
+- `match.from` requires `addressing` with `mode: "triggers"` and a `triggers` list, because without one every message the owner sends in the matched chats would reach the agent. A message that does not match a trigger is dropped as before.
+- The reply goes to the conversation the message came from, so everyone in it sees the answer.
+- The channel decides what counts as the owner. Only channels that report it take part; today that is iMessage, which requires the row to be marked as sent by you over an Apple-authenticated service (see [iMessage access control](/channels/imessage/access-control#owner-messages-in-other-chats)).
+
+`from` names whose message a binding takes, beside `peer`, which names where. `"owner"` is the only value, and leaving it unset keeps a binding to everyone else's messages, as before.
+
 ## Match fields and precedence
 
 Every binding requires `agentId` and `match.channel`. Additional fields control matching and session scope:
@@ -132,6 +166,7 @@ Every binding requires `agentId` and `match.channel`. Additional fields control 
 - `session.dmScope`: an optional session-scoping override for matched direct messages
 - `session.groupScope`: an optional `main` or `per-group` override for matched groups and channels
 - `addressing`: which matched messages reach the agent (`always`, `triggers` or `mention`); see above
+- `from`: `"owner"` to take only the account owner's own messages; see [Route the owner's own messages](#route-the-owners-own-messages)
 
 Precedence is by specificity: concrete conversation and group-space matches win over account and channel fallbacks. Within the same tier, the first binding in config order wins — put narrow rules before broad ones when they share a tier.
 

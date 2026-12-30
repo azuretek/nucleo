@@ -5,7 +5,9 @@ import { logTypingFailure } from "openclaw/plugin-sdk/channel-feedback";
 import {
   createChannelInboundDebouncer,
   resolveInboundDebounceMs,
+  createOwnerReplyGate,
   formatInboundMediaUnavailableText,
+  requestOwnerReplyApproval,
   resolveEnvelopeFormatOptions,
   runChannelInboundEvent,
   shouldDebounceTextInbound,
@@ -105,6 +107,7 @@ import {
 } from "./inbound-dedupe.js";
 import {
   buildIMessageInboundContext,
+  guardIMessageOwnerCommandReply,
   mergeIMessageGroupAllowFromWithLegacyChatTargets,
   rememberIMessageSkippedFromMeForSelfChatDedupe,
   resolveIMessageInboundDecision,
@@ -640,6 +643,14 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
             ? {
                 agentId: decision.route.agentId,
                 event: decision.kind === "reaction" ? "reaction" : "message",
+                // An owner message also logs how it would be answered; nothing is sent or asked.
+                ...(decision.kind === "dispatch" && decision.ownerCommand
+                  ? {
+                      route: "owner command",
+                      reply: decision.route.owner?.reply ?? "chat",
+                      confirm: decision.route.owner?.confirm ?? "risky",
+                    }
+                  : {}),
               }
             : { reason: decision.kind === "pairing" ? "pairing required" : decision.reason }),
           service: normalizeIMessageInboundService(message.service) ?? "unknown",
@@ -862,13 +873,15 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
       storePath,
       sessionKey: decision.route.sessionKey,
     });
-    const dmHistoryLimit = !decision.isGroup
-      ? resolveIMessageDmHistoryLimit({
-          config: imessageCfg,
-          sender: decision.sender,
-          senderNormalized: decision.senderNormalized,
-        })
-      : 0;
+    // An owner command in another chat never reads that chat's history.
+    const dmHistoryLimit =
+      !decision.isGroup && !decision.ownerCommand
+        ? resolveIMessageDmHistoryLimit({
+            config: imessageCfg,
+            sender: decision.sender,
+            senderNormalized: decision.senderNormalized,
+          })
+        : 0;
     const dmHistory =
       !cuate && !decision.isGroup && dmHistoryLimit > 0 && !previousTimestamp
         ? await resolveIMessageDmHistoryContext({
@@ -911,7 +924,8 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
     const readTarget =
       !decision.isGroup && decision.chatGuid ? `chat_guid:${decision.chatGuid}` : typingTarget;
 
-    if (supportsRead && sendReadReceipts && readTarget) {
+    // The owner wrote the command in that chat; marking it read is not this route's call.
+    if (!decision.ownerCommand && supportsRead && sendReadReceipts && readTarget) {
       // Detached, short-lived RPC keeps slow read receipts off the dispatch/watch path.
       void markIMessageChatRead(readTarget, {
         cfg,
@@ -949,42 +963,91 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
           : undefined,
     });
 
+    const guardReply = (text: string) =>
+      decision.ownerCommand
+        ? guardIMessageOwnerCommandReply(text, decision.route.addressing)
+        : text;
+    type ReplyPayload = Parameters<typeof deliverIMessageReply>[0]["payload"];
+    const deliverTo = async (payload: ReplyPayload, target: string) =>
+      await deliverIMessageReply({
+        cfg,
+        payload:
+          decision.ownerCommand && payload.text
+            ? { ...payload, text: guardReply(payload.text) }
+            : payload,
+        target,
+        accountId: accountInfo.accountId,
+        runtime,
+        maxBytes: mediaMaxBytes,
+        textLimit,
+        sentMessageCache,
+      });
+    const notSent = {
+      visibleReplySent: false,
+      suppression: { reason: "no_visible_result" },
+    } as const;
+    // An owner message's reply goes through the core gate: to the chat, privately to the owner,
+    // or held for the owner's approval. The private route is the owner's own handle on this
+    // account unless one is configured.
+    const ownerPolicy = decision.ownerCommand ? decision.route.owner : undefined;
+    const ownerPrivateRoute = ownerPolicy
+      ? (ownerPolicy.privateTo ?? {
+          channel: "imessage",
+          to: `imessage:${decision.ownerHandle}`,
+          accountId: accountInfo.accountId,
+        })
+      : undefined;
+    const ownerReplyGate =
+      ownerPolicy && ownerPrivateRoute
+        ? createOwnerReplyGate<ReplyPayload, Awaited<ReturnType<typeof deliverTo>>>({
+            policy: ownerPolicy,
+            chatLabel: decision.isGroup ? "the group chat" : "the one-to-one chat",
+            deliverToChat: async (payload) => await deliverTo(payload, ctxPayload.To ?? ""),
+            ...(ownerPrivateRoute.channel === "imessage"
+              ? {
+                  deliverPrivately: async (payload) =>
+                    await deliverTo(payload, ownerPrivateRoute.to),
+                }
+              : {}),
+            requestApproval: async (request) =>
+              await requestOwnerReplyApproval({
+                request,
+                privateRoute: ownerPrivateRoute,
+                agentId: decision.route.agentId,
+                sessionKey: decision.route.sessionKey,
+              }),
+            log: (line) => runtime.log?.(`imessage: ${line}`),
+          })
+        : undefined;
     const dispatcherOptions = {
       ...replyPipeline,
       humanDelay: resolveHumanDelayConfig(cfg, decision.route.agentId),
     };
     const delivery: ChannelInboundTurnPlan["delivery"] = {
-      durable: ctxPayload.To
-        ? {
-            to: ctxPayload.To,
-            deps: {
-              imessage: createIMessageEchoCachingSend({
-                accountId: accountInfo.accountId,
-                sentMessageCache,
-              }),
-            },
-          }
-        : false,
+      // The durable path sends without deliver(), so an owner message's reply never takes it.
+      durable:
+        ctxPayload.To && !decision.ownerCommand
+          ? {
+              to: ctxPayload.To,
+              deps: {
+                imessage: createIMessageEchoCachingSend({
+                  accountId: accountInfo.accountId,
+                  sentMessageCache,
+                }),
+              },
+            }
+          : false,
       observeMessageSent: true,
-      deliver: async (payload: Parameters<typeof deliverIMessageReply>[0]["payload"]) => {
+      deliver: async (payload: ReplyPayload) => {
         const target = ctxPayload.To;
         if (!target) {
           runtime.error?.(danger("imessage: missing delivery target"));
-          return {
-            visibleReplySent: false,
-            suppression: { reason: "no_visible_result" },
-          } as const;
+          return notSent;
         }
-        return await deliverIMessageReply({
-          cfg,
-          payload,
-          target,
-          accountId: accountInfo.accountId,
-          runtime,
-          maxBytes: mediaMaxBytes,
-          textLimit,
-          sentMessageCache,
-        });
+        if (ownerReplyGate) {
+          return (await ownerReplyGate(payload)) ?? notSent;
+        }
+        return await deliverTo(payload, target);
       },
       onError: (err, info) => {
         runtime.error?.(danger(`imessage ${info.kind} reply failed: ${String(err)}`));
@@ -1042,8 +1105,10 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
           // Forward the owning runtime's bound dispatcher into the turn plan; never invoked here.
           dispatchReplyFromConfig: pluginChannelRuntime?.reply?.dispatchReplyFromConfig,
           record: {
+            // An owner command in another chat leaves the owner session's last route alone, so
+            // later output from that session never lands in someone else's chat.
             updateLastRoute:
-              !decision.isGroup && updateTarget
+              !decision.isGroup && !decision.ownerCommand && updateTarget
                 ? {
                     sessionKey: inboundLastRouteSessionKey,
                     channel: "imessage",
