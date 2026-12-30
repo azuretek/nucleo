@@ -4,9 +4,17 @@ type SidebarExpansionMode = "collapsed-by-user" | "expanded-by-user" | "expanded
 
 type SidebarExpansionScope = { agentId: string; connectionIdentity: unknown };
 
+/** Where a person's explicit open and closed choices are kept beyond this page. */
+export type SidebarChildExpansionPersistence = {
+  get(key: string): boolean | undefined;
+  set(key: string, expanded: boolean): void;
+};
+
 /** Parent disclosure state: explicit choices and the path to the selected session. */
 export class SidebarChildExpansion {
   readonly #modes = new Map<string, SidebarExpansionMode | "revealed">();
+  /** A saved choice wins over this page's own modes, so a change from another device applies. */
+  persistence: SidebarChildExpansionPersistence | null = null;
   #restoredPending = false;
   #activeSessionKey: string | null = null;
   readonly #revealedPaths = new Set<string>();
@@ -70,7 +78,10 @@ export class SidebarChildExpansion {
 
   isExpanded(key: string, cachedSelectedPath = false): boolean {
     const mode = this.#modes.get(key);
-    return cachedSelectedPath || (mode !== undefined && mode !== "collapsed-by-user");
+    if (cachedSelectedPath || mode === "revealed") {
+      return true;
+    }
+    return this.persistence?.get(key) ?? (mode !== undefined && mode !== "collapsed-by-user");
   }
 
   isFullyShown(key: string): boolean {
@@ -103,9 +114,11 @@ export class SidebarChildExpansion {
     this.onChange();
     if (this.isExpanded(key)) {
       this.#modes.set(key, "collapsed-by-user");
+      this.persistence?.set(key, false);
       return { expanded: false };
     }
     this.#modes.set(key, "expanded-by-user");
+    this.persistence?.set(key, true);
     return { expanded: true };
   }
 

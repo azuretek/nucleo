@@ -1,0 +1,13 @@
+{
+  "branch": "feat/sidebar-disclosure-prefs",
+  "carriedSince": "2026-12-29",
+  "pr": null,
+  "issue": 379,
+  "runner": "repo",
+  "subject": "keep the sidebar's open and closed lists in the person's profile so they follow them to every device",
+  "featureOrFix": "every sidebar disclosure a person opens or closes (a parent conversation's child list, a session section header such as Pinned, Coding, a group, a project or a catalog, an automation's result group, the Earlier results inside it, and the Automations list's Needs attention, Unread, Active, Paused and History groups) is saved under the profile preference ui.sidebar.disclosure.v1 through users.prefs.get and users.prefs.set, as a bounded map of at most 120 opaque ids (a kind letter, a short agent tag and a hash of the session key or section id) to booleans, with no key, title or group name; the sidebar renders first from a local copy kept per Gateway and person, so a reload shows the saved state before it connects, then reads the profile after the first screen is drawn and applies the profile value with this device's unsent choices on top; writes are debounced, sent with a compare-and-set that rereads and reapplies on a conflict, and resent from the local copy after a reload; a users.prefs.changed event for the key applies another open device's change live; a complete, unfiltered, live list of an agent's chats prunes that agent's saved chats and automation groups that are gone; a connection without a durable profile keeps the choices on the device; a section opened to reveal the selected chat is not saved as a choice; anything never toggled keeps today's default",
+  "tests": [
+    "ui/src/components/sidebar-disclosure-store.test.ts",
+    "ui/src/e2e/sidebar-disclosure-profile.e2e.test.ts"
+  ]
+}

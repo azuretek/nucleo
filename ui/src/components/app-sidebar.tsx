@@ -190,6 +190,12 @@ function AppSidebarContent(
           current.hiddenSessionCatalogIds = loadStoredHiddenSessionCatalogIds();
           current.invalidate();
         }),
+        // Choices still waiting out the write delay go to the profile when the page is hidden.
+        listen(document, "visibilitychange", () => {
+          if (document.visibilityState === "hidden") {
+            void current.sidebarDisclosure.flush();
+          }
+        }),
         listen(window, "openclaw:native-gateways-changed", () => {
           if (current.isConnected) {
             current.sidebarMenus.closeSessionMenu();

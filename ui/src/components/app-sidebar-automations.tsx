@@ -160,7 +160,10 @@ function AutomationsSectionItems(props: { listed: () => boolean | undefined }) {
 
 /** The Automations sidebar also serves as the list in the native embed. */
 export function SidebarAutomations(props: {
-  host: Pick<AppSidebarRenderHost, "basePath" | "activeRouteId" | "onNavigate">;
+  host: Pick<
+    AppSidebarRenderHost,
+    "basePath" | "activeRouteId" | "onNavigate" | "sidebarDisclosure"
+  >;
 }): JSX.Element {
   const { app, inventory, retry, scoped } = createScopedCronInventory();
   const gateway = projectGateway(app.gateway);
@@ -425,7 +428,19 @@ export function SidebarAutomations(props: {
       </a>
       <For each={automationListGroups}>
         {(group) => {
-          const [open, setOpen] = createSignal(group !== "paused" && group !== "history");
+          const saved = props.host.sidebarDisclosure;
+          const [localOpen, setLocalOpen] = createSignal(group !== "paused" && group !== "history");
+          const [savedRevision, setSavedRevision] = createSignal(saved?.revision ?? 0);
+          onSettled(() => saved?.subscribe(() => setSavedRevision(saved.revision)));
+          // The person's own choice, kept in their profile; a filter's forced view is not one.
+          const open = () => {
+            savedRevision();
+            return saved?.get("list", group) ?? localOpen();
+          };
+          const setOpen = (value: boolean) => {
+            setLocalOpen(value);
+            saved?.set("list", group, value);
+          };
           const filtered = () => automationsFilter().status === group;
           const [shownOpen, setShownOpen] = createSignal(() => filtered() || open());
           return (

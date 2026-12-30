@@ -172,7 +172,7 @@ export function catalogSessionGroups(
 /** The lazy placement owner reveals every boundary once per native navigation epoch. */
 export function revealSidebarCatalogSelection(
   host: SidebarProjectionHost &
-    Pick<SessionListHost, "toggleSection" | "setVisibleSessionLimit"> & {
+    Pick<SessionListHost, "toggleSection" | "revealSection" | "setVisibleSessionLimit"> & {
       readonly catalogProjectGrouping: CatalogProjectGrouping;
     },
   catalogs: readonly SidebarSessionCatalog[],
@@ -184,7 +184,12 @@ export function revealSidebarCatalogSelection(
   }
   const revealSection = (id: string) => {
     if (disclosure.revealOnce("section:" + id) && host.collapsedSessionSections.has(id)) {
-      host.toggleSection(id);
+      // Revealing the selected chat is not the person's choice, so it is not saved as one.
+      if (host.revealSection) {
+        host.revealSection(id);
+      } else {
+        host.toggleSection(id);
+      }
     }
   };
   for (const catalog of catalogs) {
