@@ -44,7 +44,11 @@ import { normalizeStoreSessionKey } from "./store-entry.js";
 import { planSessionEntryMaintenance } from "./store-maintenance-plan.js";
 import { resolveSessionMaintenancePreserveKeys } from "./store-maintenance-preserve-snapshot.js";
 import type { SessionMaintenancePreservationSnapshot } from "./store-maintenance-preserve-snapshot.types.js";
-import { shouldRunModelRunPrune, shouldRunSessionEntryMaintenance } from "./store-maintenance.js";
+import {
+  resolveAutomationResultArchiveAfterMs,
+  shouldRunModelRunPrune,
+  shouldRunSessionEntryMaintenance,
+} from "./store-maintenance.js";
 import type { SessionEntry } from "./types.js";
 
 export function readSessionTranscriptJsonlBytesInDatabase(
@@ -212,7 +216,7 @@ export function prepareSessionEntryMaintenanceInDatabase(
           minimumAgeMs,
           pruneAfterMs: maintenance.pruneAfterMs,
           archiveDashboardAfterMs: maintenance.archiveDashboardAfterMs,
-          archiveAutomationResultsAfterMs: maintenance.archiveAutomationResultsAfterMs,
+          archiveAutomationResultsAfterMs: resolveAutomationResultArchiveAfterMs(maintenance),
           modelRunPruneAfterMs,
           limit: params.maxAgeEntries,
           nowMs: plannedAt,

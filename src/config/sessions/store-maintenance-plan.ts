@@ -2,6 +2,7 @@ import {
   archiveIdleAutomationResultEntries,
   archiveStaleDashboardEntries,
   capEntryCount,
+  resolveAutomationResultArchiveAfterMs,
   pruneStaleEntries,
   pruneStaleModelRunEntries,
   shouldRunModelRunPrune,
@@ -54,7 +55,7 @@ export function planSessionEntryMaintenance(params: {
   const candidateAges = [
     params.maintenance.pruneAfterMs,
     params.maintenance.archiveDashboardAfterMs,
-    params.maintenance.archiveAutomationResultsAfterMs,
+    resolveAutomationResultArchiveAfterMs(params.maintenance),
     runModelRunPrune ? params.maintenance.modelRunPruneAfterMs : null,
   ].filter((age): age is number => age != null && age > 0);
   const store = params.readAgeCandidates(
@@ -94,10 +95,14 @@ export function planSessionEntryMaintenance(params: {
       { ...ageOptions, onPruned: (candidate) => recordRemoval(candidate, "model-run-pruned") },
     );
   }
-  archiveIdleAutomationResultEntries(store, params.maintenance.archiveAutomationResultsAfterMs, {
-    ...ageOptions,
-    onArchived: (candidate) => recordArchive(candidate, "dashboard"),
-  });
+  archiveIdleAutomationResultEntries(
+    store,
+    resolveAutomationResultArchiveAfterMs(params.maintenance),
+    {
+      ...ageOptions,
+      onArchived: (candidate) => recordArchive(candidate, "dashboard"),
+    },
+  );
   archiveStaleDashboardEntries(store, params.maintenance.archiveDashboardAfterMs, {
     ...ageOptions,
     onArchived: (candidate) => recordArchive(candidate, "dashboard"),
