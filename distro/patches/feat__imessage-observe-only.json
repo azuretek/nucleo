@@ -5,10 +5,11 @@
   "issue": 378,
   "runner": "repo",
   "subject": "rehearse an iMessage account beside another bridge without it answering",
-  "featureOrFix": "with channels.imessage.observeOnly set, on both the imsg and cuate transports, every inbound message is decided by the live gates (inboundServices, selfChat, allowlist and dmPolicy, requireBinding, bindings and addressing) and logged as one line with the agent or drop reason, the service and a hashed sender, while nothing is dispatched to an agent and no outbound call is made: no send, typing, read receipt, reaction, edit, approval handling or imsg launch; channels status shows mode observe-only and doctor lists the account; unset keeps the live path unchanged",
+  "featureOrFix": "with channels.imessage.observeOnly set, on both the imsg and cuate transports, every inbound message is decided by the live gates (inboundServices, selfChat, allowlist and dmPolicy, requireBinding, bindings and addressing) and logged as one line with the agent or drop reason, the service and a hashed sender, while nothing is dispatched to an agent and no outbound call is made: no send, typing, read receipt, reaction, edit, approval handling or imsg launch; channels status shows mode observe-only, with or without --probe, and doctor lists the account; unset keeps the live path unchanged",
   "tests": [
     "extensions/imessage/src/monitor.observe-only.test.ts",
     "extensions/imessage/src/cuate/observe-only.test.ts",
-    "extensions/imessage/src/observe-only-status.test.ts"
+    "extensions/imessage/src/observe-only-status.test.ts",
+    "extensions/imessage/src/channel.runtime.test.ts"
   ]
 }

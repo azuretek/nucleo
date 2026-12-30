@@ -112,6 +112,22 @@ it("starts independent monitors for distinct auto-detected remote wrappers named
   expect(skipsWatcher(second.logEvents)).toBe(false);
 });
 
+it.each([
+  ["an observe-only account", { observeOnly: true }, "observe-only"],
+  ["a live account", {}, undefined],
+] as const)(
+  "writes %s's mode to the runtime status that plain channels status reads",
+  async (_, config, mode) => {
+    monitorMock.mockReset().mockResolvedValue(undefined);
+    const cfg = accountConfig({ default: {} }, config);
+    const { ctx, statusEvents } = makeCtx(cfg, "default");
+    await startIMessageGatewayAccount(ctx);
+    // channels status without --probe renders the runtime snapshot these patches build.
+    const runtime = Object.assign({}, ...statusEvents) as { mode?: unknown };
+    expect(runtime.mode).toBe(mode);
+  },
+);
+
 it("keeps a Gateway-shaped host media capability reader-free", async () => {
   const mediaAccess = { localRoots: ["/trusted/workspace"], workspaceDir: "/trusted/workspace" };
   const send = vi.fn(

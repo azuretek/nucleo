@@ -118,6 +118,8 @@ export async function startIMessageGatewayAccount(
     accountId: account.accountId,
     cliPath,
     dbPath: dbPath ?? null,
+    // Plain channels status reads this runtime snapshot, not the probe-built one.
+    mode: account.config.observeOnly === true ? "observe-only" : undefined,
   });
   if (account.config.transport === "cuate") {
     const ownerAccountId = resolveIMessageDuplicateSourceOwner({ cfg: ctx.cfg, account });
