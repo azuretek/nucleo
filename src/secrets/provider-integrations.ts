@@ -220,17 +220,21 @@ export function isPluginIntegrationSecretProviderConfig(
   );
 }
 
-/** Materializes an active trusted plugin secret-provider integration into an exec provider. */
-export function resolveSecretProviderIntegrationConfig(params: {
+type SecretProviderIntegrationParams = {
   manifestRegistry: Pick<PluginManifestRegistry, "plugins">;
   providerAlias: string;
   providerConfig: PluginIntegrationSecretProviderConfig;
   config?: OpenClawConfig;
   env?: NodeJS.ProcessEnv;
-}): SecretProviderIntegrationResolution {
+};
+
+function findSecretProviderIntegration(
+  params: SecretProviderIntegrationParams,
+):
+  | { ok: true; record: PluginManifestRecord; integration: PluginManifestSecretProviderIntegration }
+  | { ok: false; reason: string } {
   const config = params.config ?? {};
   const normalizedConfig = normalizePluginsConfig(config.plugins);
-  const env = params.env ?? process.env;
   const { pluginId, integrationId } = params.providerConfig.pluginIntegration;
   if (!isValidSecretProviderAlias(params.providerAlias)) {
     return {
@@ -258,7 +262,24 @@ export function resolveSecretProviderIntegrationConfig(params: {
       reason: `plugin "${record.id}" does not declare secret provider integration "${integrationId}"`,
     };
   }
-  const materialized = materializeExecProviderConfig(integration, record, env);
+  return { ok: true, record, integration };
+}
+
+/** Materializes an active trusted plugin secret-provider integration into an exec provider. */
+export function resolveSecretProviderIntegrationConfig(
+  params: SecretProviderIntegrationParams,
+): SecretProviderIntegrationResolution {
+  const found = findSecretProviderIntegration(params);
+  if (!found.ok) {
+    return found;
+  }
+  const { record, integration } = found;
+  const { integrationId } = params.providerConfig.pluginIntegration;
+  const materialized = materializeExecProviderConfig(
+    integration,
+    record,
+    params.env ?? process.env,
+  );
   if (!materialized) {
     return {
       ok: false,
@@ -269,6 +290,41 @@ export function resolveSecretProviderIntegrationConfig(params: {
     ok: true,
     providerConfig: materialized,
   };
+}
+
+/** Materializes the write command an active trusted plugin integration declares. */
+export function resolveSecretProviderIntegrationWriteConfig(
+  params: SecretProviderIntegrationParams,
+): SecretProviderIntegrationResolution {
+  const found = findSecretProviderIntegration(params);
+  if (!found.ok) {
+    return found;
+  }
+  const { record, integration } = found;
+  const { integrationId } = params.providerConfig.pluginIntegration;
+  if (!integration.write) {
+    return {
+      ok: false,
+      reason: `plugin "${record.id}" integration "${integrationId}" does not declare a write command`,
+    };
+  }
+  const materialized = materializeExecProviderConfig(
+    {
+      ...integration,
+      args: integration.write.args,
+      timeoutMs: integration.write.timeoutMs,
+      noOutputTimeoutMs: integration.write.noOutputTimeoutMs,
+    },
+    record,
+    params.env ?? process.env,
+  );
+  if (!materialized) {
+    return {
+      ok: false,
+      reason: `plugin "${record.id}" integration "${integrationId}" write command could not be materialized`,
+    };
+  }
+  return { ok: true, providerConfig: materialized };
 }
 
 /** Lists plugin secret-provider presets available to interactive configure flows. */

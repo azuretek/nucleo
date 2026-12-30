@@ -51,7 +51,12 @@
         "CLAW_1PASSWORD_OP",
         "SYSTEMROOT",
         "WINDIR"
-      ]
+      ],
+      "write": {
+        "args": ["./onepassword-secret-ref-resolver.js", "--write"],
+        "timeoutMs": 90000,
+        "noOutputTimeoutMs": 90000
+      }
     }
   },
   "configGroups": [

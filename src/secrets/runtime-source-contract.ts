@@ -78,6 +78,24 @@ export function collectSecretStoreRefKeysInSnapshot(
   );
 }
 
+/** Canonical refs across config and auth profiles that read one provider's id. */
+export function collectProviderSecretRefKeysInSnapshot(
+  snapshot: {
+    sourceConfig: OpenClawConfig;
+    authStores: ReadonlyArray<{ store: AuthProfileStore }>;
+  },
+  target: { source: string; provider: string; id: string },
+): Set<string> {
+  const sources = [snapshot.sourceConfig, ...snapshot.authStores.map(({ store }) => store)];
+  return new Set(
+    listLocatedSecretRefs(sources, snapshot.sourceConfig.secrets?.defaults).flatMap(({ ref }) =>
+      ref.source === target.source && ref.provider === target.provider && ref.id === target.id
+        ? [secretRefKey(ref)]
+        : [],
+    ),
+  );
+}
+
 /** Whether two configs resolve the same SecretRefs through the same provider contracts. */
 export function hasSameSecretReloadContract(left: OpenClawConfig, right: OpenClawConfig): boolean {
   const contract = (config: OpenClawConfig) => ({

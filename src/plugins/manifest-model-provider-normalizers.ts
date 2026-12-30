@@ -23,6 +23,7 @@ import type {
   PluginManifestModelSupport,
   PluginManifestProviderRequest,
   PluginManifestSecretProviderIntegration,
+  PluginManifestSecretProviderWriteIntegration,
 } from "./manifest-types.js";
 import { normalizeManifestProviderRequestProvider } from "./plugin-provider-request-policy.js";
 
@@ -147,6 +148,46 @@ function normalizeManifestPositiveInteger(value: unknown, max: number): number |
   return asSafeIntegerInRange(value, { min: 1, max });
 }
 
+function normalizeSecretProviderExecArgs(value: unknown): string[] {
+  const args: string[] = [];
+  if (!Array.isArray(value)) {
+    return args;
+  }
+  for (const entry of value) {
+    if (typeof entry !== "string" || entry.length > MAX_SECRET_PROVIDER_EXEC_ARG_BYTES) {
+      continue;
+    }
+    args.push(entry);
+    if (args.length >= MAX_SECRET_PROVIDER_EXEC_ARGS) {
+      break;
+    }
+  }
+  return args;
+}
+
+function normalizeSecretProviderWriteIntegration(
+  value: unknown,
+): PluginManifestSecretProviderWriteIntegration | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const args = normalizeSecretProviderExecArgs(value.args);
+  if (args.length === 0) {
+    return undefined;
+  }
+  return omitUndefinedFields<PluginManifestSecretProviderWriteIntegration>({
+    args,
+    timeoutMs: normalizeManifestPositiveInteger(
+      value.timeoutMs,
+      MAX_SECRET_PROVIDER_EXEC_TIMEOUT_MS,
+    ),
+    noOutputTimeoutMs: normalizeManifestPositiveInteger(
+      value.noOutputTimeoutMs,
+      MAX_SECRET_PROVIDER_EXEC_TIMEOUT_MS,
+    ),
+  });
+}
+
 export function normalizeManifestSecretProviderIntegrations(
   value: unknown,
 ): Record<string, PluginManifestSecretProviderIntegration> | undefined {
@@ -155,18 +196,7 @@ export function normalizeManifestSecretProviderIntegrations(
     if (rawIntegration.source !== "exec" || command !== SECRET_PROVIDER_NODE_COMMAND_PLACEHOLDER) {
       return undefined;
     }
-    const args: string[] = [];
-    if (Array.isArray(rawIntegration.args)) {
-      for (const entry of rawIntegration.args) {
-        if (typeof entry !== "string" || entry.length > MAX_SECRET_PROVIDER_EXEC_ARG_BYTES) {
-          continue;
-        }
-        args.push(entry);
-        if (args.length >= MAX_SECRET_PROVIDER_EXEC_ARGS) {
-          break;
-        }
-      }
-    }
+    const args = normalizeSecretProviderExecArgs(rawIntegration.args);
     const passEnv = normalizeTrimmedStringList(rawIntegration.passEnv)
       .filter((entry) => ENV_SECRET_REF_ID_RE.test(entry))
       .slice(0, MAX_SECRET_PROVIDER_EXEC_PASS_ENV);
@@ -192,6 +222,7 @@ export function normalizeManifestSecretProviderIntegrations(
       jsonOnly: typeof rawIntegration.jsonOnly === "boolean" ? rawIntegration.jsonOnly : undefined,
       env: normalizeManifestStringRecord(rawIntegration.env),
       passEnv: passEnv.length > 0 ? passEnv : undefined,
+      write: normalizeSecretProviderWriteIntegration(rawIntegration.write),
     });
   });
 }

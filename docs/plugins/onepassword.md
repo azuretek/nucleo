@@ -44,7 +44,8 @@ configured item registry.
   Gateway host never triggers biometric or macOS permission dialogs.
 
 Give the service account read access only to the vaults and items used by
-registered SecretRefs and agent-tool slugs.
+registered SecretRefs and agent-tool slugs, and write access only to a vault
+that [`openclaw secrets put`](#write-secretref-values) should write.
 
 ## Before you begin
 
@@ -158,6 +159,34 @@ readiness with:
 ```bash
 openclaw onepassword secretref status --json
 ```
+
+## Write SecretRef values
+
+The plugin integration also declares a write command, so
+[`openclaw secrets put`](/cli/secrets#write-through-a-provider) can store a
+value where an `onepassword` SecretRef reads it:
+
+```bash
+printf '%s' "$TOKEN" | openclaw secrets put --provider onepassword "Automation/Service token/credential"
+```
+
+The id is the same reference a SecretRef uses, `<vault>/<item>/<field>` or
+`<vault>/<item>/<section>/<field>`, with or without `op://`. The writer lists
+the vault's items (titles and IDs only) to find the item by title or ID. When
+there is none it creates an API Credential item with that title and the value
+in a concealed field; when there is one it reads the item and replaces that
+field's value, or adds a concealed field (and its section) when the item has
+none by that name, keeping every other field. A title shared by two items, or a
+field name shared by two fields without a section in the reference, is refused
+rather than guessed. Both the new item and the edited item reach `op` as JSON
+on standard input (`op item create -`, `op item edit` with piped input), so the
+value is never in an argument. A failed `op` call is reported with up to 512
+characters of its stderr, with the value, its JSON-escaped form and the
+service-account token removed.
+
+Writing needs a service account that can write to the target vault. Give it
+write access only to the vault that holds the values OpenClaw keeps; keep
+read-only access everywhere else.
 
 ## Configure registered secrets
 

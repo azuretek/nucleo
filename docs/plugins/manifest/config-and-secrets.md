@@ -115,3 +115,20 @@ At startup/reload, OpenClaw resolves that provider by loading current plugin man
 `source` accepts a single value, `"exec"`. `command` must be `${node}`, and `args[0]` must be a `./` plugin-root-relative resolver script. OpenClaw materializes it at startup/reload to the current Node executable and the absolute in-plugin script path. The script and every directory between it and the plugin root must be owned by the current user or root and must not be world-writable; group write is allowed, matching plugin discovery. Node options such as `--require`, `--import`, `--loader`, `--env-file`, `--eval`, and `--print` are not part of the manifest preset contract. Operators who need non-Node commands can configure standalone manual exec providers directly.
 
 OpenClaw derives `trustedDirs` for manifest presets from the plugin root and, for `${node}` presets, the current Node executable directory. Manifest-authored `trustedDirs` are ignored. Other exec provider options such as `timeoutMs`, `noOutputTimeoutMs`, `maxOutputBytes`, `jsonOnly`, `env`, and `passEnv` pass through to the normal SecretRef exec provider config.
+
+An integration can also declare a `write` command, which [`openclaw secrets put`](/gateway/secrets/secretref-contract#write-values-through-a-provider) runs to store a value where the integration reads it:
+
+```json
+{
+  "secretProviderIntegrations": {
+    "secret-store": {
+      "source": "exec",
+      "command": "${node}",
+      "args": ["./bin/resolve-secrets.mjs"],
+      "write": { "args": ["./bin/resolve-secrets.mjs", "--write"], "timeoutMs": 60000 }
+    }
+  }
+}
+```
+
+`write.args` follows the same rules as `args`, and runs with the same Node executable, `env` and `passEnv`. `write.timeoutMs` and `write.noOutputTimeoutMs` bound it (default 30 seconds). The command receives `{ "protocolVersion": 1, "provider", "id", "value" }` on stdin and answers `{ "protocolVersion": 1, "ok": true }`, or `ok: false` with an `error.message` that must not contain the value. An integration without `write` is read-only.

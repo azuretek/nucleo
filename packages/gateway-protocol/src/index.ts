@@ -81,6 +81,8 @@ export type * from "./public-session-catalog.js";
 export * from "./validator-registry.js";
 export type {
   SecretStoreEntry,
+  SecretsPutParams,
+  SecretsPutResult,
   SecretsStoreDeleteParams,
   SecretsStoreListResult,
   SecretsStoreMutationResult,

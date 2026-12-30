@@ -5,6 +5,8 @@ import {
 import {
   ErrorCodes,
   type ValidationError,
+  validateSecretsPutParams,
+  validateSecretsPutResult,
   validateSecretsResolveParams,
   validateSecretsResolveResult,
   validateSecretsStoreDeleteParams,
@@ -19,8 +21,15 @@ import {
 } from "../../../packages/gateway-protocol/src/index.js";
 import { formatErrorMessage as errorMessage } from "../../infra/errors.js";
 import { registerSecretValueForRedaction } from "../../logging/secret-redaction-registry.js";
+import {
+  SecretProviderWriteError,
+  writeSecretThroughProvider,
+} from "../../secrets/provider-write.js";
 import type { resolveCommandSecretsFromActiveRuntimeSnapshot } from "../../secrets/runtime-command-secrets.js";
-import { collectSecretStoreRefKeysInSnapshot } from "../../secrets/runtime-source-contract.js";
+import {
+  collectProviderSecretRefKeysInSnapshot,
+  collectSecretStoreRefKeysInSnapshot,
+} from "../../secrets/runtime-source-contract.js";
 import { getActiveSecretsRuntimeSnapshotState } from "../../secrets/runtime-state.js";
 import {
   deleteSecretStoreEntry,
@@ -253,6 +262,29 @@ export function createSecretsHandlers(params: {
       }
     })();
   };
+  const reloadPutTarget = async (target: {
+    source: "store" | "exec";
+    provider: string;
+    id: string;
+  }): Promise<{ reloaded: boolean; warningCount?: number }> => {
+    if (target.source === "store") {
+      return params.storeWriteService.reloadReference(target.id);
+    }
+    const snapshot = getActiveSecretsRuntimeSnapshotState();
+    const refKeys = snapshot
+      ? collectProviderSecretRefKeysInSnapshot(snapshot, target)
+      : new Set<string>();
+    if (refKeys.size === 0) {
+      return { reloaded: false };
+    }
+    try {
+      const reload = await params.reloadSecrets({ forceColdRefKeys: refKeys, joinInFlight: false });
+      return { reloaded: true, warningCount: reload.warningCount };
+    } catch (error) {
+      params.log?.warn?.(`secrets.put runtime refresh failed: ${errorMessage(error)}`);
+      throw error;
+    }
+  };
   return {
     "secrets.reload": async ({ respond }) => {
       try {
@@ -341,6 +373,89 @@ export function createSecretsHandlers(params: {
         respondError(respond, ErrorCodes.UNAVAILABLE, "secrets.resolve failed");
       }
     },
+    "secrets.put": defineValidatedGatewayHandler(
+      "secrets.put",
+      validateSecretsPutParams,
+      async (options) => {
+        const { params: requestParams, respond, client } = options;
+        const requestAuthority = readGatewayRequestMutationAuthority(options);
+        let assertOwner: (() => void) | undefined;
+        try {
+          assertOwner = requestParams.expectedOwnerId
+            ? captureLocalStateMutationGuard(requestParams.expectedOwnerId, options)
+            : undefined;
+        } catch (error) {
+          respond(false, undefined, localStateOwnerChangedError(error));
+          return;
+        }
+        const assertCurrent = () => {
+          requestAuthority.assertCurrent();
+          assertOwner?.();
+        };
+        const snapshot = getActiveSecretsRuntimeSnapshotState();
+        if (!snapshot) {
+          respondError(
+            respond,
+            ErrorCodes.UNAVAILABLE,
+            "secrets.put failed: the secrets runtime is not active.",
+          );
+          return;
+        }
+        let committed = false;
+        try {
+          assertCurrent();
+          holdGatewayPolicyResponse(respond);
+          const target = await writeSecretThroughProvider({
+            config: snapshot.sourceConfig,
+            provider: requestParams.provider,
+            id: requestParams.id,
+            value: requestParams.value,
+            writeStore: (name, value) =>
+              params.storeWriteService.write({
+                name,
+                value,
+                kind: "secret",
+                updatedBy: params.storeWriteService.resolveUpdatedBy(client),
+                assertCurrent,
+              }),
+          });
+          committed = true;
+          assertCurrent();
+          const result = {
+            ok: true as const,
+            ...target,
+            ...(await reloadPutTarget(target)),
+          };
+          if (!validateSecretsPutResult(result)) {
+            throw new Error("secrets.put returned invalid payload.");
+          }
+          respond(true, result);
+        } catch (error) {
+          if (!committed && error instanceof SecretProviderWriteError) {
+            respondError(
+              respond,
+              error.code === "SECRET_PROVIDER_WRITE_FAILED"
+                ? ErrorCodes.UNAVAILABLE
+                : ErrorCodes.INVALID_REQUEST,
+              error.message,
+            );
+            return;
+          }
+          if (!committed && error instanceof SecretStoreValidationError) {
+            respondError(respond, ErrorCodes.INVALID_REQUEST, error.message);
+            return;
+          }
+          params.log?.warn?.(`secrets.put failed: ${errorMessage(error)}`);
+          respondError(
+            respond,
+            ErrorCodes.UNAVAILABLE,
+            committed
+              ? "The secret was written, but post-write runtime refresh failed. Resolve provider errors and retry secrets.reload."
+              : "secrets.put failed",
+          );
+        }
+      },
+    ),
     "secrets.store.list": defineValidatedGatewayHandler(
       "secrets.store.list",
       validateSecretsStoreListParams,

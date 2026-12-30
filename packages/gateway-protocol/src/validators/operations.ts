@@ -194,6 +194,14 @@ export const validateSecretsStoreAllowedHostsParams = createProtocolValidator(
   S.SecretsStoreAllowedHostsParamsSchema,
   Checks.isSecretsStoreAllowedHostsParams,
 );
+export const validateSecretsPutParams = createProtocolValidator(
+  S.SecretsPutParamsSchema,
+  Checks.isSecretsPutParams,
+);
+export const validateSecretsPutResult = createProtocolValidator(
+  S.SecretsPutResultSchema,
+  Checks.isSecretsPutResult,
+);
 export const validateSecretsStoreMutationResult = createProtocolValidator(
   S.SecretsStoreMutationResultSchema,
   Checks.isSecretsStoreMutationResult,

@@ -61,6 +61,12 @@ status may report that the provider is not configured while still reporting
 `prerequisites ready: yes`; after apply, `ready: yes` confirms the provider,
 trusted `op` executable, and accepted non-empty token file are all ready.
 
+To store a new value where a SecretRef reads it, pipe it to
+`openclaw secrets put --provider onepassword <vault>/<item>/<field>`. The
+plugin creates the item or updates that field through `op` with the value on
+standard input only; the service account needs write access to that vault. See
+[writing values](/plugins/onepassword#write-secretref-values).
+
 The plugin accepts native
 `op://<vault>/<item>/<field>` and
 `op://<vault>/<item>/<section>/<field>` references. It resolves only

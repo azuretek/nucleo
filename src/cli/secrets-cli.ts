@@ -12,6 +12,7 @@ import { addGatewayClientOptions, callGatewayFromCli, type GatewayRpcOpts } from
 import { formatDocsHelp } from "./help-format.js";
 import { exitCliAfterOutput } from "./one-shot-exit.js";
 import { runSecretsCommand } from "./secrets-cli-output.js";
+import { registerSecretPutCli } from "./secrets-put-cli.js";
 import { registerSecretStoreCli } from "./secrets-store-cli.js";
 
 const secretsApplyLoader = createLazyImportLoader(() => import("../secrets/apply.js"));
@@ -85,6 +86,7 @@ export function registerSecretsCli(program: Command): void {
     .addHelpText("after", () => formatDocsHelp("/gateway/security"));
 
   registerSecretStoreCli(secrets);
+  registerSecretPutCli(secrets);
 
   addGatewayClientOptions(
     secrets
