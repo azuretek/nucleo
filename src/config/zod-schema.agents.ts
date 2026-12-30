@@ -4,6 +4,7 @@ import { z } from "zod";
 import { isBlockedObjectKey } from "../infra/prototype-keys.js";
 import { AgentDefaultsSchema } from "./zod-schema.agent-defaults.js";
 import { AgentEntrySchema } from "./zod-schema.agent-runtime.js";
+import { OwnerBindingPolicySchema } from "./zod-schema.owner-bindings.js";
 
 export { BroadcastSchema } from "./zod-schema.messages.js";
 
@@ -122,6 +123,11 @@ const BindingMatchSchema = z.strictObject({
   teamId: z.string().optional(),
   /** Discord role IDs used for role-based routing. */
   roles: z.array(z.string()).optional(),
+  /**
+   * Whose messages the binding takes. "owner": only messages the channel reports as sent by
+   * the account owner, in the matched conversation. Unset: everyone else's, as before.
+   */
+  from: z.literal("owner").optional(),
 });
 
 const BindingSessionSchema = z.strictObject({
@@ -136,15 +142,40 @@ const BindingAddressingSchema = z.strictObject({
   stripTrigger: z.boolean().optional(),
 });
 
-const RouteBindingSchema = z.strictObject({
-  /** Missing type is interpreted as route for backward compatibility. */
-  type: z.literal("route").optional(),
-  agentId: z.string(),
-  comment: z.string().optional(),
-  match: BindingMatchSchema,
-  session: BindingSessionSchema.optional(),
-  addressing: BindingAddressingSchema.optional(),
-});
+const RouteBindingSchema = z
+  .strictObject({
+    /** Missing type is interpreted as route for backward compatibility. */
+    type: z.literal("route").optional(),
+    agentId: z.string(),
+    comment: z.string().optional(),
+    match: BindingMatchSchema,
+    session: BindingSessionSchema.optional(),
+    addressing: BindingAddressingSchema.optional(),
+    /** How an owner binding answers; only with match.from "owner". */
+    owner: OwnerBindingPolicySchema.optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.owner && value.match.from !== "owner") {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["owner"],
+        message: 'binding.owner applies only to a binding with match.from "owner".',
+      });
+    }
+    // Without addressing every message the owner sends in the matched chats would reach the agent.
+    // Triggers only: a reply is guarded against its own trigger, which a mention cannot be.
+    if (
+      value.match.from === "owner" &&
+      (value.addressing?.mode !== "triggers" || !value.addressing.triggers?.length)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["addressing"],
+        message:
+          'A binding with match.from "owner" requires addressing mode "triggers" with triggers.',
+      });
+    }
+  });
 
 const AcpBindingSchema = z
   .strictObject({
@@ -162,6 +193,13 @@ const AcpBindingSchema = z
       .optional(),
   })
   .superRefine((value, ctx) => {
+    if (value.match.from !== undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["match", "from"],
+        message: "ACP bindings do not take match.from; it applies to route bindings only.",
+      });
+    }
     const peerId = normalizeOptionalString(value.match.peer?.id) ?? "";
     if (!peerId) {
       ctx.addIssue({

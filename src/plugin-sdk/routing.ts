@@ -3,6 +3,7 @@ export {
   deriveLastRoutePolicy,
   resolveAgentRoute,
   resolveInboundLastRouteSessionKey,
+  resolveOwnerAgentRoute,
   type ResolvedAgentRoute,
   type RoutePeer,
   type RoutePeerKind,

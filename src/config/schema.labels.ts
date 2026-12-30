@@ -349,6 +349,7 @@ export const FIELD_LABELS: Record<string, string> = {
   "bindings[].match.guildId": "Binding Guild ID",
   "bindings[].match.teamId": "Binding Team ID",
   "bindings[].match.roles": "Binding Roles",
+  "bindings[].match.from": "Binding Sender",
   "bindings[].acp": "ACP Binding Overrides",
   "bindings[].acp.mode": "ACP Binding Mode",
   "bindings[].acp.label": "ACP Binding Label",

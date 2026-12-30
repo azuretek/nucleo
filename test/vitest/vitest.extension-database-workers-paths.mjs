@@ -433,6 +433,7 @@ export const databaseWorkerExtensionTestFiles = [
   "extensions/imessage/src/cuate/observe-only.test.ts",
   "extensions/imessage/src/monitor.observe-only.test.ts",
   "extensions/imessage/src/upstream-parity.monitor.test.ts",
+  "extensions/imessage/src/cuate/owner-commands-elsewhere.test.ts",
   "extensions/matrix/doctor-contract-api.account-state.test.ts",
   "extensions/matrix/doctor-contract-api.import.test.ts",
   "extensions/matrix/doctor-contract-api.test.ts",

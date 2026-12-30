@@ -198,10 +198,54 @@ Messages you send to yourself (a note-to-self thread on your own phone number or
 - Messages also writes a received copy of every self-chat note. With `selfChat` set, every received row in a self-chat thread is dropped as `self-chat reflection`: it is either that copy or someone spoofing your number. The 10 second duplicate cache is no longer what keeps it out.
 - The agent named in `selfChat.agentId` is reserved for this route. Any other iMessage conversation that would route to it, through a binding or as the default agent, is dropped as `owner agent reserved for self-chat`. Give other people their own agents.
 - Your own handles must still pass `dmPolicy` and `allowFrom`.
-- Messages you send in other people's chats are still dropped as `from me`; the owner route answers only in your self-chat.
+- Messages you send in other people's chats are still dropped as `from me`, unless an owner binding takes them (see [Owner messages in other chats](#owner-messages-in-other-chats)).
 - Tapback and poll approvals follow `inboundServices` when it is set and otherwise `selfChat.inboundServices` (default `["iMessage"]`), so a spoofed SMS from your number cannot resolve an approval.
 - `selfChat.addressing` decides which notes reach the agent, with the same policy a binding's `addressing` takes (see [Addressing per person](#addressing-per-person)). Unset, or `mode: "always"`, answers every note, as before. With `mode: "triggers"` only a note matching a trigger reaches the agent, and the leading trigger is stripped from the text it gets unless `stripTrigger` is `false`; any other note is dropped as `not addressed`, so the self-chat stays usable for notes to yourself. `mode: "mention"` uses the agent's mention patterns. For example `selfChat: { agentId: "main", addressing: { mode: "triggers", triggers: ["^\\s*robo\\b[\\s,:.-]*"], stripTrigger: true } }`.
 - Under `session.dmScope: "per-channel-peer"` the self-chat session is `agent:<agentId>:imessage:direct:<your handle>`, separate from the Control UI's main session.
+
+### Owner messages in other chats
+
+A message you send in someone else's one-to-one chat or in a group can reach an agent through a route binding with `match.from: "owner"` (see [Route the owner's own messages](/concepts/agent-bindings#route-the-owners-own-messages)). Without one, your messages there are dropped as `from me`, as before. The iMessage channel supplies the facts; the binding decides the agent, the trigger and how it answers:
+
+```json5
+{
+  bindings: [
+    {
+      // In the chat with Ann, "robo ..." from you goes to Ann's agent.
+      agentId: "guest-ann",
+      match: { channel: "imessage", peer: { kind: "direct", id: "+15550100002" }, from: "owner" },
+      addressing: { mode: "triggers", triggers: ["^\\s*robo\\b[\\s,:.-]*"], stripTrigger: true },
+    },
+    {
+      // Everywhere else, "robo ..." from you goes to your own agent.
+      agentId: "main",
+      match: { channel: "imessage", from: "owner" },
+      addressing: { mode: "triggers", triggers: ["^\\s*robo\\b[\\s,:.-]*"], stripTrigger: true },
+      owner: { reply: "chat", confirm: "risky" },
+    },
+  ],
+  messages: { ownerBindings: { enabled: true } },
+}
+```
+
+- A one-to-one chat matches `peer: { kind: "direct", id: <their handle> }`; a group matches `peer: { kind: "group", id: <chat id> }`. The usual precedence applies: a peer binding beats the channel-wide one, and the first in a tier wins. An owner message no owner binding matches is dropped.
+- Your message counts as yours only when Messages marks the row as sent by you, over a service in `inboundServices` (default `["iMessage"]`, which Apple authenticates), with your handle as the receiving handle, and that handle passes `dmPolicy` and `allowFrom`. A spoofed SMS carrying the sent-by-you flag is dropped as `service not allowed`. No group allowlist or mention rule applies.
+- Only messages that match the binding's triggers reach the agent; any other message of yours, and an edit (its text starts with `[edited]`, so an anchored trigger never matches it), is decided exactly as before.
+- The agent gets your text after the trigger, and a trusted note written by the gateway saying the reply will be visible in a shared chat, who is in it (their handles), which agent it is and that its data is not for this audience, and that relayed text from others is untrusted. Nothing the other participants wrote or set reaches it: no history, quoted message, group name or group prompt.
+- Other people's messages in that chat keep their own routes.
+- The reply goes to that chat (`owner.reply: "chat"`, the default) or privately to you (`"private"`, your own handle on this account, or `messages.ownerBindings.privateTo`). No read receipt is sent and the session's last route is not moved.
+- `owner.confirm` decides whether a reply needs your approval before it is posted in the chat: `never`; `risky` (the default), where a reply the agent marks with `[[confirm]]`, or that a deterministic screen finds touching a configured `owner.sensitive` category (finance, health, legal, credentials, personal; all by default), is held; or `always`. A held reply is sent to you as an approval on your private route; it is posted only when you approve it, and a denial, a timeout (`owner.confirmTimeoutSeconds`, default 300) or no way to ask sends nothing. Approvals need the Gateway's plugin approvals to reach you; until they do, a held reply is never sent.
+- The agent's reply arrives back as your own message in that chat. The sent-message cache drops it as `echo`, and a reply that would match a trigger is sent starting with a `»` mark (not a `>` blockquote, which the Markdown formatter strips), so it cannot trigger the agent again.
+- `owner.enabled: false` on a binding switches that binding off; `messages.ownerBindings.enabled: false` (or `messages.ownerBindings.channels.imessage.enabled: false`) switches every owner binding off without deleting them.
+- In `observeOnly` mode the decision is logged with `"route":"owner command"`, the agent, `reply` and `confirm`, and nothing is sent or asked.
+
+#### Trade-offs
+
+- **Shared visibility.** A reply in the chat is read by everyone in it. Ask in a shared chat only what you would answer in front of that audience, or use `reply: "private"` for that binding.
+- **Whose agent answers.** The agent's memory, files and tools come with it. Your own agent knows your private affairs; a guest's agent knows that guest's. Bind a chat to the agent whose data fits the audience: in a chat with one guest, that guest's agent; in a group, an agent without private data, or your own with `confirm: "always"`.
+- **Trust.** Your text is trusted because Apple authenticates it; the other participants are never routed through an owner binding, and the agent is told their relayed words are data. The screen is a backstop for the agent's judgment, not a replacement: keep `confirm` at `risky` or `always` wherever your own agent answers.
+
+Recommended: a channel-wide owner binding to your own agent with `reply: "chat"` and `confirm: "risky"`, `confirm: "always"` for groups you share with people outside the household, and peer owner bindings sending each guest's chat to that guest's agent.
 
 ## Addressing per person
 
