@@ -65,6 +65,7 @@ describe("drop if unbound", () => {
     const decision = await resolveIMessageInboundDecision(
       createInboundDecisionParams({
         cfg: explicitOwnership,
+        requireBinding: true,
         dmPolicy: "allowlist",
         allowFrom: [GUEST],
         message: dm(UNBOUND),

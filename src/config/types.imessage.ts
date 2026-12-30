@@ -1,3 +1,7 @@
+/**
+ * iMessage channel config types shared by core schema, bundled plugin runtime, and plugin SDK exports.
+ * Root fields apply to the default account; `accounts` entries override them per account.
+ */
 import type {
   ChannelReactionConfig,
   ChannelReadReceiptConfig,
@@ -5,10 +9,6 @@ import type {
   CommonChannelMessagingConfig,
   MultiAccountChannelConfig,
 } from "./types.channel-messaging-common.js";
-/**
- * iMessage channel config types shared by core schema, bundled plugin runtime, and plugin SDK exports.
- * Root fields apply to the default account; `accounts` entries override them per account.
- */
 import type { SecretInput } from "./types.secrets.js";
 
 /** Private-API and helper actions the iMessage runtime may expose to agents. */
@@ -69,7 +69,7 @@ export type IMessageAccountConfig = Omit<
     };
     /** Preferred imsg RPC send transport. Default: auto. */
     sendTransport?: IMessageSendTransport;
-    /** How this account reaches Messages. Default: imsg (text and service only). */
+    /** How this account reaches Messages. Default: imsg, unchanged from upstream. */
     transport?: IMessageTransport;
     /** Cuate server this account reads and sends through when transport is cuate. */
     cuate?: IMessageCuateConfig;

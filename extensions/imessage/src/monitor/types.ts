@@ -41,7 +41,8 @@ export type IMessagePayload = {
   sender?: string | null;
   sender_name?: string | null;
   destination_caller_id?: string | null;
-  service?: string | null;
+  /** imsg's own value, unvalidated; read it through normalizeIMessageInboundService. */
+  service?: unknown;
   is_from_me?: boolean | null;
   text?: string | null;
   // Thread origin owns quote identity; direct reply GUID also links poll captions.

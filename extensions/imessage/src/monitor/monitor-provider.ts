@@ -112,6 +112,7 @@ import {
 import { createIMessageDurableIngress, type IMessageIngressLifecycle } from "./ingress.js";
 import { createLoopRateLimiter } from "./loop-rate-limiter.js";
 import { stageIMessageAttachments } from "./media-staging.js";
+import { normalizeIMessageInboundService } from "./message-service.js";
 import { createPollCommentFolder } from "./poll-comment.js";
 import { renderIMessagePollBody } from "./poll-render.js";
 import { resolveIMessageReactionContext } from "./reaction-context.js";
@@ -641,7 +642,7 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
                 event: decision.kind === "reaction" ? "reaction" : "message",
               }
             : { reason: decision.kind === "pairing" ? "pairing required" : decision.reason }),
-          service: message.service ?? "unknown",
+          service: normalizeIMessageInboundService(message.service) ?? "unknown",
           sender: redactIdentifier(message.sender ?? undefined),
           chat: message.is_group === true ? "group" : "direct",
           messageId: message.guid ? redactIdentifier(message.guid) : "missing",
@@ -675,7 +676,9 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
         const diagnostic =
           `imessage: dropped inbound message account=${accountInfo.accountId} reason=${JSON.stringify(decision.reason)} ` +
           `chat_id=${message.chat_id ?? "unknown"} group=${message.is_group === true} ` +
-          `service=${message.service ?? "unknown"} ` +
+          (imessageCfg.inboundServices || imessageCfg.selfChat
+            ? `service=${normalizeIMessageInboundService(message.service) ?? "unknown"} `
+            : "") +
           `message_id=${messageId} guid=${message.guid ? "present" : "missing"} ` +
           `created_at=${message.created_at ?? "unknown"}${mentionHint}`;
         const throttleKey = `${rateLimitKey}:${decision.reason}`;

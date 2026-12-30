@@ -4,10 +4,8 @@ const KNOWN_IMESSAGE_INBOUND_SERVICES = new Map([
   ["rcs", "RCS"],
 ]);
 
-export function normalizeIMessageInboundService(
-  value: string | null | undefined,
-): string | undefined {
-  const trimmed = value?.trim();
+export function normalizeIMessageInboundService(value: unknown): string | undefined {
+  const trimmed = typeof value === "string" ? value.trim() : undefined;
   if (!trimmed) {
     return undefined;
   }
@@ -19,10 +17,11 @@ export const DEFAULT_IMESSAGE_SELF_CHAT_SERVICES: readonly string[] = ["iMessage
 
 export function isIMessageInboundServiceAllowed(
   allowed: readonly string[] | undefined,
-  service: string | null | undefined,
+  service: unknown,
 ): boolean {
   if (!allowed) {
     return true;
   }
-  return typeof service === "string" && allowed.includes(service);
+  const normalized = normalizeIMessageInboundService(service);
+  return normalized !== undefined && allowed.includes(normalized);
 }

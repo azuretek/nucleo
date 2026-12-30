@@ -77,7 +77,7 @@ const iMessageChannelConfigUiHints = {
   },
   transport: {
     label: "iMessage Transport",
-    help: 'How this account reaches Messages. "cuate" reads and sends through a Cuate server on the Mac: text, the service, typing, read receipts, reactions, edits and catch-up. "imsg" (the default) runs imsg here and is limited to text in and out plus the service. Cuate is recommended.',
+    help: 'How this account reaches Messages. "imsg" (the default) runs imsg from the Gateway with every feature it has always had. "cuate" opts in to reading and sending through a Cuate server on the Mac instead.',
   },
   cuate: {
     label: "iMessage Cuate Server",

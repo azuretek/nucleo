@@ -26,6 +26,7 @@ import {
   type IMessageApprovalConversationKey,
 } from "./approval-target-keys.js";
 import { normalizeIMessageGuid } from "./message-guid.js";
+import { normalizeIMessageInboundService } from "./monitor/message-service.js";
 import type { IMessagePayload, IMessagePoll } from "./monitor/types.js";
 import { getOptionalIMessageRuntime } from "./runtime.js";
 import { normalizeIMessageHandle } from "./targets.js";
@@ -426,7 +427,7 @@ export async function maybeResolveIMessageApprovalPollVote(params: {
   ) {
     logPollVote("warn", "approval poll vote ignored: service not allowed", {
       actorHandle: event.actorHandle,
-      service: params.message.service ?? "unknown",
+      service: normalizeIMessageInboundService(params.message.service) ?? "unknown",
     });
     return false;
   }
