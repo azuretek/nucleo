@@ -16,7 +16,7 @@ Manage SecretRefs and keep the active runtime snapshot healthy.
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `reload`    | Gateway RPC (`secrets.reload`): re-resolves refs and atomically publishes the owner-aware runtime snapshot (no config writes); eligible owner failures may publish as cold or stale warnings |
 | `store`     | Manages team-scoped secret and environment values in the local shared state SQLite database                                                                                                  |
-| `put`       | Writes one secret through a configured provider (`secrets.put`): the shared store, or a plugin integration's write command; env and file providers refuse. The value comes from stdin only   |
+| `put`       | Writes one secret through a configured provider (`secrets.put`): the shared store, or an exec provider's write command; env and file providers refuse. The value comes from stdin only       |
 | `audit`     | Read-only scan of config/auth/generated-model stores and legacy residues for plaintext, unresolved refs, and precedence drift (exec refs skipped unless `--allow-exec`)                      |
 | `configure` | Interactive planner for provider setup, target mapping, and preflight (requires a TTY)                                                                                                       |
 | `apply`     | Executes a saved plan (`--dry-run` validates only and skips exec checks by default; write mode rejects exec-containing plans unless `--allow-exec`), then scrubs targeted plaintext residues |
@@ -164,7 +164,7 @@ printf '%s' "$TOKEN" | openclaw secrets put --provider default SERVICE_API_TOKEN
 printf '%s' "$TOKEN" | openclaw secrets put --provider onepassword "Automation/Service/credential"
 ```
 
-`env` and `file` providers, manual `exec` providers, and plugin integrations without a write command refuse with exit `2` and the reason. See [writing values through a provider](/gateway/secrets/secretref-contract#write-values-through-a-provider) for each source and the write command contract.
+A manual `exec` provider is written through the `write` command it declares beside its read command, held to the same path trust checks. `env` and `file` providers, and `exec` providers or plugin integrations without a write command, refuse with exit `2` and the reason. See [writing values through a provider](/gateway/secrets/secretref-contract#write-values-through-a-provider) for each source and the write command contract.
 
 ## Reload runtime snapshot
 

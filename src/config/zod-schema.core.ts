@@ -64,6 +64,21 @@ const SecretsFileProviderSchema = z.strictObject({
     .optional(),
 });
 
+/**
+ * Optional write command of a manual exec provider. It runs with the provider's own `env`,
+ * `passEnv` and `trustedDirs`, under the same path trust checks as the read command.
+ */
+const SecretsManualExecWriteSchema = z.strictObject({
+  command: z
+    .string()
+    .min(1)
+    .refine(isSafeExecutableValue, "secrets.providers.*.write.command is unsafe.")
+    .refine(isAbsolutePath, "secrets.providers.*.write.command must be an absolute path."),
+  args: z.array(z.string().max(1024)).max(128).optional(),
+  timeoutMs: z.number().int().positive().max(120000).optional(),
+  noOutputTimeoutMs: z.number().int().positive().max(120000).optional(),
+});
+
 const SecretsManualExecProviderSchema = z.strictObject({
   source: z.literal("exec"),
   command: z
@@ -87,6 +102,7 @@ const SecretsManualExecProviderSchema = z.strictObject({
     .array(z.string().min(1).refine(isAbsolutePath, "trustedDirs entries must be absolute paths."))
     .max(64)
     .optional(),
+  write: SecretsManualExecWriteSchema.optional(),
 });
 
 const SecretsPluginIntegrationExecProviderSchema = z.strictObject({

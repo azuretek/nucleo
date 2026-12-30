@@ -490,6 +490,7 @@ async function promptExecProvider(
     ...(passEnv.length > 0 ? { passEnv } : {}),
     ...(trustedDirs.length > 0 ? { trustedDirs } : {}),
     ...(base?.env ? { env: base.env } : {}),
+    ...(base?.write ? { write: base.write } : {}),
   };
 }
 

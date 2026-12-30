@@ -184,6 +184,7 @@ its separate, explicit allowance for broker-token hardlinks.
 - [`config validate`](/cli/config#config-validate) checks every manual exec command path without executing providers. Config writes and dry runs check only changed or newly referenced providers, so an unrelated inactive provider does not block repairs. These are path trust checks, not proof that a provider can execute or return a secret.
 - Supports `timeoutMs` (default 5000), `noOutputTimeoutMs` (default equals `timeoutMs`), `maxOutputBytes` (default 1 MiB), `env`/`passEnv` allowlist, and `trustedDirs`.
 - `jsonOnly` defaults to `true`. With `jsonOnly: false` and a single requested id, plain non-JSON stdout is accepted as that id's value.
+- Optional `write` (`command`, `args`, `timeoutMs`, `noOutputTimeoutMs`) declares the command `openclaw secrets put` runs for this provider; see [write values through a provider](#write-values-through-a-provider). Without it the provider is read-only.
 - Windows ACL checks: resolution fails if ACL verification is unavailable for the command path. Use a command path whose ACLs OpenClaw can verify; there is no provider-level bypass.
 - Plugin-managed exec providers can use `pluginIntegration` instead of a copied `command`/`args`. OpenClaw resolves the current command details from the installed plugin manifest during startup/reload; if the plugin is disabled, removed, untrusted, or no longer declares the integration, active SecretRefs on that provider cannot resolve.
 
@@ -238,7 +239,7 @@ What each provider source does with a write:
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `store`                         | Writes a `secret` entry to the shared secret store, the same write as `openclaw secrets store set`. The id must be a store name (`^[A-Z][A-Z0-9_]{0,127}$`). The built-in default store alias works without a `secrets.providers` entry. |
 | `exec` with `pluginIntegration` | Runs the write command the plugin's manifest declares (`secretProviderIntegrations.<id>.write`), with the request on stdin. A plugin integration without one is refused.                                                                 |
-| `exec` with a manual `command`  | Refused: a manual exec provider has a read command only.                                                                                                                                                                                 |
+| `exec` with a manual `command`  | Runs the provider's `write.command`, with the request on stdin. A manual exec provider without a `write` entry is refused.                                                                                                               |
 | `env`                           | Refused: OpenClaw does not write the Gateway's environment. Set the variable where that environment comes from.                                                                                                                          |
 | `file`                          | Refused: OpenClaw does not write the provider's file. Edit it with its own tool.                                                                                                                                                         |
 
@@ -246,7 +247,30 @@ Every refusal exits `2` from the CLI and returns `INVALID_REQUEST` from the Gate
 
 After a successful write through a running Gateway, refs that already read `{ source, provider, id }` are refreshed cold, as `secrets.store set` does, and the response says so with `reloaded: true`. A write made while the Gateway is stopped takes effect at its next start. The method needs `operator.admin`.
 
-Write request payload (stdin of the plugin's write command):
+A manual exec provider declares its write command beside its read command. Both commands read their request from stdin, so one resolver can serve both, told apart by its arguments:
+
+```json5
+{
+  secrets: {
+    providers: {
+      vault: {
+        source: "exec",
+        command: "/opt/vault-resolver/bin/resolve",
+        args: ["--read"],
+        passEnv: ["HOME", "PATH"],
+        trustedDirs: ["/opt/vault-resolver/bin"],
+        write: {
+          command: "/opt/vault-resolver/bin/resolve",
+          args: ["--write"],
+          timeoutMs: 30000,
+        },
+      },
+    },
+  },
+}
+```
+
+Write request payload (stdin of the write command):
 
 ```json
 {
@@ -273,7 +297,7 @@ or, when the backend refused the write:
 }
 ```
 
-A write command runs under the same trust rules as the integration's read command: the materialized Node executable and an in-plugin script, the integration's `env`/`passEnv` allowlist, and its `timeoutMs` and `noOutputTimeoutMs` from the `write` entry (default 30 seconds). Writes are refused while the Gateway runs as an update rehearsal, so a rehearsal never changes serving credentials.
+A write command runs under the same trust rules as the read command beside it. For a plugin integration that is the materialized Node executable and an in-plugin script, with the integration's `env`/`passEnv` allowlist. For a manual exec provider, `write.command` must pass the checks `command` does (an absolute path that is not a symlink, not group- or world-writable, owned by the current user on POSIX, and inside `trustedDirs` when that is set), and it runs with the provider's own `env`/`passEnv` allowlist and `trustedDirs`; `write` has no environment or trust settings of its own. [`config validate`](/cli/config#config-validate) checks `write.command` with the read command. Both kinds take `timeoutMs` and `noOutputTimeoutMs` from the `write` entry (default 30 seconds). Writes are refused while the Gateway runs as an update rehearsal, so a rehearsal never changes serving credentials.
 
 ### Security considerations for writes
 
@@ -281,3 +305,4 @@ A write command runs under the same trust rules as the integration's read comman
 - OpenClaw never shows a write command's stderr or raw stdout, and reports a non-zero exit only by its code, because a backend may echo what it was given. The `error.message` of an `ok: false` response is shown with every occurrence of the value removed and cut to 512 characters; a write command should still keep values out of it.
 - `secrets.put` is an admin-scoped control-plane write, like `secrets.store.set`. It can replace a credential the Gateway uses, so grant `operator.admin` only to clients that should.
 - A write integration can only be declared by a plugin OpenClaw already trusts to resolve secrets (bundled, or installed from a managed root, and active). Disabling the plugin removes both its read and write paths.
+- A manual write command is declared in Gateway config, by whoever can already set the provider's read command, and passes the same path trust checks before it runs. Removing the `write` entry makes the provider read-only again.
