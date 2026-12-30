@@ -14,6 +14,16 @@ import {
 } from "../state/openclaw-state-db.js";
 import { withOpenClawTestState } from "../test-utils/openclaw-test-state.js";
 import { runSecretsConfigureInteractive } from "./configure.js";
+import { SECRETS_PLAN_SHARED_PROTOCOL_VERSION } from "./plan.js";
+
+const prompts = vi.hoisted(() => ({ select: vi.fn(), text: vi.fn(), confirm: vi.fn() }));
+
+// The real `log` stays so the warning keeps its production stderr routing; only
+// the interactive prompts are scripted.
+vi.mock("@clack/prompts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@clack/prompts")>()),
+  ...prompts,
+}));
 
 it.each(["plaintext", "references", "missing"])(
   "keeps configure JSON output parseable without changing shared credentials (%s)",
@@ -46,37 +56,85 @@ it.each(["plaintext", "references", "missing"])(
           closeOpenClawStateDatabaseForTest();
         }
       }
+      vi.stubEnv("OPENAI_API_KEY", "fake-output-env-value"); // pragma: allowlist secret
+      for (const prompt of Object.values(prompts)) {
+        prompt.mockReset();
+      }
+      if (kind === "plaintext") {
+        prompts.select
+          .mockImplementationOnce(({ options }) => {
+            const wanted = options.find(
+              (option: { value: { path?: string } | string }) =>
+                typeof option.value !== "string" &&
+                option.value.path === "profiles.openai:plaintext.key",
+            );
+            if (!wanted) {
+              throw new Error(
+                "expected a shared-store candidate for profiles.openai:plaintext.key",
+              );
+            }
+            return wanted.value;
+          })
+          .mockResolvedValueOnce("env");
+        prompts.text.mockResolvedValueOnce("default").mockResolvedValueOnce("OPENAI_API_KEY");
+        prompts.confirm.mockResolvedValueOnce(false);
+      } else {
+        // Reference-only shared profiles are still offered; the operator cancels.
+        prompts.select.mockResolvedValueOnce(Symbol("cancel"));
+      }
       const configBefore = await fs.readFile(state.configPath, "utf8");
       const ttyMock = createCliTtyMock([process.stdin]);
       using output = vi.spyOn(process.stdout, "write").mockReturnValue(true);
       using errors = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+      const run = () =>
+        runSecretsCommand(
+          true,
+          () => runSecretsConfigureInteractive({ skipProviderSetup: true }),
+          () => expect.fail("JSON failures must not use the human renderer."),
+          1,
+        );
       try {
         ttyMock.set(true);
-        await expect(
-          runSecretsCommand(
-            true,
-            () => runSecretsConfigureInteractive({ skipProviderSetup: true }),
-            () => expect.fail("JSON failures must not use the human renderer."),
-            1,
-          ),
-        ).rejects.toMatchObject({ code: 1 });
+        if (kind === "plaintext") {
+          await run();
+        } else {
+          await expect(run()).rejects.toMatchObject({ code: 1 });
+        }
       } finally {
         ttyMock.restore();
+        vi.unstubAllEnvs();
       }
 
       const stdout = getMockCallOutput(output);
       const stderr = getMockCallOutput(errors);
-      expect(JSON.parse(stdout)).toEqual({
-        ok: false,
-        error: {
-          type: "cli_error",
-          message: "No configurable secret-bearing fields found for this agent scope.",
-        },
-      });
       if (kind === "plaintext") {
+        const parsed = JSON.parse(stdout) as {
+          plan: { protocolVersion: number; targets: Array<Record<string, unknown>> };
+        };
+        // Shared ownership must travel under the revision released readers reject.
+        expect(parsed.plan.protocolVersion).toBe(SECRETS_PLAN_SHARED_PROTOCOL_VERSION);
+        expect(parsed.plan.targets).toEqual([
+          expect.objectContaining({
+            type: "auth-profiles.api_key.key",
+            path: "profiles.openai:plaintext.key",
+            authProfileStore: "shared",
+            ref: keyRef,
+          }),
+        ]);
         expect(stderr).toContain("2 plaintext credential(s)");
-        expect(stderr).toContain("cannot migrate shared credentials");
+        expect(stderr).toContain("explicit shared owner");
+        expect(stdout).not.toContain("plaintext credential(s)");
       } else {
+        expect(JSON.parse(stdout)).toEqual({
+          ok: false,
+          error: {
+            type: "cli_error",
+            message:
+              kind === "missing"
+                ? "No configurable secret-bearing fields found for this agent scope."
+                : "Secrets configure cancelled.",
+          },
+        });
         expect(stderr).not.toContain("Shared auth-profile store");
       }
       expect(readPersistedSharedAuthProfileStoreRaw(state.env)).toEqual(

@@ -6,6 +6,7 @@ import { resolveAgentDir } from "../agents/agent-scope.js";
 import { loadAuthProfileStoreForSecretsRuntime } from "../agents/auth-profiles.js";
 import { AUTH_STORE_VERSION } from "../agents/auth-profiles/constants.js";
 import { resolveSharedAuthStorePath } from "../agents/auth-profiles/path-resolve.js";
+import { resolveNativeSharedAuthStorePath } from "../agents/auth-profiles/path-resolve.native.js";
 import {
   coercePersistedAuthProfileStore,
   mergePersistedAuthProfileState,
@@ -265,7 +266,7 @@ async function projectPlanState(params: {
 
   for (const { target, resolved } of resolvedTargets) {
     if (resolved.entry.configFile === "auth-profile-store") {
-      const { path, store } = resolveAuthStoreForTarget({
+      const { path, store, credentialsRaw } = resolveAuthStoreForTarget({
         target,
         nextConfig,
         stateDir,
@@ -274,7 +275,14 @@ async function projectPlanState(params: {
       });
       const containerChanged = ensureAuthProfileContainer({ target, resolved, store });
       const refChanged = applySecretRefTargetMutation(store, target, resolved, scrubbedValues);
-      if (containerChanged || refChanged) {
+      // The loader drops a plaintext sibling field whenever its ref exists, so a raw row
+      // can still hold plaintext that `deletePathStrict` cannot see. Persisted residue
+      // counts as a pending change: saving the normalized store is what removes it, and
+      // reporting "no change" here is what left the raw plaintext behind.
+      const persistedResidue =
+        resolved.entry.secretShape === "sibling_ref" &&
+        getPath(credentialsRaw, resolved.pathSegments) != null;
+      if (containerChanged || refChanged || persistedResidue) {
         changedFiles.add(path);
       }
       continue;
@@ -515,26 +523,50 @@ function resolveAuthStoreForTarget(params: {
   stateDir: string;
   env: NodeJS.ProcessEnv;
   authStores: Map<string, ProjectedAuthStore>;
-}): { path: string; store: MutableAuthProfileStore } {
+}): { path: string; store: MutableAuthProfileStore; credentialsRaw: unknown } {
   const agentId = (params.target.agentId ?? "").trim();
   if (!agentId) {
     throw new Error(`Missing required agentId for auth-profiles target ${params.target.path}.`);
   }
+  const authStoreTarget = resolveAuthStoreTarget({
+    nextConfig: params.nextConfig,
+    stateDir: params.stateDir,
+    env: params.env,
+    agentId,
+    authProfileStore: params.target.authProfileStore,
+  });
+  const authStorePath = authStoreTarget.path;
+  const projected = params.authStores.get(authStorePath) ?? loadProjectedAuthStore(authStoreTarget);
+  params.authStores.set(authStorePath, projected);
+  return { path: authStorePath, store: projected.store, credentialsRaw: projected.credentialsRaw };
+}
+
+function resolveAuthStoreTarget(params: {
+  nextConfig: OpenClawConfig;
+  stateDir: string;
+  env: NodeJS.ProcessEnv;
+  agentId: string;
+  authProfileStore?: string;
+}): AuthProfileStoreTarget {
   const scopedEnv = {
     ...params.env,
     OPENCLAW_STATE_DIR: params.stateDir,
     OPENCLAW_AGENT_DIR: undefined,
   };
-  const agentDir = resolveAgentDir(params.nextConfig, agentId, scopedEnv);
-  const authStoreTarget: Extract<AuthProfileStoreTarget, { kind: "agent" }> = {
-    kind: "agent",
-    agentDir,
-    path: resolveAuthProfileDatabasePath(agentDir),
-  };
-  const authStorePath = authStoreTarget.path;
-  const projected = params.authStores.get(authStorePath) ?? loadProjectedAuthStore(authStoreTarget);
-  params.authStores.set(authStorePath, projected);
-  return { path: authStorePath, store: projected.store };
+  // Explicit shared ownership routes to the canonical shared state database so
+  // apply and audit agree on which store owns the profile: both resolve it with
+  // the native resolver, which prepares the ownership fact a cold CLI lacks. Omitted (and "agent")
+  // preserve legacy agent-database behavior, including v1 local profile creation.
+  if (params.authProfileStore === "shared") {
+    return {
+      kind: "shared",
+      path: resolveNativeSharedAuthStorePath(scopedEnv),
+      env: scopedEnv,
+      stateDir: params.stateDir,
+    };
+  }
+  const agentDir = resolveAgentDir(params.nextConfig, params.agentId, scopedEnv);
+  return { kind: "agent", agentDir, path: resolveAuthProfileDatabasePath(agentDir) };
 }
 
 function ensureAuthProfileContainer(params: {
