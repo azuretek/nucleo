@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 // Validates the manifest. The manifest is the single owner of every shared value, so a
 // malformed one has to fail here rather than at build time on a host.
 //
@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkParts } from "./gate-parts.mjs";
+import { checkPlan } from "./image-extensions.mjs";
 import { PATCH_DIR, patchFileName, readPatchFiles } from "./manifest.mjs";
 import { checkPatchesDoc } from "./patches-doc.mjs";
 
@@ -211,6 +212,22 @@ if (!problems.length) {
 // The CI lint and tests jobs are built from these lists, so one that drops or repeats work fails here.
 for (const p of checkParts("lint", m.lintParts)) problems.push(`lintParts: ${p}`);
 for (const p of checkParts("tests", m.testParts)) problems.push(`testParts: ${p}`);
+
+// Every plugin a carried patch changes ships in the image, or this manifest says why it does not. A patch
+// to a plugin upstream leaves out of its image otherwise ships nowhere, which is how every iMessage patch
+// went unshipped through 0.0.1-dev.193 (azuretek/nucleo#394).
+// It reads the source tree around this manifest, so a copy of distro/ on its own, which the manifest
+// tests validate, says it was not checked; in the tree a failure to read the diff is a failure.
+const sourceRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+if (existsSync(join(sourceRoot, "extensions")) && existsSync(join(sourceRoot, "package.json"))) {
+  try {
+    for (const p of await checkPlan({ root: sourceRoot, manifest: m })) problems.push(p);
+  } catch (error) {
+    problems.push(error instanceof Error ? error.message : String(error));
+  }
+} else {
+  console.log("image plan not checked: no source tree around this manifest");
+}
 
 if (problems.length) {
   for (const p of problems) console.log(`FAIL ${p}`);
