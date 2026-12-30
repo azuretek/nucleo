@@ -1,7 +1,8 @@
 {
   "branch": "feat/sidebar-disclosure-prefs",
   "carriedSince": "2026-12-29",
-  "pr": null,
+  "pr": 381,
+  "prRepo": "fork",
   "issue": 379,
   "runner": "repo",
   "subject": "keep the sidebar's open and closed lists in the person's profile so they follow them to every device",
