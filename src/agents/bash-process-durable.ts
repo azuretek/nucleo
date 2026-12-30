@@ -59,6 +59,7 @@ import { createStreamingBinaryOutputSanitizer } from "./shell-utils.js";
 
 type DurableProcessStore = ReturnType<typeof createDurableProcessStore> & {
   observationSignal?: AbortSignal;
+  shutdownStarted?: boolean;
 };
 let store: DurableProcessStore | undefined;
 // Linux user services and macOS launchd jobs supervise behind the same operations.
@@ -199,7 +200,15 @@ const ordinaryExitWakeRecorder = {
       return;
     }
     ordinaryRecords.delete(session);
+    if (persistence.shutdownStarted && session.requestCancelled) {
+      return;
+    }
     writeOrdinary(session.id, () => persistence.remove(record.id));
+  },
+  shutdownStarted() {
+    if (store) {
+      store.shutdownStarted = true;
+    }
   },
   hasPendingWake(chat: { agentId: string; sessionKey: string }) {
     if (!store || !isExecNotifyOnExitEnabled(chat.agentId)) {

@@ -1,4 +1,5 @@
 import { raceWithTimeout } from "../../packages/retry/src/index.js";
+import { retainExitWakesThroughShutdown } from "../agents/bash-process-registry.js";
 import { createAgentRunRestartAbortError } from "../agents/run-termination.js";
 import { isAgentEventLifecycleGenerationCurrent } from "../infra/agent-events.js";
 import type { RestartResumeNotice } from "../infra/agent-run-registry.types.js";
@@ -98,6 +99,7 @@ export async function prepareGatewayRunShutdown(
       controller.abort();
     }
   }
+  retainExitWakesThroughShutdown();
   // Start child retirement, then signal every captured owner before joining any of them.
   const subagents = measureGatewayCloseStep("restart.close.subagent-settlement", async () =>
     params.terminateRunningSubagentsForShutdown?.(),

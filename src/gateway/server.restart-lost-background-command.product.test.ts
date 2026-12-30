@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, expect, it } from "vitest";
@@ -89,11 +90,12 @@ function execSessionId(output: string | undefined): string | undefined {
   return /Command still running \(session ([^,\s)]+)/.exec(output ?? "")?.[1];
 }
 
-async function startModelServer() {
+async function startModelServer(options: { holdChildYield?: boolean } = {}) {
   const spawned = createDeferred<SpawnReceipt>();
   const childExecId = createDeferred<string>();
   const rootExecId = createDeferred<string>();
   const rootDone = createDeferred<string>();
+  const childYieldHeld = createDeferred();
   const childResumes: string[] = [];
   const rootSettlements: string[] = [];
   const rootLostNotices: string[] = [];
@@ -169,14 +171,20 @@ async function startModelServer() {
       if (id) {
         childExecId.resolve(id);
       }
-      if (!calls.includes("sessions_yield")) {
-        writeToolCall(response, "sessions_yield", {});
+      const afterExec = textAfterToolOutput(body, "exec");
+      if (afterExec.includes(RESTART_NOTICE)) {
+        childResumes.push(afterExec);
+        reply(CHILD_DONE, "child_reported_lost");
         return;
       }
-      const afterYield = textAfterToolOutput(body, "sessions_yield");
-      if (afterYield.includes(RESTART_NOTICE)) {
-        childResumes.push(afterYield);
-        reply(CHILD_DONE, "child_reported_lost");
+      if (!calls.includes("sessions_yield")) {
+        if (options.holdChildYield) {
+          const aborted = once(response, "close");
+          childYieldHeld.resolve();
+          await aborted;
+          return;
+        }
+        writeToolCall(response, "sessions_yield", {});
         return;
       }
       reply("NO_REPLY", "child_waiting");
@@ -201,6 +209,7 @@ async function startModelServer() {
     childExecId: childExecId.promise,
     rootExecId: rootExecId.promise,
     rootDone: rootDone.promise,
+    childYieldHeld: childYieldHeld.promise,
     childResumes,
     rootSettlements,
     rootLostNotices,
@@ -340,6 +349,50 @@ it(
       // Never resumed twice for the same wait.
       await delay(2_000);
       expect(model.childResumes).toHaveLength(1);
+      expect(model.rootSettlements.filter((text) => text.includes(CHILD_DONE))).toHaveLength(1);
+    });
+  },
+);
+
+it(
+  "names the lost command to a subagent whose turn the restart interrupted, once",
+  { timeout: 150_000 },
+  async () => {
+    const model = await startModelServer({ holdChildYield: true });
+    await withRestartableGateway(model, async (gateway) => {
+      const accepted = await gateway.client().request<{ runId: string }>("chat.send", {
+        sessionKey: "main",
+        message: rootPrompt,
+        idempotencyKey: "restart-interrupted-child-" + randomUUID(),
+        deliver: false,
+      });
+      expect(await waitForRun(gateway.client(), accepted.runId)).toMatchObject({ status: "ok" });
+      const execId = await within(
+        model.childExecId,
+        30_000,
+        () => "child never started its watcher: " + JSON.stringify(model.trace),
+      );
+      await within(
+        model.childYieldHeld,
+        30_000,
+        () => "child never returned to the model with its watcher: " + JSON.stringify(model.trace),
+      );
+
+      await gateway.restart();
+
+      const settlement = await within(
+        model.rootDone,
+        60_000,
+        () =>
+          "parent never heard from the child after the restart: " +
+          JSON.stringify({ trace: model.trace, childResumes: model.childResumes }),
+      );
+      expect(settlement).toContain(CHILD_DONE);
+      expect(model.childResumes).toHaveLength(1);
+      const resume = model.childResumes[0]!;
+      expect(resume).toContain(LOST_NOTE);
+      expect(resume).toContain("output is unavailable");
+      expectFramedLostCommand(resume, execId, CHILD_TITLE);
       expect(model.rootSettlements.filter((text) => text.includes(CHILD_DONE))).toHaveLength(1);
     });
   },

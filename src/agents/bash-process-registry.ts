@@ -212,6 +212,7 @@ export function setDurableProcessObserver(observer: (() => Promise<void>) | unde
 type ExitWakeRecorder = {
   backgrounded: (session: ProcessSession) => void;
   exited: (session: ProcessSession) => void;
+  shutdownStarted?: () => void;
   hasPendingWake?: (chat: { agentId: string; sessionKey: string }) => boolean;
 };
 let exitWakeRecorder: ExitWakeRecorder | undefined;
@@ -219,6 +220,10 @@ let exitWakeRecorder: ExitWakeRecorder | undefined;
 /** The Gateway's durable store records wake-armed ordinary processes so a restart can report them. */
 export function setExitWakeRecorder(recorder: ExitWakeRecorder | undefined) {
   exitWakeRecorder = recorder;
+}
+
+export function retainExitWakesThroughShutdown(): void {
+  exitWakeRecorder?.shutdownStarted?.();
 }
 
 /** True while a restored durable or lost ordinary background exec still owes this chat a wake. */
