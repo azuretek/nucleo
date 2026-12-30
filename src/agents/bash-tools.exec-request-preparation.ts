@@ -14,7 +14,11 @@ import {
   installationTargetEnv,
   LOCAL_INSTALLATION_TARGET_UNSUPPORTED,
 } from "../infra/installation-target-context.js";
-import { omitGatewayAgentCliPath, omitGatewayIdentityEnv } from "../infra/openclaw-cli-shim.js";
+import {
+  omitGatewayAgentCliPath,
+  omitGatewayIdentityEnv,
+  resolveGatewayAgentCliSecretEnv,
+} from "../infra/openclaw-cli-shim.js";
 import { OPENCLAW_CLI_ENV_VAR, buildExecRoutingEnv } from "../infra/openclaw-exec-env.js";
 import { mergeProcessEnv, resolveEnvironmentValue } from "../infra/process-env.js";
 import {
@@ -554,6 +558,9 @@ export function resolvePreparedExecEnvironment(params: {
         env[name] = value;
       }
     }
+  }
+  if (params.host === "gateway") {
+    Object.assign(env, resolveGatewayAgentCliSecretEnv());
   }
   if (params.storeSecretEnv) {
     // Secret-kind entries are authenticated ciphertext, not active credentials.
