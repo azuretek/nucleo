@@ -125,6 +125,8 @@ export {
   SecretsStoreSetParamsSchema,
   SecretsStoreDeleteParamsSchema,
   SecretsStoreMutationResultSchema,
+  SecretsPutParamsSchema,
+  SecretsPutResultSchema,
   NodePairListParamsSchema,
   NodePairApproveParamsSchema,
   NodePairRejectParamsSchema,

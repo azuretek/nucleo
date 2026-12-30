@@ -157,6 +157,12 @@ export type PluginManifestProviderRequest = {
   providers?: Record<string, PluginManifestProviderRequestProvider>;
 };
 
+export type PluginManifestSecretProviderWriteIntegration = {
+  args: string[];
+  timeoutMs?: number;
+  noOutputTimeoutMs?: number;
+};
+
 export type PluginManifestSecretProviderIntegration = {
   providerAlias?: string;
   displayName?: string;
@@ -170,6 +176,7 @@ export type PluginManifestSecretProviderIntegration = {
   jsonOnly?: boolean;
   env?: Record<string, string>;
   passEnv?: string[];
+  write?: PluginManifestSecretProviderWriteIntegration;
 };
 
 export type PluginManifestActivationCapability = "provider" | "channel" | "tool" | "hook";

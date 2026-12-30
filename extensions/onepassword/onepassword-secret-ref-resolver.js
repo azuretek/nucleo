@@ -235,8 +235,176 @@ async function resolveFromOnePassword(ids) {
   return response;
 }
 
+const OP_WRITE_TIMEOUT_MS = 20_000;
+const MAX_ITEM_JSON_BYTES = 1024 * 1024;
+
+function parseWriteRequest(input) {
+  const parsed = JSON.parse(input);
+  if (
+    !parsed ||
+    typeof parsed !== "object" ||
+    typeof parsed.id !== "string" ||
+    typeof parsed.value !== "string" ||
+    parsed.value.length === 0
+  ) {
+    throw new Error("invalid exec SecretRef write request");
+  }
+  return { id: parsed.id, value: parsed.value };
+}
+
+function parseWriteTarget(id) {
+  const native = resolveOnePasswordSecretReference(id).slice("op://".length);
+  if (native.includes("?")) {
+    throw new Error("A 1Password write reference cannot carry query attributes.");
+  }
+  const parts = native.split("/");
+  return {
+    vault: parts[0],
+    item: parts[1],
+    section: parts.length === 4 ? parts[2] : undefined,
+    field: parts[parts.length - 1],
+  };
+}
+
+function parseOpJson(text, label) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    // A parser message quotes its input, and item JSON holds the item's other secrets.
+    throw new Error(`${label} returned invalid JSON.`);
+  }
+}
+
+async function runOpWrite(opCommand, token, args, secrets, input) {
+  const label = `op ${args[0]} ${args[1]}`;
+  const result = await runCommandBuffered([opCommand, ...args], {
+    baseEnv: {},
+    env: opEnvironment(token),
+    maxOutputBytes: MAX_ITEM_JSON_BYTES,
+    timeoutMs: OP_WRITE_TIMEOUT_MS,
+    ...(input !== undefined ? { input } : {}),
+  });
+  if (result.termination === "error" && result.error?.code === "ENOENT") {
+    throw new Error(opMissingMessage(opCommand));
+  }
+  if (result.termination === "timeout") {
+    throw new Error(`${label} timed out after ${OP_WRITE_TIMEOUT_MS}ms.`);
+  }
+  if (result.termination === "output-limit") {
+    throw new Error(`${label} output exceeded the limit.`);
+  }
+  if (result.termination === "error") {
+    throw new Error(`${label} could not be started.`);
+  }
+  if (result.code !== 0) {
+    const { redactSensitiveText } = await import("openclaw/plugin-sdk/security-runtime");
+    let detail = result.stderr.toString("utf8");
+    for (const secret of [token, ...secrets]) {
+      if (secret) {
+        detail = detail.replaceAll(secret, "(removed)");
+      }
+    }
+    detail = redactSensitiveText(detail, { mode: "tools" }).trim().slice(-MAX_ERROR_DETAIL_CHARS);
+    throw new Error(
+      `${label} failed with exit code ${String(result.code)}.${detail ? ` ${detail}` : ""}`,
+    );
+  }
+  return result.stdout.toString("utf8");
+}
+
+function concealedField(field, section, value) {
+  return {
+    id: field,
+    label: field,
+    type: "CONCEALED",
+    value,
+    ...(section ? { section: { id: section, label: section } } : {}),
+  };
+}
+
+function namesSection(candidate, section) {
+  return candidate?.id === section || candidate?.label === section;
+}
+
+async function writeToOnePassword(request) {
+  const { vault, item, section, field } = parseWriteTarget(request.id);
+  const opCommand = await resolveOpCommand();
+  const token = readServiceAccountToken();
+  // The value is only ever op's standard input; the escaped form covers op echoing that JSON.
+  const secrets = [request.value, JSON.stringify(request.value).slice(1, -1)];
+  const run = (args, input) => runOpWrite(opCommand, token, args, secrets, input);
+  const listed = parseOpJson(
+    await run(["item", "list", "--vault", vault, "--format", "json"]),
+    "op item list",
+  );
+  const matches = Array.isArray(listed)
+    ? listed.filter((entry) => entry && (entry.id === item || entry.title === item))
+    : [];
+  if (matches.length > 1) {
+    throw new Error(
+      `1Password vault "${vault}" has more than one item named "${item}"; use the item's ID in the reference.`,
+    );
+  }
+  if (matches.length === 0) {
+    const template = {
+      title: item,
+      category: "API_CREDENTIAL",
+      ...(section ? { sections: [{ id: section, label: section }] } : {}),
+      fields: [concealedField(field, section, request.value)],
+    };
+    await run(
+      ["item", "create", "-", "--vault", vault, "--format", "json"],
+      JSON.stringify(template),
+    );
+    return;
+  }
+  const itemId = matches[0].id;
+  const current = parseOpJson(
+    await run(["item", "get", itemId, "--vault", vault, "--format", "json"]),
+    "op item get",
+  );
+  const fields = Array.isArray(current?.fields) ? current.fields : [];
+  const existing = fields.filter(
+    (candidate) =>
+      (candidate?.label === field || candidate?.id === field) &&
+      (!section || namesSection(candidate.section, section)),
+  );
+  if (existing.length > 1) {
+    throw new Error(
+      `1Password item "${item}" has more than one field named "${field}"; name its section in the reference.`,
+    );
+  }
+  if (existing.length === 1) {
+    existing[0].value = request.value;
+  } else {
+    fields.push(concealedField(field, section, request.value));
+    const sections = Array.isArray(current.sections) ? current.sections : [];
+    if (section && !sections.some((candidate) => namesSection(candidate, section))) {
+      current.sections = [...sections, { id: section, label: section }];
+    }
+  }
+  current.fields = fields;
+  await run(
+    ["item", "edit", itemId, "--vault", vault, "--format", "json"],
+    JSON.stringify(current),
+  );
+}
+
+async function writeResponseFor(request) {
+  try {
+    await writeToOnePassword(request);
+    return { protocolVersion: 1, ok: true };
+  } catch (error) {
+    return { protocolVersion: 1, ok: false, error: { message: errorMessage(error) } };
+  }
+}
+
 async function main() {
   const input = await consumeText(process.stdin.setEncoding("utf8"));
+  if (process.argv.includes("--write")) {
+    writeResponse(await writeResponseFor(parseWriteRequest(input)));
+    return;
+  }
   writeResponse(await resolveFromOnePassword(parseRequestIds(input)));
 }
 

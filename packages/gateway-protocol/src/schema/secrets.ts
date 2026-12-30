@@ -113,7 +113,27 @@ export const SecretsStoreMutationResultSchema = closedObject({
   warningCount: Type.Optional(Type.Integer({ minimum: 0 })),
 });
 
+/** Write one secret value through a configured provider; the value is never returned. */
+export const SecretsPutParamsSchema = closedObject({
+  expectedOwnerId: Type.Optional(Type.String({ minLength: 1 })),
+  provider: Type.String({ minLength: 1, maxLength: 64, pattern: "^[a-z][a-z0-9_-]{0,63}$" }),
+  id: Type.String({ minLength: 1, maxLength: 2048 }),
+  value: Type.String({ minLength: 1, maxLength: 64 * 1024 }),
+});
+
+/** The SecretRef that now reads the written value, and whether the runtime refreshed. */
+export const SecretsPutResultSchema = closedObject({
+  ok: Type.Literal(true),
+  source: Type.Union([Type.Literal("store"), Type.Literal("exec")]),
+  provider: NonEmptyString,
+  id: NonEmptyString,
+  reloaded: Type.Boolean(),
+  warningCount: Type.Optional(Type.Integer({ minimum: 0 })),
+});
+
 export type SecretStoreEntry = Static<typeof SecretStoreEntrySchema>;
+export type SecretsPutParams = Static<typeof SecretsPutParamsSchema>;
+export type SecretsPutResult = Static<typeof SecretsPutResultSchema>;
 export type SecretsStoreListResult = Static<typeof SecretsStoreListResultSchema>;
 export type SecretsStoreSetParams = Static<typeof SecretsStoreSetParamsSchema>;
 export type SecretsStoreDeleteParams = Static<typeof SecretsStoreDeleteParamsSchema>;
