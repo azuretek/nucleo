@@ -282,7 +282,8 @@ export function resolveEventNotificationIntent(
     // Only a registered agent run finishes; an injected message carries no run facts.
     const run = opts?.notificationRun;
     // Automation runs report through their own result and scheduled-task-failed alerts.
-    if (!run || run.automation) {
+    // A hidden helper's answer goes to the agent that started it, not to a person.
+    if (!run || run.automation || run.hiddenHelper) {
       return null;
     }
     const runId = normalizeWebPushDisplayLabel(value.runId) ?? "finished";

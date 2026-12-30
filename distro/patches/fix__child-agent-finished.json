@@ -1,0 +1,12 @@
+{
+  "branch": "fix/child-agent-finished",
+  "carriedSince": "2026-12-30",
+  "pr": 233220,
+  "prRepo": "upstream",
+  "subject": "stop hidden helpers from sending their own Agent finished alerts",
+  "featureOrFix": "a helper an agent starts with sessions_spawn (native sub-agent tracking, no direct delivery, not a visible chat) sends no Agent finished to browsers, phones, desktop apps or chat apps; its parent's reply still does, and a helper notifies once a person writes to it. Backport of upstream's merged fix, carried until a pin includes it",
+  "tests": [
+    "src/gateway/notification-delivery.test.ts",
+    "src/gateway/server.agent.gateway-server-agent-a.test.ts"
+  ]
+}

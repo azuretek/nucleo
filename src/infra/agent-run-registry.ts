@@ -161,6 +161,7 @@ export function registerAgentRunContext(
     "projectSessionActive",
     "projectSessionLifecycle",
     "projectSessionMessages",
+    "hiddenHelper",
   ] as const) {
     if (context[key] !== undefined) {
       existing[key] = context[key];

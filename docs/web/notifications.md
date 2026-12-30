@@ -61,6 +61,8 @@ Selecting an attention notification opens its question, conversation, or automat
 
 **Agent finished** is sent only when an agent actually replied. A message addressed only to people doesn't start the agent, so it sends a mention but no **Agent finished**. An injected message doesn't send it either.
 
+A helper that an agent starts for part of a task (a [sub-agent](/tools/subagents)) doesn't send **Agent finished** either. Its answer goes back to the agent that started it, and you are notified when that agent replies to you. This holds for browsers, phone apps, desktop apps and chat apps alike. A helper still notifies you when it was started as its own chat, when it answers you directly in its own thread, or when you write to it yourself. A question or an approval request a helper raises still reaches you, because it asks you personally.
+
 **Sessions** chooses which sessions' **Agent finished** and agent question notifications reach you:
 
 - **Sessions involving me** (default): sessions you own, have prompted, or were mentioned in. This is the sidebar's [Involving me](/concepts/multi-user) filter for your signed-in profile, including **Hide from Involving me** and **Show in Involving me**.
@@ -332,6 +334,8 @@ means removal failed, so the stale subscription may be attempted on the next
 event. Correct the reported storage problem before testing again.
 
 ### A phone app gets no alert while it is in the background
+
+A helper an agent started sends no **Agent finished** at all (see [Choose what reaches each device](#choose-what-reaches-each-device)), so its finish logs no `native push decision` line; the alert comes when the agent that started it replies.
 
 A phone app such as an iPhone shell gets an alert through native push unless
 someone is looking at it. The app's page reports on its connection whether it is
