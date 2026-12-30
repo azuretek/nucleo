@@ -702,6 +702,8 @@ export type NotificationRunFacts = Readonly<{
   automation: boolean;
   /** The run replied even though its final carries no message, as transcript-owned text. */
   replied?: true;
+  /** A helper an agent started, and no person's message has taken it over. */
+  hiddenHelper?: boolean;
   /** The chat conversation the run's reply is delivered to, when it came from a chat app. */
   replyOrigin?: Readonly<{ channel: string; accountId?: string; to?: string }>;
 }>;

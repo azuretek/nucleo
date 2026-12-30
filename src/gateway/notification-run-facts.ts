@@ -14,13 +14,17 @@ export function captureNotificationRunFacts(runId: string): NotificationRunFacts
   if (!run) {
     return undefined;
   }
+  const userAwaitsReply = Boolean(
+    readReplyOperationAcceptedUserReply(findSessionControllerOperationByRunId(runId)),
+  );
   return {
     // An automation's own session counts even after its run released the automation record; a
     // person's message taking the run over makes its reply an ordinary one.
     automation:
-      !readReplyOperationAcceptedUserReply(findSessionControllerOperationByRunId(runId)) &&
-      (Boolean(run.cronRunsByJobId?.size) || isCronSessionKey(run.sessionKey)),
+      !userAwaitsReply && (Boolean(run.cronRunsByJobId?.size) || isCronSessionKey(run.sessionKey)),
     ...(run.replyOrigin ? { replyOrigin: run.replyOrigin } : {}),
+    // A helper's answer goes to the agent that started it, which notifies when it replies.
+    ...(run.hiddenHelper && !userAwaitsReply ? { hiddenHelper: true } : {}),
   };
 }
 

@@ -709,6 +709,11 @@ reviewer-safe prompt through the existing iPhone relay and offers the compact
 allow-once/deny decision subset. Direct Watch Gateway mode does not carry
 approval prompts.
 
+Reply alerts on iPhone follow the same rules as the browser's **Agent finished**
+([Notifications](/web/notifications)): a helper an agent started sends none, and the
+agent that started it notifies you when it replies. Questions and approvals from a
+helper still alert you.
+
 Approval push alerts require current `operator.approvals` and `operator.read`
 access, plus visibility of the request. Devices paired through OpenClaw ID use
 current ID membership and role permissions, even when their linked local profile

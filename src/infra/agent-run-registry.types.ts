@@ -62,6 +62,8 @@ export type AgentRunContext = {
   /** Whether hidden events may reach exact sessions.messages subscribers.
    * Internal maintenance sharing a foreground key disables this to prevent selected-chat leaks. */
   projectSessionMessages?: boolean;
+  /** A helper an agent started, whose answer goes back to that agent rather than to a person. */
+  hiddenHelper?: boolean;
   /** Whether lifecycle events may update the shared session row. */
   projectSessionLifecycle?: boolean;
   /** Publish the run lifecycle without counting it as new conversation activity. */
