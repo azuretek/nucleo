@@ -329,7 +329,11 @@ export async function resolveIMessageInboundDecision(params: {
   selfChatCache?: SelfChatCache;
   reactionNotifications?: IMessageReactionNotificationMode;
   inboundServices?: readonly string[];
-  selfChat?: { agentId: string; inboundServices?: readonly string[] };
+  selfChat?: {
+    agentId: string;
+    inboundServices?: readonly string[];
+    addressing?: ReturnType<typeof resolveAgentRoute>["addressing"];
+  };
   requireBinding?: boolean;
 }): Promise<IMessageInboundDecision> {
   const senderRaw = params.message.sender ?? "";
@@ -462,13 +466,17 @@ export async function resolveIMessageInboundDecision(params: {
   const resolveConversationRoute = async () =>
     ownerSelfChat
       ? {
-          route: resolveAgentRoute({
-            cfg: { session: params.cfg.session },
-            channel: "imessage",
-            accountId: params.accountId,
-            peer: { kind: "direct" as const, id: senderNormalized },
-            defaultAgentId: ownerSelfChat.agentId,
-          }),
+          route: {
+            ...resolveAgentRoute({
+              cfg: { session: params.cfg.session },
+              channel: "imessage",
+              accountId: params.accountId,
+              peer: { kind: "direct" as const, id: senderNormalized },
+              defaultAgentId: ownerSelfChat.agentId,
+            }),
+            // The self-chat route has no binding, so its addressing comes from selfChat.
+            ...(ownerSelfChat.addressing ? { addressing: ownerSelfChat.addressing } : {}),
+          },
           bindingResolution: null,
         }
       : await resolveIMessageConversationRoute({

@@ -2,6 +2,7 @@
  * iMessage channel config types shared by core schema, bundled plugin runtime, and plugin SDK exports.
  * Root fields apply to the default account; `accounts` entries override them per account.
  */
+import type { AgentRouteBindingAddressing } from "./types.agents.js";
 import type {
   ChannelReactionConfig,
   ChannelReadReceiptConfig,
@@ -66,6 +67,8 @@ export type IMessageAccountConfig = Omit<
     selfChat?: {
       agentId: string;
       inboundServices?: IMessageInboundService[];
+      /** Which self-chat notes reach the agent; the same policy a route binding's addressing takes. Default: always. */
+      addressing?: AgentRouteBindingAddressing;
     };
     /** Preferred imsg RPC send transport. Default: auto. */
     sendTransport?: IMessageSendTransport;
