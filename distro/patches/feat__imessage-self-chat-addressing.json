@@ -1,0 +1,12 @@
+{
+  "branch": "feat/imessage-self-chat-addressing",
+  "carriedSince": "2026-12-30",
+  "pr": null,
+  "issue": 396,
+  "runner": "repo",
+  "subject": "let the owner's iMessage self-chat take the same addressing policy a binding takes",
+  "featureOrFix": "with channels.imessage.selfChat.addressing set, the owner self-chat route decides each note with the shared addressing resolver (always, triggers with the leading trigger stripped, or mention): an unaddressed note is dropped as not addressed and the agent gets the text after the trigger; unset or mode always answers every note as before",
+  "tests": [
+    "extensions/imessage/src/monitor/self-chat-owner-route.test.ts"
+  ]
+}

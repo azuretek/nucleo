@@ -200,11 +200,12 @@ Messages you send to yourself (a note-to-self thread on your own phone number or
 - Your own handles must still pass `dmPolicy` and `allowFrom`.
 - Messages you send in other people's chats are still dropped as `from me`; the owner route answers only in your self-chat.
 - Tapback and poll approvals follow `inboundServices` when it is set and otherwise `selfChat.inboundServices` (default `["iMessage"]`), so a spoofed SMS from your number cannot resolve an approval.
+- `selfChat.addressing` decides which notes reach the agent, with the same policy a binding's `addressing` takes (see [Addressing per person](#addressing-per-person)). Unset, or `mode: "always"`, answers every note, as before. With `mode: "triggers"` only a note matching a trigger reaches the agent, and the leading trigger is stripped from the text it gets unless `stripTrigger` is `false`; any other note is dropped as `not addressed`, so the self-chat stays usable for notes to yourself. `mode: "mention"` uses the agent's mention patterns. For example `selfChat: { agentId: "main", addressing: { mode: "triggers", triggers: ["^\\s*robo\\b[\\s,:.-]*"], stripTrigger: true } }`.
 - Under `session.dmScope: "per-channel-peer"` the self-chat session is `agent:<agentId>:imessage:direct:<your handle>`, separate from the Control UI's main session.
 
 ## Addressing per person
 
-Guests usually text your own Apple ID, so the agent's account also carries your personal conversations with them. Give each guest binding an `addressing` policy so only messages meant for the agent reach it, for example `addressing: { mode: "triggers", triggers: ["^\\\\s*robo\\\\b"] }`. Unaddressed texts are dropped as `not addressed` before a typing indicator or read receipt. The owner self-chat route has no binding and answers every note. See [Agent bindings](/concepts/agent-bindings#decide-which-messages-reach-the-agent).
+Guests usually text your own Apple ID, so the agent's account also carries your personal conversations with them. Give each guest binding an `addressing` policy so only messages meant for the agent reach it, for example `addressing: { mode: "triggers", triggers: ["^\\\\s*robo\\\\b"] }`. Unaddressed texts are dropped as `not addressed` before a typing indicator or read receipt. The owner self-chat route has no binding; `selfChat.addressing` gives it the same policy (see [Owner self-chat](#owner-self-chat)). See [Agent bindings](/concepts/agent-bindings#decide-which-messages-reach-the-agent).
 
 ## Unbound senders
 

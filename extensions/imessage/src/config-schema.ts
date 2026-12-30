@@ -19,6 +19,15 @@ import {
 import { z } from "zod";
 import { IMESSAGE_INBOUND_SERVICES } from "./monitor/message-service.js";
 
+// Same shape as a route binding's addressing, so the owner's self-chat follows the same rule.
+const IMessageSelfChatAddressingSchema = z
+  .object({
+    mode: z.enum(["always", "triggers", "mention"]),
+    triggers: z.array(z.string().min(1)).min(1).optional(),
+    stripTrigger: z.boolean().optional(),
+  })
+  .strict();
+
 const iMessageChannelConfigUiHints = {
   "": {
     label: "iMessage",
@@ -74,6 +83,10 @@ const iMessageChannelConfigUiHints = {
   "selfChat.inboundServices": {
     label: "iMessage Owner Self-Chat Services",
     help: 'Services a self-chat row must use to reach the owner agent. Default: ["iMessage"].',
+  },
+  "selfChat.addressing": {
+    label: "iMessage Owner Self-Chat Addressing",
+    help: 'Which self-chat notes reach the owner agent, with the same policy a binding\'s addressing takes: "always" (the default), "triggers" (only notes matching a trigger, with the leading trigger stripped unless stripTrigger is false) or "mention". Unaddressed notes are dropped as not addressed.',
   },
   transport: {
     label: "iMessage Transport",
@@ -185,6 +198,7 @@ const IMessageAccountSchemaBase = z
       .object({
         agentId: z.string().trim().min(1),
         inboundServices: z.array(z.enum(IMESSAGE_INBOUND_SERVICES)).min(1).optional(),
+        addressing: IMessageSelfChatAddressingSchema.optional(),
       })
       .strict()
       .optional(),

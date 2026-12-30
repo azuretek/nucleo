@@ -1,6 +1,7 @@
 import type { OpenClawConfig } from "openclaw/plugin-sdk/config-contracts";
 import { beforeEach, describe, expect, it } from "vitest";
 import { isIMessageApprovalServiceAllowed } from "../approval-auth.js";
+import { IMessageConfigSchema } from "../config-schema.js";
 import { installIMessageStateRuntimeForTest } from "../test-support/runtime.js";
 import { createInboundDecisionParams } from "./inbound-decision.test-support.js";
 import { resolveIMessageInboundDecision } from "./inbound-processing.js";
@@ -148,6 +149,68 @@ describe("owner self-chat route", () => {
       text: "zilla are you there",
     });
     expect(decision).toEqual({ kind: "drop", reason: "from me" });
+  });
+});
+
+describe("owner self-chat addressing", () => {
+  const robo = {
+    mode: "triggers" as const,
+    triggers: ["^\\s*robo\\b[\\s,:.-]*"],
+    stripTrigger: true,
+  };
+
+  it("answers every note when selfChat has no addressing, as before", async () => {
+    const decision = await decide(ownerRow({ text: "buy milk on the way home" }));
+    expect(decision).toMatchObject({ kind: "dispatch", route: { agentId: "main" } });
+    expect(decision).not.toHaveProperty("agentBodyText");
+  });
+
+  it("leaves a note to self without the trigger alone", async () => {
+    const decision = await decide(ownerRow({ text: "buy milk on the way home" }), {
+      selfChat: { agentId: "main", addressing: robo },
+    });
+    expect(decision).toEqual({ kind: "drop", reason: "not addressed" });
+  });
+
+  it("answers a note that starts with the trigger and hands the agent the rest", async () => {
+    const decision = await decide(ownerRow({ text: "Robo, what is on today" }), {
+      selfChat: { agentId: "main", addressing: robo },
+    });
+    expect(decision).toMatchObject({
+      kind: "dispatch",
+      route: { agentId: "main" },
+      agentBodyText: "what is on today",
+    });
+  });
+
+  it("keeps the trigger in the text when stripTrigger is false", async () => {
+    const decision = await decide(ownerRow({ text: "robo what is on today" }), {
+      selfChat: { agentId: "main", addressing: { ...robo, stripTrigger: false } },
+    });
+    expect(decision).toMatchObject({ kind: "dispatch", route: { agentId: "main" } });
+    expect(decision).not.toHaveProperty("agentBodyText");
+  });
+
+  it("answers mode always like no addressing at all", async () => {
+    const decision = await decide(ownerRow({ text: "buy milk" }), {
+      selfChat: { agentId: "main", addressing: { mode: "always" } },
+    });
+    expect(decision).toMatchObject({ kind: "dispatch", route: { agentId: "main" } });
+  });
+
+  it("accepts selfChat.addressing in config and refuses an unknown mode", () => {
+    const parsed = IMessageConfigSchema.parse({ selfChat: { agentId: "main", addressing: robo } });
+    expect(parsed.selfChat?.addressing).toEqual(robo);
+    expect(
+      IMessageConfigSchema.safeParse({
+        selfChat: { agentId: "main", addressing: { mode: "sometimes" } },
+      }).success,
+    ).toBe(false);
+    expect(
+      IMessageConfigSchema.safeParse({
+        selfChat: { agentId: "main", addressing: { mode: "triggers", triggers: [] } },
+      }).success,
+    ).toBe(false);
   });
 });
 
