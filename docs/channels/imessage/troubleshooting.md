@@ -89,7 +89,7 @@ openclaw channels status --probe --channel imessage
     - `channels.imessage.dmPolicy`
     - `channels.imessage.allowFrom`
     - pairing approvals (`openclaw pairing list imessage`)
-    - the channel log line `imessage: dropped inbound message`, whose `reason` says which rule dropped it and whose `service` names the message's own service (`unknown` when imsg does not report one); `no binding` means `requireBinding` is on and the sender has no binding
+    - the channel log line `imessage: dropped inbound message`, whose `reason` says which rule dropped it and, when `inboundServices` or `selfChat` is set, whose `service` names the message's own service (`unknown` when imsg does not report one); `no binding` means `requireBinding` is on and the sender has no binding
 
   </Accordion>
 

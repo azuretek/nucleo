@@ -10,26 +10,14 @@ sidebarTitle: "Cuate transport"
 
 The iMessage channel reaches Messages through one of two transports, chosen per account with `channels.imessage.transport`:
 
-- **`cuate`** (recommended): a Cuate server on the signed-in Mac owns Messages, its database and its bridge. The Gateway receives every new message, edit and reaction as a signed, encrypted hook, and sends, types, marks read, reacts and edits through Cuate's API with a token. The Gateway never launches or manages Messages or the bridge on this transport.
-- **`imsg`** (the default, for existing configs): the Gateway runs `imsg rpc` on the Mac, or through an SSH wrapper, as described in [setup](/channels/imessage/setup).
+- **`cuate`** (opt-in): a Cuate server on the signed-in Mac owns Messages, its database and its bridge. The Gateway receives every new message, edit and reaction as a signed, encrypted hook, and sends, types, marks read, reacts and edits through Cuate's API with a token. The Gateway never launches or manages Messages or the bridge on this transport.
+- **`imsg`** (the default, upstream's transport, unchanged): the Gateway runs `imsg rpc` on the Mac, or through an SSH wrapper, as described in [setup](/channels/imessage/setup).
 
 Every routing and admission rule is shared: `inboundServices`, `selfChat`, `requireBinding`, binding addressing triggers, DM and group policy, pairing, approvals and `tts` requested mode decide the same way whichever transport delivered the message, because both transports hand the same message shape to one decision path.
 
 ## Compare the transports
 
-|                                                       | `cuate`                    | `imsg`                                         |
-| ----------------------------------------------------- | -------------------------- | ---------------------------------------------- |
-| Text in and out                                       | Yes                        | Yes                                            |
-| Service (iMessage, SMS, RCS) on every inbound message | Yes                        | Yes                                            |
-| Typing indicators and read receipts                   | Yes, through Cuate         | Needs the imsg bridge, launched by the Gateway |
-| Reactions, edits and threaded replies from the agent  | Yes, through Cuate         | Needs the imsg bridge                          |
-| Inbound reactions                                     | Yes                        | Yes                                            |
-| Inbound edits                                         | Yes, marked `[edited]`     | Not read                                       |
-| Catch-up after downtime                               | From Cuate's change cursor | From the local `chat.db` cursor                |
-| Who runs Messages and the bridge                      | Cuate, on the Mac          | The Gateway                                    |
-| Where the Gateway runs                                | Anywhere on the tailnet    | On the Mac, or with an SSH wrapper to it       |
-| Effects, polls, group management                      | Not yet                    | Needs the imsg bridge                          |
-| Inbound attachments                                   | Named as unavailable       | Yes                                            |
+[What each transport offers](/channels/imessage#what-each-transport-offers) compares the two, feature by feature.
 
 ## Connect a Cuate server you already run
 
