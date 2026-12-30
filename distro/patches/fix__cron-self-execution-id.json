@@ -1,0 +1,13 @@
+{
+  "branch": "fix/cron-self-execution-id",
+  "carriedSince": "2026-12-30",
+  "pr": 409,
+  "prRepo": "fork",
+  "issue": 408,
+  "subject": "let a running automation read a path-free id for its own occurrence",
+  "featureOrFix": "a scheduled run's self-scoped current_run action returns { executionId, startedAtMs } while the run is current: cron:<jobId>:<startedAtMs> plus a SHA-256 digest of the run receipt, so the id is unique per occurrence, recomputable from the run history, and never carries the store path; a stale, closed or unrecorded run and another job are refused, and the restricted grant is otherwise unchanged",
+  "tests": [
+    "src/cron/run-id.test.ts",
+    "src/agents/tools/cron-tool.automation.test.ts"
+  ]
+}

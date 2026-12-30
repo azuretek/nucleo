@@ -358,8 +358,10 @@ openclaw automations scratch <job-id> --json
 Scratch updates use revision compare-and-swap. The CLI reads the current revision
 before writing; `--expected-revision <n>` pins a known revision. During an
 automation turn, the `automations` tool exposes self-scoped `scratch_get`,
-`scratch_set`, and `record_result` actions. They do not grant access to another
-job's scratch or settings.
+`scratch_set`, `record_result`, and `current_run` actions. They do not grant access to another
+job's scratch, settings, or runs.
+
+`current_run` returns the running occurrence's identity as `{ executionId, startedAtMs }`, only while that run is still current. `executionId` is `cron:<jobId>:<startedAtMs>:<digest>`, where the digest is the first 22 base64url characters of the SHA-256 of the run's scheduler receipt. It shares the `cron:<jobId>:<startedAtMs>:` prefix of the run's history entry, so a reader of the run history can recompute it from that entry's receipt segment. The receipt itself, which names the scheduler's store, is never returned.
 
 `scratch_get` returns content and the current revision. When a direct tool read is too
 large to return whole, it returns the first page in `scratch.content` with a `nextOffset`.
