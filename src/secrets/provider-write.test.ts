@@ -6,7 +6,11 @@ import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { isSecretValueRegisteredForRedaction } from "../logging/secret-redaction-registry.js";
 import { normalizeManifestSecretProviderIntegrations } from "../plugins/manifest-model-provider-normalizers.js";
 import { createPluginSecretProviderFixture } from "./plugin-secret-provider.test-support.js";
-import { writeSecretThroughProvider } from "./provider-write.js";
+import { writeSecretThroughProvider as writeDirect } from "./provider-write.js";
+import { withSecureTestNodeExecPath } from "./test-node-command.test-support.js";
+
+const writeSecretThroughProvider = (params: Parameters<typeof writeDirect>[0]) =>
+  withSecureTestNodeExecPath(() => writeDirect(params));
 
 const value = "synthetic-written-credential-value";
 const fixtureRoots: string[] = [];

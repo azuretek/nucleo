@@ -9,7 +9,7 @@ const mocks = await vi.hoisted(async () => {
   return {
     ...createCliRuntimeMock(vi),
     owner: vi.fn(),
-    write: vi.fn(async () => "secret"),
+    write: vi.fn(async (_params: unknown) => "secret"),
     input: vi.fn(async () => "synthetic-cli-put-value"),
   };
 });

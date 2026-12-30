@@ -108,26 +108,6 @@ export function createSecretStoreWriteService(params: {
       params.log?.warn?.(`secrets.store retention purge failed: ${errorMessage(error)}`);
     }
   };
-  const reloadRefKeys = async (
-    refKeys: ReadonlySet<string>,
-    method: string,
-  ): Promise<{ reloaded: boolean; warningCount?: number }> => {
-    if (refKeys.size === 0) {
-      return { reloaded: false };
-    }
-    // Explicit replacement must cold-refresh affected owners instead of
-    // retaining an older credential from the active runtime snapshot.
-    try {
-      const reload = await params.reloadSecrets({
-        forceColdRefKeys: new Set(refKeys),
-        joinInFlight: false,
-      });
-      return { reloaded: true, warningCount: reload.warningCount };
-    } catch (error) {
-      params.log?.warn?.(`${method} runtime refresh failed: ${errorMessage(error)}`);
-      throw error;
-    }
-  };
   const reloadReference = async (
     names: string | readonly string[],
   ): Promise<{ reloaded: boolean; warningCount?: number }> => {
@@ -141,27 +121,23 @@ export function createSecretStoreWriteService(params: {
         }
       }
     }
-    return reloadRefKeys(refKeys, "secrets.store");
-  };
-  const reloadProviderReference = async (target: {
-    source: "store" | "exec";
-    provider: string;
-    id: string;
-  }) => {
-    if (target.source === "store") {
-      return reloadReference(target.id);
+    if (refKeys.size === 0) {
+      return { reloaded: false };
     }
-    const snapshot = getActiveSecretsRuntimeSnapshotState();
-    return reloadRefKeys(
-      snapshot ? collectProviderSecretRefKeysInSnapshot(snapshot, target) : new Set(),
-      "secrets.put",
-    );
+    // Explicit replacement must cold-refresh affected owners instead of
+    // retaining an older credential from the active runtime snapshot.
+    try {
+      const reload = await params.reloadSecrets({ forceColdRefKeys: refKeys, joinInFlight: false });
+      return { reloaded: true, warningCount: reload.warningCount };
+    } catch (error) {
+      params.log?.warn?.(`secrets.store runtime refresh failed: ${errorMessage(error)}`);
+      throw error;
+    }
   };
 
   return {
     resolveUpdatedBy: storeUpdatedBy,
     reloadReference,
-    reloadProviderReference,
     write(input: Omit<Parameters<typeof writeSecretStoreEntry>[0], "scope" | "database">) {
       // Registration precedes validation and SQLite so even write failures
       // cannot disclose the submitted credential through downstream logging.
@@ -285,6 +261,29 @@ export function createSecretsHandlers(params: {
         );
       }
     })();
+  };
+  const reloadPutTarget = async (target: {
+    source: "store" | "exec";
+    provider: string;
+    id: string;
+  }): Promise<{ reloaded: boolean; warningCount?: number }> => {
+    if (target.source === "store") {
+      return params.storeWriteService.reloadReference(target.id);
+    }
+    const snapshot = getActiveSecretsRuntimeSnapshotState();
+    const refKeys = snapshot
+      ? collectProviderSecretRefKeysInSnapshot(snapshot, target)
+      : new Set<string>();
+    if (refKeys.size === 0) {
+      return { reloaded: false };
+    }
+    try {
+      const reload = await params.reloadSecrets({ forceColdRefKeys: refKeys, joinInFlight: false });
+      return { reloaded: true, warningCount: reload.warningCount };
+    } catch (error) {
+      params.log?.warn?.(`secrets.put runtime refresh failed: ${errorMessage(error)}`);
+      throw error;
+    }
   };
   return {
     "secrets.reload": async ({ respond }) => {
@@ -425,7 +424,7 @@ export function createSecretsHandlers(params: {
           const result = {
             ok: true as const,
             ...target,
-            ...(await params.storeWriteService.reloadProviderReference(target)),
+            ...(await reloadPutTarget(target)),
           };
           if (!validateSecretsPutResult(result)) {
             throw new Error("secrets.put returned invalid payload.");
