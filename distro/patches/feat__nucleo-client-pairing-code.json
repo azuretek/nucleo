@@ -9,5 +9,10 @@
   "tests": [
     "src/gateway/server.auth.control-ui.nucleo-app-code.test.ts",
     "ui/src/lib/device-pair-setup.nucleo-app.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "open a feature issue for the design first: a single-use code that pairs a native app's embedded Control UI without approval widens upstream's pairing boundary, so agree the lane there; the Devices page option is written for the Núcleo app, so generalise it to upstream's own native apps",
+    "order": 91
+  }
 }
