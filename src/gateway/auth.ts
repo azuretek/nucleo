@@ -13,6 +13,10 @@ import type { GatewayAuthMethod } from "./auth-policy.types.js";
 import { AUTH_RATE_LIMIT_SCOPE_SHARED_SECRET, type AuthRateLimiter } from "./auth-rate-limit.js";
 import type { ResolvedGatewayAuth } from "./auth-resolve.js";
 import { verifyCloudflareAccessJwt } from "./cloudflare-access-jwt.js";
+import {
+  readControlUiOidcSessionCookie,
+  resolveControlUiOidcSession,
+} from "./control-ui-oidc-session.js";
 import { getHeader } from "./http-header-value.js";
 import {
   prepareGatewayIngressAttribution,
@@ -65,6 +69,8 @@ export type GatewayAuthResult = {
   tailscaleIdentity?: VerifiedTailscaleIngressIdentity;
   /** Admitted OpenClaw ID tunnel device behind a `trusted-proxy` result; never from headers. */
   openclawId?: OpenClawIdTunnelPrincipal;
+  /** Verified OpenID Connect identity behind an oidc-session result; never from headers. */
+  oidcIdentity?: { issuer: string; subject: string; email: string };
   reason?: string;
   rateLimited?: boolean;
   /** Milliseconds the client should wait before retrying (when rate-limited). */
@@ -557,6 +563,18 @@ async function authorizeGatewayConnectCore(
     }
   }
 
+  const oidcSessionResult = authorizeControlUiOidcSession({
+    auth,
+    req,
+    authSurface,
+    explicitSharedSecretAuth,
+    browserOriginPolicy: params.browserOriginPolicy,
+    localDirect,
+  });
+  if (oidcSessionResult) {
+    return oidcSessionResult;
+  }
+
   if (auth.mode === "trusted-proxy") {
     if (!auth.trustedProxy) {
       return { ok: false, reason: "trusted_proxy_config_missing" };
@@ -671,6 +689,59 @@ async function authorizeGatewayConnectCore(
 
   await limiter?.recordFailureAndDelay(subject, rateLimitScope);
   return { ok: false, reason: "unauthorized" };
+}
+
+/**
+ * Admits the Control UI through a Gateway-issued OpenID Connect session cookie,
+ * alongside the configured mode. It applies only to the Control UI surfaces,
+ * only when gateway.auth.oidc is configured, and never when the client sent an
+ * explicit token or password, which keeps its own authority. A cookie that is
+ * present but unknown, revoked, expired or ambiguous is refused rather than
+ * falling through, so a signed-out browser cannot be admitted ambiently.
+ */
+function authorizeControlUiOidcSession(params: {
+  auth: ResolvedGatewayAuth;
+  req?: IncomingMessage;
+  authSurface: GatewayAuthSurface;
+  explicitSharedSecretAuth: boolean;
+  browserOriginPolicy?: BrowserOriginPolicy;
+  localDirect: boolean;
+}): GatewayAuthResult | undefined {
+  const provider = params.auth.oidcProvider;
+  if (
+    !provider ||
+    params.explicitSharedSecretAuth ||
+    !shouldAllowTailscaleHeaderAuth(params.authSurface)
+  ) {
+    return undefined;
+  }
+  const cookie = readControlUiOidcSessionCookie(params.req);
+  if (!cookie.present) {
+    return undefined;
+  }
+  // Same rule as ambient Tailscale identity: a cookie-borne read must come from
+  // the Control UI's own origin. The WebSocket handshake checks its origin itself.
+  const originResult = authorizeHttpBrowserOrigin({
+    authSurface: params.authSurface,
+    browserOriginPolicy: params.browserOriginPolicy,
+    isLocalClient: params.localDirect,
+    reason: "origin_not_allowed",
+    requireSameOriginFetchWithoutOrigin: true,
+    allowWildcardOrigin: false,
+  });
+  if (originResult) {
+    return originResult;
+  }
+  const session = resolveControlUiOidcSession(cookie.token, provider);
+  if (!session) {
+    return { ok: false, reason: "oidc_session_invalid" };
+  }
+  return {
+    ok: true,
+    method: "oidc-session",
+    user: session.email,
+    oidcIdentity: { issuer: session.issuer, subject: session.subject, email: session.email },
+  };
 }
 
 /**

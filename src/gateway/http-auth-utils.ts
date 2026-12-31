@@ -162,6 +162,11 @@ function resolveControlUiReadOperatorScopes(
       ? scopes
       : intersectOperatorScopes(["operator.sessions.read"], scopes);
   }
+  // An OpenID Connect session carries no authority of its own: its scopes come
+  // only from the person's profile and gateway.roles, never from this default.
+  if (authMethod === "oidc-session") {
+    return [];
+  }
   return authMethod === "bootstrap-token" ? [] : [...CLI_DEFAULT_OPERATOR_SCOPES];
 }
 
