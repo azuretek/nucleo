@@ -58,7 +58,6 @@ type CronAnnounceResult =
   | { status: "suppressed"; reason: string; skipReason?: NormalizeReplySkipReason };
 
 /** Sends the configured notification through the outbound conversation owner. */
-/** A command's or script's output; an agent turn's reply is the agent's own words. */
 export function cronResultOutput(job: Pick<CronJob, "payload">): CronResultOutput | undefined {
   return job.payload.kind === "command" || job.payload.kind === "script"
     ? job.payload.kind

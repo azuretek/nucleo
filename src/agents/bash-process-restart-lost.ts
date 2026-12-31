@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-import { wrapExternalContent } from "../security/external-content.js";
+import { wrapStoredExternalContent } from "../security/external-content.js";
 
 /** A wake-armed background command the last Gateway lost, as its restart notice names it. */
 export type LostBackgroundCommand = {
@@ -67,14 +66,8 @@ export function formatLostBackgroundCommands(commands: readonly LostBackgroundCo
         }`,
     )
     .join("\n");
-  // Stable per set of commands, so a replayed notice keeps the same prompt bytes.
-  const markerId = createHash("sha256")
-    .update(commands.map((command) => command.id).join("\n"))
-    .digest("hex")
-    .slice(0, 16);
-  return wrapExternalContent(body, {
+  return wrapStoredExternalContent(body, {
     source: "unknown",
     subject: "Background commands the Gateway restart lost",
-    markerId,
   });
 }

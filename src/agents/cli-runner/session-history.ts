@@ -53,6 +53,7 @@ import { estimateToolResultTextChars } from "../embedded-agent-runner/tool-resul
 import { MAX_AGENT_HOOK_HISTORY_MESSAGES } from "../harness/hook-history.js";
 import { resolveImageSanitizationLimits } from "../image-sanitization.js";
 import { isOpenClawRuntimeContextCustomMessage } from "../internal-runtime-context.js";
+import { projectAutomationRecordMessage } from "../replay-provenance.js";
 import { wrapPromptDataBlock } from "../sanitize-for-prompt.js";
 import {
   findInheritedBranchEnd,
@@ -605,6 +606,13 @@ function renderCliPreservedTurns(
     ) {
       return undefined;
     }
+    const record = projectAutomationRecordMessage(message);
+    if (record) {
+      const content = coerceHistoryText(record.content);
+      return content
+        ? { entry, images: undefined, message: { role: "user" as const, content } }
+        : undefined;
+    }
     const provenance = normalizeInputProvenance(
       "provenance" in message ? message.provenance : undefined,
     );
@@ -933,7 +941,8 @@ export async function loadCliSessionPromptContext(
       }
       entry.message.timestamp = timestamp;
     }
-    const message = projectSessionContextMessage(selected);
+    const projected = projectSessionContextMessage(selected);
+    const message = projected && (projectAutomationRecordMessage(projected) ?? projected);
     if (message) {
       historyMessages.push(
         anchoredOpening &&
