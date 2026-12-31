@@ -3,6 +3,7 @@ import type { ControlUiBuildInfo } from "../build-info-types.ts";
 import {
   CLIENT_IDENTITY_GLOBAL,
   GATEWAY_IDENTITY_GLOBAL,
+  clientName,
   gatewayIdentity,
   productLabel,
   publishGatewayIdentity,
@@ -46,6 +47,41 @@ describe("product identity", () => {
       }),
     ).toBe("Chela 0.0.1-dev.440 · Núcleo 0.0.1-dev.142");
     expect(upstreamLabel(gateway)).toBe("OpenClaw 2026.12.12");
+  });
+
+  it("calls a client that shares the product name the app, so the line never says Núcleo twice", () => {
+    const gateway = gatewayIdentity({ version: "2026.12.12", nucleoVersion: "0.0.1-dev.142" });
+    const client = readClientIdentity({
+      [CLIENT_IDENTITY_GLOBAL]: {
+        ...CHELA,
+        product: "Núcleo",
+        client: "nucleo-desktop",
+        version: "0.0.1-dev.441",
+      },
+    });
+    expect(productLabel({ client, gateway, webApp: webAppIdentity(BUILD) })).toBe(
+      "Núcleo app 0.0.1-dev.441 · Núcleo 0.0.1-dev.142",
+    );
+  });
+
+  it("reads the old and the new client ids alike, so an installed older build keeps its label", () => {
+    const ids = [
+      "chela-desktop",
+      "chela-mobile",
+      "chela-android",
+      "nucleo-desktop",
+      "nucleo-mobile",
+      "nucleo-android",
+    ];
+    for (const id of ids) {
+      const client = readClientIdentity({
+        [CLIENT_IDENTITY_GLOBAL]: { ...CHELA, product: "Núcleo", client: id },
+      });
+      expect(client?.client).toBe(id);
+      expect(client && clientName(client)).toBe("Núcleo app");
+    }
+    const older = readClientIdentity({ [CLIENT_IDENTITY_GLOBAL]: CHELA });
+    expect(older && clientName(older)).toBe("Chela");
   });
 
   it("shows Núcleo alone in a plain browser", () => {

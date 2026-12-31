@@ -15,7 +15,9 @@
 #
 # Never point this at a live state directory: the gateway migrates and writes what it is given.
 # Make the copy with `openclaw backup sqlite create` and `openclaw backup sqlite restore`
-# (see sqlite-restore.sh), never by copying live database files.
+# (see sqlite-restore.sh), never by copying live database files. Copy production's .openclaw/tmp/
+# into it too: the gateway's lock records live there, and a record an older pin left behind can
+# refuse the new pin's first start. The script refuses a copy without that directory.
 set -uo pipefail
 IMAGE=$1 HOMEDIR=$2 CHOME=$3 OUT=$4 RESTARTS=${5:-2}
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -24,6 +26,7 @@ SETTLE=${MEASURE_SETTLE_S:-300} DEADLINE=$((SECONDS + ${MEASURE_DEADLINE_S:-5400
 PH=placeholder-not-a-secret
 case "$HOMEDIR|$CHOME|$OUT" in /*\|/*\|/*) ;; *) echo "refuse: give absolute paths"; exit 1 ;; esac
 [ -d "$HOMEDIR/.openclaw" ] || { echo "refuse: $HOMEDIR has no .openclaw"; exit 1; }
+[ -d "$HOMEDIR/.openclaw/tmp" ] || { echo "refuse: $HOMEDIR/.openclaw has no tmp/; copy production's, which holds its lock records (create it empty if production has none)"; exit 1; }
 mkdir -p "$OUT"; echo running > "$OUT/state"
 ev() { echo "{\"t\":\"$(date -u +%FT%T.%3NZ)\",\"event\":\"$1\",\"label\":\"$2\"}" >> "$OUT/events.jsonl"; echo "$(date -u +%T) $1 $2"; }
 cleanup() { docker stop -t 120 $GW >/dev/null 2>&1; docker rm -f $PROBE $GW >/dev/null 2>&1; docker network rm $NET >/dev/null 2>&1; }

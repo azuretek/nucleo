@@ -1,6 +1,6 @@
 // ★ Núcleo's identity and the only resources this site links to.
 //
-// The site renders Núcleo's own pages (distro/docs/site) and Chela's (azuretek/chela docs/site),
+// The site renders Núcleo's own pages (distro/docs/site), the Núcleo app's under clients/ among them,
 // assembled by assemble.mjs, and is served at nucleo.azuretek.com and on GitHub Pages. It carries only
 // what is ours; for everything else Núcleo behaves as OpenClaw does, so a link to any docs page this
 // site does not render goes to the same page in OpenClaw's documentation.
@@ -12,7 +12,7 @@ export const brand = {
   repoUrl: "https://github.com/azuretek/nucleo",
   releasesUrl: "https://github.com/azuretek/nucleo/releases",
   supportUrl: "https://github.com/azuretek/nucleo/issues/new/choose",
-  clientUrl: "https://nucleo.azuretek.com/chela",
+  clientUrl: "https://nucleo.azuretek.com/clients",
   openclawDocs: "https://docs.openclaw.ai",
   plainHome: true,
 };

@@ -378,6 +378,7 @@ export function registerCronAddCommand(cron: Command) {
               description,
               ...(labels ? { labels } : {}),
               ...(opts.notify === true ? { notifyOnResult: true } : {}),
+              ...(opts.outliveConversation === true ? { outliveConversation: true } : {}),
               ...(opts.resultConversation === true ? { resultConversation: true } : {}),
               ...(failureAlert !== undefined ? { failureAlert } : {}),
               ...(declarationKey && cmd.getOptionValueSource("disabled") !== "cli"

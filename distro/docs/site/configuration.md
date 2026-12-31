@@ -36,12 +36,12 @@ A gateway nucleoctl installs runs with `NET_RAW` and `NET_ADMIN` dropped, no new
 ## Updates and versions
 
 - The gateway checks **Núcleo's** releases for updates, not OpenClaw's, and compares them against its Núcleo version.
-- Its hello reports its Núcleo version beside the OpenClaw version it runs, so the Control UI and Chela show Núcleo's first, with our commit, and OpenClaw's release on a secondary line.
+- Its hello reports its Núcleo version beside the OpenClaw version it runs, so the Control UI and the Núcleo app show Núcleo's first, with our commit, and OpenClaw's release on a secondary line.
 
 ## Links
 
 Docs links in the Control UI, the CLI and the gateway go to this site for what is Núcleo's own and to OpenClaw's documentation for everything else. Support goes to [Núcleo's issue forms](https://github.com/azuretek/nucleo/issues/new/choose), and pull request attribution names Núcleo.
 
-## Chela
+## The Núcleo app
 
-When the Control UI runs inside Chela, Chela publishes its own name and version to the page, and the version surfaces name Chela first. See [Chela](/chela).
+When the Control UI runs inside the Núcleo app, the Núcleo app publishes its own name and version to the page, and the version surfaces name the Núcleo app first. See [the Núcleo app](/clients).

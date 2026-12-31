@@ -18,7 +18,7 @@ The manifest holds the version in development and nothing rewrites it. Every bui
 
 ## Names
 
-- Git, dev: `v<version>-dev.<build>.<sha>`, the same shape chela and cuate tag with.
+- Git, dev: `v<version>-dev.<build>.<sha>`, the same shape nucleo-client and cuate tag with.
 - Git, release: `v<version>`, cut on the distro branch.
 - Image, dev: `nucleo:<version>-dev.<build>`.
 - Image, release: `nucleo:<version>` and `nucleo:latest`.

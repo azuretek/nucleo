@@ -97,6 +97,7 @@ type CronToolSchemaOptions = {
   selfRemoveOnly?: boolean;
   activeRun?: boolean;
   nextCheckEnabled?: boolean;
+  executionAvailable?: boolean;
   /**
    * Whether cron.triggers.enabled is on for this deployment. When false, the
    * trigger-gated surfaces (job trigger, script payloads, stream
@@ -432,6 +433,7 @@ const cronToolSchemas = createCachedToolSchema({
       options?.selfRemoveOnly === true,
       options?.activeRun === true,
       options?.nextCheckEnabled === true,
+      options?.executionAvailable === true,
       Boolean(options?.agentSessionKey?.trim()),
     ]),
   build: buildCronToolSchema,
@@ -472,6 +474,12 @@ function buildCronToolSchema(options?: CronToolSchemaOptions): TSchema {
           Type.Union([Type.Boolean(), Type.Null()], {
             description:
               "True opens each successful result as a new conversation; false or null turns it off",
+          }),
+        ),
+        outliveConversation: Type.Optional(
+          Type.Union([Type.Boolean(), Type.Null()], {
+            description:
+              "True keeps the automation running after the conversation that created it is archived or deleted, detached with its own memory; false or null pauses it then",
           }),
         ),
         owner: Type.Optional(
@@ -566,7 +574,7 @@ function buildCronToolSchema(options?: CronToolSchemaOptions): TSchema {
                     "scratch_get",
                     "scratch_set",
                     "record_result",
-                    "current_run",
+                    ...(options.executionAvailable ? ["current_run"] : []),
                     ...(options.nextCheckEnabled ? ["next_check"] : []),
                   ]
                 : []),

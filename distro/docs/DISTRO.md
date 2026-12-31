@@ -34,9 +34,11 @@ node scripts/patch-tests.mjs <checkout> [branch] [--list]  # run, or with --list
 
 A re-pin is a pull request that merges the new upstream release tag into `main`. `pin-and-build.mjs --repin <tag> --apply` runs it; the stages belong to `pipeline.mjs`, which writes one run record per run naming the pin and the `main` it merged onto, so read the record before believing a summary.
 
-1. **Assemble and verify**, on the authoritative checkout: `pipeline.mjs run --only assemble,verify --tag <tag>`. `assemble` (`nucleo.mjs repin`) cuts `nucleo/repin-<tag>` from `main`, merges the tag into it and, on a clean merge, moves `pinnedTag` and `pinnedCommit` in `nucleo.json`. `verify` checks that branch: it holds the pin, carries changes beyond it, has no merge half done, holds every test a patch names, and duplicates no declaration.
+1. **Assemble and verify**, on the authoritative checkout: `pipeline.mjs run --only assemble,verify --tag <tag>`. `assemble` (`nucleo.mjs repin`) cuts `nucleo/repin-<tag>` from `main`, merges the tag into it with the old pin as the merge base and, on a clean merge, moves `pinnedTag` and `pinnedCommit` in `nucleo.json`. `verify` checks that branch: it holds the pin, carries changes beyond it, has no merge half done, holds every test a patch names, and duplicates no declaration.
 2. **Handoff**: `pipeline.mjs run --only handoff --tag <tag>` pushes `nucleo/repin-<tag>` as a new branch, inside the workflow guard described below, and the driver opens its pull request into `main`. Nothing is force-pushed and nothing on `main` is replaced, so the way back is closing that pull request.
 3. **GitHub**: the pull request runs `distro.yml`'s `lint` and `tests`, and each carried patch's own tests decide whether it still works on the new release. Merging it starts the push run that builds the image and publishes the dev pre-release (see [Continuous integration](#continuous-integration)).
+
+**The merge base is the old pin, not the one git would choose.** Upstream tags each release on its own release branch, so one pin is not an ancestor of the next, and git's own base would be the fork point on upstream main: every release-only commit on the old pin would then read as a change of ours and conflict. What `main` carries is exactly `pinnedCommit..main`, so a merge against the pin takes the new release wherever `main` has no change of its own and stops only where a carried change meets an upstream one.
 
 **A merge that conflicts stops at assemble** and is left in progress on the re-pin branch, with the conflicting files named in the run's log. A maintainer resolves each one **upstream-first**: where upstream already solves what one of our patches fixes, take upstream's code and retire that patch's file in the same pull request; otherwise keep our fix and integrate it. Then commit, set the pin in `nucleo.json`, run `nucleo.mjs verify`, push the branch and open the pull request by hand.
 
@@ -114,6 +116,16 @@ first and carried to an upstream topic branch from there.
 
 The chain builds an image on its own. Publishing a tag and rolling it out stay deliberate, because they replace a running service, and `pin-and-build.mjs` never publishes. Logs land under the manifest's `logs` directory.
 
+## The app release train
+
+**A release that changes a file the Núcleo app depends on tells the app.** The app (`azuretek/nucleo-client`) reads things from the gateway that no type system checks: the Control UI shell's marker attributes, the hello fields its About names, the product and client identity globals, the pairing close and its reason strings, the `chat.send` frame its reconnect shim rewrites, and the classes and values its chrome borrows. `nucleo.json`'s `clientContract` is the one list of the files that produce them, each with the app's `core/spec` files it backs and why. After `release-dev` publishes a dev release, the release job runs `scripts/client-contract.mjs dispatch`, which compares this release with the one before it and, when a listed file changed, sends the app a `nucleo-release` repository_dispatch naming the release, its commit and the files. The app's `.github/workflows/gateway-release.yml` opens the pull request that moves its pin, `core/spec/gateway-release.json`, so the app's whole gate runs against the release, and merging it ships an app dev build. A release with no earlier release to compare with tells the app too: a bump nobody needed costs one app build, while a contract change nobody heard about costs a broken app.
+
+**The token is the release-train GitHub App's**, installed on the app's repository alone with contents and pull-requests write. Its client id and private key are the `RELEASE_TRAIN_APP_CLIENT_ID` and `RELEASE_TRAIN_APP_KEY` Actions secrets, in this repository and in the app's: the app opens its pull request with the same App, because one opened with `GITHUB_TOKEN` starts no workflow until a maintainer approves it. Without the secrets the step says the train is not connected, as a warning and in the run summary, and the release stands.
+
+**A listed file that moves fails the tooling tests, on purpose.** `scripts/client-contract.test.mjs` fails when a path in the list is not in the tree, so a re-pin that moves or renames one is caught in its own pull request rather than silently matching nothing; point the entry at the file's new home. Add an entry when the app starts depending on something new: the app's spec names the gateway file it was measured against.
+
+**Check the chain without moving the pin.** `node distro/scripts/client-contract.mjs decide --tag <tag> --base <commit>` and `dispatch --dry-run` say what a release would send without sending it. `dispatch --tag <a published tag> --rehearsal`, with an installation token of the App in `NUCLEO_CLIENT_TRAIN_TOKEN`, sends a rehearsal: the app opens its pull request as a draft and closes it at once.
+
 ## Host roles
 
 **The assembly host holds the one authoritative checkout.** A re-pin merges there, on durable storage, because that is where history and anything that grows belongs. Tests and builds run on GitHub's hosted runners, which keep nothing between runs except the caches GitHub stores.
@@ -122,7 +134,7 @@ The consequence for the code: the shallow-clone refusal guards the operations th
 
 ## Continuous integration
 
-Test and build run on GitHub's hosted runners, like Chela and Cuate. `distro.yml` runs `lint` and `tests` on every pull request, the two checks the branch ruleset requires.
+Test and build run on GitHub's hosted runners, like the Núcleo app and Cuate. `distro.yml` runs `lint` and `tests` on every pull request, the two checks the branch ruleset requires.
 
 **Each tests part keeps three compile caches between runs.** Node's compile cache, kept under the runner's home directory because `actions/cache` refuses a path with a `..` segment and saves nothing; the transform cache of tsx, which compiles every TypeScript file a test loads outside Vite, that is the gateway's worker threads and the plugins its loader brings in; and Vitest's own module cache in the checkout's `.cache/vitest`, which holds every module a test imports through Vite, the gateway's own source included. A hosted runner starts without any of them, so without the caches every run compiled that source again, inside the timeout of a test that starts a whole gateway such as the catalog startup case. The Vitest cache is keyed by upstream's fingerprint of the transform inputs (`.github/actions/setup-node-env/transform-fingerprint.mjs`), so an archive built from other inputs is never restored, and `scripts/test-caches.test.mjs` checks that the tests job restores all three.
 

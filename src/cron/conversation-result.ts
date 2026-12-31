@@ -17,7 +17,6 @@ export type CronConversationResultParams = {
   conversation: { sessionKey: string };
   /** The cron turn ran in this conversation; see `commitBackgroundResultToSession`. */
   displayOnly?: true;
-  /** The payloads are a command's or script's output, not an agent's reply. */
   output?: CronResultOutput;
   payloads: ReplyPayload[];
   signal?: AbortSignal;

@@ -7,7 +7,7 @@ You run it as `nucleo`, from the `nucleo-gateway` image. Inside, it is OpenClaw:
 ## Goals
 
 - **Faster and more efficient than stock OpenClaw.** Quicker startup, less memory and CPU at rest, and less work per request. Performance work is a first-class reason to carry a patch, not only bug fixes.
-- **Chela is the client.** [Chela](https://github.com/azuretek/chela) is the client we build for and test against, on iOS, Android, desktop and the web. It is built on OpenClaw's Control UI, and the Control UI stays the base on every platform, so one interface works the same everywhere.
+- **The Núcleo app is the client.** [The Núcleo app](https://github.com/azuretek/nucleo-client) is the client we build for and test against, on iOS, Android, desktop and the web. It is built on OpenClaw's Control UI, and the Control UI stays the base on every platform, so one interface works the same everywhere.
 - **A good interface for coding.** Writing, running and reviewing code with an agent is a primary use case, and the interface is built for it: readable diffs, tool output and long-running work you can follow and steer, on any device.
 - **Deploy anywhere, including older hardware.** Núcleo should be easy to deploy onto whatever you already own, from an old laptop or a spare mini PC to a Raspberry Pi, and stay responsive there.
 - **Run a known thing.** Every image names the upstream release it is built on and every patch it carries, and can be rebuilt from this repository alone.
@@ -20,7 +20,7 @@ Where Núcleo deliberately differs from upstream:
 - **Stability over the newest thing.** Upstream moves fast and ships features constantly. We pin an upstream release, never upstream `main`, move the pin one release at a time, and gate every change. A platform people rely on across their devices has to keep working between upgrades.
 - **Small and older hardware is a target, not an afterthought.** The gateway should run well on older machines and on hardware as small as a Raspberry Pi. A change that grows memory, disk or startup time has to justify the cost, and a lighter way to do the same thing is a reason to diverge from upstream.
 - **Performance is measured, not assumed.** A performance patch carries the measurement that justifies it, and the gate keeps it from regressing.
-- **One client, every device.** We build for Chela on top of the Control UI rather than maintaining separate native interfaces, so a feature lands on every platform at once.
+- **One client, every device.** We build for the Núcleo app on top of the Control UI rather than maintaining separate native interfaces, so a feature lands on every platform at once.
 - **Stay mergeable.** The source stays OpenClaw so every upstream release merges cleanly. Only what you see from outside, the command, the image and the releases, is called Núcleo.
 - **Test what we change.** Upstream tests every release before publishing it. Our gate runs upstream's checks plus each carried patch's own tests, and we never edit or weaken upstream's tests to get a green.
 

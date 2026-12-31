@@ -114,6 +114,20 @@ it("names the client it runs in first", () => {
   expect(client.rows.get("Commit")?.querySelector("code")?.textContent).toBe("eccfd0c");
 });
 
+it("calls the Núcleo app the app, beside the web app and the gateway", () => {
+  const { container } = render({
+    client: { ...CHELA, product: "Núcleo", client: "nucleo-mobile" },
+  });
+  const rows = Array.from(container.querySelectorAll(".about-build"));
+  expect(rows.map((row) => row.querySelector(".settings-row__title")?.textContent)).toEqual([
+    "Núcleo app",
+    "Núcleo web app",
+    "Núcleo gateway",
+    "Built on OpenClaw",
+  ]);
+  expect(facts(container, "Núcleo app").rows.get("Version")?.textContent).toBe("0.0.1-dev.440");
+});
+
 function facts(container: HTMLElement, label: string) {
   const list = container.querySelector(`dl.about-build__facts[aria-label="${label}"]`);
   const rows = new Map<string, Element>();
