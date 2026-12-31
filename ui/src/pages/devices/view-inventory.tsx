@@ -33,6 +33,7 @@ import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { t, registerEnglishCatalog } from "../../lib/reactive/i18n.ts";
 import { accessPageHref } from "../access/access-location.ts";
 import { CapabilityList } from "./capability-list.tsx";
+import { deviceClientLabel, withDeviceClient } from "./device-client.ts";
 import { deviceDesktopEnvironment, DeviceEntryActions } from "./entry-actions.tsx";
 import { HostPressure, HostStats } from "./host-stats.tsx";
 import { PendingDeviceRows, PendingNode } from "./view-pending.tsx";
@@ -287,7 +288,11 @@ function identityParts(
 
 /** The closed row names the machine and, once it is gone, when it was last around. */
 function entryMeta(entry: DeviceInventoryEntry, connected: boolean): string[] {
-  const parts = identityParts(entry, entry.name);
+  const parts = withDeviceClient(
+    identityParts(entry, entry.name),
+    entry.device?.client,
+    Boolean(entry.platform),
+  );
   if (!connected && entry.lastSeenAtMs) {
     parts.push(t("devices.inventory.seen", { time: formatRelativeTimestamp(entry.lastSeenAtMs) }));
   } else if (!connected && entry.approvedAtMs) {
@@ -471,6 +476,9 @@ function InventoryEntry(props: {
           </DeviceFact>
         </Show>
         <CommandFact values={props.entry.node?.commands ?? []} />
+        <Show when={deviceClientLabel(props.entry.device?.client)}>
+          {(label) => <DeviceFact label={t("devices.inventory.appLabel")}>{label()}</DeviceFact>}
+        </Show>
         <VersionFacts
           modelIdentifier={props.entry.modelIdentifier}
           version={props.entry.version}

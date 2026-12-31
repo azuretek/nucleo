@@ -32,6 +32,37 @@ describe("native push registration", () => {
     });
   });
 
+  it("hands the Gateway the app's own name and version with the registration", async () => {
+    const client = { id: "nucleo-mobile", product: "Núcleo", version: "0.0.1-dev.450" };
+    setShell({
+      pushRegistration: async () => ({ token: "fcm:abc", platform: "ios", key: KEY, client }),
+    });
+    const request = vi.fn(async () => ({ registered: true }));
+    await expect(registerNativePush({ request })).resolves.toBe(true);
+    expect(request).toHaveBeenCalledWith("push.native.register", {
+      token: "fcm:abc",
+      platform: "ios",
+      key: KEY,
+      client,
+    });
+  });
+
+  it("registers without an app named in another shape, rather than not at all", () => {
+    for (const client of [
+      "nucleo-mobile",
+      { id: "nucleo-mobile", product: "Núcleo" },
+      { id: "nucleo-mobile", product: "Núcleo", version: "x".repeat(65) },
+    ]) {
+      expect(readNativePushRegistration({ token: "t", platform: "ios", key: KEY, client })).toEqual(
+        {
+          token: "t",
+          platform: "ios",
+          key: KEY,
+        },
+      );
+    }
+  });
+
   it("does nothing in a browser, or when the shell has no registration", async () => {
     const request = vi.fn();
     expect(hasNativePushShell()).toBe(false);

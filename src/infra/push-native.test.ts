@@ -262,6 +262,25 @@ describe("registration store", () => {
     await expect(listNativePushRegistrations(stateDir)).resolves.toEqual([registration()]);
   });
 
+  it("keeps the app a registration names across a restart, and drops one in another shape", async () => {
+    const client = { id: "nucleo-mobile", product: "Núcleo", version: "0.0.1-dev.450" };
+    await upsertNativePushRegistration(registration({ client }), stateDir);
+    await expect(listNativePushRegistrations(stateDir)).resolves.toEqual([
+      registration({ client }),
+    ]);
+    await upsertNativePushRegistration(
+      {
+        ...registration(),
+        client: {
+          id: "nucleo-mobile",
+          version: 450,
+        } as unknown as NativePushRegistration["client"],
+      },
+      stateDir,
+    );
+    await expect(listNativePushRegistrations(stateDir)).resolves.toEqual([registration()]);
+  });
+
   it("never lets a stale token remove a registration the phone has renewed", async () => {
     await upsertNativePushRegistration(registration({ token: "token:new" }), stateDir);
     await expect(

@@ -144,6 +144,13 @@ export const WebPushPreferencesSetParamsSchema = Type.Union([
   }),
 ]);
 
+/** The app a native push registration came from, as that app names itself. */
+export const PushNativeClientSchema = closedObject({
+  id: Type.String({ minLength: 1, maxLength: 64 }),
+  product: Type.String({ minLength: 1, maxLength: 64 }),
+  version: Type.String({ minLength: 1, maxLength: 64 }),
+});
+
 /**
  * A native shell's push registration for its own paired device: the token its push service gave it,
  * the platform, and a 32-byte key (base64url) the Gateway seals that device's alerts with.
@@ -158,6 +165,12 @@ export const PushNativeRegisterParamsSchema = closedObject({
    * is sent alerts only.
    */
   accepts: Type.Optional(Type.Array(Type.String({ enum: ["clear"] }), { maxItems: 8 })),
+  /**
+   * The app that registered, as it names itself: its client id, its product name and its version.
+   * It is kept with the registration so the Devices list can say which app and version a device
+   * runs; a shell that names none shows no client there.
+   */
+  client: Type.Optional(PushNativeClientSchema),
 });
 
 /** Removes the requesting paired device's native push registration. */

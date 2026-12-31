@@ -34,7 +34,11 @@ import {
   updatePairedDeviceMetadata,
 } from "../../infra/device-pairing.js";
 import type { DiagnosticSecurityEventInput } from "../../infra/diagnostic-events.js";
-import { deleteNativePushRegistration } from "../../infra/push-native.js";
+import {
+  deleteNativePushRegistration,
+  listNativePushRegistrations,
+  type NativePushClient,
+} from "../../infra/push-native.js";
 import type {
   DevicePairingList,
   PairedDevice as RedactedPairedDevice,
@@ -95,6 +99,7 @@ function redactPairedDevice(
   device: PairedDevice,
   connected?: boolean,
   managedByOpenClawId = false,
+  client?: NativePushClient,
 ): RedactedPairedDevice {
   // Pairing lists are visible to operators; expose token lifecycle metadata
   // without returning raw token material or the internal approved-scope set.
@@ -103,8 +108,27 @@ function redactPairedDevice(
     ...rest,
     ...(connected !== undefined ? { connected } : {}),
     ...(managedByOpenClawId ? { managedBy: "openclaw-id" as const } : {}),
+    ...(client ? { client } : {}),
     tokens: summarizeDeviceTokens(tokens),
   };
+}
+
+/**
+ * The app each device last registered native push from, by device id. Only the app's own name and
+ * version leave the registration store; a store that cannot be read names no app for any device.
+ */
+async function nativePushClientsByDevice(): Promise<Map<string, NativePushClient>> {
+  const clients = new Map<string, NativePushClient>();
+  try {
+    for (const registration of await listNativePushRegistrations()) {
+      if (registration.client) {
+        clients.set(registration.deviceId, registration.client);
+      }
+    }
+  } catch {
+    // The list still answers; it only names no app.
+  }
+  return clients;
 }
 
 /** Refuses a device mutation of an OpenClaw ID browser; access is managed on the Access page. */
@@ -458,6 +482,10 @@ export async function listManualDevicePairing(
       paired: list.paired.filter((device) => device.deviceId.trim() === authz.callerDeviceId),
     };
   }
+  const clients =
+    visibleList.paired.length > 0
+      ? await nativePushClientsByDevice()
+      : new Map<string, NativePushClient>();
   return {
     pending: visibleList.pending,
     // Live-connection state lets clients distinguish active pairings from
@@ -467,6 +495,7 @@ export async function listManualDevicePairing(
         device,
         context.hasConnectedClientsForDevice?.(device.deviceId.trim()) ?? false,
         isManagedByOpenClawId(context, device),
+        clients.get(device.deviceId.trim()),
       ),
     ),
   } satisfies DevicePairingList;

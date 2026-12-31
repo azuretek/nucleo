@@ -27,6 +27,7 @@ import {
   isNativePushPlatform,
   isNativePushToken,
   loadNativePushRegistration,
+  readNativePushClient,
   registerNativePushWithRelay,
   resolveNativePushRelayUrl,
   upsertNativePushRegistration,
@@ -503,6 +504,8 @@ export const pushHandlers = {
         }
         requester.assertCurrent();
         const accepts = NATIVE_PUSH_NOTICE_KINDS.filter((kind) => params.accepts?.includes(kind));
+        // Kept with the registration, never sent to the relay, which sees only the token.
+        const named = readNativePushClient(params.client);
         await upsertNativePushRegistration({
           deviceId,
           userProfileId: userProfileId ?? null,
@@ -513,6 +516,7 @@ export const pushHandlers = {
           relayUrl,
           registeredAtMs: Date.now(),
           ...(accepts.length > 0 ? { accepts } : {}),
+          ...(named ? { client: named } : {}),
         });
         respond(true, { registered: true, platform }, undefined);
       });

@@ -97,6 +97,8 @@ const enDevices = {
       approvalNeeded: "Approval needed",
       inputAgo: "input {time} ago",
       seen: "seen {time}",
+      clientOnPlatform: "{client} on {platform}",
+      appLabel: "App",
       approved: "approved {time}",
       deviceId: "Device ID: {id}",
       tokens: "Tokens",

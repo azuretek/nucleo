@@ -141,6 +141,15 @@ The browser Push API permits only one application-server key per service-worker 
 
 Sharing a private VAPID key and browser endpoint makes those Gateways one push-signing trust domain. Use that layout only for Gateways you trust equally. Configure VAPID values through each Gateway process's secure environment or secret manager. Do not place private keys in URLs or command arguments.
 
+### See which app and version a phone runs
+
+When a phone app registers for native push it can name itself: its client id, its product name and
+its version. The Gateway keeps that with the phone's registration (the push relay is never told), and
+the **Devices** page shows it on that device's row, for example **Núcleo app 0.0.1-dev.450 on
+iPhone**, and as **App** in the device's details. It is updated each time the app registers, which it
+does every time it connects. A device whose app has never named itself, such as a browser or an older
+app build, shows no app.
+
 ## Choose where notifications go
 
 **Settings → Notifications → Where notifications go** holds two account defaults. They follow your signed-in profile to every browser, desktop window and phone app you use. They do not change chat apps: a linked chat account you switched on keeps getting its messages.

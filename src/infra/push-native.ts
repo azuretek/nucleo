@@ -49,7 +49,37 @@ export type NativePushRegistration = {
   registeredAtMs: number;
   /** Notices beyond an alert the shell handles; absent for a shell that handles alerts only. */
   accepts?: NativePushNoticeKind[];
+  /** The app that registered, as it names itself; absent for a shell that names none. */
+  client?: NativePushClient;
 };
+
+/** The app behind a registration: its client id, its product name and its version. */
+export type NativePushClient = {
+  id: string;
+  product: string;
+  version: string;
+};
+
+const CLIENT_TEXT_MAX = 64;
+
+function clientText(value: unknown): string | undefined {
+  if (typeof value !== "string") {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  return trimmed && trimmed.length <= CLIENT_TEXT_MAX ? trimmed : undefined;
+}
+
+/** The app a shell named, or undefined when it named none or named it in another shape. */
+export function readNativePushClient(value: unknown): NativePushClient | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const id = clientText(value.id);
+  const product = clientText(value.product);
+  const version = clientText(value.version);
+  return id && product && version ? { id, product, version } : undefined;
+}
 
 /** A notice other than an alert: `clear` removes a thread's delivered notifications. */
 export const NATIVE_PUSH_NOTICE_KINDS = ["clear"] as const;
@@ -280,6 +310,7 @@ function readRegistration(value: unknown): NativePushRegistration | undefined {
     relayUrl,
     registeredAtMs,
     accepts,
+    client,
   } = value;
   if (
     typeof deviceId !== "string" ||
@@ -300,6 +331,7 @@ function readRegistration(value: unknown): NativePushRegistration | undefined {
   const kinds = Array.isArray(accepts)
     ? NATIVE_PUSH_NOTICE_KINDS.filter((kind) => accepts.includes(kind))
     : [];
+  const named = readNativePushClient(client);
   return {
     deviceId,
     userProfileId,
@@ -310,6 +342,7 @@ function readRegistration(value: unknown): NativePushRegistration | undefined {
     relayUrl,
     registeredAtMs,
     ...(kinds.length > 0 ? { accepts: kinds } : {}),
+    ...(named ? { client: named } : {}),
   };
 }
 
