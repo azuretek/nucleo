@@ -11,8 +11,9 @@ const PROGRESSING_PHASES = new Set(["connecting", "starting", "connected"]);
 
 /**
  * On a chat route's first load the opened transcript draws before the chrome around it: the
- * sidebar and the pane's header and composer are held until the pane has drawn its transcript,
- * the Gateway cannot deliver it, or the bound passes, so nothing is withheld for long.
+ * sidebar and the header's heavier controls are held until the pane has drawn its transcript,
+ * the Gateway cannot deliver it, or the bound passes, so nothing is withheld for long. The
+ * header itself and the composer are never held.
  */
 export function holdChromeForOpenedChat(
   coordinator: ConnectionBootstrapCoordinator,

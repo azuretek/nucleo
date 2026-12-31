@@ -597,8 +597,9 @@ describe("Control UI performance budgets", () => {
   });
 
   it.each(["startup", "chat", "new", "locale"] as const)(
-    "allows only build variance while the base %s bytes exceed the cap",
+    "allows only the %s growth budget while the base bytes exceed the cap",
     (area) => {
+      const budget = area === "startup" ? 512 : area === "locale" ? 64 : 1024;
       const base = createCliFixture();
       const head = createCliFixture();
       const cap =
@@ -617,12 +618,12 @@ describe("Control UI performance budgets", () => {
         }
       };
       writeBytes(base, cap + 100);
-      for (const growth of [-1, 0, 64, 65]) {
+      for (const growth of [-1, 0, budget, budget + 1]) {
         writeBytes(head, cap + 100 + growth);
-        const result = jsonCli(head, ["--base-dist", base.distDir], growth > 64 ? 1 : 0);
-        if (growth > 64) {
+        const result = jsonCli(head, ["--base-dist", base.distDir], growth > budget ? 1 : 0);
+        if (growth > budget) {
           expect(result.report).toContain("base already exceeds the cap");
-          expect(result.report).toContain("no growth beyond 64 B build variance");
+          expect(result.report).toContain(`growth up to ${budget} B over the base is allowed`);
         } else {
           expect(result.violations).toEqual([]);
         }

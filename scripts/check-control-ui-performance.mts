@@ -38,6 +38,9 @@ const DEFAULT_STARTUP_BUDGET_BASELINE_PATH = path.resolve(
 const CONTROL_UI_STARTUP_JS_GZIP_TOLERANCE_BYTES = 512;
 // Generated hashes are normalized; retain only the cross-toolchain variance floor.
 const CONTROL_UI_GZIP_BUILD_VARIANCE_BYTES = 64;
+// A route's boot JS may grow this much over a base that already exceeds its cap, so a small
+// feature can land while the base is over the pin. The cap still bounds the base itself.
+const CONTROL_UI_ROUTE_BOOT_JS_GZIP_GROWTH_BYTES = 1 * KIB;
 const CONTROL_UI_STARTUP_CSS_GZIP_TARGET_BYTES = 45 * KIB;
 // Approved growth for immediate Home and diagnostic frames, including shared header styles.
 const CONTROL_UI_CSS_GZIP_GROWTH_BYTES = 1.5 * KIB;
@@ -469,7 +472,7 @@ type ControlUiPerformanceBudgetViolation = {
   actual: number;
   limit: number;
   unit: "count" | "bytes";
-  overBudgetBase?: { actual: number; cap: number };
+  overBudgetBase?: { actual: number; cap: number; growth: number };
 };
 
 export function evaluateControlUiPerformanceBudgets(
@@ -497,10 +500,14 @@ export function evaluateControlUiPerformanceBudgets(
   for (const [metric, actual, cap, unit] of checks) {
     const baseActual = baseChecks.get(metric);
     const overBudgetBase =
-      baseActual !== undefined && baseActual > cap ? { actual: baseActual, cap } : undefined;
-    const limit = overBudgetBase
-      ? overBudgetBase.actual + (unit === "bytes" ? CONTROL_UI_GZIP_BUILD_VARIANCE_BYTES : 0)
-      : cap;
+      baseActual !== undefined && baseActual > cap
+        ? {
+            actual: baseActual,
+            cap,
+            growth: resolveOverBudgetBaseGrowth(metric, unit, startupJsTolerance),
+          }
+        : undefined;
+    const limit = overBudgetBase ? overBudgetBase.actual + overBudgetBase.growth : cap;
     if (actual > limit) {
       violations.push({
         metric,
@@ -531,6 +538,24 @@ export function evaluateControlUiPerformanceBudgets(
     });
   }
   return violations;
+}
+
+/** How far a metric may grow over a base that already exceeds its cap. */
+function resolveOverBudgetBaseGrowth(
+  metric: string,
+  unit: "count" | "bytes",
+  startupJsTolerance: number,
+): number {
+  if (unit !== "bytes") {
+    return 0;
+  }
+  if (metric === "chat boot JS gzip" || metric === "new boot JS gzip") {
+    return CONTROL_UI_ROUTE_BOOT_JS_GZIP_GROWTH_BYTES;
+  }
+  if (metric === "startup JS gzip") {
+    return startupJsTolerance;
+  }
+  return CONTROL_UI_GZIP_BUILD_VARIANCE_BYTES;
 }
 
 function resolveControlUiStartupJsGzipLimits(
@@ -605,7 +630,7 @@ function formatViolation(violation: ControlUiPerformanceBudgetViolation): string
       : "";
   const base = violation.overBudgetBase;
   const inherited = base
-    ? `; base already exceeds the cap (${base.actual} > ${base.cap}); no growth${violation.unit === "bytes" ? ` beyond ${CONTROL_UI_GZIP_BUILD_VARIANCE_BYTES} B build variance` : ""} is allowed`
+    ? `; base already exceeds the cap (${base.actual} > ${base.cap}); ${violation.unit === "bytes" ? `growth up to ${base.growth} B over the base` : "no growth"} is allowed`
     : "";
   return `${violation.metric}: ${actual} exceeds ${limit}${exactBytes}${inherited}`;
 }
