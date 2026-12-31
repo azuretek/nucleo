@@ -114,6 +114,16 @@ first and carried to an upstream topic branch from there.
 
 The chain builds an image on its own. Publishing a tag and rolling it out stay deliberate, because they replace a running service, and `pin-and-build.mjs` never publishes. Logs land under the manifest's `logs` directory.
 
+## The app release train
+
+**A release that changes a file the Núcleo app depends on tells the app.** The app (`azuretek/nucleo-client`) reads things from the gateway that no type system checks: the Control UI shell's marker attributes, the hello fields its About names, the product and client identity globals, the pairing close and its reason strings, the `chat.send` frame its reconnect shim rewrites, and the classes and values its chrome borrows. `nucleo.json`'s `clientContract` is the one list of the files that produce them, each with the app's `core/spec` files it backs and why. After `release-dev` publishes a dev release, the release job runs `scripts/client-contract.mjs dispatch`, which compares this release with the one before it and, when a listed file changed, sends the app a `nucleo-release` repository_dispatch naming the release, its commit and the files. The app's `.github/workflows/gateway-release.yml` opens the pull request that moves its pin, `core/spec/gateway-release.json`, so the app's whole gate runs against the release, and merging it ships an app dev build. A release with no earlier release to compare with tells the app too: a bump nobody needed costs one app build, while a contract change nobody heard about costs a broken app.
+
+**The token is the release-train GitHub App's**, installed on the app's repository alone with contents and pull-requests write. Its client id and private key are the `RELEASE_TRAIN_APP_CLIENT_ID` and `RELEASE_TRAIN_APP_KEY` Actions secrets, in this repository and in the app's: the app opens its pull request with the same App, because one opened with `GITHUB_TOKEN` starts no workflow until a maintainer approves it. Without the secrets the step says the train is not connected, as a warning and in the run summary, and the release stands.
+
+**A listed file that moves fails the tooling tests, on purpose.** `scripts/client-contract.test.mjs` fails when a path in the list is not in the tree, so a re-pin that moves or renames one is caught in its own pull request rather than silently matching nothing; point the entry at the file's new home. Add an entry when the app starts depending on something new: the app's spec names the gateway file it was measured against.
+
+**Check the chain without moving the pin.** `node distro/scripts/client-contract.mjs decide --tag <tag> --base <commit>` and `dispatch --dry-run` say what a release would send without sending it. `dispatch --tag <a published tag> --rehearsal`, with an installation token of the App in `NUCLEO_CLIENT_TRAIN_TOKEN`, sends a rehearsal: the app opens its pull request as a draft and closes it at once.
+
 ## Host roles
 
 **The assembly host holds the one authoritative checkout.** A re-pin merges there, on durable storage, because that is where history and anything that grows belongs. Tests and builds run on GitHub's hosted runners, which keep nothing between runs except the caches GitHub stores.
