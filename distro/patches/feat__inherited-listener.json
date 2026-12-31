@@ -1,0 +1,18 @@
+{
+  "branch": "feat/inherited-listener",
+  "carriedSince": "2026-12-31",
+  "pr": null,
+  "issue": 450,
+  "runner": "repo",
+  "subject": "serve the gateway on a listening socket inherited from its supervisor and keep it open across a restart",
+  "featureOrFix": "with OPENCLAW_GATEWAY_LISTEN_FD naming an inherited listening socket, the gateway serves its configured endpoint on that socket instead of binding it, keeps the socket open across an in-process restart so a connection made between server generations waits, within a bounded hold, and is answered by the next one instead of being refused, refuses a socket on another port than the configured one, and still refuses a second gateway on the same state through state ownership",
+  "tests": [
+    "src/gateway/server/inherited-listener.process.test.ts",
+    "src/gateway/server/inherited-listener.test.ts"
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "any external supervisor needs the gateway to accept a socket it is handed to keep the port open across restarts",
+    "order": 91
+  }
+}
