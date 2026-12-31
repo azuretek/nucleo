@@ -31,14 +31,14 @@
             ]
           },
           {
-            "tab": "Núcleo app",
+            "tab": "Clients",
             "groups": [
               {
-                "group": "Use the Núcleo app",
+                "group": "The Núcleo app",
                 "pages": [
-                  "chela/index",
-                  "chela/install",
-                  "chela/pairing"
+                  "clients/index",
+                  "clients/install",
+                  "clients/pairing"
                 ]
               }
             ]
@@ -47,5 +47,9 @@
       }
     ]
   },
-  "redirects": []
+  "redirects": [
+    { "source": "/chela", "destination": "/clients" },
+    { "source": "/chela/install", "destination": "/clients/install" },
+    { "source": "/chela/pairing", "destination": "/clients/pairing" }
+  ]
 }

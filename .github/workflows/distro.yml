@@ -260,7 +260,7 @@ jobs:
           echo "patch-tests: ${{ needs.patch-tests.result }}"
           test "${{ needs.patch-tests.result }}" = success
 
-  # Publishes Núcleo's site: its own pages (distro/docs/site), the Núcleo app's (azuretek/chela docs/site) and
+  # Publishes Núcleo's site: its own pages (distro/docs/site), the Núcleo app's under clients/ among them, and
   # the changes it carries (rendered from distro/patches/*.json at build time), with the builder vendored in
   # distro/docs-site. GitHub Pages serves it at azuretek.github.io/nucleo, and a root-path build is
   # uploaded as the docs-site artifact that the host serving nucleo.azuretek.com pulls. Links to any
@@ -313,8 +313,7 @@ jobs:
           set -euo pipefail
           npm ci
           node --test scripts/docs-site/brand.test.mjs
-          # Núcleo's pages, the Núcleo app's pages (from azuretek/chela main) and the carried changes.
-          git clone --depth 1 https://github.com/azuretek/chela.git ../../.chela
+          # Núcleo's pages (the Núcleo app's under clients/) and the carried changes.
           # nucleoctl's install scripts, served at the site root so the Install page's one-liners work.
           git clone --depth 1 https://github.com/azuretek/nucleoctl.git ../../.nucleoctl
           add_installers() {
@@ -323,7 +322,7 @@ jobs:
               cp "../../.nucleoctl/$f" "$1/$f"
             done
           }
-          node scripts/docs-site/assemble.mjs --chela ../../.chela
+          node scripts/docs-site/assemble.mjs
           mkdir -p .openclaw-sync
           jq -n --arg sha "${{ github.sha }}" \
             '{repository: "azuretek/nucleo", sha: $sha, sources: {nucleo: {repository: "azuretek/nucleo", sha: $sha}}}' \

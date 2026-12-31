@@ -88,7 +88,7 @@ need(
 );
 need(
   typeof m.devTagScheme === "string" && m.devTagScheme.includes("<sha>"),
-  "the dev git tag must carry <sha>, matching chela and cuate",
+  "the dev git tag must carry <sha>, matching nucleo-client and cuate",
 );
 need(
   typeof m.devBuildNumber === "string" && m.devBuildNumber,

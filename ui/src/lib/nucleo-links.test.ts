@@ -15,7 +15,7 @@ import {
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 /** OpenClaw's docs, as this repository carries them; the same pages docs.openclaw.ai renders. */
 const OPENCLAW_DOCS = path.join(REPO, "docs");
-/** Núcleo's own pages; the Núcleo app's live in azuretek/chela and are pulled in under chela/. */
+/** Núcleo's own pages, the Núcleo app's under clients/ among them. */
 const SITE = path.join(REPO, "distro/docs/site");
 
 // Links to OpenClaw that are not documentation: its site, community and socials. A link to OpenClaw's
@@ -132,16 +132,14 @@ describe("Núcleo links", () => {
     }
     expect([...NUCLEO_SITE_ROUTES].toSorted()).toEqual(pages.toSorted());
     for (const route of NUCLEO_SITE_ROUTES) {
-      if (!route.startsWith("chela")) {
-        expect(pageFile(SITE, route), route).not.toBeNull();
-      }
+      expect(pageFile(SITE, route), route).not.toBeNull();
     }
   });
 
   it("sends Núcleo's own pages to its site and every other page to OpenClaw's docs", () => {
     expect(nucleoDocsUrl()).toBe(NUCLEO_SITE_ORIGIN);
     expect(nucleoDocsUrl("update")).toBe(`${NUCLEO_SITE_ORIGIN}/update`);
-    expect(nucleoDocsUrl("/chela/pairing/")).toBe(`${NUCLEO_SITE_ORIGIN}/chela/pairing`);
+    expect(nucleoDocsUrl("/clients/pairing/")).toBe(`${NUCLEO_SITE_ORIGIN}/clients/pairing`);
     expect(nucleoDocsUrl("gateway/remote#tunnels")).toBe(
       `${OPENCLAW_DOCS_ORIGIN}/gateway/remote#tunnels`,
     );
@@ -157,9 +155,6 @@ describe("Núcleo links", () => {
         const [route = "", anchor] = (match[1] ?? "").replace(/^\/+|\/+$/gu, "").split("#");
         const ours = NUCLEO_SITE_ROUTES.has(route);
         checked += 1;
-        if (ours && route.startsWith("chela")) {
-          continue;
-        }
         const page = pageFile(ours ? SITE : OPENCLAW_DOCS, route);
         if (!page) {
           broken.push(`${path.relative(REPO, file)}: ${match[0]} -> no page ${route || "index"}`);

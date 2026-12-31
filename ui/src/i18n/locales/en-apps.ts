@@ -10,7 +10,7 @@ const enApps = {
     sectionBrowser: "In your browser",
     sectionCommunity: "Community",
     ctaDownload: "Download the Núcleo app",
-    ctaGetChela: "Get the Núcleo app",
+    ctaGetApp: "Get the Núcleo app",
     ctaSetupGuide: "Setup guide",
     ctaChromeWebStore: "Chrome Web Store",
     ctaOpenPlugins: "Open plugins",

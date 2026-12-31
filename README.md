@@ -7,7 +7,7 @@ You run it as `nucleo`, from the `nucleo-gateway` image. Inside, it is OpenClaw:
 ## Goals
 
 - **Faster and more efficient than stock OpenClaw.** Quicker startup, less memory and CPU at rest, and less work per request. Performance work is a first-class reason to carry a patch, not only bug fixes.
-- **The Núcleo app is the client.** [The Núcleo app](https://github.com/azuretek/chela) is the client we build for and test against, on iOS, Android, desktop and the web. It is built on OpenClaw's Control UI, and the Control UI stays the base on every platform, so one interface works the same everywhere.
+- **The Núcleo app is the client.** [The Núcleo app](https://github.com/azuretek/nucleo-client) is the client we build for and test against, on iOS, Android, desktop and the web. It is built on OpenClaw's Control UI, and the Control UI stays the base on every platform, so one interface works the same everywhere.
 - **A good interface for coding.** Writing, running and reviewing code with an agent is a primary use case, and the interface is built for it: readable diffs, tool output and long-running work you can follow and steer, on any device.
 - **Deploy anywhere, including older hardware.** Núcleo should be easy to deploy onto whatever you already own, from an old laptop or a spare mini PC to a Raspberry Pi, and stay responsive there.
 - **Run a known thing.** Every image names the upstream release it is built on and every patch it carries, and can be rebuilt from this repository alone.
