@@ -31,7 +31,8 @@ vi.mock("./client.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./client.js")>()),
   createIMessageRpcClient: createClient,
 }));
-vi.mock("openclaw/plugin-sdk/transport-ready-runtime", () => ({
+vi.mock("openclaw/plugin-sdk/transport-ready-runtime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("openclaw/plugin-sdk/transport-ready-runtime")>()),
   waitForTransportReady: vi.fn(async () => {}),
 }));
 vi.mock("openclaw/plugin-sdk/channel-inbound", async (importOriginal) => ({
@@ -42,7 +43,8 @@ vi.mock("./probe.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./probe.js")>()),
   probeIMessagePrivateApi: probePrivateApi,
 }));
-vi.mock("./approval-reaction-poller.js", () => ({
+vi.mock("./approval-reaction-poller.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./approval-reaction-poller.js")>()),
   pollPendingIMessageApprovalReactions: pollApprovalReactions,
 }));
 

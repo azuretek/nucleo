@@ -10,7 +10,8 @@ import { prepareAuthFixture } from "./prepare-auth.test-support.js";
 
 // This suite owns the Platform-route requirement for a first-party id that has no
 // static route contract, so provider hooks stay out of the planner fixture.
-vi.mock("../../plugins/provider-runtime.js", () => ({
+vi.mock("../../plugins/provider-runtime.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../plugins/provider-runtime.js")>()),
   buildProviderMissingAuthMessageWithPlugin: () => undefined,
   resolveProviderDeprecatedAuthProfileIds: () => [],
   resolveProviderSyntheticAuthWithPlugin: () => undefined,
