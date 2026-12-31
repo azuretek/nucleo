@@ -12,6 +12,7 @@ import type { GatewayBrowserClient } from "../../api/gateway.ts";
 import type { GatewaySessionRow } from "../../api/types.ts";
 import { chatInputOwnerForContext, type ChatInputRegion } from "../../app/chat-input-owner.ts";
 import type { ApplicationContext } from "../../app/context.ts";
+import { afterNextPaint } from "../../app/first-screen-bootstrap.ts";
 import { createQuestionPromptState } from "../../app/question-prompt.ts";
 import type { GatewayStatusProps } from "../../components/gateway-status.ts";
 import type { SessionPanelToggleSlot } from "../../components/session-panel-toggle-buffer.ts";
@@ -307,22 +308,56 @@ export abstract class ChatPaneStateOwner {
     const phase = getChatHistoryLoadState(this.state).phase;
     return phase === "committed" || phase === "failed";
   }
+  // The transcript a paint has shown, and the one waiting on its paint, by client and session.
+  private paintedTranscript: { client: object | null; sessionKey: string } | null = null;
+  private transcriptPaintPending: { client: object | null; sessionKey: string } | null = null;
+  /**
+   * True once the browser has painted after this transcript settled. The pane's
+   * ready flag releases the work held behind a chat's first screen, so it waits
+   * for the frame that shows the transcript rather than the commit that fills it.
+   */
+  private transcriptPainted(client: object | null, sessionKey: string): boolean {
+    const painted = this.paintedTranscript;
+    if (painted?.client === client && painted.sessionKey === sessionKey) {
+      return true;
+    }
+    const pending = this.transcriptPaintPending;
+    if (pending?.client === client && pending.sessionKey === sessionKey) {
+      return false;
+    }
+    const target = { client, sessionKey };
+    this.transcriptPaintPending = target;
+    afterNextPaint(() => {
+      if (this.transcriptPaintPending !== target) {
+        return;
+      }
+      this.transcriptPaintPending = null;
+      this.paintedTranscript = target;
+      this.synchronizeForegroundTranscript();
+    });
+    return false;
+  }
   protected readonly synchronizeForegroundTranscript = () => {
-    this.context?.connectionBootstrap.setForegroundPane(
-      this,
-      this.state &&
-        this.isConnected &&
-        this.selected &&
-        this.presented &&
-        this.inputRegion === "page"
-        ? {
-            sessionKey: resolveChatSnapshotKey(this.state, { sessionKey: this.state.sessionKey }),
-            client: this.state.client,
-            // Established history stays authoritative during live-event reconciliation.
-            ready: this.transcriptReady || getAcceptedChatHistorySession(this.state) !== undefined,
-          }
-        : null,
-    );
+    const state = this.state;
+    if (
+      !state ||
+      !this.isConnected ||
+      !this.selected ||
+      !this.presented ||
+      this.inputRegion !== "page"
+    ) {
+      this.transcriptPaintPending = null;
+      this.context?.connectionBootstrap.setForegroundPane(this, null);
+      return;
+    }
+    const sessionKey = resolveChatSnapshotKey(state, { sessionKey: state.sessionKey });
+    // Established history stays authoritative during live-event reconciliation.
+    const settled = this.transcriptReady || getAcceptedChatHistorySession(state) !== undefined;
+    this.context?.connectionBootstrap.setForegroundPane(this, {
+      sessionKey,
+      client: state.client,
+      ready: settled && this.transcriptPainted(state.client, sessionKey),
+    });
   };
   get headerOutcomeOwner(): string {
     return `${this.connectionGeneration}:${this.headerPresentationGeneration}`;
