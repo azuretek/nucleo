@@ -19,7 +19,7 @@ import { recordNotificationDecision } from "./notification-decision-telemetry.js
 
 const log = createSubsystemLogger("gateway/native-push");
 /** The decision category a clear is counted under; an alert's is its own category. */
-export const NATIVE_CLEAR_CATEGORY = "clear";
+const NATIVE_CLEAR_CATEGORY = "clear";
 
 export async function sendNativeClearNotices(params: {
   deviceIds: readonly string[];

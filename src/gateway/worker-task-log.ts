@@ -5,7 +5,7 @@ import { createSubsystemLogger } from "../logging/subsystem.js";
 import { getGatewayRequestLogContext } from "./request-log-context.js";
 
 /** A task that waited and ran this long is worth a line at info level. */
-export const SLOW_WORKER_TASK_MS = 1_000;
+const SLOW_WORKER_TASK_MS = 1_000;
 
 const workerTaskLog = createSubsystemLogger("worker/task");
 let subscribed = false;

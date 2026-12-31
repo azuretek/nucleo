@@ -3,13 +3,13 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
+import { NOTIFICATION_PUSH_BODY_MAX } from "../cron/automation-result-text.js";
 import { truncateGraphemes } from "../infra/notification-text.js";
 import {
   prepareNotificationAgentName,
   readNotificationAgentLabels,
 } from "./notification-authority.js";
 import {
-  NOTIFICATION_PUSH_BODY_MAX,
   approvalNotificationIntent,
   approvalRequestDetail,
   foldNotificationSubtitle,

@@ -7,9 +7,6 @@ import { isSqliteLockError } from "../infra/sqlite-error-diagnostics.js";
 import { hasSqliteWorkerOutcomeUnknown } from "../infra/sqlite-worker-contract.js";
 import { WorkerTaskError } from "../infra/worker-task-pool.js";
 
-/** Where the gateway spent the time when it answers busy, so a client can say so. */
-export type GatewayBusyReason = "gateway_busy" | "worker_queue" | "worker_timeout" | "database";
-
 /** Whole seconds, at least one, for a busy message a person reads. */
 export function formatBusySeconds(ms: number): string {
   return `${Math.max(1, Math.round(ms / 1000))} s`;
