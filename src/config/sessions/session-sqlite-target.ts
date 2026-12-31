@@ -90,8 +90,10 @@ export async function prepareSqliteTargetFromSessionStorePath(
     defaultAgentId: options.defaultAgentId,
     env,
   };
+  (globalThis as any).__t462?.("sqlt:import", 0, true);
   const { resolveSessionSqliteTargetInWorker } =
     await import("./session-transcript-read-worker-runtime.js");
+  (globalThis as any).__t462?.("sqlt:registryRead", 0, true);
   const registry = await registryRead.read(signal);
   const registeredDatabases = readSessionStoreRegistryRows(
     registry.result.status === "available" ? registry.result.entries : registry.result,
@@ -99,6 +101,7 @@ export async function prepareSqliteTargetFromSessionStorePath(
   signal?.throwIfAborted();
   // Discovery keeps its captured roster. A later registration affects the next
   // preparation; the storage owner validates the selected target at its effect.
+  (globalThis as any).__t462?.("sqlt:resolveInWorker", 0, true);
   return resolveSessionSqliteTargetInWorker({ ...input, registeredDatabases }, signal);
 }
 

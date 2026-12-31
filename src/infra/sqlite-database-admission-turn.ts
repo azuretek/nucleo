@@ -170,12 +170,17 @@ export function runWithSqliteDatabaseAdmissionTurn<T>(
     signal?.throwIfAborted();
     assertCurrent?.();
   };
+  const t462Start = performance.now();
   return prepareAdmissionTurn(locations, families, prepared, assertPreparing).then((turn) => {
+    (globalThis as any).__t462?.("adm:prepared", performance.now() - t462Start, Boolean(turn));
     if (!turn) {
       return run();
     }
     return racePromiseWithAbortSignal(turn.ready, signal, (aborted) => aborted.reason).then(
-      () => run(turn),
+      () => {
+        (globalThis as any).__t462?.("adm:ready", performance.now() - t462Start, true);
+        return run(turn);
+      },
       (error: unknown) => {
         // A cancelled waiter still carries its predecessors for later reservations.
         void turn.ready.then(turn.release);
