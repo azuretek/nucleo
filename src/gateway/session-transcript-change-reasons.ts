@@ -1,7 +1,7 @@
 /**
  * sessions.changed reasons after which a client rereads the open transcript, because
- * accepted input custody changed. The publisher never lets a newer notice of another
- * kind replace one of them while it waits to be published.
+ * accepted input custody changed. The publisher keeps a waiting settlement from being
+ * replaced by a newer notice outside this set.
  */
 export const SESSION_TRANSCRIPT_CHANGE_REASONS: ReadonlySet<string> = new Set([
   "send",
