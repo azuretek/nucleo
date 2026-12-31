@@ -13,6 +13,7 @@ import type {
   ControlUiPluginFrameGrantAck,
 } from "./control-ui-contract.js";
 import type { ControlUiDocumentDiagnostics } from "./control-ui-document-diagnostics.js";
+import { resolveControlUiOidcRoutePaths } from "./control-ui-oidc-routes.js";
 import { authorizeControlUiReadRequestOrReply } from "./http-auth-utils.js";
 import type { GatewayHttpRequestAuthOptions } from "./http-request-authority.js";
 import { authorizeOperatorScopesForMethod } from "./method-scopes.js";
@@ -119,6 +120,14 @@ export async function prepareControlUiBootstrapConfig(
     terminalEnabled,
     cliAgentsEnabled: config?.gateway?.cliAgents?.enabled !== false,
     pluginAssetsRequireAuth: opts?.auth !== undefined && opts.auth.mode !== "none",
+    ...(requestAuth.authMethod === "oidc-session" && config?.gateway?.auth?.oidc
+      ? {
+          oidcSignOutPath: resolveControlUiOidcRoutePaths(
+            basePath,
+            config.gateway.auth.oidc.redirectPath,
+          ).signOut,
+        }
+      : {}),
     pluginControlUiModules,
     pluginFrameGrants: pluginFrameGrants.map(({ pluginId, path: grantPath, match }) => ({
       pluginId,

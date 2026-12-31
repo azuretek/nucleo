@@ -41,6 +41,7 @@ export const gatewayDatabaseWorkerTestFiles = [
   "src/gateway/config-reload.transcripts.test.ts",
   "src/gateway/control-ui-assistant-media-policy.test.ts",
   "src/gateway/control-ui-bootstrap-reader.http.test.ts",
+  "src/gateway/control-ui-oidc-document.test.ts",
   "src/gateway/control-ui-oidc-person.test.ts",
   "src/gateway/control-ui-oidc-read-scopes.test.ts",
   "src/gateway/control-ui-plugin-assets.test.ts",

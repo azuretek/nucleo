@@ -33,6 +33,11 @@ export function resolveControlUiOidcRoutePaths(
   };
 }
 
+/** The provider's brand for the sign-in button; any other issuer is a generic provider. */
+export function resolveControlUiOidcProvider(issuer: string): "google" | "oidc" {
+  return issuer === "https://accounts.google.com" ? "google" : "oidc";
+}
+
 /** Whether a request path belongs to these routes, so the caller loads the handler only for them. */
 export function isControlUiOidcRoutePath(
   pathname: string,

@@ -34,6 +34,10 @@ const enLogin = {
       "This is a device setup code for the OpenClaw mobile app, not the Gateway secret. Paste it in the app's Gateway settings instead; the Gateway secret comes from openclaw gateway auth-token --show on the Gateway host.",
     secretPlaceholder: "Paste the token or type the password",
     runOnHost: "Run on the computer running OpenClaw",
+    oidc: {
+      google: "Sign in with Google",
+      provider: "Sign in with single sign-on",
+    },
     browserPair: {
       action: "Pair this browser",
       open: "Pair with a code instead",

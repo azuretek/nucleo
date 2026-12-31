@@ -892,6 +892,8 @@ const startupEnglish = {
       unknown: "Unknown status",
     },
     owner: "Owner",
+    signOut: "Sign out",
+    signOutFailed: "Couldn’t sign out. You’re still signed in. Try again.",
     back: "Back",
     forward: "Forward",
     settings: "Settings",
