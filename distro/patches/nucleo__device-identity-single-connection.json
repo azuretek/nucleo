@@ -6,9 +6,10 @@
   "issue": 213,
   "runner": "repo",
   "subject": "refuse a second live node that shares a device identity",
-  "featureOrFix": "a node connecting under a device identity that a live node already holds, with a platform or device family that the approved pairing would treat as a metadata change, is refused with DEVICE_IDENTITY_IN_USE naming both nodes instead of filing a device pairing request that flips the pinned metadata between the two hosts; the refused node gets only each side's name, platform and family, while each connection's address, id and connection time stay in the Gateway log; the holder must answer a ping first, so a stale holder never blocks a reconnect, and a connection the pin admits still replaces the holder as upstream intends, logged as an attempted replacement with both connections named",
+  "featureOrFix": "a node connecting under a device identity that a live node already holds, with a platform or device family that the approved pairing would treat as a metadata change, is refused with DEVICE_IDENTITY_IN_USE naming both nodes instead of filing a device pairing request that flips the pinned metadata between the two hosts; the refused node gets only each side's name, platform and family, while each connection's address, id and connection time stay in the Gateway log; the holder must answer a ping first, so a stale holder never blocks a reconnect, and a connection the pin admits still replaces the holder as upstream intends, logged as an attempted replacement with both connections named; approving a pending node metadata change is refused with DEVICE_IDENTITY_IN_USE while another live node holds the identity, so the request stays pending and the holder keeps its pin and token, and approving it once the holder has stopped is the deliberate handover; the handshake decides the approved-metadata verdict once and both the holder check and metadata pinning consume it",
   "tests": [
     "src/gateway/server/ws-connection/connect-node-identity-conflict.test.ts",
-    "src/gateway/server.node-device-identity-single-connection.test.ts"
+    "src/gateway/server.node-device-identity-single-connection.test.ts",
+    "src/gateway/server-methods/devices.test.ts"
   ]
 }
