@@ -6,3 +6,4 @@ Evidence for a claim, one directory per claim, so a reader can check rather than
 | ------------------------------------------------------------------- | ---------------------------------------- |
 | The pinned release compiles from our own source                     | [clean-pin-build/](clean-pin-build/)     |
 | Every adaptation point for the patch series is known before a build | [adaptation-points/](adaptation-points/) |
+| How long a gateway restart leaves the port closed                   | [restart-window/](restart-window/)       |
