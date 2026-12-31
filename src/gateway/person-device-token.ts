@@ -46,6 +46,15 @@ export async function preparePairedDeviceAccess(
   return resolvePairedDeviceAccessGrant(access, requiredSharedGatewaySessionGeneration, lookupPeer);
 }
 
+/**
+ * A person token paired through an ambient sign-in is honoured only beside that
+ * same sign-in, so it ends when the proxy stops vouching or the OpenID Connect
+ * session is signed out, expires or is lost to a restart.
+ */
+function isAmbientPersonAuthMethod(method: string | undefined): boolean {
+  return method === "trusted-proxy" || method === "oidc-session";
+}
+
 export async function verifyGatewayDeviceToken(
   params: Parameters<typeof verifyDeviceToken>[0] & { expectedVerifiedIdentity?: string },
 ) {
@@ -54,7 +63,7 @@ export async function verifyGatewayDeviceToken(
   if (
     verified.ok &&
     (expectedVerifiedIdentity !== undefined ||
-      verified.person?.authPolicy.authMethod === "trusted-proxy") &&
+      isAmbientPersonAuthMethod(verified.person?.authPolicy.authMethod)) &&
     (expectedVerifiedIdentity === undefined ||
       !verified.person?.authPolicy.verifiedIdentity ||
       !matchesVerifiedIdentity(
