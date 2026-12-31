@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { isStringArray } from "openclaw/plugin-sdk/collection-input-runtime";
 import { extractErrorCode } from "openclaw/plugin-sdk/error-runtime";
 import { isRecord } from "openclaw/plugin-sdk/string-coerce-runtime";
 
@@ -80,10 +81,6 @@ export function configureCheckpointProvenanceStore(
 function lobsterStateDir(env: Env): string {
   const configured = env.LOBSTER_STATE_DIR?.trim();
   return configured || path.join(os.homedir(), ".lobster", "state");
-}
-
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
 }
 
 /**
