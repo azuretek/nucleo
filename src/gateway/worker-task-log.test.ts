@@ -13,6 +13,7 @@ vi.mock("../logging/subsystem.js", async (importOriginal) => ({
 }));
 
 const { logWorkerTaskCompletion } = await import("./worker-task-log.js");
+const { FILE_LOG_WORKER_POOL_NAME } = await import("../logging/logger-file-io.js");
 const { runWithGatewayRequestLogContext, readGatewayRequestSessionKey } =
   await import("./request-log-context.js");
 
@@ -61,6 +62,22 @@ describe("worker task log", () => {
     logger.isEnabled.mockReturnValue(true);
     logWorkerTaskCompletion({ pool: "Session history", outcome: "ok", queueMs: 1, runMs: 2 });
     expect(logger.debug).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the file-log writer's own tasks out of the log it writes", () => {
+    logger.isEnabled.mockReturnValue(true);
+    for (const outcome of ["failed", "ok"]) {
+      logWorkerTaskCompletion({
+        pool: FILE_LOG_WORKER_POOL_NAME,
+        outcome,
+        queueMs: 900,
+        runMs: 400,
+      });
+      logWorkerTaskCompletion({ pool: FILE_LOG_WORKER_POOL_NAME, outcome, queueMs: 1, runMs: 2 });
+    }
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(logger.info).not.toHaveBeenCalled();
+    expect(logger.debug).not.toHaveBeenCalled();
   });
 
   it("reads the session a request targets", () => {
