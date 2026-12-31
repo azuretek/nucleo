@@ -12,5 +12,10 @@
     "src/cron/job-session-bindings.outlive-conversation.test.ts",
     "src/gateway/server-methods/cron.outlive-conversation.test.ts",
     "src/cli/cron-cli/outlive-conversation.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "open a feature issue for the design first: openclaw/openclaw#232831 (standalone automations) and the openclaw/openclaw#236054 lifetime stack solve the same archive problem another way, so agree one design there before any PR",
+    "order": 90
+  }
 }
