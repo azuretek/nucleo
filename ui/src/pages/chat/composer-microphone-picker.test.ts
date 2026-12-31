@@ -230,3 +230,28 @@ it.each([undefined, "agent:roboclaw:guest-chat"])(
     expect(picker.canConfigure).toBe(false);
   },
 );
+
+it("reads a scheduled connection's catalog only when its scheduler runs it", async () => {
+  const request = vi.fn((method: string) =>
+    method === "talk.config" ? Promise.resolve({}) : Promise.resolve(catalog(true)),
+  );
+  const client = { request } as unknown as GatewayBrowserClient;
+  const queued: Array<() => Promise<void>> = [];
+  picker = new ComposerMicrophoneOwner();
+  picker.scheduleCatalogWith((_key, load) => {
+    queued.push(load);
+    return Promise.resolve();
+  });
+  picker.syncCatalog(client, true, "agent:first:main");
+  expect(request).not.toHaveBeenCalled();
+  expectStatus("unknown");
+  // A newer connection retires the older queued read; only the newer one reads.
+  picker.syncCatalog(client, true, "agent:second:main");
+  expect(queued).toHaveLength(2);
+  await queued[0]?.();
+  expect(request).not.toHaveBeenCalled();
+  await queued[1]?.();
+  expect(request).toHaveBeenCalledWith("talk.catalog", { sessionKey: "agent:second:main" });
+  expect(request).toHaveBeenCalledTimes(2);
+  expectStatus("ready");
+});
