@@ -7,6 +7,7 @@ const logger = vi.hoisted(() => ({
   isEnabled: vi.fn(() => false),
 }));
 
+// mock-isolation: Record the worker task lines without opening the real file logger.
 vi.mock("../logging/subsystem.js", () => ({
   createSubsystemLogger: () => logger,
 }));
