@@ -99,7 +99,9 @@ function automationResultText(message: AgentMessage & { role: "assistant" }): Te
  * seed, an item conversation's opening, or a command's or script's output. Undefined for any
  * other row, including an agent turn's reply.
  */
-export function projectAutomationRecordMessage(message: AgentMessage): AgentMessage | undefined {
+export function projectAutomationRecordMessage(
+  message: AgentMessage,
+): Extract<AgentMessage, { role: "user" }> | undefined {
   if (message?.role !== "assistant" || !isOpenClawAutomationResultMessage(message)) {
     return undefined;
   }
