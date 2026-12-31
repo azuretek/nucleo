@@ -9,5 +9,9 @@
     "src/cli/banner.product-version.test.ts",
     "src/cli/banner.test.ts",
     "src/nucleo-version.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "distro-only",
+    "reason": "carries the fork's product version in build metadata"
+  }
 }

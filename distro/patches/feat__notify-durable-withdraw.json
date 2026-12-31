@@ -17,5 +17,13 @@
     "src/gateway/approval-web-push.test.ts",
     "src/gateway/event-web-push.test.ts",
     "src/gateway/local-attention-notify.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "clearing survives restarts and missed pushes",
+    "order": 64,
+    "after": [
+      "feat/notify-active-device-and-clear-on-view"
+    ]
+  }
 }

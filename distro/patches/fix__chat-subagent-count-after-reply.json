@@ -8,5 +8,10 @@
   "tests": [
     "ui/src/pages/chat/components/chat-transcript-projection-scale.test.ts",
     "ui/src/e2e/chat-subagent-waiting.e2e.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "the subagent count disappears when the parent reply ends",
+    "order": 19
+  }
 }

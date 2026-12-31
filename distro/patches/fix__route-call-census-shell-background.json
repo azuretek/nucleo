@@ -9,5 +9,13 @@
   "tests": [
     "ui/src/e2e/route-call-budgets.e2e.test.ts",
     "ui/src/pages/config/memory-page.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "the route census misses the shell's held reads",
+    "order": 37,
+    "after": [
+      "nucleo/route-call-budgets"
+    ]
+  }
 }

@@ -8,5 +8,10 @@
   "tests": [
     "ui/src/pages/chat/components/chat-activity-pills.test.tsx",
     "ui/src/pages/chat/components/chat-details-arrival.test.tsx"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "the progress card says no task is running while a background command runs",
+    "order": 18
+  }
 }

@@ -12,5 +12,9 @@
     "src/cli/program/root-command-descriptions.test.ts",
     "ui/src/app/app-host.document-title.test.ts",
     "src/entry.version-fast-path.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "distro-only",
+    "reason": "shows the fork's product name"
+  }
 }

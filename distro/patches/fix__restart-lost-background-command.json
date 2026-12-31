@@ -9,5 +9,10 @@
   "tests": [
     "src/gateway/session-restart-resume.lost-command.test.ts",
     "src/gateway/server.restart-lost-background-command.product.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "a resumed subagent is not told which background command a restart lost",
+    "order": 17
+  }
 }

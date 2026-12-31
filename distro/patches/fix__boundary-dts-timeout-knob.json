@@ -7,5 +7,10 @@
   "tests": [
     "distro/scripts/boundary-timeout.test.mjs",
     "distro/scripts/boundary-preparation.test.mjs"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "CI speed: fold into openclaw/openclaw#150246, never a PR of its own",
+    "order": 24
+  }
 }

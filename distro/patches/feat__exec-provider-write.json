@@ -6,5 +6,16 @@
   "issue": 386,
   "subject": "let a manual exec secret provider declare a write command for secrets put",
   "featureOrFix": "a manual exec provider (secrets.providers.<alias> with source exec and a command) may declare an optional write entry { command, args, timeoutMs, noOutputTimeoutMs } that openclaw secrets put and the Gateway method secrets.put run with the request { protocolVersion: 1, provider, id, value } on stdin and { protocolVersion: 1, ok } on stdout, the protocol the plugin integration write command already uses; write.command passes the same path trust checks as command (absolute, not a symlink, not group or world writable, owned by the current user, inside trustedDirs) and runs with the provider's own env, passEnv and trustedDirs; refusals and redaction are those of plugin writes (the value registered for redaction first, stderr and raw stdout never shown, a non-zero exit reported by its code, an ok:false message shown with the value removed, writes refused during update rehearsal); a manual exec provider without write stays read-only and is refused naming the key; config validate checks write.command beside command, and secrets configure keeps an existing write entry when it edits the provider",
-  "tests": ["src/secrets/provider-write.manual-exec.test.ts", "src/secrets/provider-write.test.ts"]
+  "tests": [
+    "src/secrets/provider-write.manual-exec.test.ts",
+    "src/secrets/provider-write.test.ts"
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "a manual exec provider declares its write command",
+    "order": 46,
+    "after": [
+      "feat/secrets-put"
+    ]
+  }
 }

@@ -7,5 +7,9 @@
   "featureOrFix": "docs/security/outside-text-threat-model.md states the goal that text from outside the person never reads to the agent as its own words, an instruction or the system, lists where outside text enters, the rules every path follows, the control and test that hold each rule and the residual risks; distro/docs/SECURITY-REVIEW.md is the monthly review procedure an unattended agent can follow, from the last reviewed commit in distro/security-review/last-reviewed.json through triage, the checklist, issues and fixes, the dated report under docs/security/reviews and a one-line result; the first report, docs/security/reviews/2026-12.md, triages every carried patch; and distro/scripts/security-review.test.mjs refuses a record whose fields, report or procedure are missing",
   "tests": [
     "distro/scripts/security-review.test.mjs"
-  ]
+  ],
+  "upstream": {
+    "disposition": "distro-only",
+    "reason": "the fork's own threat model and monthly review record"
+  }
 }

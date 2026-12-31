@@ -8,5 +8,10 @@
   "tests": [
     "src/agents/code-mode-tool-api.test.ts",
     "src/agents/tools/cron-tool.output-contract.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "Code Mode declarations repeat a nested result instead of naming it",
+    "order": 16
+  }
 }

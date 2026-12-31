@@ -17,5 +17,13 @@
     "src/infra/push-native.test.ts",
     "ui/src/app/attention-presence.test.ts",
     "ui/src/app/native-push-registration.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "native push for a closed phone app; written for Chela, so generalise to upstream's own iOS and Android apps",
+    "order": 62,
+    "after": [
+      "nucleo/per-session-attention"
+    ]
+  }
 }

@@ -6,5 +6,9 @@
   "featureOrFix": "the fork tooling tree is not scanned as upstream source",
   "tests": [
     "distro/scripts/duplicate-source.test.mjs"
-  ]
+  ],
+  "upstream": {
+    "disposition": "distro-only",
+    "reason": "keeps the fork's tooling tree out of upstream's scans"
+  }
 }

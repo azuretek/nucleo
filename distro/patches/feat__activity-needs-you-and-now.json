@@ -11,5 +11,10 @@
     "ui/src/pages/activity/route.test.ts",
     "ui/src/pages/activity/view.test.ts",
     "ui/src/e2e/activity-needs-you-now.e2e.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "Activity page; open a feature issue for the design first",
+    "order": 70
+  }
 }

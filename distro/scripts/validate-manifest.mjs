@@ -138,6 +138,7 @@ const PATCH_KEYS = new Set([
   "subject",
   "featureOrFix",
   "tests",
+  "upstream",
 ]);
 // A real calendar day written YYYY-MM-DD, so the listed order is the order of the dates.
 const isDay = (value) => {
@@ -188,6 +189,47 @@ for (const p of patchFiles) {
     `${at}: issue must be the fork issue number when set`,
   );
   need(p.runner === undefined || p.runner === "repo", `${at}: runner must be "repo" when set`);
+  // The fork's triage of where the patch goes upstream, which the carry drive files in `order`.
+  if (p.upstream !== undefined) {
+    const u = p.upstream;
+    const ok = u && typeof u === "object" && !Array.isArray(u);
+    need(ok, `${at}: upstream must be an object`);
+    if (ok) {
+      for (const key of Object.keys(u)) {
+        need(
+          ["disposition", "reason", "order", "after"].includes(key),
+          `${at}: upstream has unknown key ${JSON.stringify(key)}`,
+        );
+      }
+      need(
+        u.disposition === "file" || u.disposition === "distro-only",
+        `${at}: upstream.disposition must be "file" or "distro-only"`,
+      );
+      need(typeof u.reason === "string" && u.reason, `${at}: upstream.reason is required`);
+      need(
+        u.order === undefined || (Number.isInteger(u.order) && u.order >= 0),
+        `${at}: upstream.order must be a whole number`,
+      );
+      need(
+        u.disposition === "file" || (u.order === undefined && u.after === undefined),
+        `${at}: a distro-only patch takes no order or after`,
+      );
+      need(
+        u.after === undefined ||
+          (Array.isArray(u.after) && u.after.every((b) => typeof b === "string" && b)),
+        `${at}: upstream.after must be an array of patch names`,
+      );
+    }
+  }
+}
+// Every upstream.after names a carried patch.
+for (const p of patchFiles) {
+  for (const b of p.upstream?.after ?? []) {
+    need(
+      seenBranches.has(b),
+      `${PATCH_DIR}/${p.file}: upstream.after names ${b}, which is not a carried patch`,
+    );
+  }
 }
 
 // A retired patch keeps its decision beside its branch; a branch carried again leaves the list.

@@ -10,5 +10,9 @@
     "extensions/imessage/src/upstream-parity.test.ts",
     "extensions/imessage/src/upstream-parity.bridge.test.ts",
     "extensions/imessage/src/upstream-parity.monitor.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "distro-only",
+    "reason": "proves the fork's iMessage keys leave upstream behaviour unchanged"
+  }
 }

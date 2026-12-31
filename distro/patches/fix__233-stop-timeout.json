@@ -8,5 +8,10 @@
   "featureOrFix": "a gateway in a container no longer plans a 315 second drain while its runtime kills it at its own stop timeout: it reads OPENCLAW_STOP_TIMEOUT_MS before systemd and launchd and sizes its drain, reserve and exit margin from it, the image declares 30 seconds, and an unusable value is ignored with a warning",
   "tests": [
     "src/cli/gateway-cli/run-loop-shutdown-budget.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "a container gateway plans a drain longer than its runtime allows",
+    "order": 11
+  }
 }

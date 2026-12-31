@@ -16,5 +16,10 @@
     "ui/src/lib/cron/result-conversation.node.test.ts",
     "ui/src/lib/sessions/grouping.automation-results.test.ts",
     "ui/src/e2e/cron-result-conversation.e2e.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "open an automation result as a conversation",
+    "order": 51
+  }
 }

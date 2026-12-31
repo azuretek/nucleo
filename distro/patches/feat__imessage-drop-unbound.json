@@ -8,5 +8,10 @@
   "featureOrFix": "with channels.imessage.requireBinding set, a sender outside the iMessage allowlist is dropped before any route is resolved, without a routing error under explicit agent ownership, and an admitted sender whose conversation matches no configured, ACP or runtime binding is dropped and logged as no binding instead of reaching a default agent",
   "tests": [
     "extensions/imessage/src/monitor/unbound-sender-drop.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "drop senders with no binding before routing",
+    "order": 82
+  }
 }

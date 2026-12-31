@@ -6,5 +6,10 @@
   "featureOrFix": "let any host size serial plugin lint chunks",
   "tests": [
     "test/scripts/run-oxlint.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "CI speed: fold into openclaw/openclaw#150246, never a PR of its own",
+    "order": 25
+  }
 }

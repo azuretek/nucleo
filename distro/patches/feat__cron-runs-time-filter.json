@@ -9,5 +9,10 @@
     "src/gateway/server-methods/cron.runs-window.test.ts",
     "src/gateway/server-methods/cron.runs.test.ts",
     "src/state/sqlite-query-plan.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "list automation runs from a time window",
+    "order": 42
+  }
 }

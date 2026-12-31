@@ -10,5 +10,10 @@
   "tests": [
     "ui/src/components/sidebar-disclosure-store.test.ts",
     "ui/src/e2e/sidebar-disclosure-profile.e2e.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "sidebar disclosure state follows the person across devices",
+    "order": 44
+  }
 }

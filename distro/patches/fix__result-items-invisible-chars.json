@@ -10,5 +10,13 @@
   "tests": [
     "src/cron/automation-result-items.invisible.test.ts",
     "src/cron/automation-result-items.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "bidi and zero-width characters in item titles",
+    "order": 57,
+    "after": [
+      "feat/result-item-links"
+    ]
+  }
 }

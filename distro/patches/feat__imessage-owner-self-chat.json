@@ -8,5 +8,10 @@
   "featureOrFix": "with channels.imessage.selfChat set, rows the owner sends in their own self-chat reach selfChat.agentId over its services (default iMessage) without a binding, every received self-chat row is dropped as a reflection or spoof, any other conversation that would route to the owner agent is dropped, and approvals fall back to the owner route's services",
   "tests": [
     "extensions/imessage/src/monitor/self-chat-owner-route.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "route the owner's self-chat to the owner's agent",
+    "order": 84
+  }
 }

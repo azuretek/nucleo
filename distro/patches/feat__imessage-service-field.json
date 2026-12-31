@@ -8,5 +8,10 @@
   "featureOrFix": "the iMessage channel reads each message's own service from imsg at the payload parser, normalized to iMessage, SMS or RCS (other values kept as reported, a missing, blank or non-string one read as unset, the payload itself passed on unchanged), carries it on the inbound decision and names it in the dropped-message log line when inboundServices or selfChat is set",
   "tests": [
     "extensions/imessage/src/monitor/message-service.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "say whether a message came over iMessage, SMS or RCS",
+    "order": 80
+  }
 }

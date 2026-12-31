@@ -150,6 +150,47 @@ test("validation refuses a patch file that breaks the rules", () => {
   });
 });
 
+test("validation refuses an upstream triage that is malformed or points at no carried patch", () => {
+  fixture((root) => {
+    fs.cpSync(distro, root, {
+      recursive: true,
+      filter: (src) => !src.includes(`${path.sep}docs${path.sep}proof`),
+    });
+    const write = (name, body) =>
+      fs.writeFileSync(path.join(root, "patches", name), JSON.stringify(body));
+    write("fix__triaged.json", {
+      branch: "fix/triaged",
+      carriedSince: "2026-01-01",
+      pr: null,
+      subject: "triaged",
+      featureOrFix: "triaged",
+      tests: [],
+      upstream: { disposition: "maybe", order: 1.5, after: ["fix/nowhere"], extra: 1 },
+    });
+    write("fix__kept.json", {
+      branch: "fix/kept",
+      carriedSince: "2026-01-01",
+      pr: null,
+      subject: "kept",
+      featureOrFix: "kept",
+      tests: [],
+      upstream: { disposition: "distro-only", reason: "ours", order: 3 },
+    });
+    const r = spawnSync(process.execPath, ["scripts/validate-manifest.mjs"], {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 60_000,
+    });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, /fix__triaged\.json: upstream has unknown key "extra"/);
+    assert.match(r.stdout, /fix__triaged\.json: upstream\.disposition must be/);
+    assert.match(r.stdout, /fix__triaged\.json: upstream\.reason is required/);
+    assert.match(r.stdout, /fix__triaged\.json: upstream\.order must be a whole number/);
+    assert.match(r.stdout, /fix__triaged\.json: upstream\.after names fix\/nowhere/);
+    assert.match(r.stdout, /fix__kept\.json: a distro-only patch takes no order or after/);
+  });
+});
+
 // A copy of distro/ to change, without the proof directory, which no check reads.
 function distroCopy(run) {
   fixture((root) => {

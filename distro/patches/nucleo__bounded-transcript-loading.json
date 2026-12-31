@@ -11,5 +11,10 @@
     "ui/src/app/gateway-page-activation.recovery.test.ts",
     "ui/src/app/gateway-page-activation.test.ts",
     "ui/src/pages/chat/composer-microphone-picker.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "two reconnect signals create two clients",
+    "order": 14
+  }
 }

@@ -10,5 +10,9 @@
     "src/plugins/services.token-import.test.ts",
     "src/plugins/services.token-import.integration.test.ts",
     "src/gateway/model-auth-refresh.subscription.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "distro-only",
+    "reason": "drives a third-party CLI's subscription credentials, which upstream deliberately does not do"
+  }
 }

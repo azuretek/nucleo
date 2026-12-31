@@ -16,5 +16,10 @@
     "ui/src/app/attention-presence.test.ts",
     "ui/src/app/local-attention-notifications.test.ts",
     "ui/src/pages/chat/chat-view-attention.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "notify only when the session is not on screen",
+    "order": 60
+  }
 }

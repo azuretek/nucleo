@@ -11,5 +11,13 @@
     "src/channels/owner-messages.test.ts",
     "extensions/imessage/src/monitor/owner-commands-elsewhere.test.ts",
     "extensions/imessage/src/cuate/owner-commands-elsewhere.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "route the owner's own trigger-addressed messages",
+    "order": 48,
+    "after": [
+      "feat/channel-route-addressing"
+    ]
+  }
 }
