@@ -32,6 +32,7 @@ import { resolveSessionTranscriptReadFence } from "../../config/sessions/session
 import { readSessionTranscriptWatermarkAsync } from "../../config/sessions/session-transcript-watermark.js";
 import type { CliSessionBinding } from "../../config/sessions/types.js";
 import { isImageMediaFact, readPersistedMediaFacts } from "../../media/media-facts.js";
+import { findExternalContentFrames } from "../../security/external-content.js";
 import {
   annotateInterSessionPromptText,
   normalizeInputProvenance,
@@ -75,6 +76,10 @@ const MAX_CLI_SESSION_HISTORY_BYTES = 5 * 1024 * 1024;
 const MAX_CLI_SESSION_HISTORY_MESSAGES = MAX_AGENT_HOOK_HISTORY_MESSAGES;
 // Reseeding uses a context-derived budget bounded by these floor and ceiling values.
 const MAX_CLI_SESSION_RESEED_HISTORY_CHARS = 12 * 1024;
+const fitsCliContextEntry = (text: string) =>
+  neutralizeMarkdownFences(text).length <= MAX_CONTEXT_JSON_STRING_CHARS;
+const fitsCliReseedEntry = (text: string) =>
+  text.length <= MAX_CLI_SESSION_RESEED_HISTORY_CHARS / 2;
 const MAX_AUTO_CLI_SESSION_RESEED_HISTORY_CHARS = 256 * 1024;
 const CLI_SESSION_RESEED_HISTORY_CONTEXT_SHARE = 0.08;
 const CHARS_PER_TOKEN_ESTIMATE = 4;
@@ -182,11 +187,16 @@ export async function prepareCliSessionHistoryInput(
   const tailMessages = firstIsCompaction ? params.messages.slice(1) : params.messages;
 
   let tailRaw = "";
+  const wholeSpans: Array<[start: number, end: number]> = [];
   for (const entry of tailMessages) {
     const media = entry.role === "user" ? entry.images : undefined;
     const line = renderHistoryMessage(entry, media?.length ? IMAGE_ATTACHMENT_MARKER : "");
     if (line) {
-      tailRaw += (tailRaw ? "\n\n" : "") + line;
+      tailRaw += tailRaw ? "\n\n" : "";
+      if (findExternalContentFrames(line).length > 0) {
+        wholeSpans.push([tailRaw.length, tailRaw.length + line.length]);
+      }
+      tailRaw += line;
       for (const { url } of media ?? []) {
         images.push({ kind: "image", url, start: tailRaw.length + 1 });
         tailRaw += `\n[Screenshot ${images.length}]`;
@@ -195,7 +205,10 @@ export async function prepareCliSessionHistoryInput(
   }
   let kept = tailRaw;
   const keepTail = (budget: number) => {
-    kept = budget > 0 ? sliceUtf16Safe(tailRaw, -budget).trimStart() : "";
+    const cut = tailRaw.length - budget;
+    const split = wholeSpans.find(([start, end]) => cut > start && cut < end);
+    const keep = split ? tailRaw.length - split[1] : budget;
+    kept = keep > 0 ? sliceUtf16Safe(tailRaw, -keep).trimStart() : "";
     return kept;
   };
   const truncationMarker = "[OpenClaw reseed history truncated; older turns dropped]";
@@ -606,7 +619,7 @@ function renderCliPreservedTurns(
     ) {
       return undefined;
     }
-    const record = projectAutomationRecordMessage(message);
+    const record = projectAutomationRecordMessage(message, fitsCliContextEntry);
     if (record) {
       const content = coerceHistoryText(record.content);
       return content
@@ -942,7 +955,8 @@ export async function loadCliSessionPromptContext(
       entry.message.timestamp = timestamp;
     }
     const projected = projectSessionContextMessage(selected);
-    const message = projected && (projectAutomationRecordMessage(projected) ?? projected);
+    const message =
+      projected && (projectAutomationRecordMessage(projected, fitsCliReseedEntry) ?? projected);
     if (message) {
       historyMessages.push(
         anchoredOpening &&
