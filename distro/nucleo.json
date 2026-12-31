@@ -270,6 +270,12 @@
       "subject": "release a local turn claim whose run is gone",
       "retiredOn": "v2026.12.12",
       "reason": "the run-registry check cannot prove a holder gone: placement admission releases the run's queued lease before invoking the task, so a live turn between that release and its runtime registration looked gone and a second turn could run beside it (openclaw/openclaw#226771 review, #266); a stuck claim is recovered by hand until a release path can prove settlement"
+    },
+    {
+      "branch": "nucleo/sqlite-snapshot-staging-reuse",
+      "subject": "reuse one staging directory across snapshot retries",
+      "retiredOn": "v2026.12.12",
+      "reason": "upstream openclaw#185443 clears a failed attempt's payload before a snapshot retries into caller-owned staging, which covers the retry path this patch fixed. What it added beyond that, one reused directory when the copy allocates its own, is an allocation optimization upstream declined when it closed openclaw#155959, so it is dropped rather than carried"
     }
   ]
 }
