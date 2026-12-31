@@ -3414,7 +3414,6 @@
 ["src/commands/doctor.test.ts","../cli/prompt.js","f02d59454dc70cd446d4b268913574580e58152ea857976ae0ea1d3e10b6dc6b",1]
 ["src/commands/doctor.test.ts","../config/io.runtime.js","d870249c45be3b4f8b4ff71865d3426b9930c0a7c4e96ac8db1b7fcff42aec63",1]
 ["src/commands/doctor.test.ts","../infra/browser-open.js","fcb3dbb757f68f1ef7767636a3ba5d85b0278050158b50dfe92f8934b869f1e1",1]
-["src/commands/doctor.test.ts","../infra/github-issue.js","8fc692ec3b36e6d6f24a70476976ccd9146f187bf877aac15b25bdded3957f5f",1]
 ["src/commands/doctor.test.ts","../plugins/installed-plugin-index-store-path.js","8f54c74c31a9e26b374586c332ea8b6bb152e3dffae6019ef15cd05c7a39b545",1]
 ["src/commands/doctor.test.ts","./doctor-post-upgrade.js","fc60353e1cdfbcdb32c62892877a611c698cfed05cc3c36a17795b315059b6e8",1]
 ["src/commands/doctor.test.ts","./doctor-session-sqlite-failure.js","2a99a98b1b8f2f6b8774f51c1faa43d0dfd12eac5817f541022110597571a519",1]

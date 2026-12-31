@@ -2,7 +2,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { handleChatSelectionPointerUp, removeChatSelectionPopup } from "./chat-selection-popup.tsx";
 
 const toasts = vi.hoisted(() => [] as Array<{ severity: string; message: string }>);
-vi.mock("../../../lib/toast.ts", () => ({
+vi.mock("../../../lib/toast.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/toast.ts")>()),
   showToast: (options: { severity: string; message: string }) => {
     toasts.push(options);
     return true;

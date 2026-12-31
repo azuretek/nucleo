@@ -7,7 +7,8 @@ const logger = vi.hoisted(() => ({
   isEnabled: vi.fn(() => false),
 }));
 
-vi.mock("../logging/subsystem.js", () => ({
+vi.mock("../logging/subsystem.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../logging/subsystem.js")>()),
   createSubsystemLogger: () => logger,
 }));
 
