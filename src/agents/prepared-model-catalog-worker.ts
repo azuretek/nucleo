@@ -173,6 +173,27 @@ async function getGatewayCatalogPool(
   ) {
     throw new Error("Gateway catalog source generation changed before its previous owners retired");
   }
+  {
+    const t462 = (globalThis as any).__t462;
+    if (t462) {
+      const prev = gatewayCatalog.current;
+      const prevEnv = (globalThis as any).__t462CatEnv as Record<string, unknown> | undefined;
+      const nextEnv = input.input.env as Record<string, unknown>;
+      const envKeys = prevEnv
+        ? [...new Set([...Object.keys(prevEnv), ...Object.keys(nextEnv)])].filter(
+            (key) => prevEnv[key] !== nextEnv[key],
+          )
+        : [];
+      const reason = !prev
+        ? "none"
+        : prev.cache !== cache
+          ? (getPluginCacheRetirementSignal(prev.cache).aborted ? "cache-retired" : "cache-live") +
+            (prev.closing ? "-closed" : "")
+          : "env:" + envKeys.join(",");
+      t462("cat:rotate:" + reason, 0, true);
+      (globalThis as any).__t462CatEnv = nextEnv;
+    }
+  }
   gatewayCatalog.rotating = (async () => {
     await gatewayCatalog.current?.close(undefined, "retire");
     const signal = getPluginCacheRetirementSignal(cache);
@@ -208,6 +229,11 @@ async function getGatewayCatalogPool(
               await recoverPreparedModelRuntimeCatalogWorker(borrowers);
             })()),
       close: async (error, mode) => {
+        (globalThis as any).__t462?.(
+          "cat:close:" + (mode ?? "terminate") + ":" + (error?.name ?? "none"),
+          0,
+          true,
+        );
         current.closing = true;
         signal.removeEventListener("abort", retire);
         if (mode === "retire") {
@@ -545,7 +571,15 @@ export function createPreparedModelCatalogWorker(
       requestPool = pool =
         shared?.pool ??
         pool ??
-        new CatalogWorkerTaskPool(workerInput.input.env, (result) => receiveResult(result));
+        ((globalThis as any).__t462?.(
+          "cat:private:" +
+            (params.agentFacts.input.allowGatewaySubagentBinding === true
+              ? "env-set"
+              : "no-binding"),
+          0,
+          true,
+        ),
+        new CatalogWorkerTaskPool(workerInput.input.env, (result) => receiveResult(result)));
       const contexts = getOrCreateWeakOwnerMap(acknowledgedContexts, requestPool);
       pending = requestPool.run(
         () => {
