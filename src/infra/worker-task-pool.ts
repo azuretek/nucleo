@@ -20,7 +20,11 @@ export class WorkerTaskPool<Input, Output> {
   private readonly core: WorkerTaskPoolCore<Input, Output>;
 
   constructor(options: WorkerTaskPoolOptions<Output>) {
-    (this as any).t462Name = (options as any).name ?? "pool";
+    (this as any).t462Name =
+      (options as any).name ??
+      String(options.workerUrl?.pathname ?? "pool")
+        .split("/")
+        .pop();
     this.core = new WorkerTaskPoolCore<Input, Output>(
       options,
       createWorkerTaskHost(undefined, options.workerClass),
