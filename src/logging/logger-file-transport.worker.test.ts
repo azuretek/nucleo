@@ -26,6 +26,10 @@ it.for([
     name: "resolves default log targets, including an unsafe directory, off the main thread",
     args: ["--disposable-default-root"],
   },
+  {
+    name: "closes the writer in time while an unsafe default directory drops every record",
+    args: ["--unavailable-default-root"],
+  },
 ])("$name", async ({ args }) => {
   const directory = directories.make("openclaw-file-worker-");
   const result = await runNodeScript(

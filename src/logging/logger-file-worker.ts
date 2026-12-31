@@ -1,11 +1,15 @@
 import { resolveRuntimeProcessEntrypointUrl } from "../infra/runtime-process-url.js";
 import { WorkerTaskPool } from "../infra/worker-task-pool.js";
 import { resolveGlobalSingleton } from "../shared/global-singleton.js";
-import type { FileLogIORequest, FileLogIOResults } from "./logger-file-io.js";
+import {
+  FILE_LOG_WORKER_POOL_NAME,
+  type FileLogIORequest,
+  type FileLogIOResults,
+} from "./logger-file-io.js";
 
 export async function runFileLogIOInWorker<Request extends FileLogIORequest>(
   request: Request,
-  flush: () => Promise<void>,
+  flushBeforeClose: () => Promise<void>,
 ): Promise<FileLogIOResults[Request["type"]]> {
   const state = resolveGlobalSingleton<{
     pool?: WorkerTaskPool<FileLogIORequest, FileLogIOResults[keyof FileLogIOResults]>;
@@ -13,7 +17,7 @@ export async function runFileLogIOInWorker<Request extends FileLogIORequest>(
     Symbol.for("openclaw.fileLogWorker"),
     () => ({}),
     async (owned) => {
-      await flush();
+      await flushBeforeClose();
       await owned.pool?.close();
       owned.pool = undefined;
     },
@@ -22,6 +26,7 @@ export async function runFileLogIOInWorker<Request extends FileLogIORequest>(
     FileLogIORequest,
     FileLogIOResults[keyof FileLogIOResults]
   >({
+    name: FILE_LOG_WORKER_POOL_NAME,
     workerUrl: resolveRuntimeProcessEntrypointUrl("fileLog"),
     workerClass: "writer",
   }));
