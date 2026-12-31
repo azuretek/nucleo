@@ -52,7 +52,7 @@ Text that came from outside the person can never be taken by the agent as its ow
 | 5    | Command payloads need operator authority; exec-asking automations save nothing without an affirmative approval                                                                             | upstream cron approval tests                                                                                                |
 | 5    | An add or update on a turn the person did not start waits for the person's Save it answer to a question showing the exact definition (`src/agents/agent-tools.automation-confirmation.ts`) | `src/agents/agent-tools.automation-confirmation.test.ts`, `src/agents/agent-tools.automation-confirmation.assembly.test.ts` |
 | 6    | Withdrawals are keyed by the canonical person and the reporting device                                                                                                                     | `src/gateway/attention-withdraw.test.ts`, `src/gateway/attention-withdraw-store.test.ts`                                    |
-| 7    | Chela's iOS and Android bridges check the frame and origin                                                                                                                                 | Chela's `SelectionMenuParityTests`, `WithdrawalsParityTests`                                                                |
+| 7    | The Núcleo app's iOS and Android bridges check the frame and origin                                                                                                                        | Chela's `SelectionMenuParityTests`, `WithdrawalsParityTests`                                                                |
 
 ## Residual risks
 

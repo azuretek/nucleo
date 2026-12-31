@@ -122,7 +122,7 @@ The consequence for the code: the shallow-clone refusal guards the operations th
 
 ## Continuous integration
 
-Test and build run on GitHub's hosted runners, like Chela and Cuate. `distro.yml` runs `lint` and `tests` on every pull request, the two checks the branch ruleset requires.
+Test and build run on GitHub's hosted runners, like the Núcleo app and Cuate. `distro.yml` runs `lint` and `tests` on every pull request, the two checks the branch ruleset requires.
 
 **Each tests part keeps three compile caches between runs.** Node's compile cache, kept under the runner's home directory because `actions/cache` refuses a path with a `..` segment and saves nothing; the transform cache of tsx, which compiles every TypeScript file a test loads outside Vite, that is the gateway's worker threads and the plugins its loader brings in; and Vitest's own module cache in the checkout's `.cache/vitest`, which holds every module a test imports through Vite, the gateway's own source included. A hosted runner starts without any of them, so without the caches every run compiled that source again, inside the timeout of a test that starts a whole gateway such as the catalog startup case. The Vitest cache is keyed by upstream's fingerprint of the transform inputs (`.github/actions/setup-node-env/transform-fingerprint.mjs`), so an archive built from other inputs is never restored, and `scripts/test-caches.test.mjs` checks that the tests job restores all three.
 

@@ -1,5 +1,5 @@
 ---
-summary: "Install Núcleo on Docker with nucleoctl, then open the Control UI or Chela."
+summary: "Install Núcleo on Docker with nucleoctl, then open the Control UI or the Núcleo app."
 title: "Install"
 ---
 
@@ -77,7 +77,7 @@ Every release today is a dev build, so name the dev channel; see [Releases](/rel
 $ nucleoctl token
 ```
 
-The token lives only in the gateway's config inside its state volume, never in the container's environment, so `docker inspect` does not show it. Use it to sign in to the Control UI, or in [Chela](/chela), which keeps it for you.
+The token lives only in the gateway's config inside its state volume, never in the container's environment, so `docker inspect` does not show it. Use it to sign in to the Control UI, or in [the Núcleo app](/chela), which keeps it for you.
 
 ## Reach it from elsewhere
 

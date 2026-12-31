@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Assemble the site's source: Núcleo's pages, Chela's pages, and the list of changes we carry.
+// Assemble the site's source: Núcleo's pages, the Núcleo app's pages, and the list of changes we carry.
 //
 //   node scripts/docs-site/assemble.mjs --chela <chela checkout> [--out docs]
 //
-// Copies distro/docs/site into <out>, Chela's docs/site into <out>/chela, and fills the
+// Copies distro/docs/site into <out>, the Núcleo app's docs/site into <out>/chela, and fills the
 // <!-- nucleo:patches --> marker in changes.md with the carried and retired changes, rendered from
 // distro/patches/*.json and nucleo.json at build time, so that page cannot drift from the record and no
 // patch pull request has to edit a shared table. It refuses a root-relative link to a page that does not
@@ -31,7 +31,7 @@ const copy = (from, to) => fs.cpSync(from, to, { recursive: true });
 fs.rmSync(out, { recursive: true, force: true });
 copy(path.join(REPO, "distro/docs/site"), out);
 const chelaPages = path.join(path.resolve(chela), "docs/site");
-if (!fs.existsSync(path.join(chelaPages, "index.md"))) throw new Error(`no Chela pages at ${chelaPages}`);
+if (!fs.existsSync(path.join(chelaPages, "index.md"))) throw new Error(`no Núcleo app pages at ${chelaPages}`);
 copy(chelaPages, path.join(out, "chela"));
 
 // The carried and retired patches, straight from the patch files.
@@ -48,4 +48,4 @@ const missing = [];
 const walk = (entries) => entries.forEach((e) => (typeof e === "string" ? (fs.existsSync(path.join(out, `${e}.md`)) || missing.push(e)) : walk(e.pages ?? [])));
 for (const lang of nav) for (const tab of lang.tabs) for (const group of tab.groups) walk(group.pages);
 if (missing.length) throw new Error(`the navigation names pages that do not exist: ${missing.join(", ")}`);
-console.log(`assembled ${out}: Núcleo pages, Chela pages, ${manifest.patches.length} carried changes`);
+console.log(`assembled ${out}: Núcleo pages, Núcleo app pages, ${manifest.patches.length} carried changes`);

@@ -1,6 +1,6 @@
 // ★ What every version surface shows, in one place: the client first, Núcleo next, OpenClaw last.
 //
-// The client (Chela on the desktop, the phone or Android) publishes its own identity on a read-only
+// The client (the Núcleo app on the desktop, the phone or Android) publishes its own identity on a read-only
 // global before this page runs (__NUCLEO_CLIENT_IDENTITY__, owned by the client's
 // core/spec/client-identity.json). The gateway's identity is read from the live connection's
 // hello, never from a value captured at page load, so a gateway update shows on the next reconnect.
@@ -101,9 +101,18 @@ export function nucleoLabel(identity: NucleoIdentity): string | null {
   return identity.openclawVersion ? `${UPSTREAM_NAME} ${identity.openclawVersion}` : null;
 }
 
-/** `Chela 0.0.1-dev.440`. */
+/**
+ * What the client is called on a version surface. A client that shares the product name (the Núcleo
+ * app) is called the app, so a line naming both it and the gateway never reads Núcleo twice; a client
+ * with a name of its own keeps it. Old and new client ids read alike, since only the product decides.
+ */
+export function clientName(identity: ClientIdentity): string {
+  return identity.product === PRODUCT_NAME ? `${identity.product} app` : identity.product;
+}
+
+/** `Núcleo app 0.0.1-dev.440`. */
 export function clientLabel(identity: ClientIdentity): string {
-  return `${identity.product} ${identity.version}`;
+  return `${clientName(identity)} ${identity.version}`;
 }
 
 /** `OpenClaw 2026.12.12`, the secondary line. */

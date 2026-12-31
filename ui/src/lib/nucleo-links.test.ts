@@ -15,7 +15,7 @@ import {
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 /** OpenClaw's docs, as this repository carries them; the same pages docs.openclaw.ai renders. */
 const OPENCLAW_DOCS = path.join(REPO, "docs");
-/** Núcleo's own pages; Chela's live in azuretek/chela and are pulled in under chela/. */
+/** Núcleo's own pages; the Núcleo app's live in azuretek/chela and are pulled in under chela/. */
 const SITE = path.join(REPO, "distro/docs/site");
 
 // Links to OpenClaw that are not documentation: its site, community and socials. A link to OpenClaw's
