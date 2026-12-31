@@ -1,0 +1,18 @@
+{
+  "branch": "nucleo/client-version-floor",
+  "carriedSince": "2026-12-30",
+  "pr": 461,
+  "prRepo": "fork",
+  "issue": 437,
+  "subject": "tell a Núcleo app the oldest version this gateway supports and where to get a newer one",
+  "featureOrFix": "hello-ok.server.clients lists one entry per Núcleo app (nucleo-desktop, nucleo-mobile, nucleo-android, each with the chela-* id an installed older build still sends): the minimum app version this gateway supports, the capabilities it offers that app, and https install and release links, all from src/gateway/nucleo-clients.ts, which carries the reason for each value; the Control UI matches the running app's current or previous id from __NUCLEO_CLIENT_IDENTITY__ and republishes that entry on __NUCLEO_GATEWAY_IDENTITY__ as client, null in a plain browser or for an app the gateway does not list; additive, protocol stays v4",
+  "tests": [
+    "src/gateway/nucleo-clients.test.ts",
+    "src/gateway/server/ws-connection/connect-hello.setup-completion.test.ts",
+    "ui/src/lib/product-identity.test.ts"
+  ],
+  "upstream": {
+    "disposition": "distro-only",
+    "reason": "describes the fork's own apps"
+  }
+}

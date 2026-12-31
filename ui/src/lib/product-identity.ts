@@ -37,12 +37,22 @@ export type NucleoIdentity = Readonly<{
   openclawVersion: string | null;
 }>;
 
+export type NucleoClientEntry = Readonly<{
+  id: string;
+  previousIds: readonly string[];
+  minVersion: string;
+  capabilities: readonly string[];
+  installUrl: string;
+  releasesUrl: string;
+}>;
+
 /** The fields of hello-ok.server this module reads. */
 export type HelloServerIdentity = {
   version?: string | null;
   nucleoVersion?: string | null;
   commit?: string | null;
   builtAt?: string | null;
+  clients?: readonly NucleoClientEntry[] | null;
 };
 
 function text(value: unknown): string | null {
@@ -91,6 +101,20 @@ export function gatewayIdentity(server: HelloServerIdentity | null | undefined):
     builtAt: text(server?.builtAt),
     openclawVersion: text(server?.version),
   };
+}
+
+export function clientEntry(
+  server: HelloServerIdentity | null | undefined,
+  client: ClientIdentity | null,
+): NucleoClientEntry | null {
+  if (!client) {
+    return null;
+  }
+  return (
+    server?.clients?.find(
+      (entry) => entry.id === client.client || entry.previousIds.includes(client.client),
+    ) ?? null
+  );
 }
 
 /** `Núcleo 0.0.1-dev.142`, or `OpenClaw 2026.12.12` for a build that carries no Núcleo version. */
@@ -149,6 +173,7 @@ export type PublishedGatewayIdentity = Readonly<{
   product: string;
   gateway: NucleoIdentity;
   webApp: NucleoIdentity;
+  client: NucleoClientEntry | null;
 }>;
 
 /**
@@ -156,13 +181,21 @@ export type PublishedGatewayIdentity = Readonly<{
  * captured at load; frozen so a reader gets one consistent snapshot.
  */
 export function publishGatewayIdentity(
-  identity: { gateway: NucleoIdentity; webApp: NucleoIdentity },
+  identity: { gateway: NucleoIdentity; webApp: NucleoIdentity; client: NucleoClientEntry | null },
   target: object = globalThis,
 ): PublishedGatewayIdentity {
+  const { client } = identity;
   const published: PublishedGatewayIdentity = Object.freeze({
     product: PRODUCT_NAME,
     gateway: Object.freeze({ ...identity.gateway }),
     webApp: Object.freeze({ ...identity.webApp }),
+    client: client
+      ? Object.freeze({
+          ...client,
+          previousIds: Object.freeze([...client.previousIds]),
+          capabilities: Object.freeze([...client.capabilities]),
+        })
+      : null,
   });
   Object.defineProperty(target, GATEWAY_IDENTITY_GLOBAL, {
     value: published,

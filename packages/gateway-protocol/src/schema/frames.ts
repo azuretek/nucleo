@@ -108,6 +108,18 @@ export const HelloOkSchema = closedObject({
     builtAt: Type.Optional(NonEmptyString),
     bootId: Type.Optional(Type.String({ minLength: 1, maxLength: 96 })),
     controlUiBuildSource: Type.Optional(stringLiteralUnion(["bundled", "configured"])),
+    clients: Type.Optional(
+      Type.Array(
+        closedObject({
+          id: NonEmptyString,
+          previousIds: Type.Array(NonEmptyString, { minItems: 1 }),
+          minVersion: NonEmptyString,
+          capabilities: Type.Array(NonEmptyString),
+          installUrl: Type.String({ pattern: "^https://[^\\s]+$" }),
+          releasesUrl: Type.String({ pattern: "^https://[^\\s]+$" }),
+        }),
+      ),
+    ),
     connId: NonEmptyString,
   }),
   features: closedObject({
