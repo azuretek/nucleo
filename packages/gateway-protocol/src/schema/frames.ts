@@ -97,6 +97,16 @@ export const ConnectParamsSchema = closedObject({
   userAgent: Type.Optional(Type.String()),
 });
 
+// Additive: one entry per Núcleo app id, owned by src/nucleo-client-support.ts.
+export const NucleoClientSupportSchema = closedObject({
+  id: NonEmptyString,
+  previousIds: Type.Array(NonEmptyString),
+  minVersion: NonEmptyString,
+  capabilities: Type.Array(NonEmptyString),
+  installUrl: NonEmptyString,
+  releasesUrl: NonEmptyString,
+});
+
 export const HelloOkSchema = closedObject({
   type: Type.Literal("hello-ok"),
   protocol: Type.Integer({ minimum: 1 }),
@@ -109,6 +119,8 @@ export const HelloOkSchema = closedObject({
     bootId: Type.Optional(Type.String({ minLength: 1, maxLength: 96 })),
     controlUiBuildSource: Type.Optional(stringLiteralUnion(["bundled", "configured"])),
     connId: NonEmptyString,
+    // Additive: the Núcleo app builds this gateway supports, and where a newer one is.
+    clients: Type.Optional(Type.Array(NucleoClientSupportSchema)),
   }),
   features: closedObject({
     methods: Type.Array(NonEmptyString),

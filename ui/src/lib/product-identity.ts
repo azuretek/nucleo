@@ -5,7 +5,10 @@
 // core/spec/client-identity.json). The gateway's identity is read from the live connection's
 // hello, never from a value captured at page load, so a gateway update shows on the next reconnect.
 // This page then publishes that live gateway identity back on __NUCLEO_GATEWAY_IDENTITY__, which a
-// client reads for its own About, so the client never carries a bundled copy of it either.
+// client reads for its own About, so the client never carries a bundled copy of it either. Beside
+// it goes the hello's entry for the running client (hello-ok.server.clients, owned by
+// src/nucleo-client-support.ts): the minimum version this gateway supports and the links to a
+// newer build, which the client reads to prompt for an update rather than fail silently.
 //
 // OpenClaw is the pinned upstream release this build runs; it is shown, always after ours, and
 // only our SHAs are shown.
@@ -14,11 +17,16 @@ import type { ControlUiBuildInfo } from "../build-info-types.ts";
 
 export const CLIENT_IDENTITY_GLOBAL = "__NUCLEO_CLIENT_IDENTITY__";
 export const GATEWAY_IDENTITY_GLOBAL = "__NUCLEO_GATEWAY_IDENTITY__";
+// Dispatched on the global object after every publish. The hello can arrive before this page's
+// store runs (the early connection is adopted later), so a client reads the identity when it
+// hears this rather than when the socket connects.
+export const GATEWAY_IDENTITY_EVENT = "nucleo:gateway-identity";
 export const PRODUCT_NAME = "Núcleo";
 export const UPSTREAM_NAME = "OpenClaw";
 
 const COMMIT = /^[0-9a-f]{7,40}$/u;
 const MAX_TEXT = 64;
+const MAX_LINK = 256;
 
 /** The client the page runs inside, as that client describes itself. */
 export type ClientIdentity = Readonly<{
@@ -43,7 +51,17 @@ export type HelloServerIdentity = {
   nucleoVersion?: string | null;
   commit?: string | null;
   builtAt?: string | null;
+  clients?: readonly unknown[] | null;
 };
+
+/** What this gateway says about the client the page runs inside. */
+export type ClientSupport = Readonly<{
+  id: string;
+  minVersion: string;
+  capabilities: readonly string[];
+  installUrl: string;
+  releasesUrl: string;
+}>;
 
 function text(value: unknown): string | null {
   if (typeof value !== "string") {
@@ -51,6 +69,24 @@ function text(value: unknown): string | null {
   }
   const trimmed = value.trim();
   return trimmed && trimmed.length <= MAX_TEXT ? trimmed : null;
+}
+
+function link(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > MAX_LINK) {
+    return null;
+  }
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function texts(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.map(text).filter((item): item is string => item !== null)
+    : [];
 }
 
 function commit(value: unknown): string | null {
@@ -91,6 +127,45 @@ export function gatewayIdentity(server: HelloServerIdentity | null | undefined):
     builtAt: text(server?.builtAt),
     openclawVersion: text(server?.version),
   };
+}
+
+/**
+ * The hello's entry for this client, matched on its current id or one it used before, so an
+ * installed older build (chela-*) finds the same entry as a new one (nucleo-*). Null in a plain
+ * browser, for an id the gateway does not list, for an older gateway that sends no list, and for
+ * an entry missing its version or a link: a client then shows no prompt rather than a broken one.
+ */
+export function clientSupport(
+  server: HelloServerIdentity | null | undefined,
+  client: ClientIdentity | null,
+): ClientSupport | null {
+  const entries = server?.clients;
+  if (!client || !Array.isArray(entries)) {
+    return null;
+  }
+  for (const raw of entries) {
+    if (!isRecord(raw)) {
+      continue;
+    }
+    const id = text(raw.id);
+    if (!id || (id !== client.client && !texts(raw.previousIds).includes(client.client))) {
+      continue;
+    }
+    const minVersion = text(raw.minVersion);
+    const installUrl = link(raw.installUrl);
+    const releasesUrl = link(raw.releasesUrl);
+    if (!minVersion || !installUrl || !releasesUrl) {
+      return null;
+    }
+    return Object.freeze({
+      id,
+      minVersion,
+      capabilities: Object.freeze(texts(raw.capabilities)),
+      installUrl,
+      releasesUrl,
+    });
+  }
+  return null;
 }
 
 /** `Núcleo 0.0.1-dev.142`, or `OpenClaw 2026.12.12` for a build that carries no Núcleo version. */
@@ -149,6 +224,7 @@ export type PublishedGatewayIdentity = Readonly<{
   product: string;
   gateway: NucleoIdentity;
   webApp: NucleoIdentity;
+  client: ClientSupport | null;
 }>;
 
 /**
@@ -156,13 +232,14 @@ export type PublishedGatewayIdentity = Readonly<{
  * captured at load; frozen so a reader gets one consistent snapshot.
  */
 export function publishGatewayIdentity(
-  identity: { gateway: NucleoIdentity; webApp: NucleoIdentity },
+  identity: { gateway: NucleoIdentity; webApp: NucleoIdentity; client?: ClientSupport | null },
   target: object = globalThis,
 ): PublishedGatewayIdentity {
   const published: PublishedGatewayIdentity = Object.freeze({
     product: PRODUCT_NAME,
     gateway: Object.freeze({ ...identity.gateway }),
     webApp: Object.freeze({ ...identity.webApp }),
+    client: identity.client ?? null,
   });
   Object.defineProperty(target, GATEWAY_IDENTITY_GLOBAL, {
     value: published,
@@ -170,5 +247,9 @@ export function publishGatewayIdentity(
     enumerable: false,
     configurable: true,
   });
+  const events = target as Partial<EventTarget>;
+  if (typeof events.dispatchEvent === "function" && typeof Event === "function") {
+    events.dispatchEvent(new Event(GATEWAY_IDENTITY_EVENT));
+  }
   return published;
 }

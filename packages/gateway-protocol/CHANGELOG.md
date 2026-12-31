@@ -8,6 +8,8 @@ authoring dates (2026), not package publication dates.
 
 ## Unreleased
 
+- Add optional `hello-ok.server.clients`: one entry per Núcleo app id (`id` and the `previousIds` an installed older build still sends), with the `minVersion` this gateway supports, the `capabilities` it offers that app, and the `installUrl` and `releasesUrl` a newer build comes from. An app below `minVersion` prompts for an update with those links instead of failing silently. Additive; protocol stays v4.
+
 - Add optional `hello-ok.server.nucleoVersion`: the Núcleo release the gateway runs, beside `server.version`, which stays the OpenClaw version used for compatibility. Clients show it as the product version and read it from each hello, so a gateway update shows on the next connection. Additive; protocol stays v4.
 
 - `models.authSetApiKey` results may carry optional `billingRouteWarnings`: one line per configured model that storing the key moved to another billing route, such as from a subscription to a metered API key. Moves from the save's own config change, such as binding a provider connection to the key, are logged by the config write as before. `warning` keeps meaning the provider settings may not be applied yet. Additive; protocol stays v4.

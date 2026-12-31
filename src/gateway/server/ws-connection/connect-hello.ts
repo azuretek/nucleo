@@ -21,6 +21,7 @@ import { recordPairedDeviceAccess } from "../../../infra/device-pairing.js";
 import { formatErrorMessage as formatError } from "../../../infra/errors.js";
 import { NODE_MCP_ELICITATION_CAPABILITY } from "../../../infra/node-commands.js";
 import { commitPresence } from "../../../infra/system-presence.js";
+import { resolveNucleoClientSupport } from "../../../nucleo-client-support.js";
 import { resolveNucleoVersion } from "../../../nucleo-version.js";
 import { getGatewaySuspendAdmissionPhase } from "../../../process/gateway-work-admission.js";
 import { isOpenClawIdEnabled } from "../../../shared/openclaw-id-policy.js";
@@ -228,6 +229,7 @@ export async function sendGatewayHello(
       bootId,
       controlUiBuildSource,
       connId,
+      clients: resolveNucleoClientSupport(),
     },
     features: {
       methods: gatewayMethods.filter(
