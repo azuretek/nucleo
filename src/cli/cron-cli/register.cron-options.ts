@@ -26,6 +26,14 @@ export function registerCronMutationOptions(command: Command, mode: "add" | "edi
     )
     .option("--notify", "Send an attention notification when a successful run has a result")
     .option("--no-notify", "Send no notification for a successful run's result")
+    .option(
+      "--outlive-conversation",
+      "Keep the automation running after the conversation that created it is archived or deleted",
+    )
+    .option(
+      "--no-outlive-conversation",
+      "Pause the automation when the conversation that created it is archived or deleted",
+    )
     .option("--result-conversation", "Open each successful run's result as a new conversation")
     .option("--no-result-conversation", "Stop opening results as new conversations")
     .option(

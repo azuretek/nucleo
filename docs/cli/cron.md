@@ -104,6 +104,8 @@ and `--no-result-conversation` on `automations edit` to turn it off.
 `automations get` and `automations list --json` return it as
 `resultConversation`.
 
+Use `--outlive-conversation` to keep an automation running after the conversation that created it is archived or deleted, and `--no-outlive-conversation` on `automations edit` to pause it then again. `automations show` prints `outlive conversation: yes` when it is on, and `automations get` and `automations list --json` return it as `outliveConversation`. See [Delivery](/automation/cron-jobs/delivery) for how such a job runs once its conversation is gone.
+
 Use `automations runs open-conversation <job-id> <run-id>` to open one
 finished run, its result or its failure, as a conversation. It prints the
 conversation's `agentId` and `sessionKey` as JSON, with `created: true` when

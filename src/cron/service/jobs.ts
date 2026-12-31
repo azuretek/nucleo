@@ -266,6 +266,7 @@ export function createJob(
     description: normalizeOptionalString(input.description),
     ...(labels ? { labels } : {}),
     ...(input.notifyOnResult === true ? { notifyOnResult: true } : {}),
+    ...(input.outliveConversation === true ? { outliveConversation: true } : {}),
     ...(input.resultConversation === true ? { resultConversation: true } : {}),
     enabled,
     deleteAfterRun,
@@ -369,6 +370,13 @@ export function applyJobPatch(
       job.notifyOnResult = true;
     } else {
       delete job.notifyOnResult;
+    }
+  }
+  if ("outliveConversation" in patch) {
+    if (patch.outliveConversation === true) {
+      job.outliveConversation = true;
+    } else {
+      delete job.outliveConversation;
     }
   }
   if ("resultConversation" in patch) {
@@ -630,6 +638,11 @@ export function applyDeclarativeJobSpec(
     job.notifyOnResult = true;
   } else {
     delete job.notifyOnResult;
+  }
+  if (input.outliveConversation === true) {
+    job.outliveConversation = true;
+  } else {
+    delete job.outliveConversation;
   }
   if (input.resultConversation === true) {
     job.resultConversation = true;

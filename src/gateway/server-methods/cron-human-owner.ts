@@ -154,6 +154,7 @@ export function assertHumanCronExecutionAccess(
         key === "description" ||
         key === "labels" ||
         key === "notifyOnResult" ||
+        key === "outliveConversation" ||
         key === "resultConversation" ||
         (key === "enabled" && patch.enabled === false),
     );
