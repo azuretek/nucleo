@@ -158,6 +158,12 @@ const controlUiPerformanceBudgets = {
 // Keep the measured math allowance separate from upstream baseline updates.
 // Matched 60a0ffc99ca: 1,298,140 B + 192 B headroom = 1,296,054 B + 2,278 B.
 controlUiPerformanceBudgets.chatBootJsGzipBytes += 2_278;
+// Núcleo holds the chat and New Session boot routes to the pinned release's own size, so a
+// carried change is measured against the release we ship rather than a later upstream ceiling.
+// Measured on v2026.12.12 (7ee53dbe2ecd); re-measure on every re-pin. Growth main carries
+// beyond these is tracked in #441, and a pull request is held to its own base.
+controlUiPerformanceBudgets.chatBootJsGzipBytes = 1_346_595;
+controlUiPerformanceBudgets.newBootJsGzipBytes = 828_521;
 export const CONTROL_UI_PERFORMANCE_BUDGETS = Object.freeze(controlUiPerformanceBudgets);
 
 const literal = /["'`][^"'`{}]+["'`]/u.source;
