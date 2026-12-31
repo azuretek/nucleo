@@ -2,6 +2,7 @@
   "branch": "feat/automation-outlive-conversation",
   "carriedSince": "2026-12-30",
   "pr": 421,
+  "prRepo": "fork",
   "issue": 416,
   "runner": "repo",
   "subject": "let an automation outlive the conversation that created it",
