@@ -21,7 +21,6 @@ import { useChatSendBrowserFixture } from "./outbox-browser.test-support.ts";
 
 useChatSendBrowserFixture();
 
-// Pasted-text cards are composer presentation; submit treats them as typed text.
 const pasteCard = (text: string): ChatAttachment => ({
   id: "paste-card",
   mimeType: "text/plain",
@@ -50,7 +49,6 @@ it("appends a pasted-text card after the draft without shifting recipients", asy
     message: expected,
     mentions: [recipient("profile-alex", expected.indexOf("@Alex"))],
   });
-  // Only real files upload: the annotation screenshot and the PDF, never the paste.
   expect(payload.attachments).toEqual([
     expect.objectContaining({ type: "image" }),
     expect.objectContaining({ fileName: "brief.pdf" }),
@@ -93,7 +91,7 @@ it("keeps a pasted-text card in /steer arguments instead of uploading it", async
 it("consumes a pasted-text card when a command retains the composer's files", async () => {
   const pasted = "Background note.\n".repeat(80).trimEnd();
   const file = createStagedAttachment("btw-file");
-  const openSessionCompanion = vi.fn();
+  const openSessionCompanion = vi.fn(() => true);
   const host = makeChatHost({
     requestHandlers: {},
     chatMessage: "/btw explain this",
@@ -105,6 +103,24 @@ it("consumes a pasted-text card when a command retains the composer's files", as
 
   expect(openSessionCompanion).toHaveBeenCalledWith(`explain this\n\n${pasted}`);
   expect(host.chatAttachments.map((attachment) => attachment.id)).toEqual([file.id]);
+});
+
+it("keeps a pasted-text card staged when /clear is cancelled", async () => {
+  const card = pasteCard("Meeting notes.\n".repeat(80));
+  const confirmConversationReset = vi.fn(async () => false);
+  const host = makeChatHost({
+    requestHandlers: {},
+    chatMessage: "/clear",
+    chatAttachments: [card],
+    confirmConversationReset,
+  });
+
+  await handleSendChat(host);
+
+  await vi.waitFor(() => expect(confirmConversationReset).toHaveBeenCalledOnce());
+  await vi.waitFor(() => expect(host.chatQueue).toHaveLength(0));
+  expect(host.chatAttachments.map((attachment) => attachment.id)).toEqual([card.id]);
+  expect(getChatAttachmentDataUrl(host.chatAttachments[0]!)).toBe(card.dataUrl);
 });
 
 it("creates a pasted-text card even when upload limits would reject it as a file", () => {

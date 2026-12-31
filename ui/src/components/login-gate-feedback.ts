@@ -16,7 +16,6 @@ import { classifyGatewaySecret } from "../lib/gateway-secret-shape.ts";
 import { nucleoDocsUrl } from "../lib/product-links.ts";
 import { t } from "../lib/reactive/i18n.ts";
 
-// Keep lazy sign-in tied to the emitted code without pulling in the socket transport.
 const browserSecurityErrorCode: typeof BROWSER_WEBSOCKET_SECURITY_ERROR_CODE =
   "BROWSER_WEBSOCKET_SECURITY_ERROR";
 
@@ -47,15 +46,8 @@ type LoginFailureKind =
   | "busy"
   | "network";
 
-/**
- * Where the fix lives decides the layout. "form": the operator fixes it in this
- * form (URL or credential), so the form leads. "status": the fix happens on the
- * Gateway host or in the browser, so the explanation leads and the form folds
- * away into a one-line connection summary.
- */
 type LoginFailurePlacement = "form" | "status";
 
-/** Pending is an expected wait, not a fault; the palette follows that distinction. */
 type LoginFailureTone = "pending" | "warn" | "danger";
 
 type LoginFormField = "url" | "credential";
@@ -79,7 +71,6 @@ export type LoginFailureFeedback = {
   field?: LoginFormField;
   title: string;
   summary: string;
-  /** One command that resolves the failure on its own, shown as the hero action. */
   primaryCommand?: string;
   refreshAction?: { label: string };
   steps: LoginFailureStep[];
@@ -98,10 +89,6 @@ export type LoginFailureFeedbackParams = Parameters<typeof resolveAuthHintKind>[
 
 type PairingCopy = { titleKey: string; summaryKey: string; params?: Record<string, string> };
 
-/**
- * Titles follow what approval would grant, not the Gateway's reason code alone: a
- * revoked token for an approved role is reported as "role-upgrade" but adds nothing.
- */
 function resolvePairingCopy(
   kind: string,
   pairing: LoginFailureFeedbackParams["lastErrorPairing"],
@@ -290,8 +277,6 @@ export function resolveLoginFailureFeedback(
       docsHref: nucleoDocsUrl("web/control-ui/connect-and-pair#device-pairing-(first-connection)"),
       titleKey: copy.titleKey,
       summaryKey: copy.summaryKey,
-      // `approve --latest` only previews the newest pending request and prints the
-      // exact approve command; without a request id the steps say to run that too.
       primaryCommand: `openclaw ${approve}`,
       stepKeys: [
         ...(pairing.requestId ? [] : ["stepLatest"]),

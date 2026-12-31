@@ -285,8 +285,6 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
         );
       }),
     });
-    // Receipt persistence can yield. Recheck recipients and approval lifetime in
-    // the network continuation so revoked or resolved requests never dispatch.
     const now = Date.now();
     if (
       currentEligibleTargets.length === 0 ||
@@ -363,7 +361,6 @@ async function deliverBoundApprovalWebPush<TPayload>(params: {
     : null;
 }
 
-/** Retains successful request targets so terminal state replaces their tagged alert. */
 export function createApprovalWebPushDelivery(params: {
   getRuntimeConfig: () => OpenClawConfig;
   log?: { warn?: (message: string) => void };
@@ -511,7 +508,6 @@ export function createApprovalWebPushDelivery(params: {
     );
 
   return {
-    /** Sends a request notification only when at least one browser has a durable binding. */
     handleRequested<TPayload>(record: ExecApprovalRecord<TPayload>): Promise<boolean> {
       const requestPush = deliverBoundApprovalWebPush({
         record,

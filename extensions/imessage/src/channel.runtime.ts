@@ -146,8 +146,6 @@ export async function startIMessageGatewayAccount(
       statusSink,
     });
   }
-  // Seed the shared process-stable locality cache before comparing account
-  // sources so legacy SSH wrappers and explicit remoteHost configs dedupe alike.
   await Promise.all(
     listEnabledIMessageAccounts(ctx.cfg).map(async (candidate) => {
       await resolveIMessageRemoteHost({
@@ -158,11 +156,6 @@ export async function startIMessageGatewayAccount(
   );
   const ownerAccountId = resolveIMessageDuplicateSourceOwner({ cfg: ctx.cfg, account });
   if (ownerAccountId) {
-    // This account shares a local Messages source with
-    // an already-owning account, so spawning a second `imsg rpc` would deliver
-    // every inbound twice. Keep the account enabled for outbound sends, status,
-    // and capability surfaces; just park the watcher slot until shutdown. Lifecycle stays silent:
-    // ready would lie about admission and stopped would invite restart; parked semantics are deferred.
     ctx.log?.info?.(
       `[${account.accountId}] skipping watcher: duplicate iMessage source; using account "${ownerAccountId}"`,
     );

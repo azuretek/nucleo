@@ -1,6 +1,6 @@
 import DOMPurify from "dompurify";
 import { CONTROL_UI_ROOT_PUBLIC_ASSETS } from "../../../src/gateway/control-ui-root-assets.js";
-import { routeIdFromPath } from "../app-route-paths.ts";
+import { pathForRoute, routeIdFromPath } from "../app-route-paths.ts";
 import { resolveControlUiPaths } from "../app/browser.ts";
 import { nucleoDocsUrl } from "../lib/product-links.ts";
 
@@ -101,8 +101,6 @@ const sanitizers = new Map<typeof sanitizeOptions, ReturnType<typeof DOMPurify>>
 
 // Root-relative docs links in chat are parsed against this base, then sent to Núcleo's docs.
 const DOCS_ORIGIN = "https://docs.invalid";
-// Published docs sections win over owner/name syntax in root-relative Markdown.
-// Explicit absolute or mounted app URLs remain available for colliding owner names.
 const DOCS_PLUGIN_SECTIONS = new Set([
   "architecture-internals",
   "codex-harness",
@@ -319,8 +317,6 @@ export const DOCS_SHORTLINKS: ReadonlyMap<string, string> = new Map([
   ["/zai", "/providers/zai"],
 ]);
 const APP_RESOURCE_ROOT_SEGMENTS = new Set([
-  "__openclaw",
-  "__openclaw__",
   "_next",
   "api",
   "assets",
@@ -333,38 +329,35 @@ const APP_RESOURCE_ROOT_SEGMENTS = new Set([
   "ws",
   ...CONTROL_UI_ROOT_PUBLIC_ASSETS,
 ]);
-const APP_RESOURCE_PATH_PREFIXES = [
-  ["plugins", "diffs"],
-  ["plugins", "diffs-language-pack"],
-];
 
 export function isControlUiRoutePath(pathname: string): boolean {
   if (routeIdFromPath(pathname) !== null) {
     return true;
   }
   const basePath = currentControlUiBasePath();
-  if (!basePath) {
-    return false;
-  }
-  if (pathname !== basePath && !pathname.startsWith(`${basePath}/`)) {
-    return false;
-  }
-  return routeIdFromPath(pathname, basePath) !== null;
+  return (
+    basePath !== "" &&
+    (pathname === basePath || pathname.startsWith(`${basePath}/`)) &&
+    routeIdFromPath(pathname, basePath) !== null
+  );
 }
 
-function currentControlUiBasePath(): string {
+export function currentControlUiBasePath(): string {
   if (typeof window === "undefined") {
     return "";
   }
   return resolveControlUiPaths(window.location.pathname)[0];
 }
 
+export function isMountedUpdatesHref(href: string): boolean {
+  return href.trim() === pathForRoute("updates", currentControlUiBasePath());
+}
+
 function pathSegments(pathname: string): string[] {
   return pathname.split("/").filter(Boolean);
 }
 
-function stripCurrentControlUiBasePath(pathname: string): string[] {
-  const segments = pathSegments(pathname);
+function stripCurrentControlUiBasePath(segments: string[]): string[] {
   const baseSegments = pathSegments(currentControlUiBasePath());
   if (
     baseSegments.length === 0 ||
@@ -379,12 +372,11 @@ function isControlUiResourcePath(segments: string[]): boolean {
   if (segments.includes("__openclaw__") || segments.includes("__openclaw")) {
     return true;
   }
-  const segment = segments[0];
-  if (!segment || APP_RESOURCE_ROOT_SEGMENTS.has(segment)) {
-    return true;
-  }
-  return APP_RESOURCE_PATH_PREFIXES.some((prefix) =>
-    prefix.every((prefixSegment, index) => segments[index] === prefixSegment),
+  const [root, subpath] = segments;
+  return (
+    !root ||
+    APP_RESOURCE_ROOT_SEGMENTS.has(root) ||
+    (root === "plugins" && (subpath === "diffs" || subpath === "diffs-language-pack"))
   );
 }
 
@@ -393,42 +385,28 @@ function docsPage(normalizedPath: string): string {
   return DOCS_SHORTLINKS.get(normalizedPath) ?? normalizedPath;
 }
 
-function isDocsRootPath(normalizedPath: string, segments: string[]): boolean {
-  if (DOCS_SHORTLINKS.has(normalizedPath)) {
-    return true;
-  }
-  const segment = segments[0];
-  return segment ? DOCS_ROOT_SEGMENTS.has(segment) : false;
-}
-
 export function normalizeDocsRootHref(href: string): string {
   const trimmed = href.trim();
   if (!trimmed.startsWith("/") || trimmed.startsWith("//")) {
     return href;
   }
-  try {
-    const url = new URL(trimmed, DOCS_ORIGIN);
-    if (url.origin !== DOCS_ORIGIN) {
-      return href;
-    }
-    const normalizedPath = url.pathname.replace(/\/+$/, "") || "/";
-    const segments = pathSegments(normalizedPath);
-    if (segments[0] === "plugins" && DOCS_PLUGIN_SECTIONS.has(segments[1] ?? "")) {
-      return nucleoDocsUrl(docsPage(normalizedPath) + url.hash);
-    }
-    if (isControlUiRoutePath(normalizedPath)) {
-      return href;
-    }
-    const resourceSegments = stripCurrentControlUiBasePath(normalizedPath);
-    if (isControlUiResourcePath(resourceSegments)) {
-      return href;
-    }
-    return isDocsRootPath(normalizedPath, segments)
-      ? nucleoDocsUrl(docsPage(normalizedPath) + url.hash)
-      : href;
-  } catch {
+  const url = URL.parse(trimmed, DOCS_ORIGIN);
+  if (url?.origin !== DOCS_ORIGIN) {
     return href;
   }
+  const pathname = url.pathname.replace(/\/+$/, "") || "/";
+  const segments = pathSegments(pathname);
+  const [root, subpath] = segments;
+  if (root === "plugins" && DOCS_PLUGIN_SECTIONS.has(subpath ?? "")) {
+    return isMountedUpdatesHref(trimmed) ? href : nucleoDocsUrl(docsPage(pathname) + url.hash);
+  }
+  if (!DOCS_SHORTLINKS.has(pathname) && !DOCS_ROOT_SEGMENTS.has(root ?? "")) {
+    return href;
+  }
+  return isControlUiRoutePath(pathname) ||
+    isControlUiResourcePath(stripCurrentControlUiBasePath(segments))
+    ? href
+    : nucleoDocsUrl(docsPage(pathname) + url.hash);
 }
 
 export function markdownSanitizer(
@@ -447,8 +425,6 @@ export function markdownSanitizer(
   if (cached) {
     return cached;
   }
-  // Persistent configs ignore per-call options; each policy and return shape
-  // owns its instance so one caller cannot change another's sanitizer contract.
   const sanitizer = DOMPurify(window);
   sanitizer.setConfig(options);
 

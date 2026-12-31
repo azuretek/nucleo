@@ -12,13 +12,12 @@ import { writeOpenAiResponsesText } from "../../test/helpers/openai-responses-ss
 import { createDeferred, withinTest } from "../../test/helpers/promise.js";
 import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
 import * as catalogPersistence from "../agents/plugin-model-catalog-save.js";
-import { clearConfigCache, clearRuntimeConfigSnapshot } from "../config/config.js";
+import { clearRuntimeConfigSnapshot } from "../config/config.js";
 import { clearSessionStoreCacheForTest } from "../config/sessions/store-writer-state.js";
 import { captureEnv, setTestEnvValue } from "../test-utils/env.js";
 import {
   closeProvider,
   listenProvider,
-  offersResponsesTool,
   writeToolCall,
 } from "./gateway-provider-fixture.test-support.js";
 import * as sessionFacts from "./session-sharing-preparation.js";
@@ -122,7 +121,6 @@ it(
       setTestEnvValue(key, value);
     }
     let selected = cases[0];
-    let modelRequests = 0;
     let primaryRequests = 0;
     const provider = createServer((request, response) => {
       void (async () => {
@@ -135,11 +133,13 @@ it(
         if (!isRecord(body)) {
           throw new Error("Invalid completion request");
         }
-        const isProofModel = body.model === "buffer-proof";
-        if (isProofModel) {
-          modelRequests += 1;
-        }
-        if (!isProofModel || !offersResponsesTool(body, "message")) {
+        const offersMessage =
+          Array.isArray(body.tools) &&
+          body.tools.some((tool) => isRecord(tool) && tool.name === "message");
+        const returnsToolOutput =
+          Array.isArray(body.input) &&
+          body.input.some((item) => isRecord(item) && item.type === "function_call_output");
+        if (body.model !== "buffer-proof" || (!offersMessage && !returnsToolOutput)) {
           writeOpenAiResponsesText(response, {
             text: "Attachment requested.",
             messageId: `summary_${selected.name}`,
@@ -177,8 +177,6 @@ it(
     const saved = createDeferred();
     const prepareSave = catalogPersistence.preparePluginModelCatalogSave;
     const prepareFacts = sessionFacts.prepareSessionMutationFacts;
-    // Keep discovery asynchronous, but make its first independent write happen between the
-    // first chat's fact capture and consumption. A cold Gateway must already own this database.
     let delayedSave = false;
     const saveSpy = vi
       .spyOn(catalogPersistence, "preparePluginModelCatalogSave")
@@ -214,7 +212,6 @@ it(
         await listenProvider(provider),
         "buffer-proof",
       );
-      // The messaging schema and system prompt project 22K tokens before the first tool call.
       Object.assign(model.config.models[0], { contextWindow: 32768, maxTokens: 256 });
       gateway = await startGatewayWithClient({
         cfg: {
@@ -233,7 +230,6 @@ it(
             mode: "replace",
             providers: { openai: { ...model.config, request: { allowPrivateNetwork: true } } },
           },
-          // This provider scripts direct message calls to prove buffer handling, not discovery.
           tools: { profile: "messaging", toolSearch: false },
           plugins: {
             allow: ["openai"],
@@ -316,14 +312,14 @@ it(
             .soft(Buffer.from(await response.arrayBuffer()), scenario.name)
             .toEqual(scenario.bytes);
         }
-        const requestsBeforeReplay = modelRequests;
+        const requestsBeforeReplay = primaryRequests;
         const replay = await send();
         expect(replay.runId).toBe(started.runId);
         await waitForRun(replay.runId);
         expect(
           await gateway.client.request("artifacts.list", { sessionKey, messageRole: "assistant" }),
         ).toEqual(listed);
-        expect(modelRequests).toBe(requestsBeforeReplay);
+        expect(primaryRequests, scenario.name).toBe(requestsBeforeReplay);
       }
       expect(capturedDone).toBe(true);
       expect(delayedSave).toBe(true);
@@ -341,7 +337,6 @@ it(
         await closeProvider(provider);
         snapshot.restore();
         clearRuntimeConfigSnapshot();
-        clearConfigCache();
         clearSessionStoreCacheForTest();
       }
     }

@@ -7,7 +7,7 @@ import {
   normalizeSidebarEntries,
   parseSidebarEntry,
   SIDEBAR_NAV_ROUTES,
-} from "../app-navigation.ts";
+} from "../sidebar-entries.ts";
 import type { ExecApprovalRequest } from "../app/exec-approval.ts";
 import "../test-helpers/app-sidebar-suite.ts";
 import { selectSidebarView } from "../test-helpers/app-sidebar-setup.ts";

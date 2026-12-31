@@ -1,4 +1,3 @@
-/** Validates and normalizes serialized secrets apply plans before config mutation. */
 import { isRecord as isObjectRecord } from "@openclaw/normalization-core/record-coerce";
 import { normalizeStringEntries } from "@openclaw/normalization-core/string-normalization";
 import type { SecretProviderConfig, SecretRef } from "../config/types.secrets.js";
@@ -11,27 +10,11 @@ import {
 import { isValidSecretProviderAlias, isValidSecretRef } from "./ref-contract.js";
 import { resolvePlanTargetAgainstRegistry, type ResolvedPlanTarget } from "./target-registry.js";
 
-/** One planned SecretRef mutation against config or auth-profile storage. */
 export type SecretsPlanTarget = {
   type: string;
-  /**
-   * Dot path in the target config surface for operator readability.
-   * Examples:
-   * - "models.providers.openai.apiKey"
-   * - "profiles.openai.key"
-   */
   path: string;
-  /**
-   * Canonical path segments used for safe mutation.
-   * Examples:
-   * - ["models", "providers", "openai", "apiKey"]
-   * - ["profiles", "openai", "key"]
-   */
   pathSegments?: string[];
   ref: SecretRef;
-  /**
-   * Required for auth-profiles targets so apply can resolve the correct agent store.
-   */
   agentId?: string;
   /**
    * Explicit auth-profile store owner. `"shared"` routes the target to the
@@ -39,15 +22,8 @@ export type SecretsPlanTarget = {
    * Omitted preserves legacy agent-database behavior; any other value is rejected.
    */
   authProfileStore?: string;
-  /**
-   * For provider targets, used to scrub auth-profile/static residues.
-   */
   providerId?: string;
-  /** For account-scoped channel targets. */
   accountId?: string;
-  /**
-   * Optional auth-profile provider value used when creating new auth profile mappings.
-   */
   authProfileProvider?: string;
 };
 
@@ -72,7 +48,6 @@ type SecretsPlanProtocolVersion =
   | typeof SECRETS_PLAN_PROTOCOL_VERSION
   | typeof SECRETS_PLAN_SHARED_PROTOCOL_VERSION;
 
-/** Serialized plan produced by `openclaw secrets configure` or supplied manually. */
 export type SecretsApplyPlan = {
   version: 1;
   protocolVersion: SecretsPlanProtocolVersion;
@@ -88,7 +63,6 @@ export type SecretsApplyPlan = {
   };
 };
 
-/** Resolves a user-supplied plan target through the registry after path safety checks. */
 export function resolveValidatedPlanTarget(
   candidate: Partial<Omit<SecretsPlanTarget, "ref">>,
 ): ResolvedPlanTarget | null {
@@ -121,20 +95,16 @@ export function resolveValidatedPlanTarget(
   ) {
     return null;
   }
-  // Registry resolution is the ownership gate; caller-provided paths must map to a known
-  // mutable SecretRef target before apply code can write anything.
   return resolvePlanTargetAgainstRegistry({
     type: candidate.type,
     pathSegments: segments,
     pathTokens: parsedPathMatches ? parsedTokens : segments,
-    // Only an authored array pattern can disambiguate indices in shipped v1 dotted plans.
     allowLegacyArrayString: path === segments.join("."),
     providerId: candidate.providerId,
     accountId: candidate.accountId,
   });
 }
 
-/** Validates the external secrets apply plan shape and every target/provider mutation. */
 export function isSecretsApplyPlan(value: unknown): value is SecretsApplyPlan {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return false;
@@ -234,15 +204,12 @@ export function isSecretsApplyPlan(value: unknown): value is SecretsApplyPlan {
   return true;
 }
 
-/** Normalizes omitted plan options to the apply-time defaults. */
 export function normalizeSecretsPlanOptions(
   options: SecretsApplyPlan["options"] | undefined,
 ): Required<NonNullable<SecretsApplyPlan["options"]>> {
   return {
     scrubEnv: options?.scrubEnv ?? true,
     scrubAuthProfilesForProviderTargets: options?.scrubAuthProfilesForProviderTargets ?? true,
-    // Deprecated plan input retained for protocol compatibility. Doctor owns
-    // legacy auth.json migration; secrets apply never reads or rewrites it.
     scrubLegacyAuthJson: false,
   };
 }

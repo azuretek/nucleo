@@ -114,7 +114,6 @@ function createStartupPhaseTrace(intervalMs = 15_000) {
 
 const startupFixture = createFixtureLifetime();
 
-// Join timed-out startup before the outer hooks retire its runtime owners.
 afterEach(() => startupFixture.cleanup());
 
 it(

@@ -22,6 +22,7 @@ import { SettingsDisclosure } from "../../components/solid/settings-disclosure.t
 import {
   LearnMoreLink,
   SettingsEmpty,
+  SettingsLoadingSkeleton,
   SettingsPage,
   SettingsRow,
   SettingsSection,
@@ -36,7 +37,7 @@ import { formatByteSize, formatDateTimeMs } from "../../lib/format.ts";
 import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
 import { registerEnglishCatalog, t } from "../../lib/reactive/i18n.ts";
-import { liveValue } from "../../lib/reactive/live-value.ts";
+import { liveValue as createLiveValue } from "../../lib/reactive/live-value.ts";
 import { useVisiblePoll } from "../../lib/reactive/visible-poll.ts";
 import { showToast } from "../../lib/toast.ts";
 import { BackupsSettings } from "./backups-settings.tsx";
@@ -44,6 +45,8 @@ import { createSettingsStatus } from "./settings-status.ts";
 import { SESSION_STORAGE_SETTINGS_TARGET_ID } from "./settings-targets.ts";
 
 registerEnglishCatalog(registerSettingsEnglish);
+
+const DEFAULT_ARCHIVE_DAYS = 30;
 
 function storageSize(bytes: number) {
   return formatByteSize(bytes, {
@@ -90,7 +93,6 @@ export function SessionStorageSettings(props: SettingsProps) {
   const [ageDraft, setAgeDraft] = createSignal<string | null>(null);
   const [runOutcome, setRunOutcome] = createSignal<string | null>(null);
   const [submitting, setSubmitting] = createOptimistic(false);
-  // Admission and retirement are synchronous; Solid owns the visible submission state.
   let runOperation: AbortController | null = null;
   let followingRun = false;
   const maintenancePoll = useVisiblePoll(2_000, () => {
@@ -169,7 +171,7 @@ export function SessionStorageSettings(props: SettingsProps) {
     const coldStorage = asNullableRecord(asNullableRecord(session?.maintenance)?.coldStorage);
     return {
       enabled: coldStorage?.enabled !== false,
-      afterDays: typeof coldStorage?.afterDays === "number" ? coldStorage.afterDays : 30,
+      afterDays: typeof coldStorage?.afterDays === "number" ? coldStorage.afterDays : undefined,
     };
   }
   function canRun() {
@@ -191,7 +193,8 @@ export function SessionStorageSettings(props: SettingsProps) {
       !currentResult.status.maintenance.running
     );
   }
-  const ageValue = liveValue(() => ageDraft() ?? String(storageConfig().afterDays));
+  const archiveDays = () => storageConfig().afterDays ?? DEFAULT_ARCHIVE_DAYS;
+  const ageValue = createLiveValue(() => ageDraft() ?? String(archiveDays()));
   function runNow() {
     const currentClient = client();
     const ownsConnection = capture();
@@ -238,7 +241,6 @@ export function SessionStorageSettings(props: SettingsProps) {
           showToast({ severity: "error", message });
         }
       } else {
-        // A missing reply doesn't say whether maintenance started. Re-read status, not Run now.
         const hint = t("configView.sessionStorage.refreshAfterError");
         showToast({
           severity: "error",
@@ -282,6 +284,16 @@ export function SessionStorageSettings(props: SettingsProps) {
       externalizedTranscripts(inventoryProps.status.maintenance.externalizedTranscripts);
     return (
       <>
+        <For each={inventoryProps.status.sessionMaintenanceWarnings ?? []}>
+          {(warning) => (
+            <SettingsRow
+              info
+              role="status"
+              title={t("configView.sessionStorage.limits")}
+              description={warning}
+            />
+          )}
+        </For>
         <SettingsRow
           info
           title={t("configView.sessionStorage.transcripts")}
@@ -416,13 +428,13 @@ export function SessionStorageSettings(props: SettingsProps) {
             >
               <Loading
                 on={[scopeKey(), result() ? undefined : requestKey()]}
-                fallback={<SettingsEmpty message={t("common.loading")} />}
+                fallback={<SettingsLoadingSkeleton rows={5} />}
               >
                 <Show
                   when={readStatus()?.status}
                   fallback={
                     client() ? (
-                      <SettingsEmpty message={t("common.loading")} />
+                      <SettingsLoadingSkeleton rows={5} />
                     ) : (
                       <SettingsUnavailable
                         message={t(
@@ -461,27 +473,48 @@ export function SessionStorageSettings(props: SettingsProps) {
                 title={t("configView.sessionStorage.afterDays")}
                 description={t("configView.sessionStorage.afterDaysHint")}
                 control={
-                  <input
-                    type="number"
-                    class="settings-input"
-                    aria-label={t("configView.sessionStorage.afterDays")}
-                    min="1"
-                    max={Number.MAX_SAFE_INTEGER}
-                    step="1"
-                    required
-                    disabled={disabled()}
-                    ref={ageValue}
-                    onInput={(event: Event) => {
-                      // SAFETY: This handler is bound directly to the native number input.
-                      setAgeDraft((event.currentTarget as HTMLInputElement).value);
-                    }}
-                    onChange={(event: Event) => setAge(event)}
-                    onBlur={() => {
-                      if (ageDraft() === String(storageConfig().afterDays)) {
-                        setAgeDraft(null);
-                      }
-                    }}
-                  />
+                  <>
+                    <input
+                      type="number"
+                      class="settings-input"
+                      aria-label={t("configView.sessionStorage.afterDays")}
+                      min="1"
+                      max={Number.MAX_SAFE_INTEGER}
+                      step="1"
+                      required
+                      disabled={disabled()}
+                      ref={ageValue}
+                      onInput={(event: Event) => {
+                        // SAFETY: This handler is bound directly to the native number input.
+                        setAgeDraft((event.currentTarget as HTMLInputElement).value);
+                      }}
+                      onChange={(event: Event) => setAge(event)}
+                      onBlur={() => {
+                        if (ageDraft() === String(archiveDays())) {
+                          setAgeDraft(null);
+                        }
+                      }}
+                    />
+                    <Show when={storageConfig().afterDays !== undefined}>
+                      <button
+                        type="button"
+                        class="btn btn--sm"
+                        aria-describedby="session.maintenance.coldStorage.afterDays-title"
+                        disabled={disabled()}
+                        onClick={() => {
+                          setAgeDraft(null);
+                          context.runtimeConfig.removeFormValue([
+                            "session",
+                            "maintenance",
+                            "coldStorage",
+                            "afterDays",
+                          ]);
+                        }}
+                      >
+                        {t("configForm.useDefaultValue", { value: String(DEFAULT_ARCHIVE_DAYS) })}
+                      </button>
+                    </Show>
+                  </>
                 }
               />
               <SettingsRow

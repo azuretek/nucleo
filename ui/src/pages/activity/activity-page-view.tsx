@@ -1,4 +1,3 @@
-// Preserve stylesheet evaluation order across the folded view imports.
 import "../../styles/tabs.css";
 import "../../styles/hub-tabs.css";
 import "../../styles/settings.css";
@@ -8,6 +7,7 @@ import "../../styles/identity-avatar.css";
 import "../../styles/agent-row-chip.css";
 import { createMemo, createSignal, Match, onSettled, Show, Switch } from "solid-js";
 import { pathForRoute } from "../../app-route-paths.ts";
+import { ShellLayoutBoundary } from "../../app/shell-layout-traits-solid.tsx";
 import { HubPageHeader } from "../../components/solid/hub-page-header.tsx";
 import { HubTabs } from "../../components/solid/hub-tabs.tsx";
 import { Icon } from "../../components/solid/icon.tsx";
@@ -17,7 +17,6 @@ import { registerActivityEnglish } from "../../i18n/locales/en-activity.ts";
 import { canCallGatewayMethod } from "../../lib/gateway-methods.ts";
 import { createPresenceActivityLifecycle } from "../../lib/presence-activity-lifecycle.ts";
 import { projectPresencePayload } from "../../lib/presence-users.ts";
-import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
 import { t, registerEnglishCatalog } from "../../lib/reactive/i18n.ts";
 import { projectOwner } from "../../lib/reactive/projection.ts";
@@ -33,9 +32,9 @@ import { NeedsYou } from "./needs-you-view.tsx";
 import { activityLandingTab } from "./needs-you.ts";
 import { renderRunInspector as RunInspector } from "./run-inspector-view.tsx";
 import { ACTIVITY_SUMMARY_ENSURE_METHOD } from "./session-activity-owner.ts";
-import "../../styles/activity.css";
 import { renderSessionActivityView as SessionActivityView } from "./session-activity-view.tsx";
 import { Watching } from "./watching-view.tsx";
+import "../../styles/activity.css";
 
 registerEnglishCatalog(registerActivityEnglish);
 
@@ -48,20 +47,9 @@ const TAB_SEARCH: Record<ActivityTab, string> = {
   history: "?view=history",
 };
 
-function toggle(ids: ReadonlySet<string>, id: string, open = !ids.has(id)) {
-  const next = new Set(ids);
-  if (open) {
-    next.add(id);
-  } else {
-    next.delete(id);
-  }
-  return next;
-}
-
 export function ActivityPageView(pageProps: { page: ActivityPageState }) {
   const state = () => pageProps.page.read();
   const pageRevision = () => pageProps.page.revision() + pageProps.page.agents.revision();
-  const [expandedAutomationDays, setExpandedAutomationDays] = createSignal(new Set<string>());
   const route = createMemo(() => state().routeData ?? state().presentedRoute?.data);
   const location = createMemo(() => state().routeLocation ?? state().presentedRoute?.location);
   const sessionRoute = createMemo(() => {
@@ -100,6 +88,8 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
         return "history";
     }
   };
+  // A person's profile is a detail page: its own back link replaces the hub header and tabs.
+  const profile = () => Boolean(sessionRoute()?.filters.personId);
   const presence = () => projectPresencePayload(state().presencePayload).users;
   const sessionHost = () => ({
     agentsList: pageProps.page.agents.read().agentsList,
@@ -119,13 +109,19 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
   });
   return (
     <Show when={Boolean(route() && location())} fallback={<LoadingState />}>
-      <HubPageHeader
-        active="activity"
-        wide
-        docsUrl={nucleoDocsUrl("web/control-ui/settings#activity-tab")}
-      />
+      <Show
+        when={!profile()}
+        fallback={<ShellLayoutBoundary traits={{ hubHeader: true }}>{null}</ShellLayoutBoundary>}
+      >
+        <HubPageHeader
+          active="activity"
+          wide
+          subtitle=""
+          class={sessionRoute() ? "activity-feed-header" : undefined}
+        />
+      </Show>
       <SettingsWorkspace fillHeight>
-        <Show when={route()?.mode !== "run"}>
+        <Show when={route()?.mode !== "run" && !profile()}>
           <HubTabs
             {...{
               id: "activity-mode",
@@ -151,15 +147,16 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
         </Show>
         <div
           id="activity-mode-panel"
-          role={route()?.mode === "run" ? undefined : "tabpanel"}
+          role={route()?.mode === "run" || profile() ? undefined : "tabpanel"}
           aria-labelledby={
-            route()?.mode === "run" || tab() === null ? undefined : `activity-mode-tab-${tab()}`
+            route()?.mode === "run" || profile() || tab() === null
+              ? undefined
+              : `activity-mode-tab-${tab()}`
           }
         >
           <Switch>
             <Match when={route()?.mode === "sessions"}>
               <SessionActivityView
-                expandedAutomationDays={expandedAutomationDays()}
                 filters={{
                   ...(sessionRoute()?.filters ?? {
                     personId: null,
@@ -168,7 +165,7 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
                     kind: "all" as const,
                   }),
                   personId:
-                    state().sessionActivity.result?.involvingProfileId ??
+                    state().sessionActivity.resolvedPersonId ??
                     sessionRoute()?.filters.personId ??
                     null,
                 }}
@@ -183,8 +180,21 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
                 onRunsRetry={() => pageProps.page.retryHistoryRuns()}
                 read={state().sessionActivity.read}
                 loading={pending()}
+                reserveProfile={
+                  profile() &&
+                  (state().sessionActivity.loading ||
+                    state().context.gateway.snapshot.phase === "connecting")
+                }
                 retrying={state().sessionActivity.retrying}
                 error={state().sessionActivity.error}
+                denied={state().sessionActivity.denied}
+                runningLimit={state().sessionActivity.runningLimit}
+                runningExtras={state().sessionActivity.runningExtras}
+                runningUnavailable={state().sessionActivity.runningUnavailable}
+                initialReadPending={state().sessionActivity.initialReadPending}
+                recentPending={state().sessionActivity.recentPending}
+                runningRetrying={state().sessionActivity.runningRetrying}
+                onRunningRetry={() => void state().sessionActivity.retryRunning()}
                 onRetry={() => pageProps.page.syncSessionActivity("retry")}
                 onSummaryRetry={
                   canCallGatewayMethod(
@@ -195,9 +205,6 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
                   )
                     ? (row) => state().sessionActivity.retrySummary(row)
                     : undefined
-                }
-                onAutomationDayToggle={(day) =>
-                  setExpandedAutomationDays((days) => toggle(days, day))
                 }
                 onFiltersChange={(nextFilters) =>
                   state().context.navigate(
@@ -259,14 +266,14 @@ export function ActivityPageView(pageProps: { page: ActivityPageState }) {
                   globalScope={isUiGlobalScopeConfigured(sessionHost())}
                   navigate={state().context.navigate}
                   connected={state().context.gateway.snapshot.phase === "connected"}
-                  result={state().sessionActivity.result}
+                  result={state().currentWork.result}
                   roster={pageProps.page.sessions.read().result?.sessions}
                   automations={needsYou.read().automations}
-                  read={state().sessionActivity.read}
-                  loading={pending() || state().sessionActivity.incomplete}
-                  incomplete={state().sessionActivity.incomplete}
-                  error={state().sessionActivity.error}
-                  onRetry={() => pageProps.page.syncSessionActivity("retry")}
+                  read={state().currentWork.read}
+                  loading={pending() || state().currentWork.incomplete}
+                  incomplete={state().currentWork.incomplete}
+                  error={state().currentWork.error}
+                  onRetry={() => pageProps.page.syncCurrentWork("retry")}
                 />
               </div>
             </Match>

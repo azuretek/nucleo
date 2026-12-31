@@ -5,6 +5,7 @@ import type { BoundWebPushSubscription } from "../infra/push-web.js";
 import { encodePngRgba } from "../media/png-encode.js";
 import type { ExecApprovalRecord } from "./exec-approval-manager.types.js";
 import { createExecApprovalRecord } from "./exec-approval-registration.js";
+import { gatewayWithRole } from "./operator-role.test-support.js";
 
 const mocks = vi.hoisted(() => ({
   pairings: vi.fn(),
@@ -115,12 +116,7 @@ const readOnlyPolicy = () => ({
   scopes: ["operator.read"],
 });
 const roleConfig = (): OpenClawConfig => ({
-  gateway: {
-    roles: {
-      default: "denied",
-      definitions: { denied: { agents: [], scopes: [], sessions: { others: "none" } } },
-    },
-  },
+  gateway: gatewayWithRole("denied", { agents: [], scopes: [], sessions: { others: "none" } }),
 });
 
 function success(subscription: BoundWebPushSubscription) {
@@ -329,7 +325,7 @@ it("sends a generic approval link only to currently authorized visible bindings"
     payload: {
       ...notificationPayload(record.id),
       title: "Approval requested",
-      body: "Open OpenClaw to review this request.",
+      body: "Review this request in OpenClaw.",
       url: "approve/exec%3Aapproval.1#gatewayUrl=wss%3A%2F%2Fgateway.example.test%2Foperator",
     },
     deliveryOptions: deliveryOptions(60),

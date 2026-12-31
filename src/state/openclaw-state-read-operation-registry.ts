@@ -9,6 +9,10 @@ import {
 } from "./worker-operation-registry.js";
 
 const loaders = {
+  workspace: () =>
+    import("../agents/workspace-state-aliases.read.worker.js").then(
+      (m) => m.workspaceStateReadOperations,
+    ),
   devicePairingJoin: () =>
     import("../infra/device-pairing-join-code.worker.js").then(
       (m) => m.devicePairingJoinReadOperations,
@@ -112,6 +116,10 @@ const loaders = {
     import("../gateway/attention-withdraw-store.worker.js").then(
       (m) => m.attentionWithdrawReadOperations,
     ),
+  meetingTranscripts: () =>
+    import("../transcripts/library-read.read.worker.js").then(
+      (m) => m.meetingTranscriptLibraryReadOperations,
+    ),
   skillLibrary: () =>
     import("../skills/library/read.kernel.js").then((m) => m.skillLibraryReadOperations),
   templateClawHub: () =>
@@ -126,13 +134,11 @@ const loaders = {
     import("../sessions/session-state-events.read.worker.js").then(
       (m) => m.sessionStateReadOperations,
     ),
-  // Session-state handlers also require this kernel in the read-worker graph.
   sessionUpstream: async () => sessionUpstreamReadOperations,
   automationProactive: () =>
     import("../cron/proactive-job-receipt.read.worker.js").then(
       (m) => m.proactiveJobReceiptReadOperations,
     ),
-  // Schema readers already require this kernel in the read-worker graph.
   diagnostic: async () => diagnosticReadOperations,
   restartLifecycle: () =>
     import("../infra/restart-handoff.read.worker.js").then((m) => m.restartHandoffReadOperations),

@@ -29,6 +29,17 @@ export function DevicePermissionsPage() {
   const snapshot = () => projection?.read();
 
   function Permissions(props: { snapshot: NativeDeviceSettingsSnapshot }) {
+    const visiblePermissions = () => {
+      const entries = props.snapshot.permissions.entries;
+      const access = entries.find((entry) => entry.id === "accessibility")?.status;
+      if (access !== "granted" && access !== "notDetermined") {
+        return entries;
+      }
+      return entries.filter(
+        (entry) =>
+          entry.id !== "eventPosting" || (entry.status !== "granted" && entry.status !== access),
+      );
+    };
     const location = () => props.snapshot.permissions.location;
     const preciseEditable = () =>
       location()?.preciseEditable ?? props.snapshot.device.platform === "macos";
@@ -36,7 +47,7 @@ export function DevicePermissionsPage() {
       <>
         <Show when={props.snapshot.permissions.entries.length > 0}>
           <SettingsSection title={t("configPage.deviceSettings.systemAccess")}>
-            <For each={props.snapshot.permissions.entries} keyed={(entry) => entry.id}>
+            <For each={visiblePermissions()} keyed={(entry) => entry.id}>
               {(permission) => {
                 const permissionTitle = () =>
                   t(`configPage.deviceSettings.permissions.${permission().id}.title`);
@@ -48,7 +59,11 @@ export function DevicePermissionsPage() {
                   <SettingsRow
                     setting={`device.permissions.${permission().id}`}
                     title={permissionTitle()}
-                    description={t(`configPage.deviceSettings.permissions.${permission().id}.hint`)}
+                    description={
+                      permission().id === "eventPosting" && permission().status === "limited"
+                        ? t("configPage.deviceSettings.permissions.eventPosting.limitedHint")
+                        : t(`configPage.deviceSettings.permissions.${permission().id}.hint`)
+                    }
                     stackedOnNarrow
                     control={
                       <div class="settings-permission-control">
@@ -71,7 +86,13 @@ export function DevicePermissionsPage() {
                         <Show
                           when={permission().status === "notDetermined"}
                           fallback={
-                            <Show when={permission().status === "denied"}>
+                            <Show
+                              when={
+                                permission().status === "denied" ||
+                                (permission().id === "eventPosting" &&
+                                  permission().status === "limited")
+                              }
+                            >
                               <button
                                 type="button"
                                 class="btn"

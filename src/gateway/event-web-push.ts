@@ -75,7 +75,6 @@ export function readNotificationSessionLabel(
   if (!intent.labelsSession || !sessionKey) {
     return undefined;
   }
-  // Read resident metadata only after authorization; never infer a title from content.
   const authorized = snapshot.sessions.get(sessionKey)?.target;
   const resident = authorized
     ? projection?.readCapabilityEntry({
@@ -120,7 +119,7 @@ export function createWebPushNotificationDestination(
     }
   >();
   return {
-    deliver(intent: NotificationIntent): void {
+    deliver(intent: NotificationIntent) {
       let stage = "subscriptions";
       // One decision per subscription considered: an info line and a diagnostic event, with no
       // endpoint, subscription id, copy or session key in either.
@@ -194,7 +193,7 @@ export function createWebPushNotificationDestination(
           });
         }
       };
-      void (async () => {
+      return (async () => {
         const { agentId, sessionKeys, recipient } = intent;
         const preparingInUseGate = prepareDeviceInUseGate(listClients?.());
         const viewedSessionKey =
@@ -250,7 +249,7 @@ export function createWebPushNotificationDestination(
         });
         if (!eventBindings) {
           finish([]);
-          return;
+          return false;
         }
         const inUseGate = await preparingInUseGate;
         const publish = async (summary?: { value: string | undefined }) => {
@@ -383,6 +382,9 @@ export function createWebPushNotificationDestination(
                 .slice(0, 32);
               return {
                 start: () => {
+                  if (intent.questionPending?.() === false) {
+                    return [];
+                  }
                   const groups = new Map<
                     string,
                     {
@@ -464,7 +466,7 @@ export function createWebPushNotificationDestination(
         }
         if (!groupedResults || groupedResults === NEEDS_SUMMARY) {
           finish([]);
-          return;
+          return false;
         }
         const results = groupedResults.flat();
         finish(results);
@@ -476,6 +478,7 @@ export function createWebPushNotificationDestination(
             failed,
           });
         }
+        return results.some((result) => result.ok);
       })().catch((error: unknown) => {
         log.error("event Web Push delivery could not complete", {
           category: intent.category,
@@ -486,6 +489,7 @@ export function createWebPushNotificationDestination(
           stack: error instanceof Error ? error.stack : undefined,
           retry: false,
         });
+        return false;
       });
     },
   };

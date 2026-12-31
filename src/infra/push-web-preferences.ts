@@ -25,7 +25,6 @@ export function normalizeWebPushDisplayLabel(value: unknown): string | undefined
   if (typeof value !== "string") {
     return undefined;
   }
-  // Redact and escape before truncation; raw IDs still own filtering and authorization.
   return truncateUtf16Safe(sanitizeExecApprovalDisplayText(value.trim()), 80) || undefined;
 }
 

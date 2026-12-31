@@ -407,7 +407,6 @@ function assertLocalPlugin(scenario) {
   });
 }
 
-// Frozen-target admission recognizes this function name in historical harnesses.
 function assertPluginTgzRemoved() {
   assertLocalPluginRemoved(localPluginScenarios.tgz);
 }
@@ -604,8 +603,6 @@ function assertNpmPluginUninstalled(keepFiles) {
   assertPluginRemoved({
     pluginId: "demo-plugin-npm",
     listFile: scratchFile(`plugins-npm-${keepFiles ? "retained" : "uninstalled"}.json`),
-    // Historical --keep-files retains a discoverable directory; current releases
-    // instead persist an exact disabled marker.
     allowLegacyRetainedListing: keepFiles && pluginUninstallMode === "legacy",
   });
   for (const [label, file] of [
@@ -623,7 +620,7 @@ function assertNpmPluginUninstalled(keepFiles) {
 }
 
 function assertNpmPluginReinstalled() {
-  if (pluginUninstallMode === "legacy") {
+  if (process.env.OPENCLAW_FROZEN_TARGET_PLUGIN_REINSTALL_MODE === "explicit") {
     return;
   }
   const pluginId = "demo-plugin-npm";

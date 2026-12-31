@@ -4,12 +4,6 @@ import type { SchemaContract } from "../schema-contract.js";
 import { closedObject } from "./closed-object.js";
 import { NonEmptyString } from "./primitives.js";
 
-/**
- * Push-notification protocol schemas.
- *
- * APNS test schemas exercise native push routing; Web Push schemas describe the
- * browser subscription lifecycle exposed by the gateway.
- */
 const ApnsEnvironmentSchema = Type.String({ enum: ["sandbox", "production"] });
 
 export const PushTestParamsSchema = closedObject({
@@ -51,7 +45,6 @@ export const WebPushDetailLevelSchema = Type.String({
   enum: ["private", "identified", "detailed"],
 });
 
-/** Which sessions' agent-finished and question notifications reach a person. */
 export const NotificationSessionScopeSchema = Type.String({
   enum: ["involving-me", "all"],
 });
@@ -114,7 +107,6 @@ export const WebPushUnsubscribeParamsSchema = closedObject({
   endpoint: Type.String({ minLength: 1, maxLength: 2048, pattern: "^https://" }),
 });
 
-/** Request payload for sending a test Web Push notification to current subscriptions. */
 export const WebPushTestParamsSchema = closedObject({
   title: Type.Optional(Type.String()),
   body: Type.Optional(Type.String()),
@@ -208,7 +200,6 @@ export type PushNativeRegisterParams = Static<typeof PushNativeRegisterParamsSch
 export type PushNativeUnregisterParams = Static<typeof PushNativeUnregisterParamsSchema>;
 export type PushPresenceSetParams = Static<typeof PushPresenceSetParamsSchema>;
 export type WebPushVapidPublicKeyParams = Record<string, never>;
-/** Browser PushSubscription subset persisted by the gateway. */
 export type WebPushSubscribeParams = Static<typeof WebPushSubscribeParamsSchema>;
 export type WebPushUnsubscribeParams = Static<typeof WebPushUnsubscribeParamsSchema>;
 export type WebPushTestParams = SchemaContract<Static<typeof WebPushTestParamsSchema>>;
@@ -220,7 +211,5 @@ export type WebPushDevicePreferences = Static<typeof WebPushDevicePreferencesSch
 export type WebPushPreferencesGetParams = Static<typeof WebPushPreferencesGetParamsSchema>;
 export type WebPushPreferencesSetParams = Static<typeof WebPushPreferencesSetParamsSchema>;
 
-// Wire types derive directly from local schema consts so public d.ts graphs never
-// pull in the ProtocolSchemas registry.
 export type PushTestParams = Static<typeof PushTestParamsSchema>;
 export type PushTestResult = Static<typeof PushTestResultSchema>;

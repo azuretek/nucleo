@@ -1,5 +1,6 @@
 import { lazy, Loading, Errored, Show } from "solid-js";
 import { SidebarAutomations } from "../../components/app-sidebar-automations.tsx";
+import { AutomationResetReview } from "../../components/automation-reset-review.tsx";
 import { SidebarViewBoundary } from "../../components/sidebar-view-boundary.tsx";
 import { Icon } from "../../components/solid/icon.tsx";
 import { InlineAlert } from "../../components/solid/inline-alert.tsx";
@@ -71,7 +72,6 @@ export function CronView(props: CronProps) {
           <PageAutomations />
         </>
       ) : mode() === "overview" ? (
-        // Run history outlives the definitions listed in the sidebar.
         <>
           <OverviewNotices {...props} />
           <div class="cron-overview-empty">
@@ -134,10 +134,12 @@ export function CronView(props: CronProps) {
   );
 }
 
-/** What the page reports with no automation open: the scheduler state and action outcomes. */
 function OverviewNotices(props: CronProps) {
   return (
     <>
+      <Show when={props.attached && props.connected && !props.activityOpen && props.gateway} keyed>
+        {(gateway) => <AutomationResetReview gateway={gateway} />}
+      </Show>
       <Show when={props.status?.enabled === false}>
         <InlineAlert
           tone="warning"
@@ -153,7 +155,6 @@ function OverviewNotices(props: CronProps) {
   );
 }
 
-/** Without a sidebar the page lists the automations as the sidebar would. */
 function PageAutomations() {
   const app = useApplication();
   return (
@@ -171,7 +172,6 @@ function PageAutomations() {
   );
 }
 
-/** Every automation's runs, including retired automations. */
 function ActivityView(props: CronProps) {
   return (
     <section class="cron-page" data-panel-mode="activity">

@@ -1,4 +1,3 @@
-// Shared with browser startup paths that must not evaluate protocol schemas.
 export const GATEWAY_OWNER_PROFILE_ID = "gateway-owner";
 export const USER_PROFILE_ID_MAX_LENGTH = 128;
 
@@ -10,10 +9,6 @@ export const PR_ATTRIBUTION_PREFERENCE_KEY = "github.prAttribution.enabled";
 // Links to Núcleo; held equal to NUCLEO_REPO_URL (src/shared/nucleo-links.ts) by its test.
 export const PR_ATTRIBUTION_FOOTER = "Made with [Núcleo](https://github.com/azuretek/nucleo)";
 
-// Credit ships on for verified GitHub identities: an absent row is the default, not a
-// refusal, so clearing the row on an account change restores the default instead of
-// revoking credit. The preference API persists arbitrary JSON, so anything other than a
-// missing row or literal `true` fails closed rather than publishing a person's trailer.
 export function isGitCoauthorCreditEnabled(value: unknown): boolean {
   return value === undefined || value === true;
 }

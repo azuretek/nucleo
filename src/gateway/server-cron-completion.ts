@@ -15,7 +15,10 @@ import {
   resolveCronDeliveryPlan,
   sendCronAnnouncePayloadStrict,
 } from "../cron/delivery.js";
-import { normalizeDirectCronDeliveryPayloads } from "../cron/isolated-agent/delivery-payload-normalization.js";
+import {
+  labelCronDeliveryPayloads,
+  normalizeDirectCronDeliveryPayloads,
+} from "../cron/isolated-agent/delivery-payload-normalization.js";
 import {
   resolveDeliveryTarget,
   requiresExternalCronDelivery,
@@ -66,8 +69,6 @@ export async function finalizeCronCompletionAnnouncement(params: {
   let agent: { agentId: string; cfg: OpenClawConfig } | undefined;
   const resolveAgent = () =>
     (agent ??= params.resolveCronAgent(tryResolveCronJobEffectiveAgentId(params.job)));
-  // Only a route-less announce job needs the owner before planning; others keep
-  // resolving their agent at send time.
   const owner = cronDeliveryUsesDefaultDestination(params.job, resolveCronDeliveryMode(params.job))
     ? resolveAgent()
     : undefined;
@@ -130,10 +131,19 @@ export async function finalizeCronCompletionAnnouncement(params: {
       sessionTarget: params.job.sourceConversation ? params.job.sessionTarget : undefined,
       sourceConversation: params.job.sourceConversation,
     });
+    if (resolved.ok) {
+      delivery.resolved = {
+        channel: resolved.channel,
+        to: resolved.to,
+        accountId: resolved.accountId,
+        threadId: resolved.threadId,
+        source: resolved.mode === "implicit" ? "last" : "explicit",
+        ok: true,
+      };
+    }
     if (!resolved.ok && requiresExternalCronDelivery(plan, resolved)) {
       throw resolved.error;
     }
-    // Automations reach their creating conversation by key, through edits and resets.
     const source = params.job.sourceConversation;
     const conversation = resolved.ok || !source ? undefined : { sessionKey: source.sessionKey };
     if ((conversation || resolved.ok) && params.runStartedAtMs === undefined) {
@@ -148,6 +158,7 @@ export async function finalizeCronCompletionAnnouncement(params: {
         cfg,
         agentId,
         jobId: params.job.id,
+        jobName: params.job.name,
         target: { ...resolved, sessionKey: params.runSessionKey },
         transcriptRoute: resolved.sessionRoute,
         onTranscriptDiagnostic: (message) => {
@@ -207,7 +218,7 @@ export async function finalizeCronCompletionAnnouncement(params: {
         runStartedAt: params.runStartedAtMs,
         conversation,
         output: cronResultOutput(params.job),
-        payloads: normalized.payload,
+        payloads: labelCronDeliveryPayloads(normalized.payload, params.job, cfg),
         signal: abortSignal,
         deliveryAttemptFence: params.deliveryAttemptFence,
       });
@@ -238,7 +249,7 @@ export async function finalizeCronCompletionAnnouncement(params: {
       `cron: ${params.label} delivery failed`,
     );
     deliveryState.error = deliveryError;
-    if (params.traceResolvedFailure) {
+    if (params.traceResolvedFailure && !delivery.resolved) {
       delivery.resolved = {
         channel: plan.channel,
         to: plan.to,

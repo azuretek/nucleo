@@ -210,7 +210,7 @@ export function createLobsterTool(api?: OpenClawPluginApi, options?: LobsterTool
     description:
       "Run Lobster workflows with resumable approvals and structured input. For needs_input, ask the user the returned prompt, then resume with their answer as responseJson matching responseSchema. For approvals, resume with approve. Use cancel: true to cancel a checkpoint.",
     parameters: LobsterParameters,
-    async execute(_id: string, params: Record<string, unknown>) {
+    async execute(_id: string, params: Record<string, unknown>, signal?: AbortSignal) {
       const action = typeof params.action === "string" ? params.action.trim() : "";
       if (!action) {
         throw new Error("action required");
@@ -241,7 +241,7 @@ export function createLobsterTool(api?: OpenClawPluginApi, options?: LobsterTool
         ...(requestSignal ? { signal: requestSignal } : {}),
       };
 
-      const envelope = await runner.run(runnerParams);
+      const envelope = await runner.run(runnerParams, signal);
       return jsonResult(envelope);
     },
   };

@@ -13,11 +13,10 @@ import type { CronJob } from "../../api/types.ts";
 import { createCronJob, cronJobsListResponse } from "../../test-helpers/cron.ts";
 import { createMethodRequest, createStateWithRequest } from "./cron.test-support.ts";
 import { invalidateStaleDeliveryRoute } from "./form.ts";
-import { addCronJob, cancelCronEdit, startCronEdit, switchCronJobToScript } from "./index.ts";
+import { addCronJob, applyCronReviewOffer, cancelCronEdit, startCronEdit } from "./index.ts";
 import type { CronFormState, CronState } from "./types.ts";
 
 function applyWirePatch(stored: CronStoredJob, params: unknown) {
-  // Exercise the Gateway's normalization against the serialized UI request.
   const serialized = JSON.stringify(params);
   const wire: { patch: unknown } = JSON.parse(serialized);
   const patch = normalizeCronJobPatch(wire.patch);
@@ -94,7 +93,11 @@ it.each([15, 600, 900, undefined])(
       },
     });
     const state = createSaveState(stored);
-    await switchCronJobToScript(state, readPublicJob(stored), "return {};");
+    await applyCronReviewOffer(state, readPublicJob(stored), {
+      kind: "script",
+      script: "return {};",
+      reason: "Same steps every run.",
+    });
     expect(state.cronError).toBeNull();
     expect(stored.payload).toMatchObject({ kind: "script", timeoutSeconds: timeoutSeconds ?? 300 });
   },
@@ -117,6 +120,24 @@ describe("automation result notification opt-in", () => {
     await saveAndReopen(state, readJob);
     expect(stored.notifyOnResult).toBe(true);
     expect(state.cronForm.notifyOnResult).toBe(true);
+  });
+});
+
+it("Use new instructions replaces only the message", async () => {
+  const stored = storedJob({
+    payload: { kind: "agentTurn", message: "Read the meter", timeoutSeconds: 600 },
+  });
+  const state = createSaveState(stored);
+  await applyCronReviewOffer(state, readPublicJob(stored), {
+    kind: "prompt",
+    message: "Read the meter and report only changes.",
+    reason: "Less noise.",
+  });
+  expect(state.cronError).toBeNull();
+  expect(stored.payload).toMatchObject({
+    kind: "agentTurn",
+    message: "Read the meter and report only changes.",
+    timeoutSeconds: 600,
   });
 });
 
@@ -240,7 +261,6 @@ describe("automation save editor ownership", () => {
         }
         if (method === "cron.get") {
           exactReads += 1;
-          // Conflict reconciliation first refreshes the selected runtime, then its definition.
           return exactReads === 1 ? job : pending.promise;
         }
         if (method === "cron.list") {
@@ -324,7 +344,7 @@ it.each<
   [
     name: string,
     expr: string,
-    original: number,
+    original: number | undefined,
     exact: boolean,
     amount: string,
     expected: number | undefined,
@@ -332,6 +352,7 @@ it.each<
     unchanged?: boolean,
   ]
 >([
+  ["default hourly timing", "0 * * * *", undefined, false, "", 300_000, "15 * * * *"],
   ["disabling exact hourly timing", "0 * * * *", 0, false, "", 300_000],
   ["clearing a custom daily stagger", "0 7 * * *", 120_000, false, "", 0],
   ["changing the daily expression", "0 8 * * *", 120_000, false, "", undefined, "0 7 * * *"],
@@ -375,6 +396,9 @@ it.each<
         expected === undefined || expected === 0 ? "" : expected === 300_000 ? "5" : "45",
       staggerUnit: expected === 300_000 ? "minutes" : "seconds",
     });
+    if (originalExpr && !exact && !amount) {
+      expect(submittedSchedule).not.toHaveProperty("staggerMs");
+    }
     if (unchanged) {
       expect(submittedSchedule).toBeUndefined();
     }

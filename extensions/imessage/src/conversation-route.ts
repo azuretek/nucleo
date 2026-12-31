@@ -83,8 +83,6 @@ export async function resolveIMessageConversationRoute(
     },
   });
   if (runtimeRoute.bindingRecord) {
-    // Keep the captured selection through this await. The reply owner must reject a
-    // revoked/reassigned binding, rather than silently dispatching under another owner.
     await service.touchAsync(
       runtimeRoute.bindingRecord.bindingId,
       undefined,

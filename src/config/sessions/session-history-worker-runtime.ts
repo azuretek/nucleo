@@ -1,5 +1,10 @@
 import path from "node:path";
 import { getGatewayRequestLogContext } from "../../gateway/request-log-context.js";
+import {
+  applyArtifactSummaryWorkerSync,
+  isCacheableArtifactSummaryListQuery,
+  prepareArtifactSummaryWorkerSeed,
+} from "../../gateway/session-artifact-read.js";
 import type { PreparedSessionHistoryReadTarget } from "../../gateway/session-history-read.types.js";
 import { prepareGatewaySessionStoreReadSourcesAsync } from "../../gateway/session-utils-store-sources.js";
 import {
@@ -20,8 +25,10 @@ import {
   toDatabaseOptions,
 } from "./session-accessor.sqlite-scope.js";
 import { prepareSessionTranscriptReadTargetCore } from "./session-accessor.transcript-read-target.js";
+import { retainSessionActorAccounting } from "./session-actor-replica.js";
 import { readRestoredSessionTranscript } from "./session-cold-storage-read.js";
 import { createSharedHistoryReads } from "./session-history-read-sharing.js";
+import { observeSessionHistoryRead } from "./session-history-read-spans.js";
 import type {
   SessionHistoryDelta,
   SessionHistorySubagentFacts,
@@ -44,10 +51,17 @@ import {
   withSessionHistoryWorkerDatabase,
   type SessionHistoryWorkerDatabase,
 } from "./session-transcript-worker-runtime.js";
-import type { SessionTranscriptHistoryWorkerInput } from "./session-transcript-worker.types.js";
+import type {
+  SessionHistoryReadTiming,
+  SessionTranscriptHistoryWorkerInput,
+} from "./session-transcript-worker.types.js";
 import { captureSessionTranscriptStorageEnvironment } from "./transcript-target-binding.js";
 
 type ForegroundHistoryResult = SessionHistoryWorkerResult | SessionColdMetadataWorkerResult;
+
+/** Read timing a shared history read reports, for every receiver that observes it. */
+type HistoryReadTimingHolder = { value?: SessionHistoryReadTiming };
+const historyReadTimings = new Map<string, HistoryReadTimingHolder>();
 
 type AdmittedSessionHistoryDelta = SessionHistoryDelta & { assertCurrent: () => void };
 /** This admission refuses before any worker pool sees the read, so it names itself as the pool. */
@@ -118,24 +132,61 @@ function readQueuedHistory(
     request?.sessionKey && SUPERSEDABLE_HISTORY_METHODS.has(request.method)
       ? `${request.connId}\u0000${request.sessionKey}`
       : undefined;
-  return sharedHistoryReads.read(
+  const observation =
+    input.kind === "history-page" &&
+    (input.request.kind === "rpc" ||
+      input.request.kind === "delta" ||
+      input.request.kind === "transcript-binding")
+      ? observeSessionHistoryRead(input.request.kind)
+      : undefined;
+  const received = sharedHistoryReads.read(
     key,
-    ({ signal: readSignal, started }) =>
-      input.kind === "cold-metadata"
-        ? // Initial metadata probes share only in-flight work; queued restores bypass sharing.
-          owner.readColdMetadata({ sessionId: input.sessionId, env: input.env })
-        : owner.run(
-            () => {
-              started();
-              return input;
-            },
-            key.length * 2,
-            readSignal,
-          ),
+    ({ signal: readSignal, started }) => {
+      if (input.kind === "cold-metadata") {
+        // Initial metadata probes share only in-flight work; queued restores bypass sharing.
+        return owner.readColdMetadata({ sessionId: input.sessionId, env: input.env });
+      }
+      // The key is the serialized input, so every receiver of this read decides observation alike.
+      const timing: HistoryReadTimingHolder = {};
+      historyReadTimings.set(key, timing);
+      const forgetTiming = () => {
+        if (historyReadTimings.get(key) === timing) {
+          historyReadTimings.delete(key);
+        }
+      };
+      const operation = owner.run(
+        () => {
+          started();
+          return observation ? { ...input, timed: true } : input;
+        },
+        key.length * 2,
+        readSignal,
+        (readAt) => {
+          timing.value = readAt;
+        },
+      );
+      void operation.then(forgetTiming, forgetTiming);
+      return operation;
+    },
     {
       ...(readOwner ? { owner: readOwner } : {}),
       ...(request?.requestId ? { group: `${request.connId}\u0000${request.requestId}` } : {}),
       ...(signal ? { signal } : {}),
+    },
+  );
+  if (!observation) {
+    return received;
+  }
+  // start runs synchronously, so this is the timing of the read this receiver joined.
+  const timing = historyReadTimings.get(key);
+  return received.then(
+    (page) => {
+      observation.finish("ok", timing?.value);
+      return page;
+    },
+    (error: unknown) => {
+      observation.finish("error", timing?.value);
+      throw error;
     },
   );
 }
@@ -259,7 +310,6 @@ export async function readSessionHistoryPageInWorker(
   });
   const admission = receipt ? { ...receipt } : undefined;
   let inputBytes = JSON.stringify(capturedRequest).length * 2;
-  // Retain caller admission across asynchronous target discovery as well as the page read.
   if (
     pendingHistoryReaders >= DEFAULT_WORKER_PENDING_TASKS ||
     pendingHistoryBytes + inputBytes > DEFAULT_WORKER_PENDING_BYTES
@@ -275,7 +325,6 @@ export async function readSessionHistoryPageInWorker(
   try {
     const resolved = await prepareSqliteTranscriptReadScope(capturedScope, signal);
     signal?.throwIfAborted();
-    // Key normalization needs no second store discovery after the physical target is prepared.
     const entryValidationKey = bound.entryValidationScope
       ? resolveSqliteScope({
           agentId: resolved.agentId,
@@ -289,13 +338,17 @@ export async function readSessionHistoryPageInWorker(
       agentId: databaseOptions.agentId,
       path: resolveOpenClawAgentSqlitePath(databaseOptions),
     };
-    if (capturedRequest.kind === "active-accounting" && !admission && normalizedSessionKey) {
+    const accountingTarget =
+      capturedRequest.kind === "active-accounting" && !admission && normalizedSessionKey
+        ? {
+            path: currentSource.path,
+            sessionKey: normalizedSessionKey,
+            sessionId: resolved.sessionId,
+          }
+        : undefined;
+    if (capturedRequest.kind === "active-accounting" && accountingTarget) {
       const accounting = readSessionTranscriptAccountingFromReplica(
-        {
-          path: currentSource.path,
-          sessionKey: normalizedSessionKey,
-          sessionId: resolved.sessionId,
-        },
+        accountingTarget,
         capturedRequest.params.options,
       );
       if (accounting) {
@@ -303,8 +356,32 @@ export async function readSessionHistoryPageInWorker(
       }
     }
     const preparedTarget = resolved;
+    const artifactSummaryScope =
+      capturedRequest.kind === "artifacts" &&
+      !admission &&
+      isCacheableArtifactSummaryListQuery(capturedRequest.params.query)
+        ? {
+            databasePath: currentSource.path,
+            agentId: preparedTarget.agentId,
+            sessionId: preparedTarget.sessionId,
+            query: capturedRequest.params.query,
+          }
+        : undefined;
+    let preparedArtifactSeed: ReturnType<typeof prepareArtifactSummaryWorkerSeed> | undefined;
+    if (artifactSummaryScope && capturedRequest.kind === "artifacts") {
+      preparedArtifactSeed = prepareArtifactSummaryWorkerSeed(
+        artifactSummaryScope,
+        artifactSummaryScope.query,
+      );
+      capturedRequest.params.query = preparedArtifactSeed.workerQuery;
+      if (preparedArtifactSeed.seed) {
+        capturedRequest.params.summarySeed = preparedArtifactSeed.seed;
+      }
+      if (preparedArtifactSeed.derivedFromFiles) {
+        capturedRequest.params.assistantFallback = true;
+      }
+    }
     const acquired = await withSessionHistoryWorkerDatabase(databaseOptions, async (owner) => {
-      // Only display-history projections resolve subagent lineage across stores.
       const sourceReads =
         capturedRequest.kind === "rpc" ||
         capturedRequest.kind === "rpc-message" ||
@@ -501,6 +578,23 @@ export async function readSessionHistoryPageInWorker(
     }
     if (result.kind === "transcript-binding") {
       return result.binding;
+    }
+    if (
+      result.kind === "artifacts" &&
+      result.summarySync &&
+      result.result.kind === "list" &&
+      artifactSummaryScope
+    ) {
+      return applyArtifactSummaryWorkerSync(
+        artifactSummaryScope,
+        artifactSummaryScope.query,
+        result.result,
+        result.summarySync,
+        preparedArtifactSeed,
+      );
+    }
+    if (accountingTarget && result.kind === "active-accounting" && result.seed) {
+      retainSessionActorAccounting(accountingTarget, result.seed);
     }
     if ("result" in result) {
       return result.result;

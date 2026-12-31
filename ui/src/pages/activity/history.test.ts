@@ -3,7 +3,6 @@ import { expect, it } from "vitest";
 import type { CronCompactJob, CronRunLogEntry, GatewaySessionRow } from "../../api/types.ts";
 import {
   groupHistoryDays,
-  historyRunBuckets,
   historySince,
   mergeHistory,
   runOutcome,
@@ -93,8 +92,10 @@ it("places a run by when it started, as the Gateway's time window does", () => {
     `run:dentist:cron:dentist:${now - 26 * hour}`,
     "session:agent:main:forms",
   ]);
-  expect(historySince("24h", now)).toBe(now - 24 * hour);
-  expect(historySince("all", now)).toBeNull();
+  // The run window matches the sessions window: whole days back from now.
+  expect(historySince("7d", now)).toBe(now - 7 * 24 * hour);
+  expect(historySince("15d", now)).toBe(now - 15 * 24 * hour);
+  expect(historySince("90d", now)).toBe(now - 90 * 24 * hour);
 });
 
 it("stops where an incomplete source may still hold older rows", () => {
@@ -207,20 +208,4 @@ it("summarizes a run in one line: its error, else its result, else its summary",
   ).toBe("Sent the brief");
   expect(runSummary(run("job", 0, { summary: "Checked 11 orders." }))).toBe("Checked 11 orders.");
   expect(runSummary(run("job", 0))).toBeUndefined();
-});
-
-it("counts listed runs into the pulse buckets by when they started", () => {
-  const since = Date.parse("2026-11-18T00:00:00") - 2 * 24 * hour;
-  const pulse = { since, until: since + 3 * 24 * hour, buckets: [0, 0, 0] };
-  expect(
-    historyRunBuckets(pulse, "7d", [
-      { ts: since + hour },
-      { ts: since + 25 * hour },
-      { ts: since + 26 * hour },
-      { ts: since - hour },
-      { ts: since + 3 * 24 * hour },
-      { ts: since + 49 * hour, runAtMs: since + 47 * hour },
-      { ts: since + hour, runAtMs: since - 2 * hour },
-    ]),
-  ).toEqual([1, 3, 0]);
 });

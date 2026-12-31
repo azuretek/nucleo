@@ -1,7 +1,10 @@
 import type { ReplyPayload } from "../auto-reply/reply-payload.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { commitBackgroundPayloadsToSession } from "../sessions/background-result-payloads.js";
-import type { CronResultOutput } from "../sessions/background-session-result.js";
+import type {
+  BackgroundSessionTurn,
+  CronResultOutput,
+} from "../sessions/background-session-result.js";
 import type { CronCompletionDeliveryFence } from "./delivery-attempt-fence.js";
 import { createCronRunDiagnosticsFromError } from "./run-diagnostics.js";
 import { createCronExecutionId } from "./run-id.js";
@@ -12,10 +15,9 @@ export type CronConversationResultParams = {
   agentId: string;
   jobId: string;
   runStartedAt: number;
-  /** Defaults to the run's completion key; other notices about the same run need their own. */
+  turn?: BackgroundSessionTurn;
   idempotencyKey?: string;
   conversation: { sessionKey: string };
-  /** The cron turn ran in this conversation; see `commitBackgroundResultToSession`. */
   displayOnly?: true;
   output?: CronResultOutput;
   payloads: ReplyPayload[];
@@ -23,7 +25,6 @@ export type CronConversationResultParams = {
   deliveryAttemptFence: CronCompletionDeliveryFence | null;
 };
 
-/** Commits an internal-channel result; external deliveries are recorded by outbound delivery. */
 export async function commitCronConversationResult(
   params: CronConversationResultParams,
 ): Promise<
@@ -41,6 +42,7 @@ export async function commitCronConversationResult(
       jobId: params.jobId,
       runId,
       ...(params.output ? { output: params.output } : {}),
+      ...(params.turn && { turn: params.turn }),
     },
     displayOnly: params.displayOnly,
     config: params.config,

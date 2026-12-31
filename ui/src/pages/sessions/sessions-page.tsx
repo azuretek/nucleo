@@ -10,7 +10,6 @@ import {
 import { AgentScopeControl } from "../../components/agent-scope-control.tsx";
 import { HubPageHeader } from "../../components/solid/hub-page-header.tsx";
 import { SettingsWorkspace } from "../../components/solid/settings-workspace.tsx";
-import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
 import { projectAgents } from "../../lib/reactive/domain-capabilities.ts";
 import "../../styles/settings.css";
@@ -47,7 +46,6 @@ export function SessionsPageContent(props: { page: SessionsPageOwner }) {
     if (completion) {
       const epoch = view().commandEpoch;
       const observedCompletion = props.page.observeCommandCompletion(completion);
-      // Commit synchronous admission and confirmation UI before observing its completion.
       onSettled(() => {
         if (active && view().commandEpoch === epoch) {
           void observeCommand(observedCompletion);
@@ -60,7 +58,7 @@ export function SessionsPageContent(props: { page: SessionsPageOwner }) {
       <HubPageHeader<SessionHubTab>
         active="sessions"
         tabs={sessionHubTabs("sessions", (tab) => context.navigate(tab))}
-        docsUrl={nucleoDocsUrl("concepts/session")}
+        subtitle=""
         class="sessions-hub-header"
         actions={
           <AgentScopeControl
@@ -88,7 +86,6 @@ export function SessionsPageContent(props: { page: SessionsPageOwner }) {
             {...current()}
             onAction={(requested) => {
               const completion = current().onAction(requested, presentCommand);
-              // Placement reports its admitted write after the chooser has completed.
               if (requested.kind !== "move-session") {
                 presentCommand(completion);
               }
@@ -101,7 +98,6 @@ export function SessionsPageContent(props: { page: SessionsPageOwner }) {
 }
 
 export function SessionsPage(props: { routeData?: SessionsRouteData }) {
-  // The mount seeds the sessions owner; later route receipts retarget its Gateway queries.
   const initialRouteData = untrack(() => props.routeData);
   const page = createSessionsPage(useApplication(), initialRouteData);
   createEffect(

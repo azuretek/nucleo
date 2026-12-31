@@ -162,7 +162,7 @@ async function deliverTo(clients: GatewayClient[]) {
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
     },
   });
-  destination.deliver(finished());
+  void destination.deliver(finished());
   await vi.waitFor(() =>
     expect(mocks.logs.filter((line) => line.message === "native push decision")).toHaveLength(2),
   );

@@ -25,10 +25,8 @@ export type CronReadOnlyRequest = {
     transcript?: CronRunHistorySelector;
     window?: CronRunHistoryWindow;
   };
-  /** Omitted only for Doctor's all-partition raw inventory. */
   storeKey?: string;
   stagingRoot?: string;
-  /** Owner rows need a store key; schema admits the state store and reads nothing. */
   inspect?: "owners" | "schema";
 };
 export type CronOwnerInspectionRow = ReturnType<typeof inspectCronOwnerRowsForDoctor>[number];

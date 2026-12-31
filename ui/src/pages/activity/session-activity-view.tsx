@@ -11,51 +11,59 @@ import {
   Show,
 } from "solid-js";
 import type { CronCompactJob, GatewaySessionRow, SessionsListResult } from "../../api/types.ts";
-import { IpLocation } from "../../components/ip-location.tsx";
+import { pathForRoute } from "../../app-route-paths.ts";
 import { Icon } from "../../components/solid/icon.tsx";
-import { SettingsStatus, SettingsSegmented } from "../../components/solid/settings-ui.tsx";
+import { SettingsSegmented } from "../../components/solid/settings-ui.tsx";
 import { registerActivityEnglish } from "../../i18n/locales/en-activity.ts";
 import { formatUiError } from "../../lib/format-error.ts";
+import { resolveIdentityHue } from "../../lib/identity-avatar.ts";
 import "../../components/solid/viewer-facepile.tsx";
-import { formatTimeAgo } from "../../lib/format.ts";
-import { projectPresenceConnections } from "../../lib/presence-connections.ts";
-import {
-  presenceViewerActivity,
-  presenceActivityLabel,
-  presenceViewerLabel,
-  type PresenceViewer,
-} from "../../lib/presence-users.ts";
+import { shouldHandleNavigationClick } from "../../lib/navigation-click.ts";
+import { presenceViewerLabel, type PresenceViewer } from "../../lib/presence-users.ts";
+import { useApplication } from "../../lib/reactive/context.ts";
 import { registerEnglishCatalog, getLocale, t } from "../../lib/reactive/i18n.ts";
 import { createKeyedListMotion } from "../../lib/reactive/keyed-list-motion.ts";
 import { listen } from "../../lib/reactive/listener.ts";
+import { createPendingFocus } from "../../lib/reactive/pending-focus.ts";
+import { createScrollPosition } from "../../lib/reactive/scroll-state.ts";
 import { createTimeout } from "../../lib/reactive/timers.ts";
+import { isSessionWorking } from "../../lib/session-run-state.ts";
+import { SessionsSearch } from "../sessions/sessions-search.tsx";
 import { HistoryRunRow } from "./history-run-row.tsx";
 import type { HistoryRunsState } from "./history-runs.ts";
 import {
   groupHistoryDays,
   HISTORY_KINDS,
-  historyRunBuckets,
   mergeHistory,
   sessionOutcome,
   type HistoryDay,
   type HistoryItem,
   type HistoryKind,
 } from "./history.ts";
+import {
+  PeriodMenu,
+  PersonProfileHeader,
+  PersonUsageBlock,
+  PersonProfileSkeleton,
+  useActivityProfileViewer,
+} from "./person-profile.tsx";
 import { PeopleControl } from "./session-activity-people.tsx";
-import { renderSessionActivityPulse as SessionActivityPulse } from "./session-activity-pulse.tsx";
 import { SessionLinkView } from "./session-activity-row.tsx";
 import {
   ACTIVITY_TIME_FILTERS,
-  TIME_LABELS,
+  activityRowIdentity,
+  defaultTimeFilter,
   projectSessionActivity,
-  resolveViewingNow,
+  sessionActivityLocation,
   type SessionActivityFilters,
+  timeFilterDays,
 } from "./session-activity.ts";
 
 registerEnglishCatalog(registerActivityEnglish);
 
-export type SessionActivityViewProps = {
-  expandedAutomationDays: ReadonlySet<string>;
+const ACTIVITY_SEARCH_DEBOUNCE_MS = 200;
+
+type SessionActivityViewProps = {
   filters: SessionActivityFilters;
   searchInputValue: string;
   presenceViewers: readonly PresenceViewer[];
@@ -68,10 +76,18 @@ export type SessionActivityViewProps = {
   onRunsRetry?: () => void;
   read?: { promise: Promise<void> };
   loading: boolean;
+  reserveProfile?: boolean;
   retrying: boolean;
+  denied?: boolean;
+  runningLimit?: { total: number };
+  runningExtras?: ReadonlySet<string>;
+  runningUnavailable?: boolean;
+  runningRetrying?: boolean;
+  initialReadPending?: boolean;
+  recentPending?: boolean;
+  onRunningRetry?: () => void;
   error?: string;
   onRetry: () => void;
-  onAutomationDayToggle: (dayKey: string) => void;
   onFiltersChange: (filters: SessionActivityFilters) => void;
   onSummaryRetry?: (row: GatewaySessionRow) => void;
 };
@@ -104,11 +120,13 @@ const KIND_LABELS: Record<HistoryKind, string> = {
   runs: "activity.history.kind.runs",
 };
 const NO_WAITING: ReadonlySet<string> = new Set();
+const RUNNING_DAY = "running";
 
 function HistoryItemView(props: {
   view: SessionActivityViewProps;
   item: HistoryItem;
   elementRef?: (key: string) => (element: HTMLDivElement) => void;
+  viewing?: ReadonlySet<string>;
 }) {
   return (
     <>
@@ -128,199 +146,67 @@ function HistoryItemView(props: {
           outcome={sessionOutcome(props.item.row, props.view.waitingSessionKeys ?? NO_WAITING)}
           onSummaryRetry={props.view.onSummaryRetry}
           presentationRevision={props.view.presentationRevision}
+          viewing={props.viewing?.has(props.item.row.key)}
         />
       )}
     </>
   );
 }
 
-function DaySessions(props: { view: SessionActivityViewProps; scope: string; day: HistoryDay }) {
-  // GatewaySessionRow.hasAutomation records the enabled cron job binding; titles and keys do not.
-  const automation = createMemo(() =>
-    props.view.filters.query || props.view.filters.personId
-      ? []
-      : props.day.items.flatMap((item) =>
-          item.type === "session" && item.row.hasAutomation === true ? [item.row] : [],
-        ),
-  );
-  const grouped = () => automation().length >= 2;
-  const regular = createMemo(() =>
-    grouped()
-      ? props.day.items.filter((item) => item.type !== "session" || item.row.hasAutomation !== true)
-      : props.day.items,
-  );
+function DaySessions(props: {
+  view: SessionActivityViewProps;
+  scope: string;
+  day: HistoryDay;
+  viewing?: ReadonlySet<string>;
+  reading?: boolean;
+}) {
   const motion = createKeyedListMotion({
-    ids: () => regular().map((item) => item.key),
+    ids: () => props.day.items.map((item) => item.key),
     scope: () => props.scope,
-    active: () => true,
+    // Animated rows and section heights suppress the browser's scroll anchoring for the reader.
+    active: () => !props.reading,
     ready: () => Boolean(props.view.result),
   });
   return (
     <div class="activity-feed__sessions" ref={motion.shell}>
       <div ref={motion.content}>
-        <For each={regular()} keyed={(item) => item.key}>
-          {(item) => <HistoryItemView view={props.view} item={item()} elementRef={motion.row} />}
+        <For each={props.day.items} keyed={(item) => item.key}>
+          {(item) => (
+            <HistoryItemView
+              view={props.view}
+              item={item()}
+              elementRef={motion.row}
+              viewing={props.viewing}
+            />
+          )}
         </For>
-        {grouped() ? (
-          <>
-            <button
-              type="button"
-              class="activity-feed__session activity-feed__automation-group"
-              data-activity-automation-group={props.day.key}
-              aria-expanded={
-                props.view.expandedAutomationDays.has(props.day.key) ? "true" : "false"
-              }
-              onClick={() => props.view.onAutomationDayToggle(props.day.key)}
-            >
-              <span class="activity-feed__automation-group-icon" aria-hidden="true">
-                <Icon name="clock" />
-              </span>
-              <span>
-                {t("activityFeed.automationGroup", { count: String(automation().length) })}
-              </span>
-              <span class="activity-feed__automation-group-chevron" aria-hidden="true">
-                <Icon name="chevronRight" />
-              </span>
-            </button>
-            {props.view.expandedAutomationDays.has(props.day.key) ? (
-              <For each={automation()} keyed={(row) => row.key}>
-                {(row) => (
-                  <SessionLinkView
-                    row={row()}
-                    source="conversation"
-                    outcome={sessionOutcome(row(), props.view.waitingSessionKeys ?? NO_WAITING)}
-                    onSummaryRetry={props.view.onSummaryRetry}
-                    presentationRevision={props.view.presentationRevision}
-                  />
-                )}
-              </For>
-            ) : undefined}
-          </>
-        ) : undefined}
       </div>
     </div>
   );
 }
 
-function IdentityHeader(props: {
-  identity: PresenceViewer;
-  rows: readonly GatewaySessionRow[];
-  presentationRevision?: number;
-}) {
-  const entries = createMemo(() => props.identity.entries ?? []);
-  const online = () => entries().length > 0;
-  const activity = createMemo(() => {
-    void props.presentationRevision;
-    return presenceViewerActivity(props.identity);
-  });
-  const status = () => {
-    getLocale();
-    return online() ? presenceActivityLabel(activity()) : t("activityFeed.offline");
-  };
-  const connections = createMemo(() => {
-    getLocale();
-    return projectPresenceConnections(entries());
-  });
-  const viewing = createMemo(() => resolveViewingNow(props.identity, props.rows));
+function renderActivityLoading(profile = false, busy = true, scrollOffset = 0) {
   return (
-    <section class="activity-feed__identity" data-activity-identity={props.identity.id}>
-      <div class="activity-feed__identity-main">
-        <openclaw-viewer-avatar
-          prop:identity={{ type: "profile", id: props.identity.id }}
-          prop:user={props.identity}
-          prop:markAsViewer={false}
-          variant="profile"
-        />
-        <div class="activity-feed__identity-copy">
-          <h2>{presenceViewerLabel(props.identity)}</h2>
-          {props.identity.email ? <p>{props.identity.email}</p> : undefined}
+    <section
+      class="activity-feed__loading"
+      aria-busy={busy ? "true" : undefined}
+      style={{ "min-height": scrollOffset > 0 ? `calc(100dvh + ${scrollOffset}px)` : undefined }}
+    >
+      <Show when={busy}>
+        <span class="sr-only" role="status">
+          {t("common.loading")}
+        </span>
+      </Show>
+      <Show when={profile}>
+        <div class="activity-profile__loading-heading" aria-hidden="true">
+          <span class="skeleton skeleton-line" />
         </div>
-        <SettingsStatus
-          kind={
-            online() && activity() !== "unknown" ? (activity() === "idle" ? "warn" : "ok") : "muted"
-          }
-          label={status()}
-        />
-      </div>
-      {connections().descriptions.length ? (
-        <div class="activity-feed__connection-summary">
-          <For each={connections().descriptions}>{(description) => <span>{description}</span>}</For>
-        </div>
-      ) : undefined}
-      <div class="activity-feed__viewing">
-        <h3>{t("activityFeed.viewingNow")}</h3>
-        {viewing().length > 0 ? (
-          <div class="activity-feed__viewing-list">
-            <For each={viewing()} keyed={(row) => row.key}>
-              {(row) => (
-                <SessionLinkView row={row()} presentationRevision={props.presentationRevision} />
-              )}
-            </For>
-          </div>
-        ) : (
-          <p class="activity-feed__empty-note">{t("activityFeed.notViewing")}</p>
-        )}
-      </div>
-      {entries().length ? (
-        <details class="activity-feed__connection-details">
-          <summary>
-            {t("activityFeed.connectionDetails", { count: String(entries().length) })}
-          </summary>
-          <div class="activity-feed__connections">
-            <For each={connections().groups} keyed={false}>
-              {(group) => (
-                <div class="activity-feed__connection">
-                  <strong>
-                    {group().description ||
-                      group().entry.host ||
-                      t("activityFeed.unknownConnection")}
-                  </strong>
-                  <span>
-                    {t(
-                      group().count === 1
-                        ? "activityFeed.connectionOne"
-                        : "activityFeed.connectionMany",
-                      { count: String(group().count) },
-                    )}
-                  </span>
-                  <span>
-                    {[
-                      group().entry.host,
-                      group().entry.platform,
-                      group().entry.ip,
-                      group().entry.timeZone,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                  {group().entry.ip ? <IpLocation ip={group().entry.ip} /> : undefined}
-                  {group().entry.lastInputSeconds !== undefined ? (
-                    <span>
-                      {t("activityFeed.lastInput", {
-                        time: formatTimeAgo(group().entry.lastInputSeconds! * 1000, {
-                          suffix: false,
-                        }),
-                      })}
-                    </span>
-                  ) : undefined}
-                </div>
-              )}
-            </For>
-          </div>
-        </details>
-      ) : undefined}
-    </section>
-  );
-}
-
-function renderActivityLoading() {
-  return (
-    <section class="activity-feed__loading" aria-busy="true">
-      <span class="sr-only" role="status">
-        {t("common.loading")}
-      </span>
-      <div class="skeleton activity-pulse activity-pulse--loading" aria-hidden="true" />
-      <div class="activity-feed__sessions" aria-hidden="true">
+      </Show>
+      <div
+        class="activity-feed__sessions"
+        aria-hidden="true"
+        style={!profile && scrollOffset > 0 ? { position: "sticky", top: "0" } : undefined}
+      >
         {Array.from({ length: 4 }, () => (
           <div class="activity-feed__session-row">
             <div class="activity-feed__session">
@@ -343,33 +229,38 @@ function renderActivityLoading() {
 
 export function renderSessionActivityView(props: SessionActivityViewProps) {
   const request = createMemo(() => props.read);
-  // Keep accepted rows and scope changes live while their next read settles.
   const read = createDeferred(() => request()?.promise);
+  const context = useApplication();
   const projection = createMemo(() => projectSessionActivity(props.result));
+  // What is running comes first, then History's newest-first timeline of conversations and
+  // background runs, grouped by day.
   const timeline = createMemo(() => {
-    const sessions = projection();
+    const current = projection();
+    const extras = props.runningExtras;
+    const running = current.sessions.filter(isSessionWorking);
+    const listed = current.sessions.filter((row) => !extras?.has(activityRowIdentity(row))).length;
     const items = mergeHistory({
       kind: props.filters.kind,
-      sessions: sessions.sessions,
-      sessionsComplete: sessions.matchedCount <= sessions.sessions.length,
+      sessions: current.sessions.filter((row) => !isSessionWorking(row)),
+      sessionsComplete: current.matchedCount <= listed,
       runs: props.runs?.entries ?? [],
       runsComplete: props.runs?.complete ?? true,
     });
-    return { items, days: groupHistoryDays(items) };
-  });
-  const pulseRuns = createMemo(() => {
-    const pulse = props.result?.activityPulse;
-    const runs = props.runs;
-    if (!pulse || !runs?.entries || props.filters.kind === "conversations") {
-      return undefined;
-    }
-    // The Gateway counts every run that started in the window, read or not.
-    const counted = runs.total !== undefined && runs.total >= runs.entries.length;
-    return {
-      buckets: historyRunBuckets(pulse, props.filters.time, runs.entries),
-      count: counted ? runs.total! : runs.entries.length,
-      complete: counted || runs.complete,
-    };
+    const runningItems =
+      props.filters.kind === "runs"
+        ? []
+        : mergeHistory({
+            kind: "conversations",
+            sessions: running,
+            sessionsComplete: true,
+            runs: [],
+            runsComplete: true,
+          });
+    const days: HistoryDay[] = [
+      { key: RUNNING_DAY, timestamp: null, items: runningItems },
+      ...groupHistoryDays(items),
+    ].filter((day) => day.items.length > 0);
+    return { items, days };
   });
   const holding = () => props.runs?.holding === true;
   const scope = createMemo(() =>
@@ -382,22 +273,45 @@ export function renderSessionActivityView(props: SessionActivityViewProps) {
   );
   const [readingScope, setReadingScope] = createSignal<string>();
   let main!: HTMLDivElement;
-  // The compact layout scrolls the page; the desktop layout scrolls the feed.
-  let page: Element | null;
-  const away = () => main.scrollTop > 1 || (page?.scrollTop ?? 0) > 1;
+  let page: HTMLElement | null;
+  const scrollOffset = () => Math.max(main.scrollTop, page?.scrollTop ?? 0);
+  let peopleTrigger: HTMLButtonElement | undefined;
+  let focusPeople = false;
+  const profile = createMemo(() => Boolean(props.filters.personId));
+  const listReturn = createMemo<{ search: string; offset: number }>((previous) => {
+    if (profile()) {
+      // A bare /activity opens Needs you or Now, so a profile opened directly returns to History.
+      return { search: previous?.search ?? "?view=history", offset: main ? scrollOffset() : 0 };
+    }
+    const search = sessionActivityLocation(props.filters).search;
+    return previous?.search === search ? previous : { search, offset: 0 };
+  });
+  createScrollPosition(() => ({
+    restore: {
+      identity: [profile()],
+      target: page && getComputedStyle(page).overflowY === "auto" ? page : main,
+      top: profile() ? 0 : listReturn().offset,
+    },
+  }));
+  createPendingFocus(profile, {
+    requested: (showProfile, previous) => previous && !showProfile && focusPeople,
+    focus: () => {
+      focusPeople = false;
+      peopleTrigger?.focus({ preventScroll: true });
+    },
+  });
   const settle = createTimeout(() => {
-    if (!away()) {
+    if (scrollOffset() <= 1) {
       setReadingScope(undefined);
     }
   }, 180);
   onSettled(() => {
-    page = main.closest("main.content");
+    page = main.closest<HTMLElement>("main.content");
     const scroll = () => {
-      if (away()) {
+      if (scrollOffset() > 1) {
         settle.cancel();
         setReadingScope(scope());
       } else {
-        // Momentum and direction reversals can briefly touch the top.
         settle.schedule();
       }
     };
@@ -409,11 +323,12 @@ export function renderSessionActivityView(props: SessionActivityViewProps) {
       stopPage?.();
     };
   });
-  type ReadingList = { scope: string; days: HistoryDay[] };
+  type ReadingList = { scope: string | undefined; days: HistoryDay[] };
   const list = createMemo<ReadingList>((previous) => {
-    const query = scope();
+    const query = props.initialReadPending ? undefined : scope();
     const current = timeline();
     if (
+      !query ||
       readingScope() !== query ||
       previous?.scope !== query ||
       !previous.days.length ||
@@ -422,35 +337,77 @@ export function renderSessionActivityView(props: SessionActivityViewProps) {
       return { scope: query, days: current.days };
     }
     // Hold placement, not row data or membership. A removed or filtered-out row
-    // must never persist just because the reader is away from the top.
-    const items = new Map(current.items.map((item) => [item.key, item]));
+    // must never persist just because the reader is away from the top; a held row
+    // still moves between Running and the timeline as it starts or stops.
+    const items = new Map(current.days.flatMap((day) => day.items).map((item) => [item.key, item]));
+    const working = (item: HistoryItem) => item.type === "session" && isSessionWorking(item.row);
     const held = new Set(previous.days.flatMap((day) => day.items.map((item) => item.key)));
-    const days = previous.days
-      .map((day) => ({
-        ...day,
-        items: day.items.flatMap((item) => items.get(item.key) ?? []),
-      }))
-      .filter((day) => day.items.length > 0);
-    const last = days.at(-1);
-    if (!last) {
-      return { scope: query, days: current.days };
+    const refreshed = previous.days.map((day) => ({
+      ...day,
+      items: day.items.flatMap((item) => items.get(item.key) ?? []),
+    }));
+    const running = refreshed.flatMap((day) => day.items.filter(working));
+    const placed = refreshed
+      .filter((day) => day.key !== RUNNING_DAY)
+      .map((day) => Object.assign({}, day, { items: day.items.filter((item) => !working(item)) }));
+    const stopped = refreshed
+      .find((day) => day.key === RUNNING_DAY)
+      ?.items.filter((item) => !working(item));
+    for (const day of groupHistoryDays(stopped ?? []).toReversed()) {
+      const index = placed.findIndex((shown) => shown.key === day.key);
+      if (index >= 0) {
+        placed[index] = { ...placed[index]!, items: [...day.items, ...placed[index]!.items] };
+      } else {
+        placed.unshift(day);
+      }
     }
-    // Rows that sort below the last one shown, such as an older page of runs the reader asked
-    // for, join the bottom without moving anything above them.
-    const lastKey = last.items.at(-1)!.key;
-    const after = current.items.findIndex((item) => item.key === lastKey) + 1;
-    const tail = groupHistoryDays(current.items.slice(after).filter((item) => !held.has(item.key)));
-    if (tail[0]?.key === last.key) {
-      days[days.length - 1] = { ...last, items: [...last.items, ...tail.shift()!.items] };
+    let timelineDays = placed.filter((day) => day.items.length > 0);
+    const last = timelineDays.at(-1);
+    if (last) {
+      // Rows that sort below the last one shown, such as an older page of runs the reader asked
+      // for, join the bottom without moving anything above them.
+      const lastKey = last.items.at(-1)!.key;
+      const after = current.items.findIndex((item) => item.key === lastKey) + 1;
+      const tail = groupHistoryDays(
+        current.items.slice(after).filter((item) => !held.has(item.key)),
+      );
+      if (tail[0]?.key === last.key) {
+        timelineDays[timelineDays.length - 1] = {
+          ...last,
+          items: [...last.items, ...tail.shift()!.items],
+        };
+      }
+      timelineDays = [...timelineDays, ...tail];
+    } else {
+      timelineDays = groupHistoryDays(current.items);
     }
-    return { scope: query, days: [...days, ...tail] };
+    return {
+      scope: query,
+      days: [{ key: RUNNING_DAY, timestamp: null, items: running }, ...timelineDays].filter(
+        (day) => day.items.length > 0,
+      ),
+    };
   });
-  const shownSessions = createMemo(() =>
-    list().days.reduce(
-      (count, day) => count + day.items.filter((item) => item.type === "session").length,
-      0,
-    ),
+  // A failed Running read still owns its section, so the list never reads as empty.
+  const days = createMemo(() =>
+    props.runningUnavailable &&
+    props.filters.kind !== "runs" &&
+    !list().days.some((day) => day.key === RUNNING_DAY)
+      ? [{ key: RUNNING_DAY, timestamp: null, items: [] }, ...list().days]
+      : list().days,
   );
+  const shownCount = createMemo(() => {
+    const extras = props.runningExtras;
+    let count = 0;
+    for (const { items } of list().days) {
+      for (const item of items) {
+        if (item.type === "session" && !extras?.has(activityRowIdentity(item.row))) {
+          count += 1;
+        }
+      }
+    }
+    return count;
+  });
   const moreRuns = () =>
     props.filters.kind !== "conversations" &&
     !props.filters.personId &&
@@ -464,26 +421,52 @@ export function renderSessionActivityView(props: SessionActivityViewProps) {
         ),
       ),
   );
-  const identity = createMemo(() =>
-    props.filters.personId
-      ? (onlineById().get(props.filters.personId) ??
-        projection().people.find((person) => person.id === props.filters.personId) ??
-        null)
-      : null,
-  );
+  const profileReference = () =>
+    !props.denied && (props.result || props.loading || props.reserveProfile || props.error)
+      ? props.filters.personId
+      : null;
+  const identity = createMemo<PresenceViewer | null>((previous) => {
+    const personId = profileReference();
+    if (!personId) {
+      return null;
+    }
+    const known =
+      onlineById().get(personId) ??
+      projection().people.find((person) => person.id === personId) ??
+      (previous?.id === personId ? previous : undefined);
+    return (
+      known ??
+      (props.result?.involvingProfileId === personId
+        ? { id: personId, identity: { type: "profile", id: personId }, watchedSessions: [] }
+        : null)
+    );
+  });
   const people = createMemo(() =>
     projection().people.map((person) => {
       const online = onlineById().get(person.id);
       return online ? Object.assign({}, person, online, { count: person.count }) : person;
     }),
   );
-  const selectedPerson = createMemo(() =>
-    props.filters.personId
-      ? (people().find((person) => person.id === props.filters.personId) ?? identity())
-      : null,
-  );
+  let pendingSearch: { query: string; scope: string } | undefined;
+  const searchTimer = createTimeout(() => {
+    if (pendingSearch?.scope === scope()) {
+      changeFilters({});
+    }
+    pendingSearch = undefined;
+  }, ACTIVITY_SEARCH_DEBOUNCE_MS);
   function changeFilters(changes: Partial<SessionActivityFilters>) {
-    props.onFiltersChange({ ...props.filters, query: props.searchInputValue, ...changes });
+    const query = pendingSearch?.scope === scope() ? pendingSearch.query : props.searchInputValue;
+    pendingSearch = undefined;
+    searchTimer.cancel();
+    props.onFiltersChange({ ...props.filters, query, ...changes });
+  }
+  function changeSearch(query: string) {
+    if (!query) {
+      changeFilters({ query });
+      return;
+    }
+    pendingSearch = { query, scope: scope() };
+    searchTimer.schedule();
   }
   function selectTime(time: SessionActivityFilters["time"]) {
     changeFilters({ time });
@@ -502,161 +485,259 @@ export function renderSessionActivityView(props: SessionActivityViewProps) {
       </>
     );
   }
-  return (
-    <div class="activity-feed">
-      <div class="activity-feed__toolbar">
-        <SettingsSegmented
-          mode="buttons"
-          class="activity-feed__kind-filter"
-          value={props.filters.kind}
-          ariaLabel={t("activity.history.kind.label")}
-          options={HISTORY_KINDS.map((kind) => ({ value: kind, label: t(KIND_LABELS[kind]) }))}
-          onChange={(kind) => changeFilters({ kind })}
-          onReselect={(kind) => changeFilters({ kind })}
-        />
-        <label class="data-table-search activity-feed__search">
-          <Icon name="search" />
-          <input
-            type="search"
-            aria-label={t("activityFeed.searchPlaceholder")}
-            value={props.searchInputValue}
-            placeholder={t("activityFeed.searchPlaceholder")}
-            onInput={(event) => changeFilters({ query: event.currentTarget.value })}
-          />
-        </label>
-        <SettingsSegmented
-          mode="buttons"
-          class="activity-feed__time-filter"
-          value={props.filters.time}
-          ariaLabel={t("activityFeed.time")}
-          options={ACTIVITY_TIME_FILTERS.map((time) => ({
-            value: time,
-            label: t(TIME_LABELS[time]),
-            ariaLabel: t(TIME_LABELS[time]),
-            compactLabel: time === "all" ? t(TIME_LABELS[time]) : time,
-          }))}
-          onChange={selectTime}
-          onReselect={selectTime}
-        />
-        <PeopleControl
-          view={props}
-          onPersonChange={(personId) => changeFilters({ personId })}
-          people={people()}
-          selectedPerson={selectedPerson()}
-          totalSessions={projection().timeCount}
-        />
-      </div>
-      <div class="activity-feed__feedback">
-        <Loading on={request()} fallback={feedback(undefined, true)}>
-          <Errored
-            fallback={(error) => {
-              const failure = error();
-              return feedback(formatUiError(failure), false);
-            }}
-          >
-            {(latest(read), feedback(props.error, props.loading || isPending(read)))}
-          </Errored>
-        </Loading>
-      </div>
-      <div class="activity-feed__main" ref={(element) => (main = element)}>
-        <Errored fallback={() => null}>
-          <Loading
-            on={request()}
-            fallback={!props.result || holding() ? renderActivityLoading() : undefined}
-          >
-            {
-              (latest(read),
-              ((props.loading || isPending(read)) && !props.result) || holding()
-                ? renderActivityLoading()
-                : undefined)
-            }
-          </Loading>
-        </Errored>
-        {props.result?.activityPulse && !holding() ? (
-          <SessionActivityPulse
-            pulse={props.result.activityPulse}
-            time={props.filters.time}
-            kind={props.filters.personId ? "conversations" : props.filters.kind}
-            runs={pulseRuns()}
-            options={{ peopleIncomplete: props.result.peopleIncomplete }}
-          />
-        ) : undefined}
-        {props.result && props.filters.personId ? (
-          identity() ? (
-            <For each={identity() ? [identity()!] : []} keyed={(person) => person.id}>
-              {(person) => (
-                <IdentityHeader
-                  identity={person()}
-                  rows={projection().sessions}
-                  presentationRevision={props.presentationRevision}
-                />
-              )}
-            </For>
-          ) : (
-            <section class="activity-feed__not-found" role="status">
-              <h2>{t("activityFeed.notFoundTitle")}</h2>
-              <p>{t("activityFeed.notFoundDescription")}</p>
+  const viewing = createMemo(() => new Set(identity()?.watchedSessions ?? []));
+  const pendingProfile = () => !props.result && !props.error && profileReference();
+  const profileViewer = useActivityProfileViewer(
+    () => (props.result ? (identity()?.id ?? null) : profileReference()),
+    onlineById,
+  );
+  const shownPerson = () => (identity()?.name ? identity() : (profileViewer() ?? identity()));
+  const profileHue = createMemo(() => {
+    const id = shownPerson()?.id;
+    return id ? resolveIdentityHue({ id }) : undefined;
+  });
+  const searchInput = (label: () => string) => (
+    <SessionsSearch
+      class="activity-feed__search"
+      label={label()}
+      value={props.searchInputValue}
+      onInput={changeSearch}
+    />
+  );
+  const feedbackRegion = () => (
+    <Loading on={request()} fallback={feedback(undefined, true)}>
+      <Errored
+        fallback={(error) => {
+          const failure = error();
+          return feedback(formatUiError(failure), false);
+        }}
+      >
+        {(latest(read), feedback(props.error, props.loading || isPending(read)))}
+      </Errored>
+    </Loading>
+  );
+  const loadingRows = (busy = true) =>
+    (!props.result || holding()) && !props.denied && !props.error
+      ? renderActivityLoading(
+          Boolean(props.filters.personId),
+          busy,
+          profile() ? scrollOffset() : listReturn().offset,
+        )
+      : undefined;
+  const loadingRegion = () => (
+    <Errored fallback={() => null}>
+      <Loading on={request()} fallback={loadingRows()}>
+        {
+          (latest(read),
+          props.loading || isPending(read) || holding()
+            ? loadingRows()
+            : props.reserveProfile
+              ? loadingRows(false)
+              : undefined)
+        }
+      </Loading>
+    </Errored>
+  );
+  const restoring = () => props.initialReadPending && !profile() && listReturn().offset > 0;
+  const pendingRows = () => props.recentPending || restoring();
+  const sessionList = () => (
+    <>
+      {days().length > 0 ? (
+        <For each={days()} keyed={(day) => day.key}>
+          {(day) => (
+            <section class="activity-feed__day">
+              <h3 class="settings-section__heading">
+                {day().key === RUNNING_DAY ? t("activityFeed.running") : dayLabel(day().timestamp)}
+              </h3>
+              <DaySessions
+                view={props}
+                scope={scope()}
+                day={day()}
+                viewing={viewing()}
+                reading={readingScope() === scope()}
+              />
+              <Show when={day().key === RUNNING_DAY && props.runningUnavailable}>
+                <div class="activity-feed__note" data-activity-running-unavailable>
+                  <span role="alert">{t("activityFeed.runningUnavailable")}</span>
+                  <button
+                    class="activity-feed__note-action"
+                    aria-label={t("activityFeed.runningRetry")}
+                    disabled={props.runningRetrying || props.retrying}
+                    onClick={() => (props.onRunningRetry ?? props.onRetry)()}
+                  >
+                    {t("common.retry")}
+                  </button>
+                </div>
+              </Show>
+              <Show when={day().key === RUNNING_DAY && props.runningLimit}>
+                {(limit) => (
+                  <p class="activity-feed__footer" role="status">
+                    {t("activityFeed.runningLimit", {
+                      shown: String(day().items.length),
+                      total: String(limit().total),
+                    })}
+                  </p>
+                )}
+              </Show>
             </section>
-          )
-        ) : undefined}
-        {props.result && !holding() && (!props.filters.personId || identity()) ? (
-          <>
-            {list().days.length > 0 ? (
-              <For each={list().days} keyed={(day) => day.key}>
-                {(day) => (
-                  <section class="activity-feed__day">
-                    <h3 class="settings-section__heading">{dayLabel(day().timestamp)}</h3>
-                    <DaySessions view={props} scope={scope()} day={day()} />
-                  </section>
-                )}
-              </For>
-            ) : (
-              <section class="activity-feed__empty" role="status">
-                {t(
-                  props.filters.kind === "conversations"
+          )}
+        </For>
+      ) : pendingRows() ? undefined : (
+        <section class="activity-feed__empty" role="status">
+          {props.filters.kind === "runs"
+            ? t(
+                props.filters.personId
+                  ? "activity.history.runsWithoutPeople"
+                  : "activity.history.noRuns",
+              )
+            : props.filters.query.trim() || props.filters.personId
+              ? t(
+                  props.filters.personId || props.filters.kind === "conversations"
                     ? "activityFeed.noSessions"
-                    : props.filters.kind === "runs" && props.filters.personId
-                      ? "activity.history.runsWithoutPeople"
-                      : props.filters.kind === "runs"
-                        ? "activity.history.noRuns"
-                        : "activity.history.empty",
+                    : "activity.history.empty",
+                )
+              : t(
+                  props.filters.time === ACTIVITY_TIME_FILTERS.at(-1)
+                    ? "activityFeed.noSessionsInLongestPeriod"
+                    : "activityFeed.noSessionsInPeriod",
+                  { days: String(timeFilterDays(props.filters.time)) },
                 )}
-              </section>
+        </section>
+      )}
+      <Show when={pendingRows()}>{renderActivityLoading(false, true, listReturn().offset)}</Show>
+      {props.filters.kind !== "runs" && projection().matchedCount > shownCount() ? (
+        <p class="activity-feed__footer">
+          {t("activityFeed.showing", {
+            shown: String(shownCount()),
+            total: String(projection().matchedCount),
+          })}
+        </p>
+      ) : undefined}
+      {props.runs?.error && props.filters.kind !== "conversations" ? (
+        <p class="activity-feed__footer activity-history__runs-error" role="alert">
+          <span>{t("activity.history.runsError", { error: props.runs.error })}</span>
+          <button class="btn btn--sm" onClick={() => props.onRunsRetry?.()}>
+            {t("common.retry")}
+          </button>
+        </p>
+      ) : undefined}
+      {moreRuns() ? (
+        <p class="activity-feed__footer activity-history__more">
+          <button
+            class="btn btn--sm"
+            data-history-more-runs=""
+            disabled={props.runs?.loadingMore === true}
+            onClick={() => props.onLoadMoreRuns?.()}
+          >
+            {t(
+              props.runs?.loadingMore
+                ? "activity.history.loadingRuns"
+                : "activity.history.olderRuns",
             )}
-            {props.filters.kind !== "runs" && projection().matchedCount > shownSessions() ? (
-              <p class="activity-feed__footer">
-                {t("activityFeed.showing", {
-                  shown: String(shownSessions()),
-                  total: String(projection().matchedCount),
-                })}
-              </p>
-            ) : undefined}
-            {props.runs?.error && props.filters.kind !== "conversations" ? (
-              <p class="activity-feed__footer activity-history__runs-error" role="alert">
-                <span>{t("activity.history.runsError", { error: props.runs.error })}</span>
-                <button class="btn btn--sm" onClick={() => props.onRunsRetry?.()}>
-                  {t("common.retry")}
-                </button>
-              </p>
-            ) : undefined}
-            {moreRuns() ? (
-              <p class="activity-feed__footer activity-history__more">
-                <button
-                  class="btn btn--sm"
-                  data-history-more-runs=""
-                  disabled={props.runs?.loadingMore === true}
-                  onClick={() => props.onLoadMoreRuns?.()}
-                >
-                  {t(
-                    props.runs?.loadingMore
-                      ? "activity.history.loadingRuns"
-                      : "activity.history.olderRuns",
-                  )}
-                </button>
-              </p>
-            ) : undefined}
-          </>
-        ) : undefined}
+          </button>
+        </p>
+      ) : undefined}
+    </>
+  );
+  return (
+    <div class={["activity-feed", { "activity-feed--profile": Boolean(props.filters.personId) }]}>
+      <Show when={!props.filters.personId}>
+        <div class="activity-feed__toolbar">
+          <SettingsSegmented
+            mode="buttons"
+            class="activity-feed__kind-filter"
+            value={props.filters.kind}
+            ariaLabel={t("activity.history.kind.label")}
+            options={HISTORY_KINDS.map((kind) => ({ value: kind, label: t(KIND_LABELS[kind]) }))}
+            onChange={(kind) => changeFilters({ kind })}
+            onReselect={(kind) => changeFilters({ kind })}
+          />
+          {searchInput(() => t("activityFeed.searchPlaceholder"))}
+          <div class="activity-feed__feedback">{feedbackRegion()}</div>
+          <PeopleControl
+            view={props}
+            triggerRef={(element) => (peopleTrigger = element)}
+            onPersonChange={(personId) =>
+              changeFilters({ personId, time: defaultTimeFilter(personId) })
+            }
+            people={people()}
+            totalSessions={projection().timeCount}
+          />
+          <PeriodMenu time={props.filters.time} onChange={selectTime} />
+        </div>
+      </Show>
+      <div
+        class={["activity-feed__main", { "activity-profile": Boolean(props.filters.personId) }]}
+        ref={(element) => (main = element)}
+        style={{
+          "--activity-profile-hue": profileHue() === undefined ? undefined : String(profileHue()),
+          "overflow-anchor": restoring() ? "none" : undefined,
+        }}
+      >
+        <Show when={props.filters.personId}>
+          <div class="activity-profile__wash" aria-hidden="true" />
+          <nav class="activity-profile__crumb" aria-label={t("activity.profile.breadcrumb")}>
+            <a
+              href={pathForRoute("activity", context.basePath) + listReturn().search}
+              data-app-route
+              onClick={(event) => {
+                focusPeople = event.detail === 0 && shouldHandleNavigationClick(event);
+              }}
+            >
+              <Icon name="chevronLeft" />
+              {t("activity.profile.back")}
+            </a>
+          </nav>
+          <Show
+            when={shownPerson()}
+            fallback={
+              <Show when={pendingProfile()}>
+                <PersonProfileSkeleton />
+              </Show>
+            }
+          >
+            {(person) => (
+              <PersonProfileHeader
+                person={person()}
+                presentationRevision={props.presentationRevision}
+              />
+            )}
+          </Show>
+          <Show
+            when={identity() || pendingProfile()}
+            fallback={
+              <>
+                <div class="activity-feed__feedback activity-profile__feedback">
+                  {feedbackRegion()}
+                </div>
+                <Show when={props.result}>
+                  <section class="activity-feed__not-found" role="status">
+                    <h2>{t("activityFeed.notFoundTitle")}</h2>
+                    <p>{t("activity.profile.notFound")}</p>
+                  </section>
+                </Show>
+              </>
+            }
+          >
+            <PersonUsageBlock person={identity()} time={props.filters.time} />
+            <div class="activity-profile__toolbar">
+              {searchInput(() => {
+                const person = shownPerson();
+                return person
+                  ? t("activity.profile.search", { name: presenceViewerLabel(person) })
+                  : t("activityFeed.searchPlaceholder");
+              })}
+              <div class="activity-feed__feedback activity-profile__feedback">
+                {feedbackRegion()}
+              </div>
+              <PeriodMenu time={props.filters.time} onChange={selectTime} />
+            </div>
+          </Show>
+        </Show>
+        {loadingRegion()}
+        {props.result && !holding() && (!props.filters.personId || identity())
+          ? sessionList()
+          : undefined}
       </div>
     </div>
   );

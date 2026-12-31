@@ -221,7 +221,11 @@ const FAILED_RUN = {
 function failedRunIntents(): NotificationIntent[] {
   const intents: NotificationIntent[] = [];
   const fanOut = createNotificationDelivery([
-    { deliver: (intent) => intents.push(visible(intent)) },
+    {
+      deliver: (intent) => {
+        intents.push(visible(intent));
+      },
+    },
   ]);
   fanOut.handleEvent("cron", FAILED_RUN, { notificationFailureHeld: true });
   fanOut.handleEvent("cron", FAILED_RUN);
@@ -242,7 +246,7 @@ async function deliver(
   destination: ReturnType<typeof setup>["destination"],
   intent: NotificationIntent,
 ) {
-  destination.deliver(intent);
+  void destination.deliver(intent);
   for (let turn = 0; turn < 20; turn += 1) {
     await new Promise<void>((resolve) => {
       setTimeout(resolve, 5);
@@ -388,7 +392,7 @@ describe("local attention notifications", () => {
       },
       send: vi.fn(),
     });
-    destination.deliver(finished());
+    void destination.deliver(finished());
     await vi.waitFor(() =>
       expect(mocks.logs).toContainEqual(
         expect.objectContaining({

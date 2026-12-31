@@ -14,8 +14,6 @@ import type { MenuItem } from "./solid/menu.tsx";
 
 export type AutomationMenuPoint = { id: string; anchor: HTMLElement; x: number; y: number };
 
-/** Compact inventory rows omit ownership, configuration revisions and script-copy restrictions.
- * Only the open menu observes a full definition. */
 export function AutomationRowMenu(props: {
   point: AutomationMenuPoint;
   job: CronCompactJob;
@@ -46,7 +44,7 @@ export function AutomationRowMenu(props: {
       ...(enabled || job?.payloadSource?.kind !== "scriptCopy"
         ? [
             item("run", t("cron.actions.runNow"), "zap", {
-              disabled: locked || Boolean(observed.running),
+              disabled: !observed.runnable || Boolean(observed.running),
             }),
           ]
         : []),
@@ -60,7 +58,7 @@ export function AutomationRowMenu(props: {
               : "cron.actions.enable",
         ),
         enabled ? "pause" : "play",
-        { disabled: locked },
+        { disabled: locked || (!enabled && !observed.runnable) },
       ),
       item("edit", t("cron.detail.edit"), "pencil", { disabled: locked }),
       item("clone", t("cron.actions.clone"), "copy", {

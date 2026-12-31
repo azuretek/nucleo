@@ -38,7 +38,7 @@ export type TranscriptReport =
       customTypes: readonly string[];
       /** Skip the append when this run already has an assistant row on the current branch. */
       suppressWhenAssistantRun?: string;
-      /** Pure selection; a definite concurrent transcript change may repeat it. */
+      customRunId?: string;
       selectReport: (
         latest: CustomMessageReport | undefined,
       ) => CustomMessageReportAppend | undefined;
@@ -52,7 +52,7 @@ export type TranscriptReportSelection =
   | { kind: "assistant"; responseId: string }
   | Pick<
       Extract<TranscriptReport, { kind: "custom" }>,
-      "kind" | "customTypes" | "suppressWhenAssistantRun"
+      "kind" | "customTypes" | "suppressWhenAssistantRun" | "customRunId"
     >;
 
 export type PreparedTranscriptReport = {

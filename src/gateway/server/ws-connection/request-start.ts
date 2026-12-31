@@ -124,7 +124,6 @@ async function grantStarts(): Promise<void> {
       });
     }
     current.grant();
-    // Count ready caller continuations, without inheriting their root admission.
     await new Promise<void>(queueMicrotask);
   }
   active = false;
@@ -145,7 +144,6 @@ export function describeGatewayRequestStartPressure(connId?: string): string {
   );
 }
 
-/** Park saturated preparations; preserve connection order except for independent reads. */
 export function scheduleGatewayRequestStart(
   frameBytes: number,
   request: Pick<RequestFrame, "method" | "params">,
@@ -154,8 +152,6 @@ export function scheduleGatewayRequestStart(
   signal?: AbortSignal,
 ): Promise<void> | null {
   return runOutsideGatewayRootWorkAdmission(() => {
-    // Handshakes bypass this queue. Yield before each snapshot/replay start so
-    // ready upgrade/hello I/O runs before another preparation resumes on the main thread.
     const params = asOptionalRecord(request.params);
     const preparation =
       (request.method === "sessions.subscribe" &&
@@ -204,7 +200,6 @@ export function scheduleGatewayRequestStart(
             params?.initialHistory === undefined)));
     const budget = control ? controlBudget : workBudget;
     const connection = budget.connections.get(connId);
-    // Parked preparations still consume waiting capacity, never a runnable start.
     if (
       budget.count >= budget.maxCount ||
       budget.bytes + frameBytes > budget.maxBytes ||
@@ -218,8 +213,6 @@ export function scheduleGatewayRequestStart(
     budget.bytes += frameBytes;
     queuedConnection.count++;
     budget.connections.set(connId, queuedConnection);
-    // Lifecycle requests precede unrelated work, but mutations cannot pass an
-    // earlier start on their own connection. Ordinary enqueue stays constant-time.
     const insertion = lifecycle
       ? pending.findLastIndex(
           (work) => work.lifecycle || (!independentRead && work.connection.id === connId),

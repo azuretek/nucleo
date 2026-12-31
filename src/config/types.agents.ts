@@ -28,7 +28,6 @@ export type AgentConfig = Omit<
     search?: MemorySearchConfig;
   };
   tts?: TtsConfig & { prefsPath?: string };
-  /** Optional per-agent sandbox overrides. */
   sandbox?: AgentSandboxConfig;
   tools?: AgentToolsConfig;
 };

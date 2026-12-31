@@ -12,8 +12,6 @@ import {
 } from "../shared/transcript-only-openclaw-assistant.js";
 import type { AgentMessage } from "./runtime/index.js";
 
-// Built only from facts stored on the row, so each row projects the same bytes for prompt caching.
-// Stored ids are untrusted: they are quoted and capped so they read as data, not instructions.
 function backgroundResultLabel(provenance: unknown): string {
   const source = asOptionalObjectRecord(provenance);
   const id =
@@ -34,12 +32,6 @@ function backgroundResultLabel(provenance: unknown): string {
   return `[OpenClaw background result] You sent the message below to the user in this chat from a separate background run${origin}. It is a record of what they saw, not a new request.`;
 }
 
-/**
- * Render content from another session as labelled user input, identically before assembly,
- * at provider dispatch and in exact-replay facts. Background results are stored as assistant
- * rows for display, but this conversation's model never produced them; replaying them as
- * assistant turns lets the model continue them as its own unprompted pattern.
- */
 export function annotateCrossSessionMessages(messages: AgentMessage[]): AgentMessage[] {
   let changed = false;
   const out = messages.map((message) => {

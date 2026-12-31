@@ -29,7 +29,9 @@ import {
   ATTENTION_WITHDRAWALS_METHOD,
   startAttentionWithdrawalSync,
 } from "./attention-withdrawals.ts";
+import { pendingReconnectReply } from "./connection-bootstrap.ts";
 import type { ApplicationContext } from "./context.ts";
+import { gatewayPresentationScope } from "./gateway-presentation-scope.ts";
 import {
   ATTENTION_NOTIFY_EVENT,
   ATTENTION_WITHDRAW_EVENT,
@@ -40,7 +42,7 @@ import {
 } from "./local-attention-notifications.ts";
 import { installAttentionPathHandler, registerNativePush } from "./native-push-registration.ts";
 import { isNativeMobileHost } from "./native-web-chrome.ts";
-import { hasOperatorWriteAccess } from "./operator-access.ts";
+import { hasOperatorSelfReadAccess, hasOperatorWriteAccess } from "./operator-access.ts";
 import {
   profilePreferencesState,
   resolveProfileAppearanceProfileId,
@@ -52,10 +54,6 @@ import { invalidateUserPreferences } from "./user-prefs-cache.ts";
 const AGENT_ROSTER_REFRESH_DEBOUNCE_MS = 100;
 const PROFILE_APPEARANCE_RETRY_DELAYS_MS = [1_000, 2_000, 4_000] as const;
 
-// The authenticated document named this viewer's profile, and users.self has not
-// confirmed it yet. Adopting a profileless scope now would repaint the operator
-// appearance until the profile arrives. A failed identity read reports lastError
-// without retrying, so the wait ends there and preferences reconcile without it.
 function awaitsDocumentProfile(
   snapshot: ApplicationContext["gateway"]["snapshot"],
   scope: string,
@@ -84,7 +82,7 @@ export interface ShellGatewayHost {
   readonly context: ApplicationContext | undefined;
   routeState: ShellRouteState;
   activeSessionKey: string;
-  desktopNavigationExpanded: boolean;
+  showNavigation(visible: boolean): void;
   lastLocalePrefSignature: string | null;
   readonly outboxStoreImport: { load: () => Promise<unknown> };
   readonly shellNavigation: Pick<
@@ -114,6 +112,10 @@ export class ShellGatewayOwner {
   /** Closes a session's delivered notifications once this page shows it. */
   private readonly stopViewedAttentionThreads: () => void;
   private agentRosterRefreshTimer: ReturnType<typeof globalThis.setTimeout> | null = null;
+  private agentRosterReply?: {
+    reply: Promise<boolean>;
+    read: ApplicationContext["agents"]["listRead"];
+  };
   private runtimeConfigProfileId: string | null = null;
   private runtimeConfigReady: Promise<void> | null = null;
   private preferenceGeneration = 0;
@@ -125,6 +127,7 @@ export class ShellGatewayOwner {
     generation: number;
     failed: boolean;
     retryAttempt: number;
+    waitingForReply?: Promise<boolean>;
     retryTimer?: ReturnType<typeof globalThis.setTimeout>;
     promise: Promise<void>;
   } | null = null;
@@ -156,7 +159,6 @@ export class ShellGatewayOwner {
       synchronizeTitle();
     };
     synchronize();
-    // Deletion receipts retire handoffs and reconcile selection before the next render.
     const unsubscribe = sessions.subscribe(synchronize);
     return () => {
       active = false;
@@ -175,7 +177,6 @@ export class ShellGatewayOwner {
       return;
     }
     const { client, assistantAgentId, hello } = context.gateway.snapshot;
-    // Handoffs belong to this synchronous deletion observation, not the later storage import.
     retireSessionPaneHandoffs(context, deletedSessions);
     for (const { key, agentId, retireBeforeRevision } of deletedSessions) {
       context.chatAttachmentHandoff.retireScope(
@@ -317,16 +318,13 @@ export class ShellGatewayOwner {
       return;
     }
     if (event.event === "config.changed") {
-      // Bootstrap owns upload policy independently of an open configuration editor.
       void this.host.context?.config.refresh();
-      // A local settings draft owns config conflicts; external snapshots must not overwrite it.
       const runtimeConfig = this.host.context?.runtimeConfig;
       if (
         runtimeConfig &&
         !runtimeConfig.state.configFormDirty &&
         (runtimeConfig.state.configSnapshot || !runtimeConfig.state.bootstrapConfig)
       ) {
-        // Save notifications reconcile in place so active editors keep focus and stay interactive.
         void runtimeConfig.refreshDisplay({ background: true });
       }
       if (isConversationConfigChange(event)) {
@@ -345,8 +343,6 @@ export class ShellGatewayOwner {
     if (event.event === "users.prefs.changed") {
       const context = this.host.context;
       const profileId = context?.gateway.snapshot.selfUser?.id;
-      // The server routes this invalidation to the current profile and its aliases;
-      // the payload can name the canonical profile while this connection holds an alias.
       if (context && profileId) {
         if (context.gateway.snapshot.client) {
           invalidateUserPreferences(context.gateway.snapshot.client);
@@ -393,13 +389,11 @@ export class ShellGatewayOwner {
       return;
     }
     if (command.kind === "agent-github-settings") {
-      // Every agent's GitHub account, and the shared agent account, are changed in Profile.
       context.navigate("profile", { hash: "#settings-profile-github-connections" });
       return;
     }
     if (command.kind === "sidebar") {
-      this.host.desktopNavigationExpanded = false;
-      context.navigation.update({ navCollapsed: !command.visible });
+      this.host.showNavigation(command.visible);
       return;
     }
     if (command.kind === "panel") {
@@ -416,7 +410,7 @@ export class ShellGatewayOwner {
             commandParams.agentId !== undefined &&
             commandParams.agentId !== context.agentSelection.state.selectedId))
       ) {
-        return; // Background panel requests must not steal navigation or replay on return.
+        return;
       }
       const panelEvent = new CustomEvent(
         {
@@ -473,7 +467,6 @@ export class ShellGatewayOwner {
   }
 
   scheduleAgentRosterRefresh(): void {
-    // Config writes arrive in bursts; only the final authoritative roster snapshot matters.
     if (this.agentRosterRefreshTimer !== null) {
       globalThis.clearTimeout(this.agentRosterRefreshTimer);
     }
@@ -488,9 +481,37 @@ export class ShellGatewayOwner {
     if (!context) {
       return;
     }
-    const previous = context.agents.state.agentsList;
+    const { agents } = context;
+    const { client, agentsList: previous } = agents.state;
     const activeAgentId = context.agentSelection.state.selectedId;
-    const next = await context.agents.refreshList();
+    const reply = client && pendingReconnectReply(client);
+    let refresh = true;
+    if (reply) {
+      if (this.agentRosterReply?.reply === reply) {
+        this.agentRosterReply.read = agents.listRead;
+        return;
+      }
+      const pending = { reply, read: agents.listRead };
+      this.agentRosterReply = pending;
+      const scope = gatewayPresentationScope(context.gateway);
+      const resume = await reply;
+      if (this.agentRosterReply !== pending) {
+        return;
+      }
+      this.agentRosterReply = undefined;
+      if (
+        !resume ||
+        this.host.context !== context ||
+        scope !== gatewayPresentationScope(context.gateway) ||
+        agents.state.client !== client ||
+        !agents.state.connected ||
+        !hasOperatorSelfReadAccess(context.gateway.snapshot.hello?.auth ?? null)
+      ) {
+        return;
+      }
+      refresh = pending.read === agents.listRead;
+    }
+    const next = await (refresh ? agents.refreshList() : agents.ensureList());
     if (!next || this.host.context !== context) {
       return;
     }
@@ -533,17 +554,23 @@ export class ShellGatewayOwner {
     this.host.shellNavigation.recoverDeletedActiveSession();
     if (snapshot.phase === "connected" && context) {
       const connectionBootstrap = context.connectionBootstrap;
-      void connectionBootstrap.run("runtime-config", () =>
-        this.ensureRuntimeConfig(snapshot, context.runtimeConfig),
-      );
+      void this.ensureRuntimeConfig(snapshot, context.runtimeConfig).catch(() => undefined);
       if (context.agents && !context.agents.state.agentsList) {
-        void connectionBootstrap.run("agents", () =>
-          this.ensureAgentsList(snapshot, context.agents),
+        void connectionBootstrap.run(
+          "agents",
+          async () => {
+            if (
+              this.host.context === context &&
+              context.gateway.snapshot.client === snapshot.client
+            ) {
+              await this.ensureAgentsList(context.gateway.snapshot, context.agents);
+            }
+          },
+          { background: Boolean(snapshot.client && pendingReconnectReply(snapshot.client)) },
         );
       }
       void connectionBootstrap.run("outbox", () => this.host.outboxStoreImport.load());
     } else {
-      // A reconnect can retain the client; retire its completed preference read now.
       void this.ensureRuntimeConfig(snapshot, context?.runtimeConfig);
     }
     this.synchronizeAttentionPresence(snapshot);
@@ -612,7 +639,6 @@ export class ShellGatewayOwner {
     snapshot: ApplicationContext["gateway"]["snapshot"],
     runtimeConfig = this.host.context?.runtimeConfig,
   ): Promise<void> {
-    // Config-gated sidebar routes require the snapshot before any settings page opens.
     if (snapshot.phase !== "connected" || !snapshot.client || !runtimeConfig?.state.connected) {
       this.runtimeConfigClient = null;
       this.runtimeConfigProfileId = null;
@@ -625,7 +651,7 @@ export class ShellGatewayOwner {
     if (awaitsDocumentProfile(snapshot, runtimeConfig.state.client?.gatewayUrl ?? "")) {
       return runtimeConfig.state.bootstrapConfig
         ? Promise.resolve()
-        : runtimeConfig.ensureDisplayLoaded();
+        : runtimeConfig.ensureDisplayLoaded({ background: true });
     }
     const profileId = snapshot.selfUser?.id ?? null;
     if (
@@ -633,7 +659,6 @@ export class ShellGatewayOwner {
       this.runtimeConfigSource === runtimeConfig &&
       this.runtimeConfigProfileId === profileId
     ) {
-      // Config readiness must not turn an unsuccessful profile read into a cache hit.
       if (this.host.context && this.profileAppearanceSource?.failed) {
         this.runtimeConfigReady = Promise.all([
           this.runtimeConfigReady,
@@ -654,10 +679,11 @@ export class ShellGatewayOwner {
     });
     const context = this.host.context;
     const generation = ++this.preferenceGeneration;
-    // Profile overrides and navigation do not depend on the operator config read.
     const profileReady = context ? this.refreshProfileAppearancePrefs(context) : Promise.resolve();
     this.runtimeConfigReady = (
-      runtimeConfig.state.bootstrapConfig ? Promise.resolve() : runtimeConfig.ensureDisplayLoaded()
+      runtimeConfig.state.bootstrapConfig
+        ? Promise.resolve()
+        : runtimeConfig.ensureDisplayLoaded({ background: true })
     ).then(async () => {
       if (
         this.host.context !== context ||
@@ -682,7 +708,7 @@ export class ShellGatewayOwner {
       this.agentsListAttempt = null;
       return;
     }
-    if (!agents || agents.state.agentsList) {
+    if (!agents || agents.state.agentsList || pendingReconnectReply(snapshot.client)) {
       return;
     }
     if (
@@ -694,8 +720,6 @@ export class ShellGatewayOwner {
     const attempt = { client: snapshot.client, source: agents };
     this.agentsListAttempt = attempt;
     try {
-      // Keep the guard through synchronous agent notifications. The capability
-      // owns the result cache; a later navigation can try again after failure.
       await agents.ensureList();
     } finally {
       if (this.agentsListAttempt === attempt) {
@@ -736,12 +760,15 @@ export class ShellGatewayOwner {
       previous.runtimeConfig === runtimeConfig &&
       previous.generation === this.preferenceGeneration &&
       previous.invalidationId === profilePreferencesState.invalidationId;
-    if (!force && sameSource && (!previous.failed || previous.retryTimer !== undefined)) {
+    const reply = pendingReconnectReply(client);
+    if (
+      sameSource &&
+      ((reply && previous.waitingForReply === reply) ||
+        (!force && (!previous.failed || previous.retryTimer !== undefined)))
+    ) {
       return previous.promise;
     }
-    // Exhaustion stops automatic retries, not a later genuine synchronization.
     globalThis.clearTimeout(previous?.retryTimer);
-    // Writes retire profile reads independently of the config snapshot's identity.
     const source: NonNullable<typeof this.profileAppearanceSource> = {
       client,
       profileId,
@@ -780,6 +807,15 @@ export class ShellGatewayOwner {
         }
       }, delay);
     };
+    if (reply) {
+      source.waitingForReply = reply;
+      void reply.then((resume) => {
+        if (resume && remainsCurrent()) {
+          void this.refreshProfileAppearancePrefs(context, true, source.retryAttempt);
+        }
+      });
+      return source.promise;
+    }
     source.promise = import("./server-prefs-reconcile.ts")
       .then(async (runtime) => {
         if (!remainsCurrent()) {
@@ -788,7 +824,6 @@ export class ShellGatewayOwner {
         const pending = runtime.loadProfileAppearancePrefs(client, profileId, scope, {
           isCurrent: remainsCurrent,
         });
-        // Read admission may adopt the profile identity before its first await.
         source.invalidationId = profilePreferencesState.invalidationId;
         const loaded = await pending;
         if (!remainsCurrent()) {
@@ -816,8 +851,6 @@ export class ShellGatewayOwner {
           if (!applied) {
             context.theme.refresh({ notify: true });
           }
-          // Readiness releases the shell and private-background descendants even
-          // when the profile snapshot matches the browser mirror.
           this.host.invalidate();
         }
       })
@@ -846,6 +879,7 @@ export class ShellGatewayOwner {
     this.attentionPresence = null;
     this.attentionWithdrawals?.stop();
     this.attentionWithdrawals = null;
+    this.agentRosterReply = undefined;
     if (this.agentRosterRefreshTimer !== null) {
       globalThis.clearTimeout(this.agentRosterRefreshTimer);
       this.agentRosterRefreshTimer = null;

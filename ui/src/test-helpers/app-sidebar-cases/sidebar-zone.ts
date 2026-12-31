@@ -82,7 +82,7 @@ function pluginNavigation(
   context: import("../../app/context.ts").ApplicationContext,
   sidebar: SidebarLifecycleState,
   ids: string[],
-  defaultVisible = false,
+  defaultVisible: boolean,
   presentation: (id: string) => Pick<ControlUiNavigationItem, "parent" | "icon"> = () => ({}),
 ) {
   const openPage = vi.fn();
@@ -129,7 +129,6 @@ it.each(["agent:main:main", "agent:main:alpha"])(
     dispatchDragEvent(dom.query(`[data-session-section="pinned"] ${row}`)!, "dragstart", transfer);
     await sidebar.updateComplete;
     const header = dom.query(`${other} .sidebar-recent-sessions__head`)!;
-    expect(header).not.toBeNull();
     expect(dispatchDragEvent(header, "dragover", transfer).defaultPrevented).toBe(ordinary);
     dispatchDragEvent(header, "drop", transfer);
     await sidebar.updateComplete;
@@ -268,7 +267,6 @@ it("keeps Pages flat and rail pins independently ordered", async () => {
   const settled = (entry: Element) =>
     entry.querySelector<SolidBridgeElement<object>>("openclaw-plugin-contributions")!
       .updateComplete;
-  // More keeps the section and its open pinned child, not the rest of the board catalog.
   const entries = [...pages.all<HTMLElement>('[data-sidebar-entry^="plugin:example/"]')];
   await Promise.all(entries.map(settled));
   expect(entries.map((entry) => entry.dataset.sidebarEntry)).toEqual([
@@ -287,7 +285,6 @@ it("keeps Pages flat and rail pins independently ordered", async () => {
     expect(getComputedStyle(row)).toMatchObject({ display: "flex", alignItems: "center" });
     expect(getComputedStyle(entry)).toMatchObject({ display: "flex", flexGrow: "1" });
   }
-  // A child's page shows the parent's sidebar: the parent, then each child, the open one current.
   sidebar.activeRouteId = "plugin";
   sidebar.activePluginTabId = "example/notes";
   await context.router.navigate("plugin", context, undefined, {
@@ -299,7 +296,6 @@ it("keeps Pages flat and rail pins independently ordered", async () => {
   const section = domProbe(dom.query(".sidebar-plugin-section")!);
   const listed = [...section.all<HTMLElement>('[data-sidebar-entry^="plugin:example/"]')];
   await Promise.all(listed.map(settled));
-  // Children follow the plugin's order, then their labels.
   expect(listed.map((entry) => entry.dataset.sidebarEntry)).toEqual(
     ["boards", "notes", "review"].map((id) => `plugin:example/${id}`),
   );
@@ -341,7 +337,6 @@ it("shows emoji destination icons in Pages and in pinned rail entries", async ()
     expect(icon?.querySelector(".session-glyph__emoji")?.textContent).toBe("⏰");
     expect(icon?.querySelector("svg")).toBeNull();
   }
-  // Arbitrary text that is not an appearance keeps the fallback icon.
   const notes = sidebar.querySelector(
     '.sidebar-pages [data-sidebar-entry="plugin:example/notes"] .nav-item__icon',
   );
@@ -376,7 +371,6 @@ it("keeps child icons and explicit unpins across registration", async () => {
   const unpin = review
     .closest(".sidebar-pages__entry")!
     .querySelector<HTMLButtonElement>('[aria-label="Unpin"]')!;
-  expect(unpin).not.toBeNull();
   unpin.click();
   await sidebar.updateComplete;
   expect(sidebar.sidebarEntries).toEqual(["route:usage"]);

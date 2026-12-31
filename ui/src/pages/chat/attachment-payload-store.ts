@@ -1,4 +1,5 @@
 import { base64ToBytes } from "../../lib/bytes-base64.ts";
+import { usesTemporaryWebKitStorage } from "../../lib/chat/attachment-storage.ts";
 import type { ChatAttachment } from "../../lib/chat/chat-types.ts";
 import {
   payloads,
@@ -31,8 +32,9 @@ export function registerChatAttachmentPayload(params: {
     // A selected File can still reference a temporary screenshot on disk after
     // FileReader succeeds. Persist the bytes already read, not that live handle.
     blob: params.file.type.startsWith("image/")
-      ? (blobFromDataUrl(params.dataUrl) ?? undefined)
+      ? attachmentBlobFromDataUrl(params.dataUrl)
       : params.file,
+    bytes: usesTemporaryWebKitStorage() ? attachmentBytes(params.dataUrl) : undefined,
     dataUrl: params.dataUrl,
   });
   return params.attachment;
@@ -49,7 +51,6 @@ export function getChatAttachmentVideoPosterUrl(
   if (payload?.videoPoster) {
     return payload.videoPoster.promise;
   }
-  // Use retained Files; never reconstruct a data URL just for a poster.
   if (!(payload?.blob instanceof File) || payload.blob.size > 512 * 1024 * 1024) {
     return null;
   }
@@ -86,21 +87,33 @@ export function getChatAttachmentVideoPosterUrl(
   return poster.promise;
 }
 
-function blobFromDataUrl(dataUrl: string): Blob | null {
+function attachmentBytes(dataUrl: string): ArrayBuffer | undefined {
   const match = /^data:([^,]*),(.*)$/s.exec(dataUrl);
   if (!match) {
-    return null;
+    return undefined;
   }
-  const metadata = match[1] ?? "";
-  const payload = match[2] ?? "";
+  const [, metadata = "", payload = ""] = match;
   try {
-    const content = metadata.toLowerCase().includes(";base64")
-      ? base64ToBytes(payload.replace(/\s+/gu, ""))
-      : decodeURIComponent(payload.replace(/\+/gu, "%20"));
-    return new Blob([content], { type: metadata.split(";", 1)[0] });
+    return metadata.toLowerCase().includes(";base64")
+      ? base64ToBytes(payload.replace(/\s+/gu, "")).buffer
+      : new TextEncoder().encode(decodeURIComponent(payload.replace(/\+/gu, "%20"))).buffer;
   } catch {
-    return null;
+    return undefined;
   }
+}
+
+function attachmentBlobFromDataUrl(dataUrl: string): Blob | undefined {
+  const bytes = attachmentBytes(dataUrl);
+  return bytes
+    ? new Blob([bytes], { type: dataUrl.slice(5, dataUrl.indexOf(",")).split(";", 1)[0] })
+    : undefined;
+}
+
+export function getChatAttachmentStorageData(
+  attachment: ChatAttachment,
+): Blob | ArrayBuffer | null {
+  const blob = getChatAttachmentBlob(attachment);
+  return usesTemporaryWebKitStorage() ? (payloads.get(attachment.id)?.bytes ?? null) : blob;
 }
 
 export function getChatAttachmentBlob(attachment: ChatAttachment): Blob | null {
@@ -112,15 +125,20 @@ export function getChatAttachmentBlob(attachment: ChatAttachment): Blob | null {
   if (!dataUrl) {
     return null;
   }
-  const blob = blobFromDataUrl(dataUrl);
-  if (blob) {
-    payloads.set(attachment.id, { ...stored, blob, dataUrl });
+  const bytes = attachmentBytes(dataUrl);
+  if (!bytes) {
+    return null;
   }
+  const blob = new Blob([bytes], { type: dataUrl.slice(5, dataUrl.indexOf(",")).split(";", 1)[0] });
+  payloads.set(attachment.id, {
+    ...stored,
+    blob,
+    dataUrl,
+    bytes: usesTemporaryWebKitStorage() ? bytes : undefined,
+  });
   return blob;
 }
 
-// Recovery prepares bytes without owning URLs. Allocate once when presented, so
-// stale reads cannot leak previews or replace a URL another pane still uses.
 export function getChatAttachmentPreviewUrl(attachment: ChatAttachment): string | null {
   const preview = attachment.previewUrl ?? payloads.get(attachment.id)?.previewUrl;
   if (preview) {
@@ -134,7 +152,6 @@ export function getChatAttachmentPreviewUrl(attachment: ChatAttachment): string 
   return objectUrl ?? getChatAttachmentDataUrl(attachment);
 }
 
-/** Gives another mounted composer payload ownership independent of the source. */
 export function cloneChatAttachmentsForIndependentOwner(
   attachments: readonly ChatAttachment[],
 ): ChatAttachment[] {
@@ -145,12 +162,6 @@ export function cloneChatAttachmentsForIndependentOwner(
   });
 }
 
-/**
- * Releases displaced attachments except ids still referenced by a retained
- * owner (live composer, surviving fallbacks). Attachments are backups of
- * composer state, so shared ids across owners are the norm — dropping one
- * owner must never revoke another owner's payload.
- */
 export function releaseDisplacedChatAttachmentPayloads(
   displaced: readonly ChatAttachment[],
   retained: ReadonlyArray<readonly ChatAttachment[]>,

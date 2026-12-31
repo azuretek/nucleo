@@ -51,6 +51,9 @@ export async function performAutomationRowAction(
         target.navigate(search + "&clone");
         break;
       case "toggle":
+        if (!job.enabled && !observed.runnable) {
+          return false;
+        }
         await patchCronJobDefinition(client, job, { enabled: !job.enabled });
         break;
       case "run": {

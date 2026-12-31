@@ -1,4 +1,3 @@
-import path from "node:path";
 import type { Page } from "playwright";
 import { expect, it } from "vitest";
 import { waitForControlUiRoute } from "../test-helpers/control-ui-e2e.ts";
@@ -111,11 +110,6 @@ suite.define(() => {
         .locator("openclaw-activity-page .activity-feed__day > h3")
         .allTextContents();
       expect(days.map((day) => day.trim().toLowerCase())).toEqual(["today", "yesterday"]);
-      const stats = page.locator(".activity-pulse__stats");
-      expect(await stats.locator('[data-pulse-stat="sessions"]').textContent()).toBe("3 sessions");
-      expect(await stats.locator('[data-pulse-stat="runs"]').textContent()).toBe(
-        "4 background runs",
-      );
 
       const runs = await gateway.getRequests("cron.runs");
       expect(runs).toHaveLength(1);
@@ -142,19 +136,11 @@ suite.define(() => {
       await chips.getByRole("button", { name: "Background runs" }).click();
       await expect.poll(() => new URL(page.url()).search).toBe("?kind=runs");
       await expect.poll(() => timeline(page)).toEqual([runKey(0), runKey(1), runKey(2), runKey(3)]);
-      expect(await page.locator(".activity-pulse__heading strong").textContent()).toBe(
-        "Background runs",
-      );
-      expect(await page.locator('[data-pulse-stat="sessions"]').count()).toBe(0);
-      expect(await page.locator('[data-pulse-stat="runs"]').textContent()).toBe(
-        "4 background runs",
-      );
 
       await chips.getByRole("button", { name: "Conversations" }).click();
       await expect
         .poll(() => timeline(page))
         .toEqual([historyKeys.roof, historyKeys.camping, historyKeys.forms]);
-      expect(await page.locator('[data-pulse-stat="runs"]').count()).toBe(0);
       expect(await gateway.getRequests("cron.runs")).toHaveLength(1);
 
       await chips.getByRole("button", { name: "Everything" }).click();
@@ -185,9 +171,6 @@ suite.define(() => {
         sinceMs: historyNow - 24 * hour,
         offset: 0,
       });
-      expect(await page.locator('[data-pulse-stat="runs"]').textContent()).toBe(
-        "3 background runs",
-      );
     });
   });
 
@@ -207,10 +190,6 @@ suite.define(() => {
       // The 50th run started before the oldest `ts` read, where an unread run could still start,
       // so the timeline holds it back until the older page arrives.
       await expectCount(page.locator("[data-history-run]")).toBe(49);
-      // The Gateway counted all 60, so the pulse does not wait for the older page.
-      expect(await page.locator('[data-pulse-stat="runs"]').textContent()).toBe(
-        "60 background runs",
-      );
       const before = (await gateway.getRequests("cron.runs")).length;
       await page.getByRole("button", { name: "Show older background runs" }).click();
       const older = await gateway.waitForRequest("cron.runs", { after: before });
@@ -330,30 +309,5 @@ suite.define(() => {
         expect(box!.x + box!.width).toBeLessThanOrEqual(390);
       },
     );
-  });
-
-  it.each([
-    { width: 1320, height: 1000 },
-    { width: 390, height: 844 },
-  ])("puts the pulse card directly under the filter toolbar at $width px", async (viewport) => {
-    await suite.withPage({ ...desktop, viewport }, async ({ page }) => {
-      await openHistory(page);
-      await expectCount(page.locator("[data-history-run]")).toBe(historyRuns.length);
-      const pulse = page.locator(
-        "openclaw-activity-page .activity-pulse:not(.activity-pulse--loading)",
-      );
-      await pulse.waitFor();
-      if (process.env.OPENCLAW_CAPTURE_UI_PROOF === "1") {
-        await page.screenshot({
-          path: path.join(suite.artifactDir, `history-${viewport.width}.png`),
-        });
-      }
-      const toolbar = await page
-        .locator("openclaw-activity-page .activity-feed__toolbar")
-        .boundingBox();
-      const card = await pulse.boundingBox();
-      // Only the toolbar's own padding separates them: the feedback slot holds no row open.
-      expect(Math.abs(card!.y - (toolbar!.y + toolbar!.height))).toBeLessThan(1);
-    });
   });
 });

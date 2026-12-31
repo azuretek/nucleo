@@ -21,7 +21,6 @@ describe("Web Push notification preferences", () => {
       automationResult: true,
       accountSecurity: true,
     });
-    // Preferences saved before the category existed still receive security alerts.
     expect(
       normalizeWebPushNotificationPreferences({ categories: { approvalRequested: false } })
         .categories.automationResult,

@@ -25,7 +25,6 @@ function filledIcon(path: string, fillRule?: "evenodd") {
   );
 }
 
-// Apps-only platform marks; apps.css fills .icon--filled and strokes the other glyphs.
 const appsBrandIcons = {
   apple: filledIcon(
     "M17.05 12.54c-.03-2.62 2.14-3.88 2.24-3.94-1.22-1.79-3.12-2.03-3.8-2.06-1.61-.16-3.15.95-3.97.95-.82 0-2.08-.93-3.42-.9-1.76.03-3.38 1.02-4.29 2.6-1.83 3.17-.47 7.87 1.31 10.44.87 1.26 1.91 2.67 3.27 2.62 1.31-.05 1.81-.85 3.4-.85 1.58 0 2.03.85 3.42.82 1.41-.02 2.31-1.28 3.17-2.55.99-1.46 1.4-2.87 1.42-2.94-.03-.02-2.73-1.05-2.75-4.19Zm-2.6-7.68c.72-.88 1.21-2.09 1.08-3.3-1.04.04-2.3.69-3.05 1.56-.67.78-1.26 2.02-1.1 3.2 1.16.09 2.34-.59 3.07-1.46Z",
@@ -44,7 +43,6 @@ const appsBrandIcons = {
 
 type AppsProps = {
   onNavigate: (routeId: RouteId) => void;
-  /** Opens the device-pairing dialog; absent when the operator cannot pair. */
   onPairDevice?: () => void;
 };
 
@@ -54,7 +52,6 @@ type AppCardCta =
 
 type AppCard = {
   id: string;
-  /** Two-stop gradient behind the card art; also covers image load latency. */
   gradient: readonly [string, string];
   icon: () => JSX.Element;
   copyKey: string;
@@ -190,7 +187,6 @@ function CardCta(props: {
 }
 
 function AppCardView(props: { card: AppCard; options: AppsProps }) {
-  // A card whose only action is its docs link has nothing to lead with.
   const docsOnly = () =>
     props.card.ctas.length === 1 && props.card.ctas[0]?.labelKey === "appsPage.ctaDocs";
   return (

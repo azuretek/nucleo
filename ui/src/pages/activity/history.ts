@@ -1,10 +1,8 @@
 import { flattenMarkdownToPlainText } from "@openclaw/normalization-core/markdown-plain-text";
 import { sessionActivityTimestamp } from "../../../../src/shared/session-activity-timestamp.js";
-import type { SessionActivityPulse } from "../../../../src/shared/session-types.ts";
 import type { CronCompactJob, CronRunLogEntry, GatewaySessionRow } from "../../api/types.ts";
 import { automationTitle } from "../../lib/cron/automation-title.ts";
-import { activityPulseBucketStart } from "./activity-pulse-window.ts";
-import type { ActivityTimeFilter } from "./session-activity.ts";
+import { timeFilterDays, type ActivityTimeFilter } from "./session-activity.ts";
 
 export const HISTORY_KINDS = ["all", "conversations", "runs"] as const;
 export type HistoryKind = (typeof HISTORY_KINDS)[number];
@@ -17,19 +15,13 @@ export type HistoryItem =
 
 export type HistoryDay = { key: string; timestamp: number | null; items: HistoryItem[] };
 
-const WINDOW_MINUTES: Record<Exclude<ActivityTimeFilter, "all">, number> = {
-  "24h": 1440,
-  "7d": 10080,
-  "30d": 43200,
-};
-
-export function historyWindowMinutes(time: ActivityTimeFilter): number | null {
-  return time === "all" ? null : WINDOW_MINUTES[time];
+/** The same window the Activity owner sends sessions.list as activeMinutes. */
+export function historyWindowMinutes(time: ActivityTimeFilter): number {
+  return timeFilterDays(time) * 1440;
 }
 
-export function historySince(time: ActivityTimeFilter, now: number): number | null {
-  const minutes = historyWindowMinutes(time);
-  return minutes === null ? null : now - minutes * 60_000;
+export function historySince(time: ActivityTimeFilter, now: number): number {
+  return now - historyWindowMinutes(time) * 60_000;
 }
 
 export function sessionOutcome(
@@ -161,29 +153,4 @@ export function groupHistoryDays(items: readonly HistoryItem[]): HistoryDay[] {
     }
   }
   return [...days.values()];
-}
-
-export function historyRunBuckets(
-  pulse: Pick<SessionActivityPulse, "since" | "until" | "buckets">,
-  time: ActivityTimeFilter,
-  runs: readonly Pick<CronRunLogEntry, "ts" | "runAtMs">[],
-): number[] {
-  const starts = pulse.buckets.map((_, index) =>
-    time === "24h"
-      ? pulse.since + index * 3_600_000
-      : activityPulseBucketStart(time, pulse.since, index),
-  );
-  const counts = pulse.buckets.map(() => 0);
-  for (const run of runs) {
-    const startedAt = runStartedAt(run);
-    if (startedAt < pulse.since || startedAt >= pulse.until) {
-      continue;
-    }
-    let index = starts.length - 1;
-    while (index > 0 && starts[index]! > startedAt) {
-      index -= 1;
-    }
-    counts[index]! += 1;
-  }
-  return counts;
 }

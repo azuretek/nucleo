@@ -3,7 +3,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ContextPreparationTimeoutError } from "../../agents/failover/local-preparation-error.js";
 import { WorkerTaskPool } from "../../infra/worker-task-pool.js";
 import { closeOpenClawStateDatabaseAsync } from "../../state/openclaw-state-db-cache.js";
-import { readSessionTranscriptModelContextInWorker } from "./session-transcript-read-worker-runtime.js";
+import {
+  readSessionTranscriptModelContextInWorker,
+  streamSessionEntriesInWorker,
+} from "./session-transcript-read-worker-runtime.js";
 
 const run = vi.fn();
 
@@ -33,6 +36,7 @@ it("gives cold context reads three minutes to run, 15 s to start, and preserves 
     readSessionTranscriptModelContextInWorker(target, undefined, controller.signal),
   ).resolves.toBe(context);
   expect(run).toHaveBeenCalledWith(expect.objectContaining({ kind: "model-context", target }), {
+    diagnosticOperation: "model-context",
     timeoutMs: 180_000,
     queueTimeoutMs: 15_000,
     signal: controller.signal,
@@ -66,4 +70,37 @@ it("answers busy at once when a context read cannot start, instead of a preparat
   });
   run.mockRejectedValue(busy);
   await expect(readSessionTranscriptModelContextInWorker(target, undefined)).rejects.toBe(busy);
+});
+
+it("refuses a queued session export before admitting its worker input", async () => {
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const admitted = vi.fn();
+  const controller = new AbortController();
+  const reason = new Error("queued export stopped");
+  vi.spyOn(WorkerTaskPool.prototype, "run").mockImplementationOnce(async (prepare, options) => {
+    entered.resolve();
+    await release.promise;
+    const input = typeof prepare === "function" ? await prepare() : prepare;
+    admitted(input);
+    await options?.onRequest?.(
+      { kind: "session-entries", index: 0, value: { summary: null } },
+      { signal: controller.signal, yieldSignal: controller.signal },
+    );
+    return { ok: true, value: { entries: [] } };
+  });
+  const pending = streamSessionEntriesInWorker(
+    [{ absPath: target.sessionKey, options: target, pages: true, messages: false }],
+    async () => {},
+    controller.signal,
+  );
+  const rejected = expect(pending).rejects.toBe(reason);
+  try {
+    await entered.promise;
+    controller.abort(reason);
+  } finally {
+    release.resolve();
+  }
+  await rejected;
+  expect(admitted).not.toHaveBeenCalled();
 });

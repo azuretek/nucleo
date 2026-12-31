@@ -348,7 +348,7 @@ suite.define(() => {
   );
 
   it.each(widths)(
-    "opens History rows from anywhere on the row, switches tabs and opens Now from the pulse at $width px",
+    "opens History rows from anywhere on the row and switches tabs at $width px",
     ({ options }) =>
       suite.withPage(options, async ({ page }) => {
         const touch = options.viewport.width < 600;
@@ -384,11 +384,6 @@ suite.define(() => {
           await press(page.getByRole("tab", { name: tab, exact: true }), touch);
           await waitForControlUiRoute(page, { routeId: "activity", search: `?view=${view}` });
         }
-
-        const running = page.locator('openclaw-activity-page [data-pulse-stat="running"]');
-        await expect.poll(() => running.textContent()).toContain("running now");
-        await press(running, touch);
-        await waitForControlUiRoute(page, { routeId: "activity", search: "?view=now" });
       }),
   );
 

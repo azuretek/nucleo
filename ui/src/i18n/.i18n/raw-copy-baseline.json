@@ -234,6 +234,27 @@
     },
     {
       "count": 1,
+      "kind": "html-text",
+      "name": "text",
+      "path": "ui/src/pages/access/code-mode-role-notice.tsx",
+      "text": ".tools.codeMode.executor"
+    },
+    {
+      "count": 1,
+      "kind": "html-text",
+      "name": "text",
+      "path": "ui/src/pages/access/code-mode-role-notice.tsx",
+      "text": "agents.entries."
+    },
+    {
+      "count": 1,
+      "kind": "html-text",
+      "name": "text",
+      "path": "ui/src/pages/access/code-mode-role-notice.tsx",
+      "text": "quickjs"
+    },
+    {
+      "count": 1,
       "kind": "html-attribute",
       "name": "aria-label",
       "path": "ui/src/pages/access/invite-form.tsx",
@@ -350,13 +371,6 @@
       "name": "text",
       "path": "ui/src/pages/access/invite-form.tsx",
       "text": "They join as this person after you approve. Their existing conversations stay with them."
-    },
-    {
-      "count": 1,
-      "kind": "html-attribute",
-      "name": "aria-label",
-      "path": "ui/src/pages/access/member-devices.tsx",
-      "text": "'s devices"
     },
     {
       "count": 1,
@@ -1061,48 +1075,6 @@
     {
       "count": 1,
       "kind": "object-property",
-      "name": "description",
-      "path": "ui/src/pages/activity/session-activity-pulse.tsx",
-      "text": "activity.pulse.description"
-    },
-    {
-      "count": 1,
-      "kind": "object-property",
-      "name": "description",
-      "path": "ui/src/pages/activity/session-activity-pulse.tsx",
-      "text": "activity.pulse.descriptionAll"
-    },
-    {
-      "count": 1,
-      "kind": "object-property",
-      "name": "description",
-      "path": "ui/src/pages/activity/session-activity-pulse.tsx",
-      "text": "activity.pulse.descriptionRuns"
-    },
-    {
-      "count": 1,
-      "kind": "object-property",
-      "name": "title",
-      "path": "ui/src/pages/activity/session-activity-pulse.tsx",
-      "text": "activity.pulse.title"
-    },
-    {
-      "count": 1,
-      "kind": "object-property",
-      "name": "title",
-      "path": "ui/src/pages/activity/session-activity-pulse.tsx",
-      "text": "activity.pulse.titleAll"
-    },
-    {
-      "count": 1,
-      "kind": "object-property",
-      "name": "title",
-      "path": "ui/src/pages/activity/session-activity-pulse.tsx",
-      "text": "activity.pulse.titleRuns"
-    },
-    {
-      "count": 1,
-      "kind": "object-property",
       "name": "label",
       "path": "ui/src/pages/activity/session-activity-view.test-harness.ts",
       "text": "Offline person"
@@ -1113,20 +1085,6 @@
       "name": "label",
       "path": "ui/src/pages/activity/session-activity-view.test-harness.ts",
       "text": "Online person"
-    },
-    {
-      "count": 2,
-      "kind": "html-text",
-      "name": "text",
-      "path": "ui/src/pages/agents/memory/view-scene.tsx",
-      "text": "z"
-    },
-    {
-      "count": 1,
-      "kind": "html-text",
-      "name": "text",
-      "path": "ui/src/pages/agents/memory/view-scene.tsx",
-      "text": "Z"
     },
     {
       "count": 1,
@@ -1169,13 +1127,6 @@
       "name": "placeholder",
       "path": "ui/src/pages/config/talk-transcription.tsx",
       "text": "openrouter/openai/whisper-large-v3-turbo"
-    },
-    {
-      "count": 1,
-      "kind": "html-text",
-      "name": "text",
-      "path": "ui/src/pages/config/updates-timeline.tsx",
-      "text": "(npm"
     },
     {
       "count": 1,
@@ -1252,7 +1203,14 @@
       "kind": "html-text",
       "name": "text",
       "path": "ui/src/pages/new-session/cloud-target-view.tsx",
-      "text": "openclaw node restart"
+      "text": "openclaw node start"
+    },
+    {
+      "count": 1,
+      "kind": "html-text",
+      "name": "text",
+      "path": "ui/src/pages/new-session/cloud-target-view.tsx",
+      "text": "openclaw node stop"
     },
     {
       "count": 1,
@@ -1344,6 +1302,13 @@
       "name": "label",
       "path": "ui/src/pages/skills/library-dialog-content.tsx",
       "text": "SKILL.md"
+    },
+    {
+      "count": 1,
+      "kind": "html-text",
+      "name": "text",
+      "path": "ui/src/pages/systems/systems-overview.tsx",
+      "text": "openclaw node run --pair …"
     }
   ]
 }

@@ -11,14 +11,12 @@ export async function refreshModelAuthStateAfterMutation(
   getRuntimeConfig: () => OpenClawConfig,
   agentId?: string,
 ): Promise<void> {
-  // The first CLI login can move the shared store after this Gateway pinned its owner.
   await reloadSharedAuthStoreOwnership();
   clearModelAuthStatusUsageCache();
   await refreshActiveProviderAuthRuntimeSnapshot();
   const config = getRuntimeConfig();
   // A shared-store import names no agent: it belongs to every configured agent, not a default.
   if (agentId === undefined || resolveSharedMainAuthLoginTarget(config, agentId)) {
-    // The shared owner is no longer a model agent. Join its configured consumers instead.
     await Promise.all(
       listAgentIds(config).map((id) =>
         prepareModelRuntimeSnapshot({
@@ -34,6 +32,5 @@ export async function refreshModelAuthStateAfterMutation(
   if (!scope.ok) {
     throw new Error(scope.error.message);
   }
-  // Persistence and secrets activation publish actual auth changes; join that generation.
   await prepareModelRuntimeSnapshot({ config, agentId, agentDir: scope.agentDir });
 }

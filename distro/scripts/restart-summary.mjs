@@ -9,7 +9,11 @@ const DARK = new Set(["no-handshake", "no-response", "connect-timeout"]);
 const MIN_DARK_MS = 1500;
 
 export function parseJsonl(text) {
-  return text.trim().split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  return text
+    .trim()
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
 }
 
 // Docker's -t prefix: an RFC 3339 timestamp with nanoseconds, then a space.

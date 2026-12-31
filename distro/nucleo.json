@@ -9,7 +9,7 @@
     "remote": "origin"
   },
   "checkout": "/home/USER/src/openclaw",
-  "pinnedTag": "v2026.12.12",
+  "pinnedTag": "v2026.12.24",
   "distroBranch": "main",
   "patchPolicy": "upstream-first",
   "refuseShallowClone": true,
@@ -87,7 +87,7 @@
   "versioning": "0.0.0 is the starting dev line, not a release. The first release is v0.0.1. A release bumps the version and tags it on main; main itself always carries the next unreleased version.",
   "gatesNote": "Each name is a gate step that nucleo.mjs gate runs. 'lint' runs upstream's lint and then upstream's test type-check on the test graphs the change can affect, and on CI runs as the lintParts, the type-check split into slices that each finish before the gate's slowest other job. 'tests' runs distro/scripts/patch-tests.mjs: every carried patch's own tests, from its upstream PR. Upstream's full suite and its aggregate 'check' are not re-run here, because upstream already runs them before every release; we test what our patches change. Test types are checked because a patch or a re-pin can break a test's types without failing it at run time and nothing else type-checks a test, and even then only the graphs a change reaches.",
   "_pathsNote": "This committed manifest is the only copy. Host values (checkout, logs, alert script) live in nucleo.local.json beside it, which is gitignored; these values are shape, not any host paths.",
-  "pinnedCommit": "7ee53dbe2ecd10dd503a769da5d1395b4fa25e36",
+  "pinnedCommit": "f9a7b8a84b707d0ec3de6156972f439587ad9ea0",
   "devBuildNumber": "one more than the highest v<version>-dev.<n> tag on the fork, and a commit that already carries a dev tag keeps its number; scripts/build-number.mjs owns the rule, and CI computes it once per run and passes it on as NUCLEO_BUILD_NUMBER",
   "current": "0.0.0",
   "forkOwnedPaths": [
@@ -270,6 +270,18 @@
       "subject": "release a local turn claim whose run is gone",
       "retiredOn": "v2026.12.12",
       "reason": "the run-registry check cannot prove a holder gone: placement admission releases the run's queued lease before invoking the task, so a live turn between that release and its runtime registration looked gone and a second turn could run beside it (openclaw/openclaw#226771 review, #266); a stuck claim is recovered by hand until a release path can prove settlement"
+    },
+    {
+      "branch": "perf/plugin-capture-identity-admission",
+      "subject": "admit unchanged plugin captures by identity and copy each plugin once at startup",
+      "retiredOn": "v2026.12.24",
+      "reason": "v2026.12.24 ships all three backported fixes: openclaw#223288, #225696 and #234000"
+    },
+    {
+      "branch": "nucleo/agent-db-growth",
+      "subject": "release startup-migration backups beyond the newest verified ones",
+      "retiredOn": "v2026.12.24",
+      "reason": "v2026.12.24 ships openclaw#229660, which releases startup-migration originals a later verified migration supersedes; the session.maintenance.keepMigrationBackups setting and the interrupted-release follow-up go with the patch, so a config that sets keepMigrationBackups must drop it"
     }
   ]
 }

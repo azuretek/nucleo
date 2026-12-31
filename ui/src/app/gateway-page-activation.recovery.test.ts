@@ -14,6 +14,7 @@ afterEach(() => {
 
 function staleClient() {
   return {
+    awaitingControlUiUpgrade: false,
     needsWakeReconnect: true,
     needsReachabilityReconnect: false,
     checkInboundSilence: () => {},

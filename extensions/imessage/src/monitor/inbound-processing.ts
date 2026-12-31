@@ -29,7 +29,10 @@ import { hasControlCommand } from "openclaw/plugin-sdk/command-auth-native";
 import type { OpenClawConfig } from "openclaw/plugin-sdk/config-contracts";
 import { resolveChannelContextVisibilityMode } from "openclaw/plugin-sdk/context-visibility-runtime";
 import type { ConfiguredBindingRouteResult } from "openclaw/plugin-sdk/conversation-runtime";
-import { createChannelHistoryWindow, type HistoryEntry } from "openclaw/plugin-sdk/reply-history";
+import {
+  buildInboundHistoryFromEntries,
+  createChannelHistoryWindow,
+} from "openclaw/plugin-sdk/reply-history";
 import {
   normalizeAgentId,
   resolveAgentRoute,
@@ -50,8 +53,10 @@ import {
   parseIMessageAllowTarget,
   type IMessageService,
 } from "../targets.js";
+import { iMessageHistoryParts } from "./coalesce.js";
 import type { IMessageDmHistoryContext } from "./dm-history.js";
 import type { SentMessageCache } from "./echo-cache.js";
+import type { IMessageHistoryEntry } from "./group-history.js";
 import { resolveIMessageInboundMentionPolicy } from "./mention-policy.js";
 import {
   DEFAULT_IMESSAGE_SELF_CHAT_SERVICES,
@@ -96,9 +101,6 @@ const matchIMessageIngressEntry: NonNullable<ChannelIngressIdentityDescriptor["m
   return undefined;
 };
 
-// Shared by the runtime group gate below and the startup allowlist warning in
-// monitor-provider.ts so the warning only fires when the gate would actually
-// drop every group message.
 export function mergeIMessageGroupAllowFromWithLegacyChatTargets(params: {
   groupAllowFrom: string[];
   allowFrom: string[];
@@ -177,7 +179,6 @@ function classifyIMessageSelfChat(
   const chatIdentifier = normalizeIMessageHandle(message.chat_identifier ?? "") || undefined;
   const destination = normalizeIMessageHandle(message.destination_caller_id ?? "") || undefined;
   const matchesThread = !isGroup && chatIdentifier != null && senderNormalized === chatIdentifier;
-  // A missing destination is ambiguous: ordinary DM rows can also match their sender.
   return {
     isSelfChat: matchesThread && destination != null && destination === senderNormalized,
     isAmbiguousSelfThread: matchesThread && destination == null,
@@ -229,14 +230,6 @@ async function hasIMessageEchoMatch(params: {
   skipIdShortCircuit?: boolean;
   includePendingText?: boolean;
 }): Promise<boolean> {
-  // Outbound sends persist echo scopes keyed by whichever target shape was
-  // used (chat_id, chat_guid, chat_identifier, or imessage:<handle>). Inbound
-  // messages from chat.db typically carry chat_id + chat_guid + chat_identifier
-  // for groups and just sender for DMs, so the same conversation can be
-  // echo-cached under one shape and re-encountered under another. Probe every
-  // candidate scope so a chat_guid-keyed send isn't surfaced back to the agent
-  // as a fresh inbound when chat.db only annotates it with chat_id (or
-  // vice-versa).
   for (const scope of params.scope) {
     for (const messageId of params.messageIds) {
       if (await params.echoCache.has(scope, { messageId })) {
@@ -290,9 +283,6 @@ type IMessageInboundDispatchDecision = {
   groupRequireMention: boolean;
   commandAuthorized: boolean;
   hasControlCommand: boolean;
-  // Forwarded as ctxPayload.GroupSystemPrompt for group messages. Resolved
-  // from `channels.imessage.groups.<chat_id>.systemPrompt` (or the `"*"`
-  // wildcard) at gate time. Always undefined for DMs.
   groupSystemPrompt?: string;
 };
 
@@ -332,7 +322,7 @@ export async function resolveIMessageInboundDecision(params: {
   dmPolicy: string;
   readStoreAllowFrom: () => Promise<string[]>;
   historyLimit: number;
-  groupHistories: Map<string, HistoryEntry[]>;
+  groupHistories: Map<string, IMessageHistoryEntry[]>;
   echoCache?: IMessageEchoCache;
   selfChatCache?: SelfChatCache;
   reactionNotifications?: IMessageReactionNotificationMode;
@@ -384,8 +374,6 @@ export async function resolveIMessageInboundDecision(params: {
         defaultConfig: undefined,
       };
 
-  // If the owner explicitly configures a chat_id under imessage.groups, treat that thread as a
-  // "group" for permission gating + session isolation, even when is_group=false.
   const treatAsGroupByConfig = Boolean(
     groupIdCandidate && groupListPolicy.allowlistEnabled && groupListPolicy.groupConfig,
   );
@@ -422,10 +410,7 @@ export async function resolveIMessageInboundDecision(params: {
   );
   const inboundMessageId = inboundMessageIds[0];
   const hasInboundGuid = Boolean(normalizeReplyField(params.message.guid));
-  // Outbound sends persist one target shape; inbound rows must probe every
-  // equivalent shape so a GUID-keyed send also matches a chat_id-bearing echo.
   const echoScope: string[] = [];
-  // Only self-chats need direct chat_id echo lookup; ordinary DMs keep handle scopes.
   const chatIdScope = formatIMessageChatTarget(chatId);
   if (chatIdScope && (isGroup || isSelfChat)) {
     echoScope.push(`${params.accountId}:${chatIdScope}`);
@@ -565,6 +550,8 @@ export async function resolveIMessageInboundDecision(params: {
       return { kind: "drop", reason: "dmPolicy disabled" };
     }
     if (senderAccess.decision === "pairing") {
+      // Shared ingress reads a failed store as empty, which is not the same as an unpaired sender.
+      await storeAllowFrom;
       return { kind: "pairing", senderId: senderNormalized };
     }
     logVerbose(`Blocked iMessage sender ${sender} (dmPolicy=${params.dmPolicy})`);
@@ -662,7 +649,6 @@ export async function resolveIMessageInboundDecision(params: {
     return { kind: "drop", reason: "self-chat echo" };
   }
 
-  // Scope by conversation so same text in different chats is not conflated.
   if (params.echoCache && (messageText || inboundMessageId || mediaFacts.length > 0)) {
     if (
       await hasIMessageEchoMatch({
@@ -681,9 +667,6 @@ export async function resolveIMessageInboundDecision(params: {
     }
   }
 
-  // Reflection guard: drop inbound messages that contain assistant-internal
-  // metadata markers. These indicate outbound content was reflected back as
-  // inbound, which causes recursive echo amplification.
   const reflection = detectReflectedContent(messageText);
   if (reflection.isReflection) {
     logVerbose(
@@ -763,7 +746,6 @@ export async function resolveIMessageInboundDecision(params: {
       message: params.message,
       requireMentionOverride: params.opts?.requireMention,
     });
-  // An explicit bot-thread requirement remains enforced when patterns are disabled.
   const canDetectMention = mentionRegexes.length > 0 || enforceMentionRequirement;
 
   const commandAuthorized = commandAccess.authorized;
@@ -794,6 +776,7 @@ export async function resolveIMessageInboundDecision(params: {
   });
   const effectiveWasMentioned = mentionDecision.effectiveWasMentioned;
   if (isGroup && requireMention && canDetectMention && mentionDecision.shouldSkip) {
+    const placeholder = formatMediaPlaceholderText(mediaFacts);
     logVerbose(`imessage: skipping group message (no mention)`);
     createChannelHistoryWindow({ historyMap: params.groupHistories }).record({
       historyKey: historyKey ?? "",
@@ -801,7 +784,9 @@ export async function resolveIMessageInboundDecision(params: {
       entry: historyKey
         ? {
             sender: senderNormalized,
-            body: [bodyText, formatMediaPlaceholderText(mediaFacts)].filter(Boolean).join("\n"),
+            body: [bodyText, placeholder].filter(Boolean).join("\n"),
+            placeholder,
+            parts: iMessageHistoryParts(params.message),
             timestamp: createdAt,
             messageId: params.message.id ? String(params.message.id) : undefined,
           }
@@ -820,11 +805,6 @@ export async function resolveIMessageInboundDecision(params: {
     return { kind: "drop", reason: "not addressed" };
   }
 
-  // Per-chat_id `systemPrompt` wins; fall back to the `groups["*"]` wildcard
-  // ONLY when the matched group does not define the key at all. If the matched
-  // group sets `systemPrompt: ""` the wildcard is suppressed (no prompt is
-  // applied to that specific group). Mirrors the resolution semantic in
-  // `extensions/whatsapp/src/system-prompt.ts`.
   const groupSystemPrompt = isGroup
     ? resolveIMessageGroupSystemPrompt({
         groupConfig: groupListPolicy.groupConfig,
@@ -1061,7 +1041,7 @@ export async function buildIMessageInboundContext(params: {
     facts?: readonly ChannelInboundMediaInput[];
   };
   historyLimit: number;
-  groupHistories: Map<string, HistoryEntry[]>;
+  groupHistories: Map<string, IMessageHistoryEntry[]>;
   dmHistory?: IMessageDmHistoryContext;
   buildContext: (
     params: BuildChannelInboundEventContextParams,
@@ -1084,12 +1064,6 @@ export async function buildIMessageInboundContext(params: {
         isFromMe: false,
       })
     : null;
-  // Only surface the gateway-allocated shortId — never the raw chat.db
-  // ROWID. Mixing the two namespaces means the agent can call back with a
-  // numeric id that the gateway will treat as a shortId but never issued
-  // (e.g. chat.db rowid 13 with shortIds only allocated 1..10), and the
-  // resolver throws "no longer available". When we have no guid we have
-  // no stable handle to expose, so drop the field rather than leak rowids.
   const messageSid = rememberedMessage?.shortId || undefined;
 
   const replySuffix = decision.replyContext
@@ -1148,6 +1122,13 @@ export async function buildIMessageInboundContext(params: {
     ...(ownerHandle ? { fromMe: true } : {}),
   });
 
+  const capturedHistory =
+    decision.isGroup && decision.historyKey && params.historyLimit > 0
+      ? createChannelHistoryWindow({ historyMap: params.groupHistories }).capture({
+          historyKey: decision.historyKey,
+          limit: params.historyLimit,
+        })
+      : [];
   let combinedBody = body;
   if (!ownerHandle && !decision.isGroup && params.dmHistory?.body) {
     combinedBody = `${params.dmHistory.body}\n\n${combinedBody}`;
@@ -1176,8 +1157,6 @@ export async function buildIMessageInboundContext(params: {
   const imessageTo = decision.isGroup
     ? chatTarget || `imessage:${decision.sender}`
     : `${directService}:${decision.sender}`;
-  // Async follow-ups need a service-qualified durable origin. Immediate direct replies use the
-  // provider's exact chat ID instead, so service auto-detection cannot erase the current binding.
   const imessageFrom = decision.isGroup ? `imessage:group:${chatId ?? "unknown"}` : imessageTo;
   const replyTarget = decision.isGroup
     ? imessageTo
@@ -1186,15 +1165,16 @@ export async function buildIMessageInboundContext(params: {
       : decision.chatGuid
         ? `chat_guid:${decision.chatGuid}`
         : imessageTo;
-  const inboundHistory =
-    !ownerHandle && !decision.isGroup && params.dmHistory?.inboundHistory
-      ? params.dmHistory.inboundHistory
-      : decision.isGroup && decision.historyKey && params.historyLimit > 0
-        ? createChannelHistoryWindow({ historyMap: params.groupHistories }).buildInboundHistory({
-            historyKey: decision.historyKey,
-            limit: params.historyLimit,
-          })
-        : undefined;
+  const historyRows =
+    decision.isGroup && decision.historyKey && params.historyLimit > 0
+      ? (params.groupHistories.get(decision.historyKey)?.slice(-params.historyLimit) ?? [])
+      : undefined;
+  // An owner self-chat command carries no DM transcript history.
+  const inboundHistory = historyRows
+    ? buildInboundHistoryFromEntries({ entries: historyRows, limit: params.historyLimit })
+    : decision.isGroup || ownerHandle
+      ? undefined
+      : params.dmHistory?.inboundHistory;
 
   const media = await toInboundMediaFactsWithMetadata(
     params.media?.facts?.map((entry) => ({ ...entry, url: entry.url ?? entry.path })),
@@ -1285,5 +1265,13 @@ export async function buildIMessageInboundContext(params: {
     },
   });
 
-  return { ctxPayload, fromLabel, chatTarget, imessageTo, inboundHistory };
+  return {
+    ctxPayload,
+    fromLabel,
+    chatTarget,
+    imessageTo,
+    inboundHistory,
+    historyRows,
+    capturedHistory,
+  };
 }

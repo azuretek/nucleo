@@ -103,7 +103,6 @@ suite.define(() => {
       await expect
         .poll(() => new URL(page.url()).pathname + new URL(page.url()).search)
         .toBe("/activity?view=watching");
-      // The Gateway announces the removal; the sidebar list follows it.
       await gateway.emitGatewayEvent("cron.inventory.changed", undefined);
       await expect.poll(() => row.count()).toBe(0);
     });

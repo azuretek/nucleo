@@ -88,11 +88,11 @@ it("holds the timeline for its first page only once the first screen is drawn", 
   expect(drawn.runs.state.holding).toBe(false);
 });
 
-it("leaves the window to the Gateway, and reads All time without one", async () => {
+it("bounds the longest period to its days, and a complete first page reads no more", async () => {
   const { client, request, runs, drain } = setup([page([entry(hour)], null, 1)]);
-  void runs.load(client, { time: "all", query: "", agentId: null });
+  void runs.load(client, { time: "90d", query: "", agentId: null });
   await drain();
-  expect(request.mock.calls[0]?.[1]).not.toHaveProperty("sinceMs");
+  expect(request.mock.calls[0]?.[1]).toMatchObject({ sinceMs: now - 90 * 24 * hour });
   expect(request.mock.calls[0]?.[1]).not.toHaveProperty("untilMs");
   expect(runs.state.complete).toBe(true);
   await runs.loadMore();

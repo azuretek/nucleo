@@ -9,10 +9,16 @@ export class WorkerTaskError extends Error {
   readonly pool?: string;
   readonly queuedMs?: number;
   readonly runMs?: number;
+  readonly recheckCapacity?: () =>
+    | { message: string; capacityAvailable: Promise<void> }
+    | undefined;
   constructor(
     message: string,
     readonly code: "unavailable" | "timeout" | "failed" | "overloaded",
-    options?: ErrorOptions & { capacityAvailable?: Promise<void>; timing?: WorkerTaskTiming },
+    options?: ErrorOptions &
+      Pick<WorkerTaskError, "capacityAvailable" | "recheckCapacity"> & {
+        timing?: WorkerTaskTiming;
+      },
   ) {
     const timing = options?.timing;
     // The timing is part of the message so every log of this error names its pool.
@@ -24,6 +30,7 @@ export class WorkerTaskError extends Error {
     );
     this.name = "WorkerTaskError";
     this.capacityAvailable = options?.capacityAvailable;
+    this.recheckCapacity = options?.recheckCapacity;
     if (timing) {
       this.pool = timing.pool;
       this.queuedMs = timing.queuedMs;
@@ -66,8 +73,19 @@ export function workerTaskUnavailableError<Input, Output>(
   cause?: unknown,
   task = slot.task,
 ): Error {
-  const stage = slot.ready === false ? "startup" : task?.exchange ? "exchange" : "running";
-  // Reuse owned estimates/progress without sizing or retaining input.
+  const progressObserved =
+    slot.ready === true ||
+    task?.inputConsumed === true ||
+    task?.progressNotified === true ||
+    (task?.exchangeSequence ?? 0) > 0;
+  const stage =
+    slot.ready === false
+      ? "startup"
+      : task?.exchange
+        ? "exchange"
+        : progressObserved
+          ? "running"
+          : "unconfirmed";
   const detail = task?.diagnosticLabel
     ? ` [task=${task.diagnosticLabel} admittedInputBytes=${task.inputBytes} exchanges=${task.exchangeSequence} stage=${stage}]`
     : "";

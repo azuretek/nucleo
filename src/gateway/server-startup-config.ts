@@ -1,6 +1,4 @@
 import { normalizeOptionalLowercaseString } from "@openclaw/normalization-core/string-coerce";
-// Gateway startup config loads, repairs, validates, and activates runtime config
-// plus secrets snapshots before the server exposes user-facing surfaces.
 import { hasLegacyAuthProfileSourcesForStartup } from "../agents/auth-profiles/legacy-source-diagnostic.js";
 import { prepareSharedAuthStoreOwnership } from "../agents/auth-profiles/path-resolve.async.js";
 import { getRuntimeAuthProfileStoreSnapshotsRevision } from "../agents/auth-profiles/runtime-snapshots.js";
@@ -54,7 +52,6 @@ import {
 } from "./server-startup-secret-diagnostics.js";
 import { resolveGatewayStartupSourceConfig } from "./server-startup-secret-surfaces.js";
 
-/** Classifies degradation state owned by provider and auth-profile refreshes. */
 type SecretsStateScope = "full" | "provider-auth";
 
 function listProviderAuthDegradedOwners(
@@ -73,7 +70,6 @@ function listProviderAuthDegradedOwners(
   );
 }
 
-/** Whether a config-source repair may recover without replacing active auth-store state. */
 function preparedDegradationSupportsSourceOnlyRecovery(
   snapshot: PreparedSecretsRuntimeSnapshot,
 ): boolean {
@@ -138,7 +134,6 @@ async function scrubActivatedModelsJsonSecrets(
   }
 }
 
-/** Create the serialized secrets activation function used by startup and reload paths. */
 export function createRuntimeSecretsActivator(params: {
   ambientEnvTriggers?: AmbientEnvTriggerPolicy;
   logSecrets: GatewayStartupLog;
@@ -149,7 +144,6 @@ export function createRuntimeSecretsActivator(params: {
   ) => void;
   prepareRuntimeSecretsSnapshot?: PrepareRuntimeSecretsSnapshot;
   activateRuntimeSecretsSnapshot?: ActivateRuntimeSecretsSnapshot;
-  /** Commit owner-held durable policy before publication; also reconcile the survivor on failure. */
   beforeSnapshotPublication?: (config: OpenClawConfig | null) => Promise<void>;
   manifestRegistry?: Pick<PluginManifestRegistry, "plugins">;
   pluginMetadataSnapshot?: Pick<PluginMetadataSnapshot, "plugins" | "manifestRegistry">;
@@ -169,8 +163,6 @@ export function createRuntimeSecretsActivator(params: {
   const startupManifestRegistry =
     params.manifestRegistry ?? params.pluginMetadataSnapshot?.manifestRegistry;
   const runWithSecretsActivationLock = async <T>(operation: () => Promise<T>): Promise<T> => {
-    // Secret refresh mutates process-wide active snapshot state, so activation
-    // requests are serialized even when reload and startup probes overlap.
     const run = secretsActivationTail.then(operation, operation);
     secretsActivationTail = run.then(
       () => undefined,
@@ -205,7 +197,6 @@ export function createRuntimeSecretsActivator(params: {
     let published = false;
     try {
       await params.beforeSnapshotPublication?.(config);
-      // Reconcile a delayed filesystem echo before the final synchronous publication checks.
       await checkpoint?.();
       if (!isCurrent()) {
         return false;
@@ -302,8 +293,6 @@ export function createRuntimeSecretsActivator(params: {
     if (reason === "startup") {
       return;
     }
-    // A provider-auth-only refresh cannot erase unrelated full-reload degradation.
-    // A committed full reload may narrow full state to its remaining provider owners.
     if (activationScope === "provider-auth" && degradation?.scope === "full") {
       return;
     }
@@ -419,7 +408,12 @@ export function createRuntimeSecretsActivator(params: {
       retryableDegradations.length > 0 &&
       (activationParams.reason === "startup" || mayPublishReloadDegradation)
     ) {
-      logThrownSecretDegradations(params.logSecrets, err, retryableDegradations);
+      logThrownSecretDegradations(
+        params.logSecrets,
+        err,
+        retryableDegradations,
+        activationParams.reason === "startup" ? "startup-failure" : "runtime",
+      );
       if (activationParams.reason !== "startup") {
         if (!degradation) {
           params.emitStateEvent(
@@ -447,7 +441,7 @@ export function createRuntimeSecretsActivator(params: {
         );
       }
       if (degradations.length > 0) {
-        throw new Error("Startup failed: required secrets are unavailable.");
+        throw new Error("Startup failed: required secrets are unavailable");
       }
       throw new Error(`Startup failed: required secrets are unavailable. ${String(err)}`, {
         cause: err,
@@ -489,8 +483,6 @@ export function createRuntimeSecretsActivator(params: {
                 ...(startupManifestRegistry ? { manifestRegistry: startupManifestRegistry } : {}),
               });
           if (fastPath) {
-            // The startup fast path avoids importing the full secrets runtime
-            // until refresh/preflight needs dynamic provider or auth-store work.
             return await finishPreparedSnapshot(fastPath.snapshot, activationParams, {
               activateRuntimeSecretsSnapshot: (snapshot) =>
                 activateSecretsRuntimeSnapshotState({
@@ -580,7 +572,6 @@ export function createRuntimeSecretsActivator(params: {
   const activatePreparedSnapshotIfCurrent: ActivateRuntimeSecrets["activatePreparedSnapshotIfCurrent"] =
     async (snapshot, expectedRevision, activationParams, onActivated, canActivate, checkpoint) => {
       return await runWithSecretsActivationLock(async () => {
-        // Source observations and durable preparation share activation ownership.
         await checkpoint?.();
         if (
           getActiveSecretsRuntimeSnapshotRevisionState() !== expectedRevision ||

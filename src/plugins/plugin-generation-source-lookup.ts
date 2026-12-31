@@ -37,8 +37,6 @@ import {
 import { createPluginSourceCaptureState } from "./plugin-source-capture-state.js";
 import { readPluginCapturedCode } from "./plugin-source-file.js";
 import type { PluginCapturedSourceFact } from "./plugin-source-verification.js";
-// These owner-defined operations copy captured source trees; their cost scales with
-// package size and filesystem latency rather than the ordinary method deadline.
 const sourceCaptureOperations = new WeakSet<object>();
 export function markPluginSourceCaptureOperation<T extends (...args: never[]) => unknown>(
   operation: T,
@@ -58,7 +56,6 @@ type SourceCustody<Source> = {
   packageManifests: ReadonlyMap<string, Record<string, unknown> | null>;
   modules?: ReadonlyMap<string, PluginInspectedModule>;
 };
-/** Plain inspection facts; executable lookup callbacks stay with each consuming capture. */
 export type PluginInspectedModule = {
   staticImports: ReadonlySet<string>;
   observed: ReadonlyMap<string, string | null | undefined>;
@@ -83,7 +80,6 @@ export function hasPluginGenerationSourceCustody(): boolean {
   return sourceCustody.getStore() !== undefined;
 }
 
-/** Retain an unexecuted worker source; each caller still prepares its own private artifact. */
 export async function retainPreparedPluginGenerationSource(
   owner: object,
   key: string,
@@ -120,7 +116,6 @@ export async function retainPreparedPluginGenerationSource(
   }
 }
 
-/** Retain files across management phases, without retaining their callback instances or leases. */
 export async function withPluginGenerationSourceCustody<T>(run: () => Promise<T>): Promise<T> {
   if (sourceCustody.getStore()) {
     return await run();
@@ -154,7 +149,6 @@ function createPluginGenerationSourceCustody() {
   };
 }
 
-/** Reuse captured bytes across one management operation; source edits take effect next time. */
 export function createPluginSourceFacts(
   dependencyLookupBoundary: Parameters<typeof createPluginDependencyResolver>[0],
   captureForCustody: boolean,
@@ -227,7 +221,6 @@ export type PluginRecoverySourceResolverSnapshot = Readonly<{
 }>;
 const recoverySourceResolvers = new WeakMap<object, PluginRecoverySourceResolverSnapshot>();
 
-/** Transfer only immutable lookup facts, never a call back into a retired source owner. */
 export function snapshotPluginRecoverySourceResolver(
   resolve: object,
 ): PluginRecoverySourceResolverSnapshot | undefined {
@@ -240,8 +233,6 @@ export function restorePluginRecoverySourceResolver(
   return createRecoverySourceResolver(snapshot.rootDir, snapshot.sourceRoot, snapshot.sources);
 }
 
-// A recovery resolver outlives its producer. Its closure contains copied path
-// facts, never the producer's availability callback or live captured graph.
 function createRecoverySourceResolver(
   rootDir: string,
   sourceRoot: string,
@@ -322,8 +313,6 @@ export async function receivePluginSourceCustody(
   transfer: PluginSourceCustodyTransfer,
   preparation: { close(): Promise<void>; assertAvailable(): void },
 ): Promise<PluginSourceCustodyFork> {
-  // Keep the origin pinned through the copy. A destination outside the preparation scope
-  // owns its directory and native leases independently once the original session closes.
   let source: PluginRecoverySource | undefined;
   try {
     const received = await settleWithCleanup(
@@ -365,7 +354,6 @@ async function copyRecoverySourceAsync(
   let release: (() => Promise<void>) | undefined;
   let recovery: ReturnType<typeof createPluginSourceCapture> | undefined;
   try {
-    // Recovery ports and their descriptor outlive the caller, so neither may capture its context.
     const owner = await runInDetachedAsyncContext(() =>
       createPluginCaptureOwner(captureRetainedNativeWorkerSource({ runtimeGeneration: undefined })),
     );
@@ -376,8 +364,6 @@ async function copyRecoverySourceAsync(
         () => owner.close(),
         "Plugin recovery source release and owner close failed",
       ));
-    // The broker can own ID 1 even if its successful copy reply never reaches the caller.
-    // Releasing an absent ID is safe; closing an owner with a live source is rejected.
     release = dispose;
     const metrics = getPluginGenerationMetrics();
     const { root, copiedBytes, hashReadBytes, capturedIdentities } = await owner.copyRecovery(1, {
@@ -438,8 +424,6 @@ async function copyRecoverySourceAsync(
   }
 }
 
-// Binding failure can start synchronous disposal before its outer owner joins it. Keep
-// the complete native and directory release available to every subsequent waiter.
 function joinBrokerRecoveryDisposal(source: PluginRecoverySource): PluginRecoverySource {
   let closing: Promise<void> | undefined;
   const disposeAsync = () => (closing ??= source.disposeAsync());
@@ -512,7 +496,6 @@ export function retainRecoverySource(
   };
 }
 
-/** Resolves captured source identities and gives recovery its own copy of their bytes. */
 export function createPluginGenerationSourceLookup({
   rootDir,
   sourceRoot,
@@ -544,7 +527,6 @@ export function createPluginGenerationSourceLookup({
     }
     const native = captureNativeRecovery?.();
     if (native) {
-      // Recovery links read the retained snapshots, never the installed originals.
       for (const [filename, fact] of native.references) {
         native.references.set(filename, { ...fact, sourceIdentity: fact.capturedIdentity });
       }
@@ -563,8 +545,6 @@ export function createPluginGenerationSourceLookup({
     recoveryInput,
     hasSource: (source: string) => resolveCaptured(source) !== undefined,
     resolve: markPluginSourcePreparationOperation((source: string, rejectHardlinks = false) => {
-      // Public exports may be loaded for the first time after the original package
-      // has been edited or removed. Resolve only through facts captured with it.
       const captured = resolveCaptured(source);
       if (!captured) {
         throw markPluginSourceAcquisitionError(
@@ -588,7 +568,6 @@ export function createPluginGenerationSourceLookup({
   };
 }
 
-/** Keep first-demand module lookup and admission with the captured source graph. */
 export function createPluginGenerationModuleLookup({
   capturedPaths,
   capturedDirectories,
@@ -625,7 +604,6 @@ export function createPluginGenerationModuleLookup({
     assertModuleAvailable,
     prepareModule: markPluginSourcePreparationOperation((filename: string) => {
       assertModuleAvailable(filename);
-      // Directory capture is valid, but selecting that directory as a module is not.
       if (capturedDirectories.has(filename)) {
         readPluginCapturedCode(filename, true);
       }
@@ -637,7 +615,6 @@ export function createPluginGenerationModuleLookup({
         return [];
       }
       return captureAdmitted(() => {
-        // Loading another selected module must not capture a standalone workspace.
         owner.materialize(owner.state === "entry" ? source : undefined);
         if (needsEntry && owner.state !== "entry") {
           owner.materialize(source);
@@ -673,7 +650,6 @@ export function createPluginGenerationModuleLookup({
       }
       return captureAdmitted(() => {
         const captured = packages.find(filename);
-        // import.meta.url can name a deferred peer through a private dependency link.
         const original = captured
           ? path.join(captured.owner.sourceRoot, path.relative(captured.root, filename))
           : filename;

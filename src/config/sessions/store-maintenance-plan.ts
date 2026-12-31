@@ -24,7 +24,6 @@ type EntryMaintenanceConfig = Pick<
   | "preserveRecentMs"
 >;
 
-/** Mutate working images only; callers own warn mode, protected keys, reads, and persistence. */
 export function planSessionEntryMaintenance(params: {
   maintenance: EntryMaintenanceConfig;
   initialUnarchivedCount: number;
@@ -32,7 +31,6 @@ export function planSessionEntryMaintenance(params: {
   modelRunPrune?: boolean;
   nowMs?: number;
   readPreserveKeys: () => ReadonlySet<string> | undefined;
-  /** Defer dashboard, age and cap archiving; disposable runtime rows are still removed. */
   deferArchiving?: boolean;
   log?: boolean;
   readAgeCandidates: (
@@ -73,8 +71,6 @@ export function planSessionEntryMaintenance(params: {
   let protectedOptions: (typeof options & { preserveKeys?: ReadonlySet<string> }) | undefined;
   const readProtectedOptions = () =>
     (protectedOptions ??= { ...options, preserveKeys: params.readPreserveKeys() });
-  // A cap can still have candidates after an empty age scan. Resolve protection once,
-  // immediately before the first phase that can change an entry.
   const ageOptions = Object.keys(store).length > 0 ? readProtectedOptions() : options;
   const recordRemoval = (candidate: MaintenanceCandidate, reason: RemovalReason) => {
     remainingUnarchivedCount -= 1;
@@ -124,7 +120,6 @@ export function planSessionEntryMaintenance(params: {
       counts.capped = capEntryCount(cap.store, cap.maxEntries, {
         ...readProtectedOptions(),
         onArchived: (candidate) => {
-          // Indexed cap candidates may be absent from the age-candidate working image.
           if (cap.store !== store) {
             store[candidate.key] = candidate.entry;
           }

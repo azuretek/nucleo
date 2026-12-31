@@ -15,7 +15,7 @@ vi.mock("./chat-send-request.ts", () => ({
 vi.mock("./chat-history.ts", () => ({ loadChatHistory: vi.fn(async () => undefined) }));
 
 const { resolveFailedChatTurn } = await import("./chat-failed-turn-actions.ts");
-const { createChatPaneRunRecoveryActions } = await import("./chat-pane-state.ts");
+const { createChatPaneRunRecoveryActions } = await import("./chat-pane-run-recovery.ts");
 
 function stateWith(request: (method: string, params: unknown) => Promise<unknown>) {
   // SAFETY: The action reads only the client, the connection flag, the session and error state.

@@ -23,8 +23,6 @@ export function CronPageContent(props: {
   setupSearch?: string;
 }) {
   const revision = () => i18nRevision() + props.page.revision();
-  // Search publications must not invalidate the retained rows' permission branches.
-  // Sample values because Gateway auth and identity snapshots can be mutated in place.
   const permissionFacts = createMemo(
     () => {
       revision();
@@ -72,11 +70,7 @@ export function CronPageContent(props: {
       selectedAgentId: page.context().agentSelection.state.scopeId,
     };
   };
-  // The Automations sidebar lists every automation, beside the page, in the collapsed rail's peek
-  // or in the phone drawer; there the page is the automation itself, without the section header.
-  // The native embed shows no sidebar, so the page lists the automations under its header.
   const listsJobs = isNativeEmbedHost();
-  // Running rows answer the same agent-scoped question as the recorded run history.
   const agentId = createMemo(() => {
     revision();
     return props.page.cron().cronAgentId;
@@ -150,8 +144,6 @@ function CronPageBody(props: { routeSearch?: string; host: HTMLElement }) {
     () => context,
     () => props.host,
   );
-  // The first gateway bind publishes the state that owns the editor. Until then, or while
-  // the route loads, the search is unknown. Equal searches must not replay a dismissed link.
   const routeSearch = createMemo(() => (page.revision() > 0 ? props.routeSearch : undefined));
   createEffect(
     () => routeSearch(),
@@ -160,7 +152,6 @@ function CronPageBody(props: { routeSearch?: string; host: HTMLElement }) {
         return;
       }
       const route = resolveCronRouteData(search);
-      // Returning to Automations in this tab reopens the automation left open.
       const opened = sectionLocation(context.gateway, "automations");
       if (!search && opened) {
         context.replace(opened.route, opened.options);
@@ -176,15 +167,12 @@ function CronPageBody(props: { routeSearch?: string; host: HTMLElement }) {
             : null,
       );
       page.setRouteSearch(search);
-      // `?new` is the sidebar's New automation entry.
       if (route.create) {
         page.actions.onOpenCreate();
       } else if (
-        (!search || route.activity) &&
+        (!search || route.activity || search === "?paused") &&
         (page.cron().cronEditingJob || page.cron().cronCreateOpen)
       ) {
-        // The section's own root, as choosing Automations again opens it, and its Activity close
-        // the panel.
         page.actions.onClosePanel();
       }
     },

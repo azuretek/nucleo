@@ -160,7 +160,7 @@ export function ProgressRuntime(props: {
     if (runtime.known === false) {
       return t("sessionProgressCard.runtime.unknown");
     }
-    const working = props.hasActiveRun && props.sessionStatus !== "done";
+    const working = props.hasActiveRun;
     const commands = working ? 0 : (runtime.backgroundProcesses ?? 0);
     const background = commands
       ? t(

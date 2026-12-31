@@ -13,7 +13,8 @@ import { isMissingOperatorReadScopeError } from "../../lib/gateway-errors.ts";
 import { canCallGatewayMethod, isGatewayMethodAdvertised } from "../../lib/gateway-methods.ts";
 import { projectPresencePayload } from "../../lib/presence-users.ts";
 import { projectOwner, projectMutableSource } from "../../lib/reactive/projection.ts";
-import { readSessionChangedEvent } from "../../lib/sessions/reconcile.ts";
+import { readSessionChangedEvent } from "../../lib/sessions/session-row-reconcile.ts";
+import { createCurrentWork, type CurrentWorkLoadReason } from "./current-work-owner.ts";
 import { createHistoryRuns } from "./history-runs.ts";
 import {
   activityRunInspectorSearch,
@@ -66,6 +67,12 @@ export function createActivityPageState(context: ApplicationContext) {
   let active = true;
   let publish = () => {};
   const sessionActivity = createSessionActivity(reconcileSessions);
+  // Now keeps its own active-only read: History's Running leaves out subagents.
+  const currentWork = createCurrentWork(() => {
+    if (active) {
+      publish();
+    }
+  });
   const historyRuns = createHistoryRuns({
     schedule: (task) => context.connectionBootstrap.run({}, task, { afterFirstScreen: true }),
     firstScreenDrawn: () => context.connectionBootstrap.firstScreenDrawn,
@@ -84,6 +91,7 @@ export function createActivityPageState(context: ApplicationContext) {
     inspectorRead,
     presencePayload,
     sessionActivity,
+    currentWork,
     historyRuns: historyRuns.state,
   }));
   publish = projection.publish;
@@ -125,6 +133,7 @@ export function createActivityPageState(context: ApplicationContext) {
       sessionActivityRevision = gateway.eventLogRevision;
       presentedRoute = undefined;
       void sessionActivity.load(null, null);
+      void currentWork.load(null, false);
       cancelInspectorRequest();
       inspectorClient = null;
       runInspector = { status: "empty" };
@@ -134,7 +143,8 @@ export function createActivityPageState(context: ApplicationContext) {
       presencePayload = presence ? { presence } : undefined;
     }
     syncRunInspector(gateway, snapshot, identityChanged);
-    syncSessionActivity(authorityChanged ? "authority" : "query");
+    syncSessionActivity(authorityChanged ? "reconnect" : "query");
+    syncCurrentWork(authorityChanged ? "reconnect" : "query");
     syncHistoryRuns();
     reconcileSessions();
   }
@@ -161,28 +171,41 @@ export function createActivityPageState(context: ApplicationContext) {
     );
   }
 
-  function syncSessionActivity(reason: "query" | "retry" | "authority" = "query") {
+  function syncSessionActivity(reason: "query" | "retry" | "reconnect" = "query") {
     const snapshot = context.gateway.snapshot;
-    // Session-scoped operators may read sessions.list, matching the roster activity store.
     const accessLost =
       snapshot.phase === "connected" &&
       snapshot.hello !== null &&
       !hasOperatorSelfReadAccess(snapshot.hello.auth ?? null);
+    const route = routeData ?? presentedRoute?.data;
     void sessionActivity.load(
       accessLost ? null : snapshot.client,
-      routeData?.mode === "sessions"
+      route?.mode === "sessions"
         ? {
-            personId: routeData.filters.personId,
-            query: routeData.filters.query,
-            time: routeData.filters.time,
+            personId: route.filters.personId,
+            query: route.filters.query,
+            time: route.filters.time,
           }
-        : routeData?.mode === "live"
-          ? "current"
-          : null,
+        : null,
       reason,
       canCallGatewayMethod(snapshot, ACTIVITY_SUMMARY_ENSURE_METHOD, "operator.write", {
         requireAdvertisement: false,
       }),
+      snapshot.phase === "connected",
+    );
+  }
+
+  function syncCurrentWork(reason: CurrentWorkLoadReason = "query") {
+    const snapshot = context.gateway.snapshot;
+    const accessLost =
+      snapshot.phase === "connected" &&
+      snapshot.hello !== null &&
+      !hasOperatorSelfReadAccess(snapshot.hello.auth ?? null);
+    const route = routeData ?? presentedRoute?.data;
+    void currentWork.load(
+      accessLost ? null : snapshot.client,
+      route?.mode === "live",
+      reason,
       snapshot.phase === "connected",
     );
   }
@@ -269,7 +292,6 @@ export function createActivityPageState(context: ApplicationContext) {
     inspectorAbort = abort;
     const read = { kind: pageKind, completion: createDeferredCore() };
     inspectorRead = read;
-    // Inspection may settle after its route retires; preserve its error for an active reader.
     void read.completion.promise.catch(() => undefined);
     inspectorClient = client;
     const pageStatus = pageKind === "decisions" ? "decisionPageStatus" : "executionPageStatus";
@@ -384,14 +406,19 @@ export function createActivityPageState(context: ApplicationContext) {
     if (context.gateway !== gateway) {
       return;
     }
-    const change =
-      event.event === "session.message" ? readSessionChangedEvent(event.payload) : null;
-    const terminalMessage =
-      change &&
-      (change.hasActiveRun === false ||
-        (change.status !== null && change.status !== "running" && change.status !== "queued"));
-    if (event.event === "sessions.changed" || (routeData?.mode === "live" && terminalMessage)) {
+    if (event.event === "sessions.changed") {
       sessionActivity.invalidate(event.payload);
+      currentWork.invalidate(event.payload);
+    } else if (event.event === "session.message") {
+      // A turn's final message can settle Now before its sessions.changed receipt.
+      const change = readSessionChangedEvent(event.payload);
+      if (
+        change &&
+        (change.hasActiveRun === false ||
+          (change.status !== null && change.status !== "running" && change.status !== "queued"))
+      ) {
+        currentWork.invalidate(event.payload);
+      }
     }
     if (event.event === "cron" && asRecord(event.payload)?.action === "finished") {
       historyRuns.invalidate();
@@ -406,7 +433,6 @@ export function createActivityPageState(context: ApplicationContext) {
   const gateway = context.gateway;
   applyGatewaySnapshot(gateway, gateway.snapshot, true);
   const stopEvents = gateway.subscribeEvents((event) => applyGatewayEvent(gateway, event));
-  // Gateway receipts retire inspector requests and session presentation before replacement reads start.
   const stopGateway = gateway.subscribe((snapshot) =>
     applyGatewaySnapshot(gateway, snapshot, false),
   );
@@ -418,6 +444,7 @@ export function createActivityPageState(context: ApplicationContext) {
     stopAgentSelection();
     cancelInspectorRequest();
     sessionActivity.dispose();
+    currentWork.dispose();
     historyRuns.dispose();
   });
   return {
@@ -437,15 +464,16 @@ export function createActivityPageState(context: ApplicationContext) {
       if (location && routeData) {
         presentedRoute = { location, data: routeData };
       }
-      // Receipt focus must not retry a failed inspection of the same evidence page.
       if (inspectorRequestKey(routeData) !== inspectorSelectorKey) {
         syncRunInspector(context.gateway, context.gateway.snapshot);
       }
       syncSessionActivity();
+      syncCurrentWork();
       syncHistoryRuns();
       reconcileSessions();
     },
     syncSessionActivity,
+    syncCurrentWork,
     loadMoreHistoryRuns() {
       void historyRuns.loadMore();
     },

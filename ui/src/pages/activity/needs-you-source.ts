@@ -11,7 +11,7 @@ import {
   type QuestionPromptState,
 } from "../../app/question-prompt.ts";
 import { isCronInventoryInvalidation } from "../../lib/cron/inventory-connection.ts";
-import { readCompactCronInventory } from "../../lib/cron/inventory.ts";
+import { readCompactCronInventory } from "../../lib/cron/inventory-source.ts";
 import { canCallGatewayMethod } from "../../lib/gateway-methods.ts";
 import { sessionNavigationTarget } from "../../lib/sessions/route-navigation.ts";
 import {

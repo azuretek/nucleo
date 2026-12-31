@@ -17,7 +17,6 @@ declare module "@solidjs/web" {
   }
 }
 
-// Mirrors about-clawd-wave so the next poke can replay the settled animation.
 const CLAWD_WAVE_MS = 1400;
 
 export function AboutPage() {

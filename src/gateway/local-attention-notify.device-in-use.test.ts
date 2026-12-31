@@ -127,7 +127,7 @@ async function deliverTo(clients: GatewayClient[]) {
     listClients: () => clients,
     send: (connIds) => sent.push(...connIds),
   });
-  destination.deliver(finished());
+  void destination.deliver(finished());
   await vi.waitFor(() =>
     expect(
       mocks.logs.filter((line) => line.message === "local notification decision"),

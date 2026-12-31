@@ -53,7 +53,6 @@ registerRouteSubtitlesEnglish();
 registerEnglishCatalog(registerSettingsEnglish);
 registerEnglishCatalog(registerPluginManagementEnglish);
 
-// Matches the phone rules in agents.css, where New agent and Refresh move into the menu.
 const PHONE_WIDTH_QUERY = "(max-width: 640px)";
 const AGENTS_DOCS_URL = nucleoDocsUrl("concepts/multi-agent");
 const AgentMemoryPanel = lazy(() => import("./memory/memory-panel.tsx"), {
@@ -197,14 +196,12 @@ export function Agents(props: AgentsProps) {
       </Show>
     </div>
   );
-  // Defaults apply to every agent, so this row stays out of the per-agent tab bar.
   const agentDefaultsRow = () => (
     <Show when={props.access.settings.reads.config}>
       <div class="settings-group">
         <SettingsNavRow
           setting="agentsPage.defaults"
           title={t("agents.defaults.title")}
-          description={t("agents.defaults.description")}
           onClick={props.onOpenAgentDefaults}
         />
       </div>
@@ -294,7 +291,7 @@ export function Agents(props: AgentsProps) {
                         panelAccess() === "available" ? `agents-tab-${panel()}` : undefined
                       }
                     >
-                      {/* A failed write is reported by the save status, without moving this page. */}
+                      {}
                       <Show
                         when={
                           visiblePanel() !== null &&

@@ -2,7 +2,6 @@ import type { Page } from "playwright";
 import { createCronExecutionId } from "../../../src/cron/run-id.js";
 import { createCronScheduledRunId } from "../../../src/cron/store/run-request-id.js";
 import type { CronJob, CronRunLogEntry } from "../api/types.ts";
-import { activityPulseBoundaries } from "../pages/activity/activity-pulse-window.ts";
 import type { MockGatewayWindow } from "../test-helpers/control-ui-e2e-contract.ts";
 import { installMockGateway } from "../test-helpers/control-ui-e2e.ts";
 import { compactCronJobFixture } from "../test-helpers/cron.ts";
@@ -167,31 +166,9 @@ export const historyApproval = {
   request: { command: "send-quote --to roofer", agentId: "main", sessionKey: historyKeys.roof },
 };
 
-function historyPulse(sessions: readonly { lastActivityAt: number }[]) {
-  const boundaries = activityPulseBoundaries("7d", historyNow);
-  const buckets = boundaries
-    .slice(1)
-    .map(
-      (end, index) =>
-        sessions.filter(
-          (row) => row.lastActivityAt >= boundaries[index]! && row.lastActivityAt < end,
-        ).length,
-    );
-  return {
-    since: boundaries[0]!,
-    until: boundaries.at(-1)!,
-    buckets,
-    sessions: sessions.length,
-    started: sessions.length,
-    running: 0,
-    people: 1,
-  };
-}
-
-export function historyListing(sessions = historySessions, running = 0) {
+export function historyListing(sessions = historySessions) {
   return {
     ...chatSessionListResponse(sessions),
-    activityPulse: { ...historyPulse(sessions), running },
   };
 }
 
@@ -238,7 +215,7 @@ export async function installHistoryGateway(
           },
           {
             match: {},
-            response: historyListing(options.sessions, options.active ? active.length : 0),
+            response: historyListing(options.sessions),
           },
         ],
       },

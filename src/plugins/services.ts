@@ -50,7 +50,7 @@ import { createPluginServiceTokenImporterV1 } from "./service-token-import.js";
 import { encodeStartupTraceSegment } from "./startup-trace-segment.js";
 import type { OpenClawPluginServiceContextV3 } from "./types.js";
 
-export type { PluginServicesHandle } from "./service-lifecycle.types.js";
+export type { PluginServiceStop, PluginServicesHandle } from "./service-lifecycle.types.js";
 
 const log = createSubsystemLogger("plugins");
 export const PLUGIN_SERVICE_REPLACEMENT_STOP_TIMEOUT_MS = 5_000;
@@ -64,12 +64,10 @@ class PluginServiceStopPendingError extends Error {
     cause: unknown,
   ) {
     super(message, { cause });
-    // The original stop remains owned even when no recovery observer is admitted.
     void settled.catch(() => {});
   }
 }
 
-/** Observe only an issued service stop; mixed or permanent failures remain barriers. */
 export function getPluginServiceCleanupSettlement(
   error: unknown,
 ): { error: AggregateError; settled: Promise<void> } | undefined {
@@ -89,7 +87,6 @@ export function getPluginServiceCleanupSettlement(
 
 const serviceOwners = new WeakMap<PluginServicesHandle, PluginServicesOwner>();
 
-// Long-lived callbacks must not capture the startup-only predecessor and publication callback.
 export function startPluginServices({
   previous,
   onHandle,
@@ -209,9 +206,6 @@ async function startPreparedPluginServices({
         const ingress = entry.stopControlUiIngress?.();
         const cleanup = () =>
           withPluginHttpRouteRegistry(stopRegistry, () => entry.stop?.(), entry.lease);
-        // Cleanup releases transports needed by scheduled callbacks, so invoke it before joining.
-        // The scheduler records callback failures; its join only observes physical settlement.
-        // An idle scope must preserve the hook's raw result for zero-budget deadlines.
         return scheduled || ingress
           ? Promise.resolve().then(async () => {
               try {
@@ -226,16 +220,13 @@ async function startPreparedPluginServices({
       const cleanup = () => {
         if (!entry.stopping) {
           try {
-            // A caller can stop waiting, but raw startup must finish before the one final cleanup.
             const ready = beforeStop ? beforeStop.then(() => entry.startup) : entry.startup;
             const stop = () => (ready ? ready.then(invokeStop) : Promise.resolve(invokeStop()));
-            // A timed-out start loses execution authority now, but still owns its final stop.
             entry.stopping = entry.startupConsumer
               ? entry.startupConsumer.close(async () => {
                   await stop();
                 })
               : stop();
-            // Completion follows the attempt across handoff, independently of an observer's deadline.
             void entry.stopping.then(
               () => {
                 entry.cleaned = entry.cleanupErrors.length === 0;
@@ -246,15 +237,12 @@ async function startPreparedPluginServices({
               () => {},
             );
           } catch (error) {
-            // Cache the exact rejection, including non-Error values thrown by plugin hooks.
             const failure = createDeferredCore();
             failure.reject(error);
             entry.stopping = failure.promise;
           }
         }
         const cleanupPromise = entry.stopping;
-        // Track custody separately: an async wrapper can change a zero-budget deadline race.
-        // The deadline path already reports the original cleanup rejection.
         void trackAsyncWork(() => cleanupPromise).catch(() => {});
         return cleanupPromise;
       };
@@ -266,20 +254,17 @@ async function startPreparedPluginServices({
       await entry.cleanupReporting;
       entry.cleanupErrors.forEach(recordFailure);
     } catch (err) {
-      // Only this issued callback can record its rejection; host admission stays exceptional.
       if (entry.cleanupErrors.includes(err)) {
         await entry.cleanupReporting;
         entry.cleanupErrors.forEach(recordFailure);
         return;
       }
-      // A startup observer timeout is not a failure reported by the still-running service.
       if (!entry.startup) {
         entry.health.reportFailure(err);
       }
       log.warn(
         `plugin service degraded (plugin=${entry.pluginId}, service=${entry.id}): ${formatErrorMessage(err)}`,
       );
-      // Callback failures are recorded inside their admission; other host failures stay exceptional.
       if (!(err instanceof PluginServiceTimeoutError)) {
         throw err;
       }
@@ -296,7 +281,6 @@ async function startPreparedPluginServices({
   ) => {
     const resolveDeadline = () => (typeof deadline === "function" ? deadline() : deadline);
     const oneShotTimeouts = deadline === undefined ? oneShotStopTimeouts : undefined;
-    // One-shot registries are already scoped; every cleanup follows the drain, without changing grants.
     const afterDrain = oneShotTimeouts
       ? reversed
       : reversed.filter((entry) => entry.diagnosticsExporter);
@@ -309,7 +293,6 @@ async function startPreparedPluginServices({
       const owners = afterDrain
         .map((entry) => `plugin=${entry.pluginId}, service=${entry.id}`)
         .join("; ");
-      // Final exporter cleanup follows actual producer cleanup, even after an observer times out.
       const draining = Promise.allSettled([
         ...afterDrain.map((entry) => entry.startup),
         ...producers.map((entry) => entry.stopping),
@@ -321,7 +304,6 @@ async function startPreparedPluginServices({
           owners,
         ),
       );
-      // A bounded drain failure must not prevent the exporter's final stop from running.
       exporterReady = draining.catch(() => {});
       try {
         await runBeforeDeadline(
@@ -338,7 +320,6 @@ async function startPreparedPluginServices({
         failures?.push(error);
       }
     }
-    // Fresh one-shot flush budgets start after drain; absolute replacement deadlines span all phases.
     const stopDeadline = oneShotTimeouts && performance.now() + oneShotTimeouts.serviceStopMs;
     for (const entry of afterDrain) {
       await stopService(entry, failures, stopDeadline ?? resolveDeadline(), exporterReady);
@@ -361,11 +342,9 @@ async function startPreparedPluginServices({
         `plugin service cleanup completed; restarting deferred reload (plugin=${entry.pluginId}, service=${entry.id})`,
       );
     }
-    // Config-only restarts need the same startup budget and cleanup custody as replacement candidates.
     await startService(entry.registration, config, undefined, true);
   };
   owner.resumeReload = (entry) => {
-    // Follow current ownership and serialize with newer reloads; stop clears the pending intent.
     const resuming = reloadTail.then(async () => {
       await startupSettled;
       await restartService(entry, true);
@@ -400,7 +379,6 @@ async function startPreparedPluginServices({
             () => performance.now() + PLUGIN_SERVICE_REPLACEMENT_STOP_TIMEOUT_MS,
           );
           for (const entry of selected) {
-            // A timed-out stop retains its resources and pending restart until actual cleanup.
             if (!entry.cleaned && entry.cleanupErrors.length === 0 && entry.pendingReload) {
               log.warn(
                 `plugin service restart deferred until cleanup completes (plugin=${entry.pluginId}, service=${entry.id})`,
@@ -419,14 +397,14 @@ async function startPreparedPluginServices({
       reloadTail = reloading.catch(() => {});
       return reloading;
     },
-    stop: (options) => {
+    stop: (request) => {
+      const options = request && "strict" in request ? request : undefined;
       owner.closed ||= options?.pluginIds === undefined;
       for (const registration of owner.registrations) {
         if (!options?.pluginIds || options.pluginIds.has(registration.pluginId)) {
           owner.stopped.add(registration);
         }
       }
-      // Stop retains its issued selection even if another handle takes the registrations.
       const selected = ownedServices.filter(
         (entry) => !options?.pluginIds || options.pluginIds.has(entry.pluginId),
       );
@@ -439,18 +417,30 @@ async function startPreparedPluginServices({
         strict && options?.deadlineAtMs !== undefined
           ? performance.now() + Math.max(0, options.deadlineAtMs - Date.now())
           : undefined;
-      return Promise.resolve().then(async () => {
-        const failures: unknown[] = [];
-        await stopServices(selected.toReversed(), strict, failures, deadline);
-        if (strict && failures.length > 0) {
-          throw new AggregateError(failures, "plugin service replacement cleanup failed");
+      const stopEntries = (entries: OwnedPluginService[]) =>
+        Promise.resolve().then(async () => {
+          const failures: unknown[] = [];
+          await stopServices(entries.toReversed(), strict, failures, deadline);
+          if (strict && failures.length > 0) {
+            throw new AggregateError(failures, "plugin service replacement cleanup failed");
+          }
+          return failures.length > 0 ? { errors: failures } : undefined;
+        });
+      if (request && "deferDiagnosticsExporters" in request && !oneShotStopTimeouts) {
+        const exporters = selected.filter((entry) => entry.diagnosticsExporter);
+        if (exporters.length) {
+          const producers = stopEntries(selected.filter((entry) => !entry.diagnosticsExporter));
+          request.deferDiagnosticsExporters(async () => {
+            await Promise.allSettled([producers]);
+            return stopEntries(exporters);
+          });
+          return producers;
         }
-        return failures.length > 0 ? { errors: failures } : undefined;
-      });
+      }
+      return stopEntries(selected);
     },
   };
   serviceOwners.set(handle, owner);
-  // The issued handle keeps retained services and failed cleanup even when startup rejects.
   publication.callback?.(handle);
   publication.callback = undefined;
 
@@ -463,7 +453,6 @@ async function startPreparedPluginServices({
     const { service, id } = entry;
     const record = registry.plugins.find((plugin) => plugin.id === entry.pluginId);
     const instance = record && getPluginInstance(record);
-    // Standalone work keeps its host bindings, but never borrows a caller's reusable readers.
     const runInServiceContext =
       instance?.lifecycle.runInBackgroundContext ??
       (<T>(run: () => T) => readOnlyWorkerScope.exit(run));
@@ -621,7 +610,6 @@ async function startPreparedPluginServices({
                 if (!completion) {
                   return result;
                 }
-                // Keep the original completion for deadlines; join reporting only after settlement.
                 ownedService.cleanupReporting = completion.catch(recordCleanupFailure);
                 void ownedService.cleanupReporting.catch(() => {});
                 return completion;
@@ -634,8 +622,6 @@ async function startPreparedPluginServices({
       lease,
       scheduling,
     };
-    // Retry in place. A new registration is inserted before retained later declarations,
-    // so transfer cannot reorder a dependency behind its already-running consumer.
     const existingIndex = ownedServices.findIndex((current) => current.registration === entry);
     if (existingIndex >= 0) {
       ownedServices[existingIndex] = ownedService;
@@ -660,8 +646,6 @@ async function startPreparedPluginServices({
             withPluginRetentionOwner({ serviceId: id }, () =>
               withPluginServiceScheduler(scheduling.scheduler, () => service.start(serviceContext)),
             );
-          // Reload may originate in an RPC or tool; background work captures
-          // service-owned Gateway/worker context, never that caller's authority or generation.
           await runOutsideOperatorToolGatewayAuthority(() =>
             runOutsidePluginRuntimeGenerationScope(() =>
               pluginInvocationContext.exit(() =>
@@ -681,14 +665,12 @@ async function startPreparedPluginServices({
             ),
           );
         } finally {
-          // Failed-start rollback waits on raw work, never on the rollback that follows it.
           ownedService.startupConsumer?.release();
           ownedService.startupConsumer = undefined;
           ownedService.startup = undefined;
           settled.resolve();
         }
       };
-      // Bound candidate observation only; raw completion remains owned by the entry.
       await runBeforeDeadline(
         () => (startupTrace ? startupTrace.measure(traceName, invokeStart) : invokeStart()),
         candidate ? performance.now() + PLUGIN_SERVICE_REPLACEMENT_STOP_TIMEOUT_MS : undefined,
@@ -704,14 +686,9 @@ async function startPreparedPluginServices({
       if (candidate && err instanceof PluginServiceTimeoutError) {
         ownedService.owner.stopped.add(entry);
         ownedService.lease.revoke();
-        // Detached cleanup already logs failures; its original entry.stopping
-        // rejection remains owned by every later awaited stop.
         void stopService(ownedService).catch(() => {});
         return false;
       }
-      // A failed start can already own resources; revoke events only after its cleanup runs.
-      // Bound the cleanup: callers await startPluginServices without a timeout, so a hung
-      // stop here would wedge plugin reload/startup forever.
       await stopService(
         ownedService,
         failures,
@@ -723,7 +700,6 @@ async function startPreparedPluginServices({
   };
   let failedCount = 0;
   const startupSettled = (async () => {
-    // The previous owner's completion clears every marker, including later retained services.
     const reloads = new Map(ownedServices.map((entry) => [entry.registration, entry.reloading]));
     for (const entry of registry.services) {
       if (owner.closed) {

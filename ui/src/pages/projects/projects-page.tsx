@@ -24,7 +24,6 @@ import { normalizeAgentLabel, resolveAgentTextAvatar } from "../../lib/agents/di
 import { resolveAgentAvatarUrl } from "../../lib/avatar.ts";
 import { resolveEditableSnapshotConfig } from "../../lib/config/config-state-model.ts";
 import { shortenHomePath } from "../../lib/path-display.ts";
-import { nucleoDocsUrl } from "../../lib/product-links.ts";
 import { projectAgentRowContext } from "../../lib/reactive/agent-row-context.ts";
 import { projectCallbackOwner } from "../../lib/reactive/callback-owner.ts";
 import { useApplication } from "../../lib/reactive/context.ts";
@@ -34,11 +33,12 @@ import { t } from "../../lib/reactive/i18n.ts";
 import { createMediaQuery } from "../../lib/reactive/platform.ts";
 import { PlaceBrowser } from "../new-session/place-browser.tsx";
 import { sessionHubTabs, type SessionHubTab } from "../sessions/session-hub-tabs.ts";
+import { SessionSkeletonRows } from "../sessions/session-skeleton-rows.tsx";
+import { SessionsSearch } from "../sessions/sessions-search.tsx";
 import "../../styles/settings.css";
 import "../../styles/hub-tabs.css";
 import "../../styles/new-session.css";
 import "../../styles/sessions.css";
-import { SessionSkeletonRows } from "../sessions/session-skeleton-rows.tsx";
 import {
   readConfiguredRoles,
   roleProjectAccess,
@@ -48,7 +48,6 @@ import {
 import { ProjectsModel } from "./projects-model.ts";
 
 const PHONE_LAYOUT_QUERY = "(max-width: 640px)";
-const PROJECTS_DOCS_URL = nucleoDocsUrl("web/control-ui/sessions-and-sidebar");
 
 export const projectsRouteView = {
   renderSolid: () => (
@@ -124,7 +123,6 @@ export function renderProjectsView(model: ProjectsModel, view: () => ProjectsMod
   const scope = createMemo(() => model.gateway.epoch);
   const canAdmin = () => view().operatorAccess.canAdmin;
   const busy = () => view().operation !== null;
-  /** `undefined` until the configuration is readable; `null` when named roles aren't configured. */
   const roles = createMemo<ConfiguredRole[] | null | undefined>(() => {
     const snapshot = runtimeConfig.read().state.configSnapshot;
     return snapshot ? readConfiguredRoles(resolveEditableSnapshotConfig(snapshot)) : undefined;
@@ -312,8 +310,10 @@ export function renderProjectsView(model: ProjectsModel, view: () => ProjectsMod
         <>
           <Icon name="plus" />
           <Show when={!phoneLayout()}>
-            {t("projectsPage.register")}
-            <Icon name="chevronDown" />
+            <span class="projects-register__label">
+              {t("projectsPage.register")}
+              <Icon name="chevronDown" />
+            </span>
           </Show>
         </>
       }
@@ -345,7 +345,7 @@ export function renderProjectsView(model: ProjectsModel, view: () => ProjectsMod
           </>
         }
         tabs={sessionHubTabs("projects", (tab) => model.context.navigate(tab))}
-        docsUrl={PROJECTS_DOCS_URL}
+        subtitle=""
         class="sessions-hub-header"
       />
       <SettingsWorkspace id="sessions-hub-panel">
@@ -364,19 +364,12 @@ export function renderProjectsView(model: ProjectsModel, view: () => ProjectsMod
           </Show>
           <section class="sessions-hub" aria-label={titleForRoute("projects")}>
             <div class="sessions-controls">
-              <div class="sessions-search">
-                <span class="sessions-search__icon" aria-hidden="true">
-                  <Icon name="search" />
-                </span>
-                <input
-                  type="search"
-                  class="sessions-search__input"
-                  aria-label={t("projectsPage.search")}
-                  placeholder={t("projectsPage.search")}
-                  value={search()}
-                  onInput={(event) => setSearch(event.currentTarget.value)}
-                />
-              </div>
+              <SessionsSearch
+                label={t("projectsPage.search")}
+                value={search()}
+                onInput={setSearch}
+              />
+              <span class="sessions-controls__fill" />
               <Show when={canAdmin()}>
                 <RegisterMenu />
               </Show>
@@ -449,7 +442,7 @@ export function renderProjectsView(model: ProjectsModel, view: () => ProjectsMod
           }}
         >
           <div class="oc-dialog projects-browse">
-            {/* The folder browser carries its own close control. */}
+            {}
             <DialogHeader title={t("projectsPage.browseTitle")} />
             <div class="oc-dialog__body">
               <PlaceBrowser

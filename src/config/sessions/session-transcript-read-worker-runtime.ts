@@ -11,7 +11,10 @@ import {
   SESSION_TRANSCRIPT_FOREGROUND_WORKERS,
 } from "../../infra/worker-pool-sizing.js";
 import { WorkerTaskPool } from "../../infra/worker-task-pool.js";
-import type { WorkerTaskOptions } from "../../infra/worker-task-pool.types.js";
+import type {
+  OwnedWorkerTaskOptions,
+  WorkerTaskOptions,
+} from "../../infra/worker-task-pool.types.js";
 import type { readSessionTranscriptModelContext } from "./session-accessor.sqlite-model-context.js";
 import type { SessionTranscriptRuntimeTarget } from "./session-accessor.types.js";
 import type { SessionContextMessagesWorkerInput } from "./session-history-read.types.js";
@@ -54,7 +57,6 @@ export function createSessionTranscriptReadPool<Input extends SessionTranscriptW
         workerUrl: resolveRuntimeWorkerUrl(runtimeProcessEntrypoints.sessionTranscript),
         name,
         prepareWorker: () => {
-          // Bun loads one SQLite library per process; workers inherit the parent's selection.
           ensureSqliteLibrarySelected();
           return {
             options: { workerData: { databaseEngineSelection: getDatabaseEngineSelection() } },
@@ -68,15 +70,15 @@ export function createSessionTranscriptReadPool<Input extends SessionTranscriptW
   );
   return {
     async run(
-      input: Input,
-      options: WorkerTaskOptions<Input>,
+      input: Input | (() => Input),
+      options: WorkerTaskOptions<Input> &
+        Pick<OwnedWorkerTaskOptions<Input>, "diagnosticOperation">,
       databases: {
         storePaths: readonly string[];
         admissionPaths: readonly string[];
         families?: readonly string[];
       },
     ) {
-      // Register before admission yields; cleanup also owns reads waiting to dispatch.
       const resources = new Set<HistoryDatabaseResource>();
       clearDatabaseWorkerIdleRetirement(lane);
       lane.pending++;
@@ -99,11 +101,12 @@ export function createSessionTranscriptReadPool<Input extends SessionTranscriptW
                   "unavailable",
                 );
               }
+              const prepared = typeof input === "function" ? input() : input;
               lane.native = true;
               for (const resource of resources) {
                 resource.nativeLanes.add(lane);
               }
-              return input;
+              return prepared;
             }, options),
           databases.families,
         );
@@ -122,14 +125,12 @@ export function createSessionTranscriptReadPool<Input extends SessionTranscriptW
 /** A turn's context read that cannot start soon fails fast as busy, instead of after minutes. */
 const MODEL_CONTEXT_QUEUE_BUDGET_MS = 15_000;
 
-// Callers retain writer admission and validate snapshots before consuming parallel reads.
 const modelContextReads = createSessionTranscriptReadPool<
   | SessionModelContextWorkerInput
   | SessionSqliteTargetWorkerInput
   | SessionContextMessagesWorkerInput
 >(SESSION_TRANSCRIPT_FOREGROUND_WORKERS);
 
-// Background transcript exports cannot occupy the foreground context worker.
 const sessionEntries = createSessionTranscriptReadPool<
   SessionEntriesWorkerInput | SessionResetRecallWorkerInput
 >(resolveWorkerPoolSize("singleton"), true);
@@ -141,14 +142,27 @@ export async function readSessionTranscriptModelContextInWorker(
   through?: SessionModelContextWorkerInput["through"],
   limits?: SessionModelContextWorkerInput["limits"],
   expectedIdentity?: SessionModelContextWorkerInput["expectedIdentity"],
+  forkRead?: SessionModelContextWorkerInput["forkRead"],
 ): Promise<ReturnType<typeof readSessionTranscriptModelContext>> {
   signal?.throwIfAborted();
   const value = unwrapSessionTranscriptWorkerReply(
     await modelContextReads
       .run(
-        { kind: "model-context", target, admission, through, limits, expectedIdentity },
-        // Successful reads on slow hosts take 42–44s; allow startup headroom.
-        { timeoutMs: 180_000, queueTimeoutMs: MODEL_CONTEXT_QUEUE_BUDGET_MS, signal },
+        {
+          kind: "model-context",
+          target,
+          admission,
+          through,
+          limits,
+          expectedIdentity,
+          ...(forkRead ? { forkRead } : {}),
+        },
+        {
+          diagnosticOperation: "model-context",
+          timeoutMs: 180_000,
+          queueTimeoutMs: MODEL_CONTEXT_QUEUE_BUDGET_MS,
+          signal,
+        },
         {
           storePaths: [target.storePath],
           admissionPaths: [
@@ -179,6 +193,7 @@ export async function resolveSessionSqliteTargetInWorker(
     await modelContextReads.run(
       { kind: "sqlite-target", ...input },
       {
+        diagnosticOperation: "sqlite-target",
         inputBytes: JSON.stringify(input).length * 2,
         timeoutMs: 60_000,
         queueTimeoutMs: MODEL_CONTEXT_QUEUE_BUDGET_MS,
@@ -208,7 +223,7 @@ export async function readSessionTranscriptContextMessagesInWorker(
   const value = unwrapSessionTranscriptWorkerReply(
     await modelContextReads.run(
       { kind: "context-messages", target, admission, expectedIdentity, seed },
-      { timeoutMs: 60_000, signal },
+      { diagnosticOperation: "context-messages", timeoutMs: 60_000, signal },
       {
         storePaths: [target.storePath],
         admissionPaths: [resolveUnsuffixedSqliteTargetFromSessionStorePath(target.storePath).path],
@@ -223,29 +238,29 @@ export async function readSessionTranscriptContextMessagesInWorker(
 
 type SessionEntriesStreamResult = Extract<SessionEntriesWorkerUpdate, { value: unknown }>["value"];
 
-/**
- * Streams a bounded group of exports through one background worker request. Each delivered page
- * and reset is acknowledged only after `deliver` settles. The final value settles per-entry
- * observers before the worker advances to the next entry.
- */
 export async function streamSessionEntriesInWorker(
   entries: SessionEntriesWorkerInput["entries"],
   deliver: (index: number, update: SessionEntriesWorkerUpdate) => Promise<void>,
+  signal?: AbortSignal,
 ): Promise<SessionEntriesStreamResult[]> {
+  signal?.throwIfAborted();
   const results: SessionEntriesStreamResult[] = [];
   let received = 0;
+  const admitted = entries.map((entry) => {
+    const receipt = resolveSessionTranscriptReadFence(entry.options);
+    return { ...entry, ...(receipt ? { admission: { ...receipt } } : {}) };
+  });
   const result = unwrapSessionTranscriptWorkerReply<"session-entries" | "session-reset-recall">(
     await sessionEntries.run(
-      {
-        kind: "session-entries",
-        entries: entries.map((entry) => {
-          const receipt = resolveSessionTranscriptReadFence(entry.options);
-          return { ...entry, ...(receipt ? { admission: { ...receipt } } : {}) };
-        }),
+      () => {
+        signal?.throwIfAborted();
+        return { kind: "session-entries", entries: admitted };
       },
       {
+        diagnosticOperation: "session-entries",
         inputBytes: JSON.stringify(entries).length * 2,
         onRequest: async (progress) => {
+          signal?.throwIfAborted();
           // SAFETY: The paired worker delivers one entry's updates in order, then its summary.
           const update = progress as {
             kind: "session-entries";
@@ -272,6 +287,7 @@ export async function streamSessionEntriesInWorker(
                 : { reset: true, ...(update.resetMessages ? { resetMessages: true } : {}) },
             );
           }
+          signal?.throwIfAborted();
           return { input: undefined, timeoutMs: 60_000 };
         },
       },
@@ -308,7 +324,10 @@ export async function readSessionResetRecallCutoffInWorker(
         scope,
         ...(receipt ? { admission: { ...receipt } } : {}),
       },
-      { inputBytes: JSON.stringify(scope).length * 2 },
+      {
+        diagnosticOperation: "session-reset-recall",
+        inputBytes: JSON.stringify(scope).length * 2,
+      },
       {
         storePaths: [scope.storePath],
         admissionPaths: [resolveUnsuffixedSqliteTargetFromSessionStorePath(scope.storePath).path],

@@ -2,6 +2,10 @@ import path from "node:path";
 import type { ElementHandle, Page } from "playwright";
 import { expect, it } from "vitest";
 import {
+  waitForControlUiGatewayReady,
+  waitForControlUiGatewayReconnecting,
+} from "../test-helpers/control-ui-e2e-readiness.ts";
+import {
   pauseVirtualClock,
   waitForControlUiRoute,
   type MockGatewayControls,
@@ -43,7 +47,7 @@ async function openHistory(page: Page, key: string, label: string) {
 }
 
 function titleSearchControls(page: Page) {
-  const field = page.getByRole("searchbox", { name: "Search History…" });
+  const field = page.locator(".activity-feed__search input");
   const expectBookmark = async (search: string, value: string, pathname = "/openclaw/activity") => {
     await waitForControlUiRoute(page, {
       routeId: "activity",
@@ -89,6 +93,287 @@ async function openTitleSearch(page: Page) {
 }
 
 suite.define(() => {
+  it("keeps Activity search reachable on a zoomed phone", async () => {
+    await suite.withPage(
+      { viewport: { width: 160, height: 320 }, hasTouch: true, locale: "en-US" },
+      async ({ page }) => {
+        await openHistory(page, "agent:main:north", "North");
+        const { field } = titleSearchControls(page);
+        await field.tap({ timeout: 3000 });
+        await expect
+          .poll(() => field.evaluate((input) => input === document.activeElement))
+          .toBe(true);
+        await page.keyboard.type("North");
+        await expect.poll(() => field.inputValue()).toBe("North");
+      },
+    );
+  });
+
+  it("offers a Running retry when only the running read fails and recovers the old run", async () => {
+    await suite.withPage(
+      { viewport: { width: 1280, height: 900 }, serviceWorkers: "block", locale: "en-US" },
+      async ({ page }) => {
+        const eightDaysAgo = Date.now() - 8 * 24 * 60 * 60_000;
+        const migration = {
+          ...historyRow("agent:main:week-long-migration", "Week-long migration"),
+          lastActivityAt: eightDaysAgo,
+          updatedAt: eightDaysAgo,
+          status: "running",
+          hasActiveRun: true,
+          activeRunIds: ["migration-run"],
+        };
+        const state = { runningFails: true, running: [migration] };
+        const gateway = await installMockGateway(
+          page,
+          {},
+          {
+            requestHandlers: {
+              "sessions.list": (params) =>
+                requireRecord(params).activeOnly !== true
+                  ? chatSessionListResponse([])
+                  : state.runningFails
+                    ? { __mockError: { code: "UNAVAILABLE", message: "Request timed out" } }
+                    : chatSessionListResponse(state.running),
+            },
+          },
+        );
+        const runningReads = async () =>
+          (await gateway.getRequests("sessions.list", { activeOnly: true })).length;
+        await page.goto(`${suite.server.baseUrl}activity?view=history`);
+        await waitForControlUiRoute(page, { routeId: "activity", search: "?view=history" });
+        const note = page.locator("[data-activity-running-unavailable]");
+        const retry = note.getByRole("button", { name: "Retry running sessions" });
+        const historyReads = async () =>
+          (await gateway.getRequests("sessions.list", { includePeople: true })).length;
+        await expectText(note.getByRole("alert")).toBe("Running sessions unavailable");
+        expect(await page.locator(".activity-feed__empty").count()).toBe(0);
+        expect(await page.locator(".activity-feed__feedback [role='alert']").count()).toBe(0);
+        await captureUiProof(suite, page, "running-unavailable", "failed.png");
+
+        const history = await historyReads();
+        let before = await runningReads();
+        await retry.click();
+        await expect.poll(runningReads).toBe(before + 1);
+        await expect.poll(() => retry.isEnabled()).toBe(true);
+        await expectText(note.getByRole("alert")).toBe("Running sessions unavailable");
+        expect(await historyReads()).toBe(history);
+
+        state.runningFails = false;
+        before = await runningReads();
+        await retry.click();
+        await expect.poll(runningReads).toBe(before + 1);
+        const row = page.locator(`[data-activity-session="${migration.key}"]`);
+        await expectCount(row).toBe(1);
+        expect(
+          await row.locator(".session-row__state").getByRole("img", { name: "Running" }).count(),
+        ).toBe(1);
+        await expectCount(note).toBe(0);
+        expect(await historyReads()).toBe(history);
+        await captureUiProof(suite, page, "running-unavailable", "recovered.png");
+
+        state.runningFails = true;
+        await gateway.emitGatewayEvent("sessions.changed", { reason: "update" });
+        await expect.poll(historyReads, { timeout: 15_000 }).toBeGreaterThan(history);
+        await expectText(note.getByRole("alert")).toBe("Running sessions unavailable");
+        expect(await row.count()).toBe(1);
+        await captureUiProof(suite, page, "running-unavailable", "known-run-kept.png");
+        const afterRefresh = await historyReads();
+        before = await runningReads();
+        await retry.click();
+        await expect.poll(runningReads).toBe(before + 1);
+        await expect.poll(() => retry.isEnabled()).toBe(true);
+        await expectCount(note.getByRole("alert")).toBe(1);
+        expect(await row.count()).toBe(1);
+
+        state.runningFails = false;
+        state.running = [];
+        before = await runningReads();
+        await retry.click();
+        await expect.poll(runningReads).toBe(before + 1);
+        await expectCount(row).toBe(0);
+        await expectCount(note).toBe(0);
+        await expectText(page.locator(".activity-feed__empty")).toBe(
+          "No sessions in the last 7 days. Choose a longer period to see older sessions.",
+        );
+        expect(await historyReads()).toBe(afterRefresh);
+      },
+    );
+  });
+
+  it("shows Running while Recent is pending or failed and keeps a known run through reconnect", async () => {
+    await suite.withPage(
+      { viewport: { width: 1280, height: 900 }, serviceWorkers: "block", locale: "en-US" },
+      async ({ page }) => {
+        const eightDaysAgo = Date.now() - 8 * 24 * 60 * 60_000;
+        const migration = {
+          ...historyRow("agent:main:week-long-migration", "Week-long migration"),
+          lastActivityAt: eightDaysAgo,
+          updatedAt: eightDaysAgo,
+          status: "running",
+          hasActiveRun: true,
+          activeRunIds: ["migration-run"],
+        };
+        const notes = {
+          ...historyRow("agent:main:release-notes", "Release notes"),
+          status: "done",
+        };
+        const gate = () => {
+          let open!: (value: unknown) => void;
+          const promise = new Promise<unknown>((resolve) => {
+            open = resolve;
+          });
+          return { promise, open };
+        };
+        const state = {
+          history: gate(),
+          running: null as ReturnType<typeof gate> | null,
+          active: [
+            migration,
+            ...Array.from({ length: 15 }, (_, index) => ({
+              ...migration,
+              key: `agent:main:running-${index}`,
+              label: `Running session ${index + 1}`,
+            })),
+          ],
+        };
+        const gateway = await installMockGateway(
+          page,
+          {},
+          {
+            requestHandlers: {
+              "sessions.list": async (params) =>
+                requireRecord(params).activeOnly === true
+                  ? state.running
+                    ? await state.running.promise
+                    : chatSessionListResponse(state.active)
+                  : requireRecord(params).includePeople === true
+                    ? await state.history.promise
+                    : chatSessionListResponse([]),
+            },
+          },
+        );
+        await page.goto(`${suite.server.baseUrl}activity?view=history`);
+        await waitForControlUiRoute(page, { routeId: "activity", search: "?view=history" });
+        const groups = page.locator(".activity-feed__day");
+        const row = page.locator(`[data-activity-session="${migration.key}"]`);
+        await expectCount(row).toBe(1);
+        await expectText(groups.first().locator("h3")).toBe("Running");
+        expect(await page.locator(".activity-feed__loading[aria-busy='true']").count()).toBe(1);
+        expect(await page.locator(".activity-feed__empty").count()).toBe(0);
+        await captureUiProof(suite, page, "running-first", "recent-pending.png");
+
+        state.history.open({ __mockError: { code: "UNAVAILABLE", message: "Request timed out" } });
+        const feedback = page.locator(".activity-feed__toolbar .activity-feed__feedback");
+        await expectCount(feedback.getByRole("alert")).toBe(1);
+        await expectCount(page.locator(".activity-feed__loading")).toBe(0);
+        expect(await row.count()).toBe(1);
+        expect(await page.locator(".activity-feed__empty").count()).toBe(0);
+        await captureUiProof(suite, page, "running-first", "recent-failed.png");
+
+        state.history = gate();
+        state.history.open(chatSessionListResponse([notes]));
+        await page
+          .locator(`[data-activity-session="${state.active.at(-1)!.key}"]`)
+          .scrollIntoViewIfNeeded();
+        await expect
+          .poll(() => page.locator(".activity-feed__main").evaluate((element) => element.scrollTop))
+          .toBeGreaterThan(0);
+        await feedback.getByRole("button", { name: "Retry" }).click();
+        await expectCount(page.locator(`[data-activity-session="${notes.key}"]`)).toBe(1);
+        expect(await row.count()).toBe(1);
+        await page.screenshot({ path: path.join(suite.artifactDir, "recent-retry-after.png") });
+
+        const historyReads = async () =>
+          (await gateway.getRequests("sessions.list", { includePeople: true })).length;
+        const beforeReconnect = await historyReads();
+        state.running = gate();
+        await gateway.setOnline(false);
+        await waitForControlUiGatewayReconnecting(page);
+        await gateway.setOnline(true);
+        await waitForControlUiGatewayReady(page);
+        await expect.poll(historyReads).toBeGreaterThan(beforeReconnect);
+        await expectCount(page.locator(`[data-activity-session="${notes.key}"]`)).toBe(1);
+        expect(await row.count()).toBe(1);
+        await captureUiProof(suite, page, "running-first", "reconnect-running-pending.png");
+        state.running.open(chatSessionListResponse([]));
+        await expectCount(row).toBe(0);
+      },
+    );
+  });
+
+  it("shows running and queued work from the Gateway on entry and reconnect without events", async () => {
+    await suite.withPage(
+      { viewport: { width: 1280, height: 900 }, serviceWorkers: "block", locale: "en-US" },
+      async ({ page }) => {
+        const now = Date.now();
+        const migration = {
+          ...historyRow("agent:main:week-long-migration", "Week-long migration"),
+          lastActivityAt: now - 8 * 24 * 60 * 60_000,
+          updatedAt: now - 8 * 24 * 60 * 60_000,
+          status: "running",
+          hasActiveRun: true,
+          activeRunIds: ["migration-run"],
+        };
+        const queued = {
+          ...historyRow("agent:main:waiting-import", "Waiting import"),
+          lastActivityAt: now - 60_000,
+          status: "queued",
+          hasActiveRun: true,
+          activeRunIds: ["import-run"],
+        };
+        const notes = {
+          ...historyRow("agent:main:release-notes", "Release notes"),
+          status: "done",
+        };
+        const state = { active: [migration, queued], history: [queued, notes] };
+        const gateway = await installMockGateway(
+          page,
+          {},
+          {
+            requestHandlers: {
+              "sessions.list": (params) =>
+                chatSessionListResponse(
+                  requireRecord(params).activeOnly === true ? state.active : state.history,
+                ),
+            },
+          },
+        );
+        const runningReads = async () =>
+          (await gateway.getRequests("sessions.list", { activeOnly: true })).length;
+        await page.goto(`${suite.server.baseUrl}activity?view=history`);
+        await waitForControlUiRoute(page, { routeId: "activity", search: "?view=history" });
+        const groups = page.locator(".activity-feed__day");
+        const row = (key: string) => page.locator(`[data-activity-session="${key}"]`);
+        const slot = (key: string) => row(key).locator(".session-row__state");
+        await expectText(groups.first().locator("h3")).toBe("Running");
+        await expectCount(groups.first().locator("[data-activity-session]")).toBe(2);
+        expect(await slot(migration.key).getByRole("img", { name: "Running" }).count()).toBe(1);
+        await expectText(slot(queued.key)).toBe("Queued");
+        expect(await slot(queued.key).getByRole("img", { name: "Running" }).count()).toBe(0);
+        expect(await row(notes.key).count()).toBe(1);
+        expect(await runningReads()).toBe(1);
+        expect(await page.locator(".activity-feed__footer").count()).toBe(0);
+        await captureUiProof(suite, page, "running-queued", "entry.png");
+
+        await gateway.setOnline(false);
+        await waitForControlUiGatewayReconnecting(page);
+        const started = { ...queued, status: "running" };
+        state.active = [started];
+        state.history = [started, notes];
+        await gateway.setOnline(true);
+        await waitForControlUiGatewayReady(page);
+        await expect.poll(runningReads).toBe(2);
+        await expectCount(row(migration.key)).toBe(0);
+        await expect
+          .poll(() => slot(queued.key).getByRole("img", { name: "Running" }).count())
+          .toBe(1);
+        expect(await slot(queued.key).textContent()).not.toContain("Queued");
+        await expectCount(groups.first().locator("[data-activity-session]")).toBe(1);
+        await captureUiProof(suite, page, "running-queued", "reconnect.png");
+      },
+    );
+  });
+
   it.each(["current", "history"])(
     "updates %s from certified row events without refetching the list",
     async (view) => {
@@ -183,7 +468,6 @@ suite.define(() => {
       await expectBookmark("?q=A+", "A ");
       expect(await field.evaluate((input: HTMLInputElement) => input.selectionStart)).toBe(2);
       const atSeparator = await gateway.getRequests("sessions.list", feed);
-      // A pending route can clear the feed owner and reissue the same committed filter.
       for (const read of atSeparator.slice(throughFirstRead)) {
         expect(read.params).toEqual(firstRead.params);
       }
@@ -195,7 +479,12 @@ suite.define(() => {
       expect(await gateway.getRequests("sessions.list", feed)).toEqual(atSeparator);
       await expectIds([key]);
 
-      const month = page.getByRole("button", { name: "Last 30 days", exact: true });
+      const month = {
+        click: async () => {
+          await page.locator(".activity-feed__period-trigger").click();
+          await page.getByRole("menuitemradio", { name: "Last 30 days" }).click();
+        },
+      };
       await month.click();
       await expectBookmark("?time=30d&q=A+", "A ");
       await gateway.waitForRequest("sessions.list", {
@@ -206,7 +495,6 @@ suite.define(() => {
       await expectBookmark("?q=A+", "A ");
       await page.goForward();
       await expectBookmark("?time=30d&q=A+", "A ");
-      // Resume editing at the end of the field after using the window selector.
       await field.focus();
       const caret = await field.evaluate((input: HTMLInputElement) => {
         input.setSelectionRange(input.value.length, input.value.length);
@@ -239,117 +527,108 @@ suite.define(() => {
     });
   });
 
-  it.each(["select", "everyone", "clear"] as const)(
-    "keeps the editable title when People changes via %s",
-    async (action) => {
-      await suite.withPage(
-        { viewport: { width: 1280, height: 900 }, serviceWorkers: "block", locale: "en-US" },
-        async ({ page }) => {
-          const activityPath = "/openclaw/activity";
-          const person = "profile-ada";
-          const selected = action === "select";
-          const initialPath = selected ? activityPath : `${activityPath}/${person}`;
-          const nextPath = selected ? `${activityPath}/${person}` : activityPath;
-          const mine = historyRow("agent:main:ada-title", "A B");
-          const other = {
-            ...historyRow("agent:main:other-title", "A B elsewhere"),
-            updatedAt: mine.updatedAt - 1_000,
-          };
-          const gateway = await installMockGateway(
-            page,
-            { basePath: "/openclaw" },
-            {
-              requestHandlers: {
-                "sessions.list": (params) => {
-                  const { search = "", involvingProfileId } = requireRecord(params);
-                  const scoped = involvingProfileId === person ? [mine] : [mine, other];
-                  return {
-                    ...chatSessionListResponse(
-                      scoped.filter(
-                        (row) => typeof search === "string" && row.label.includes(search),
-                      ),
+  // A profile leaves through its back link; only choosing a person changes People with a draft.
+  it.each(["select"] as const)("keeps the editable title when People changes via %s", async () => {
+    await suite.withPage(
+      { viewport: { width: 1280, height: 900 }, serviceWorkers: "block", locale: "en-US" },
+      async ({ page }) => {
+        const activityPath = "/openclaw/activity";
+        const person = "profile-ada";
+        const initialPath = activityPath;
+        const nextPath = `${activityPath}/${person}`;
+        const mine = historyRow("agent:main:ada-title", "A B");
+        const other = {
+          ...historyRow("agent:main:other-title", "A B elsewhere"),
+          updatedAt: mine.updatedAt - 1_000,
+        };
+        const gateway = await installMockGateway(
+          page,
+          { basePath: "/openclaw" },
+          {
+            requestHandlers: {
+              "sessions.list": (params) => {
+                const { search = "", involvingProfileId } = requireRecord(params);
+                const scoped = involvingProfileId === person ? [mine] : [mine, other];
+                return {
+                  ...chatSessionListResponse(
+                    scoped.filter(
+                      (row) => typeof search === "string" && row.label.includes(search),
                     ),
-                    ...(involvingProfileId === person ? { involvingProfileId: person } : {}),
-                    people: [
-                      { identity: { type: "profile", id: person }, label: "Ada", sessionCount: 1 },
-                    ],
-                  };
-                },
+                  ),
+                  ...(involvingProfileId === person ? { involvingProfileId: person } : {}),
+                  people: [
+                    { identity: { type: "profile", id: person }, label: "Ada", sessionCount: 1 },
+                  ],
+                };
               },
             },
-          );
-          const { expectBookmark, expectIds, field } = titleSearchControls(page);
-          await page.goto(new URL(initialPath + "?time=30d", suite.server.baseUrl).href);
-          await expectBookmark("?time=30d", "", initialPath);
-          await field.pressSequentially("A");
-          await expectBookmark("?time=30d&q=A", "A", initialPath);
-          await field.press("Space");
-          await expectBookmark("?time=30d&q=A+", "A ", initialPath);
+          },
+        );
+        const { expectBookmark, expectIds, field } = titleSearchControls(page);
+        await page.goto(new URL(initialPath + "?time=30d", suite.server.baseUrl).href);
+        await expectBookmark("?time=30d", "", initialPath);
+        await field.pressSequentially("A");
+        await expectBookmark("?time=30d&q=A", "A", initialPath);
+        await field.press("Space");
+        await expectBookmark("?time=30d&q=A+", "A ", initialPath);
 
-          const feed = { includePeople: true, activeMinutes: 43200 };
-          await expectIds(selected ? [mine.key, other.key] : [mine.key]);
-          const before = (await gateway.getRequests("sessions.list", feed)).length;
-          if (action === "clear") {
-            await page.getByRole("button", { name: "Clear person filter", exact: true }).click();
-          } else {
-            await page
-              .getByRole("button", { name: "Filter sessions by person", exact: true })
-              .click();
-            await page.locator(`[data-activity-person="${selected ? person : ""}"]`).click();
-          }
-          await waitForControlUiRoute(page, { routeId: "activity", pathname: nextPath });
-          const ids = selected ? [mine.key] : [mine.key, other.key];
-          await expectIds(ids);
-          const switched = await gateway.waitForRequest("sessions.list", {
-            after: before,
-            match: feed,
-          });
-          const scoped = requireRecord(switched.params);
-          expect(scoped.involvingProfileId).toBe(selected ? person : undefined);
-          expect(scoped.search).toBe("A");
-          const bookmark = new URL(page.url()).search;
-          const draft = await field.inputValue();
+        const feed = { includePeople: true, activeMinutes: 43200 };
+        await expectIds([mine.key, other.key]);
+        const before = (await gateway.getRequests("sessions.list", feed)).length;
+        await page.getByRole("button", { name: "Filter sessions by person", exact: true }).click();
+        await page.locator(`[data-activity-person="${person}"]`).click();
+        await waitForControlUiRoute(page, { routeId: "activity", pathname: nextPath });
+        const ids = [mine.key];
+        await expectIds(ids);
+        const switched = await gateway.waitForRequest("sessions.list", {
+          after: before,
+          match: feed,
+        });
+        const scoped = requireRecord(switched.params);
+        expect(scoped.involvingProfileId).toBe(person);
+        expect(scoped.search).toBe("A");
+        const bookmark = new URL(page.url()).search;
+        const draft = await field.inputValue();
 
-          // The picker returns focus to its trigger. Resume at the end of the actual draft.
-          await field.focus();
-          const caret = await field.evaluate((input: HTMLInputElement) => {
-            input.setSelectionRange(input.value.length, input.value.length);
-            return [document.activeElement === input, input.selectionStart, input.selectionEnd];
-          });
-          await page.keyboard.type("B");
-          const typed = draft + "B";
-          const search = "?" + new URLSearchParams({ time: "30d", q: typed }).toString();
-          await expectBookmark(search, typed, nextPath);
-          const match = { ...feed, search: typed };
-          const warm = await gateway.waitForRequest("sessions.list", { match });
-          const deliveredIds = typed === "A B" ? ids : [];
-          await expectIds(deliveredIds);
-          await page.reload();
-          await expectBookmark(search, typed, nextPath);
-          const cold = await gateway.waitForRequest("sessions.list", { match });
-          await expectIds(deliveredIds);
-          const expectedRequest = ["A B", selected ? person : undefined];
-          expect({
-            bookmark,
-            draft,
-            caret,
-            typed,
-            requests: [warm, cold].map((read) => {
-              const params = requireRecord(read.params);
-              return [params.search, params.involvingProfileId];
-            }),
-          }).toEqual({
-            bookmark: "?time=30d&q=A+",
-            draft: "A ",
-            caret: [true, 2, 2],
-            typed: "A B",
-            requests: [expectedRequest, expectedRequest],
-          });
-          await expectIds(ids);
-        },
-      );
-    },
-  );
+        await field.focus();
+        const caret = await field.evaluate((input: HTMLInputElement) => {
+          input.setSelectionRange(input.value.length, input.value.length);
+          return [document.activeElement === input, input.selectionStart, input.selectionEnd];
+        });
+        await page.keyboard.type("B");
+        const typed = draft + "B";
+        // The last 30 days are a profile's default period, so its bookmark omits them.
+        const search = "?" + new URLSearchParams({ q: typed }).toString();
+        await expectBookmark(search, typed, nextPath);
+        const match = { ...feed, search: typed };
+        const warm = await gateway.waitForRequest("sessions.list", { match });
+        const deliveredIds = typed === "A B" ? ids : [];
+        await expectIds(deliveredIds);
+        await page.reload();
+        await expectBookmark(search, typed, nextPath);
+        const cold = await gateway.waitForRequest("sessions.list", { match });
+        await expectIds(deliveredIds);
+        const expectedRequest = ["A B", person];
+        expect({
+          bookmark,
+          draft,
+          caret,
+          typed,
+          requests: [warm, cold].map((read) => {
+            const params = requireRecord(read.params);
+            return [params.search, params.involvingProfileId];
+          }),
+        }).toEqual({
+          bookmark: "?q=A+",
+          draft: "A ",
+          caret: [true, 2, 2],
+          typed: "A B",
+          requests: [expectedRequest, expectedRequest],
+        });
+        await expectIds(ids);
+      },
+    );
+  });
 
   it("keeps the insertion point between consecutive interior title edits", async () => {
     await suite.withPage({ locale: "en-US", serviceWorkers: "block" }, async ({ page }) => {
@@ -502,7 +781,6 @@ suite.define(() => {
         expect(await row.textContent()).toContain("Initial activity");
 
         await setVisibility(page, "visible", true);
-        // Deliver the catch-up request and its nested mock response timer.
         await page.clock.runFor(1);
         await expectText(row).toContain("Caught up activity");
         expect(await activityRequests()).toBe(initialRequests + 1);
@@ -511,11 +789,9 @@ suite.define(() => {
         await gateway.setSessionsListResponse(response("Latest activity"));
         await burst(10);
         expect(await activityRequests()).toBe(initialRequests + 1);
-        // The first visible event starts a five-second window; the burst consumed 100 ms.
         await page.clock.runFor(4_899);
         expect(await activityRequests()).toBe(initialRequests + 1);
         expect(await row.textContent()).toContain("Caught up activity");
-        // Cross the event window and deliver the queued mock response.
         await page.clock.runFor(2);
         await expectText(row).toContain("Latest activity");
         expect(await activityRequests()).toBe(initialRequests + 2);

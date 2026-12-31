@@ -3,11 +3,14 @@ import type { GatewaySessionRow, SessionsListResult } from "../../api/types.ts";
 import { compareSessionRowsByUpdatedAt } from "../../lib/sessions/navigation.ts";
 import { normalizeAgentId, resolveUiConversationIdentity } from "../../lib/sessions/session-key.ts";
 import {
+  createExistingSessionMatcher,
   hasSessionChangedAncestorCoverage,
   parseSessionChangedEvent,
   matchesExistingSession,
-  reconcileSessionChangedRow,
+  reconcileParsedSessionChangedRow,
   sessionChangedSnapshots,
+  type SessionChangedRowResult,
+  type SessionReconcileOptions,
 } from "../../lib/sessions/session-row-reconcile.ts";
 
 export type CurrentWorkChange = NonNullable<ReturnType<typeof parseSessionChangedEvent>>[0] & {
@@ -17,6 +20,39 @@ export type CurrentWorkChange = NonNullable<ReturnType<typeof parseSessionChange
 };
 
 export const CURRENT_WORK_CHANGE_LIMIT = 1_000;
+
+function reconcileSnapshot(
+  existing: GatewaySessionRow | undefined,
+  snapshot: unknown,
+  options: SessionReconcileOptions & { admitSnapshot?: boolean },
+): SessionChangedRowResult {
+  const parsed = parseSessionChangedEvent(snapshot);
+  return parsed
+    ? reconcileParsedSessionChangedRow(existing, parsed, options)
+    : { applied: false, row: existing };
+}
+
+// A held ancestor is covered when the same event carried its own snapshot.
+const ancestorMatchers = new WeakMap<
+  readonly unknown[],
+  ReadonlyArray<(row: GatewaySessionRow) => boolean>
+>();
+
+function coveredBy(snapshots: readonly unknown[] | undefined) {
+  if (!snapshots) {
+    return undefined;
+  }
+  let matchers = ancestorMatchers.get(snapshots);
+  if (!matchers) {
+    matchers = snapshots.flatMap((snapshot) => {
+      const info = parseSessionChangedEvent(snapshot)?.[0];
+      return info ? [createExistingSessionMatcher(info.key, info.agentId)] : [];
+    });
+    ancestorMatchers.set(snapshots, matchers);
+  }
+  const held = matchers;
+  return (parent: GatewaySessionRow) => held.some((matches) => matches(parent));
+}
 
 export function currentWorkIdentity(session: {
   key: string;
@@ -121,7 +157,7 @@ export function reconcileCurrentWork(
           lineage?.parentSessionKey,
           ...change.parentKeys,
         ],
-        change.ancestorSnapshots,
+        coveredBy(change.ancestorSnapshots),
       );
     }
     const activeStatus =
@@ -159,7 +195,7 @@ export function reconcileCurrentWork(
         !result.hasMore &&
         rows.size < (result.limitApplied ?? 100)
       ) {
-        const row = reconcileSessionChangedRow(undefined, change.snapshot, {
+        const row = reconcileSnapshot(undefined, change.snapshot, {
           archivedFilter: "all",
           admitSnapshot: true,
         }).admittedRow;
@@ -176,7 +212,7 @@ export function reconcileCurrentWork(
       continue;
     }
     if (change.snapshot) {
-      const reduced = reconcileSessionChangedRow(row, change.snapshot, { archivedFilter: "all" });
+      const reduced = reconcileSnapshot(row, change.snapshot, { archivedFilter: "all" });
       if (reduced.admittedRow) {
         state.row = reduced.admittedRow;
         state.requiresRefresh = false;

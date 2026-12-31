@@ -1,17 +1,15 @@
 import { merge, type Element } from "solid-js";
 import type { GatewaySessionRow } from "../../api/types.ts";
 import { pathForRoute } from "../../app-route-paths.ts";
-import { gatewayPresentationScope } from "../../app/gateway-presentation-scope.ts";
 import { t } from "../../i18n/index.ts";
 import { registerChatSessionEnglish } from "../../i18n/locales/en-chat-session.ts";
 import type { PresentationValue } from "../../lib/presentation.ts";
 import { resolveUiConfiguredMainKey } from "../../lib/sessions/session-key.ts";
 import { captureChatDetailsSnapshot } from "./chat-details-snapshot.ts";
-import { chatGoalPresentation } from "./chat-goals.ts";
 import {
   canLoadChatBranches,
+  chatBranchesScopeKey,
   getChatBranchesQueryState,
-  loadChatBranches,
 } from "./chat-history-branches.ts";
 import { chatHistoryRequests } from "./chat-history-state.ts";
 import type { ChatMobileHost, MobileDetailsRoute } from "./chat-mobile-host.ts";
@@ -71,10 +69,6 @@ export abstract class ChatPaneHeaderLayout extends ChatPaneBrowserAnnotationRend
     });
   };
 
-  /**
-   * Processes belong to a session row. A pane learns the row from the roster, its cached
-   * transcript or its history read; a main conversation has none until its first turn.
-   */
   protected processesOpener(state: ChatPageHost, session: GatewaySessionRow | undefined) {
     return session || state.currentSessionId ? this.showDetailsProcess : undefined;
   }
@@ -100,12 +94,7 @@ export abstract class ChatPaneHeaderLayout extends ChatPaneBrowserAnnotationRend
     this.dashboardControls = action;
   };
 
-  protected mobileChatActivities(
-    state: ChatPageHost,
-    selectedSession: GatewaySessionRow | undefined,
-    chatProps: ChatProps,
-  ): ChatProps["mobileActivities"] {
-    const goalPresentation = chatGoalPresentation(state, selectedSession?.goal ?? undefined);
+  protected mobileChatActivities(chatProps: ChatProps): ChatProps["mobileActivities"] {
     const openDetailsPage = (details: MobileDetailsRoute, title: string, source?: HTMLElement) =>
       this.navigateMobileHost(
         {
@@ -122,12 +111,7 @@ export abstract class ChatPaneHeaderLayout extends ChatPaneBrowserAnnotationRend
         source,
       );
     return {
-      goal: goalPresentation
-        ? {
-            executionConfirmed: goalPresentation.executionConfirmed,
-            onOpen: (source) => openDetailsPage({ kind: "goal" }, t("sessionsView.goal"), source),
-          }
-        : undefined,
+      onOpenGoal: (source) => openDetailsPage({ kind: "goal" }, t("sessionsView.goal"), source),
       onOpenSubagents: () => {
         const working = listSubagents(chatProps).filter(
           (agent) => agent.status === "running" || agent.status === "waiting",
@@ -140,7 +124,6 @@ export abstract class ChatPaneHeaderLayout extends ChatPaneBrowserAnnotationRend
         openDetailsPage({ kind: "pull-request", id: chatPullRequestId(request) }, request.title),
       publication: chatProps.githubPublication
         ? {
-            // One PR keeps one pill: once its PR is listed, the PR pill continues the lifecycle.
             eligible: Boolean(
               ((!chatProps.pullRequestsBranchDismissed && chatProps.pullRequestsBranch) ||
                 retainedPublication(chatProps.githubPublication)) &&
@@ -171,7 +154,6 @@ export abstract class ChatPaneHeaderLayout extends ChatPaneBrowserAnnotationRend
     >;
     headerDetails: ChatDetailsViewProps | undefined;
     state: ChatPageHost;
-    currentAgentId: string;
     sidebarLayout: SidebarLayout;
     panelDefinitions: readonly SidebarPanelDefinition[];
     catalog: boolean;
@@ -181,7 +163,6 @@ export abstract class ChatPaneHeaderLayout extends ChatPaneBrowserAnnotationRend
       nativeHeader,
       headerDetails,
       state,
-      currentAgentId,
       sidebarLayout,
       panelDefinitions,
       catalog,
@@ -221,18 +202,10 @@ export abstract class ChatPaneHeaderLayout extends ChatPaneBrowserAnnotationRend
       headerDetails.mobileBindings.peopleMentions = nativeHeader.mobilePeopleMentions;
       const branchesQuery = getChatBranchesQueryState(state);
       headerDetails.mobileBindings.versions = {
-        scopeKey: JSON.stringify([
-          gatewayPresentationScope(this.context.gateway).key,
-          currentAgentId,
-          state.sessionKey,
-        ]),
+        scopeKey: chatBranchesScopeKey(state) ?? "",
         branches: nativeHeader.branches,
         query: branchesQuery.status === "idle" ? { status: "loading" } : branchesQuery,
-        onRetry: canLoadChatBranches(state)
-          ? () => {
-              void loadChatBranches(state);
-            }
-          : undefined,
+        onRetry: canLoadChatBranches(state) ? this.onHeaderVersionsRetry : undefined,
         branchSwitchDisabledReason: nativeHeader.branchSwitchDisabledReason,
         onBranchSelect: nativeHeader.onBranchSelect,
       };
@@ -311,8 +284,9 @@ export abstract class ChatPaneHeaderLayout extends ChatPaneBrowserAnnotationRend
       !selectedSession?.sessionId || selectedSession.sessionId === state.currentSessionId
         ? captureChatDetailsSnapshot(state)
         : undefined;
-    const conversationMain =
-      (sidebarMainPanel(sidebarLayout)?.slot ?? "conversation") === "conversation";
+    const mainSlot = sidebarMainPanel(sidebarLayout)?.slot ?? "conversation";
+    const conversationMain = mainSlot === "conversation";
+    const toolGrantRevoke = selectedSession ? this.sessionToolGrantRevoke(selectedSession) : {};
     const headerDetails: ChatDetailsViewProps | undefined = ownsSubagentsPanel
       ? {
           elements,
@@ -330,6 +304,14 @@ export abstract class ChatPaneHeaderLayout extends ChatPaneBrowserAnnotationRend
                   this.sessionSharingCacheKey(selectedSession.key),
                 )
               : undefined,
+            ...(toolGrantRevoke.onRevoke
+              ? {
+                  revokeToolGrantDisabledReason: toolGrantRevoke.disabledReason,
+                  onRevokeToolGrant: (identityId: string, tool: string) =>
+                    void toolGrantRevoke.onRevoke?.(identityId, tool),
+                }
+              : {}),
+            ...(toolGrantRevoke.onClear ? { onClearToolGrants: toolGrantRevoke.onClear } : {}),
             cachedDetails: cached?.details,
             displayPullRequests: this.visibleDetailsPullRequests,
             sessionFactsReady:
@@ -404,7 +386,7 @@ export abstract class ChatPaneHeaderLayout extends ChatPaneBrowserAnnotationRend
                 }
               : undefined,
             desktopPresentation: {
-              peopleLabel: t("chat.mobileDetails.people"),
+              peopleLabel: t("chat.sessionHeader.participants"),
               outputsLabel: t("chat.mobileDetails.outputs"),
               subagentsWorkingLabel: t("chat.subagentsPanel.desktopWorking"),
             },
@@ -439,9 +421,9 @@ export abstract class ChatPaneHeaderLayout extends ChatPaneBrowserAnnotationRend
                 chatProps.canSend &&
                 !chatProps.submitDisabledReason &&
                 Boolean(chatProps.currentSessionId) &&
-                !chatProps.goalRecovery,
+                !chatProps.goalPending,
               sessionId: chatProps.currentSessionId ?? undefined,
-              recovery: chatProps.goalRecovery,
+              pending: chatProps.goalPending,
               onGoalAction: chatProps.onGoalAction,
               onGoalSubmit: chatProps.onGoalSubmit,
               getGoalSubmitError: () => state.chatError,
@@ -457,12 +439,15 @@ export abstract class ChatPaneHeaderLayout extends ChatPaneBrowserAnnotationRend
           mobile: this.viewport?.mergedChrome === true && !this.subagentReader,
           nativePresentation: this.sessionPresentation,
           mobileHost,
+          onRequestDetails: this.requestSessionDetails,
+          deferDiscovery: this.sessionDetailsDeferred,
           contentPending:
-            this.deferredSessionHydration !== null ||
+            this.transcriptHydrationPending ||
             chatHistoryRequests(state).initialSnapshotHydration?.titlePending === true,
-          // Details reserves header-owned geometry during retained navigation previews.
           presentation:
-            this.sessionPresentation === "desktop" ? headerPresentation : panePresentation,
+            this.sessionPresentation === "desktop"
+              ? isSidebarSlotVisible(sidebarLayout, mainSlot) && headerPresentation
+              : panePresentation,
           conversationVisible,
           conversationMain,
           emptySidebar: !sidebarLayout.open && !sidebarLayout.columns.length,
