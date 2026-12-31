@@ -167,7 +167,6 @@ async function executeAgentTurnInternalLoop(
       verboseLevel: params.resolvedVerboseLevel,
       isControlUiVisible: shouldSurfaceToControlUi,
       ...progressCardRefreshRunProjection(params.followupRun.run.inputProvenance),
-      // A queued continuation of a helper by its agent answers that agent, not a person.
       ...(isAgentDrivenHelperTurn({
         sessionKey: params.sessionKey,
         entry: params.activeSessionStore?.[params.sessionKey] ?? params.getActiveSessionEntry(),
