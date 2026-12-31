@@ -1,4 +1,5 @@
 import type { StopReason } from "../../../packages/llm-core/src/types.js";
+import type { FailoverReason } from "../../agents/failover/signal.js";
 import type { ThinkLevel } from "../../auto-reply/thinking.shared.js";
 import type { JsonSchemaObject } from "../../shared/json-schema.types.js";
 
@@ -85,6 +86,7 @@ export type LlmCompleteResult = {
   responseModel?: string;
   /** Provider terminal reason for direct completions, when available. */
   stopReason?: StopReason;
+  failoverReason?: FailoverReason;
   agentId: string;
   usage: LlmCompleteUsage;
   execution:

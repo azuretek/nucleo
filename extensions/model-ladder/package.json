@@ -1,0 +1,29 @@
+{
+  "name": "@openclaw/model-ladder",
+  "version": "2026.12.12",
+  "description": "Subscription-first model ladder that probes each rung in process and applies the order as runtime state",
+  "type": "module",
+  "devDependencies": {
+    "@openclaw/plugin-sdk": "workspace:*"
+  },
+  "openclaw": {
+    "extensions": [
+      "./index.ts"
+    ],
+    "build": {
+      "bundledDist": true,
+      "openclawVersion": "2026.12.12"
+    },
+    "compat": {
+      "pluginApi": ">=2026.12.12"
+    },
+    "release": {
+      "publishToClawHub": false,
+      "publishToNpm": false
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/openclaw/openclaw"
+  }
+}

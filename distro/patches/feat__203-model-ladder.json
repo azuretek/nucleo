@@ -1,0 +1,16 @@
+{
+  "branch": "feat/203-model-ladder",
+  "carriedSince": "2026-12-30",
+  "pr": null,
+  "subject": "run the subscription-first model ladder inside the gateway",
+  "featureOrFix": "an opt-in bundled plugin probes each ladder rung with a real one-token runtime.llm.complete call on a service-owned timer and routes runs through before_model_resolve, so a ladder decision never writes the config file and a call the gateway itself could not make gives no verdict; runtime.llm.complete now returns the host's classified failoverReason when a direct completion stops on a provider error",
+  "tests": [
+    "extensions/model-ladder/src/ladder.test.ts",
+    "extensions/model-ladder/index.test.ts",
+    "src/plugins/runtime/runtime-llm.runtime.test.ts"
+  ],
+  "upstream": {
+    "disposition": "distro-only",
+    "reason": "the ladder encodes this distribution's subscription-first routing policy; the failoverReason field is a candidate to send upstream separately"
+  }
+}

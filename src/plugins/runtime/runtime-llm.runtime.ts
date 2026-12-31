@@ -1,15 +1,17 @@
 import { asFiniteNumber } from "@openclaw/normalization-core";
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
+import { classifyAssistantFailoverReason } from "../../agents/embedded-agent-helpers/assistant-message-failures.js";
 import { splitTrailingAuthProfile } from "../../agents/model-ref-profile.js";
 import type { ModelRef } from "../../agents/model-ref-shared.js";
 import { normalizeModelRef } from "../../agents/model-selection-normalize.js";
 import { makeZeroUsageSnapshot } from "../../agents/usage.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
-import type { Api, Message } from "../../llm/types.js";
+import type { Api, Message, Model } from "../../llm/types.js";
 import { getChildLogger } from "../../logging.js";
 import { AsyncWorkScope, captureAsyncWorkTracker } from "../../shared/async-work-scope.js";
 import { createDeferredCore } from "../../shared/deferred.js";
 import { modelKey } from "../../shared/model-key.js";
+import { getModelProviderRuntimePluginHandle } from "../provider-hook-runtime.js";
 import {
   createLlmCompleteError as completionError,
   isLlmOperatorAuthorizationError,
@@ -342,6 +344,7 @@ export function createRuntimeLlm(
         await using prepared = preparation;
         assertCurrent();
         let assertPreparedCurrent = assertCurrent;
+        let completedModel: Model = prepared.model;
 
         const work = new AsyncWorkScope();
         try {
@@ -371,6 +374,7 @@ export function createRuntimeLlm(
                     modelExecution?.assertCurrent();
                   };
                   assertPreparedCurrent();
+                  completedModel = current.model;
 
                   if (params.requiredAuthMode && current.auth.mode !== params.requiredAuthMode) {
                     throw completionError(
@@ -421,6 +425,10 @@ export function createRuntimeLlm(
                 .filter((c): c is { type: "text"; text: string } => c.type === "text")
                 .map((c) => c.text)
                 .join("");
+              const failoverReason = classifyAssistantFailoverReason(result, {
+                provider: completedModel.provider,
+                providerOwner: getModelProviderRuntimePluginHandle(completedModel)?.plugin ?? null,
+              });
               return finalizePluginLlmCompletion({
                 cfg,
                 assertCurrent: assertPreparedCurrent,
@@ -435,6 +443,7 @@ export function createRuntimeLlm(
                   model: prepared.selection.modelId,
                   responseModel: result.responseModel,
                   stopReason: result.stopReason,
+                  ...(failoverReason ? { failoverReason } : {}),
                   agentId,
                   execution: {
                     mode: "direct-provider",
