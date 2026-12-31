@@ -1,0 +1,13 @@
+{
+  "branch": "feat/nucleo-client-pairing-code",
+  "carriedSince": "2026-12-31",
+  "pr": null,
+  "issue": 445,
+  "runner": "repo",
+  "subject": "pair the Núcleo app with a short-lived, single-use pairing code, from the CLI or the Devices page",
+  "featureOrFix": "device.pair.setupCode accepts bootstrapProfile \"control-ui\" and mints upstream's bounded Control UI bootstrap profile (operator only, the handoff scopes, never operator.admin or operator.pairing) with a setup id, an expiry and a completion record; a native app's embedded Control UI (client mode ui) redeems it the way the browser Control UI does, so the code pairs one device once without approval and grants nothing more, while the browser-owner profile stays browser only and mobile setup codes keep their own approval rules; the Control UI's Devices page offers a Núcleo app option that shows the QR code and setup code",
+  "tests": [
+    "src/gateway/server.auth.control-ui.nucleo-app-code.test.ts",
+    "ui/src/lib/device-pair-setup.nucleo-app.test.ts"
+  ]
+}
