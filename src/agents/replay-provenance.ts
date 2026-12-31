@@ -114,17 +114,16 @@ export function projectAutomationRecordMessage(
   const record =
     asOptionalObjectRecord(asOptionalObjectRecord(provenance)?.item) !== undefined
       ? text
-      : (automationRunSeed(provenance, text) ??
-        automationOutputRecord(message, provenance, text));
+      : (automationRunSeed(provenance, text) ?? automationOutputRecord(message, provenance, text));
   return record
     ? { role: "user", content: [{ type: "text", text: record }], timestamp: message.timestamp }
     : undefined;
 }
 
 export function annotateCrossSessionMessage(message: AgentMessage): AgentMessage {
-  const record = projectAutomationRecordMessage(message);
-  if (record) {
-    return record;
+  const automationRecord = projectAutomationRecordMessage(message);
+  if (automationRecord) {
+    return automationRecord;
   }
   if (message?.role === "assistant" && isOpenClawAutomationResultMessage(message)) {
     const label = backgroundResultLabel(asOptionalObjectRecord(message)?.openclawAutomation);

@@ -609,7 +609,9 @@ function renderCliPreservedTurns(
     const record = projectAutomationRecordMessage(message);
     if (record) {
       const content = coerceHistoryText(record.content);
-      return content ? { entry, images: undefined, message: { role: "user" as const, content } } : undefined;
+      return content
+        ? { entry, images: undefined, message: { role: "user" as const, content } }
+        : undefined;
     }
     const provenance = normalizeInputProvenance(
       "provenance" in message ? message.provenance : undefined,
