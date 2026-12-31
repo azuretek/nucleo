@@ -8,10 +8,10 @@ import { Apps } from "./view.tsx";
 // The Núcleo app for the phone and the desktop, the Chrome extension and ClawHub, then Núcleo's own support
 // and docs. No store listing, download or community link goes to OpenClaw.
 const EXPECTED_EXTERNAL_HREFS = [
-  "https://github.com/azuretek/chela",
-  "https://github.com/azuretek/chela/releases",
-  "https://github.com/azuretek/chela/releases",
-  "https://github.com/azuretek/chela/releases",
+  "https://github.com/azuretek/nucleo-client",
+  "https://github.com/azuretek/nucleo-client/releases",
+  "https://github.com/azuretek/nucleo-client/releases",
+  "https://github.com/azuretek/nucleo-client/releases",
   "https://chromewebstore.google.com/detail/openclaw/kcdjddhmeafeomebliikmbpblkmkfoig",
   "https://docs.openclaw.ai/tools/chrome-extension",
   "https://clawhub.ai",

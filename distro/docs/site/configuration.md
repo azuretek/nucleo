@@ -44,4 +44,4 @@ Docs links in the Control UI, the CLI and the gateway go to this site for what i
 
 ## The Núcleo app
 
-When the Control UI runs inside the Núcleo app, the Núcleo app publishes its own name and version to the page, and the version surfaces name the Núcleo app first. See [the Núcleo app](/chela).
+When the Control UI runs inside the Núcleo app, the Núcleo app publishes its own name and version to the page, and the version surfaces name the Núcleo app first. See [the Núcleo app](/clients).

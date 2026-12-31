@@ -12,7 +12,7 @@ We aim to acknowledge a report within a week. A confirmed fix ships as a patch i
 
 - **A Núcleo patch, our tooling or our image**: report it here.
 - **OpenClaw itself**, reproducible on a stock OpenClaw release: report it here and to [OpenClaw](https://github.com/openclaw/openclaw/security). We carry a fix as soon as one exists, whether or not upstream has shipped it.
-- **The Núcleo app**, the client: report it to [azuretek/chela](https://github.com/azuretek/chela/security).
+- **The Núcleo app**, the client: report it to [azuretek/nucleo-client](https://github.com/azuretek/nucleo-client/security).
 
 If you are not sure, report it here and we will route it.
 

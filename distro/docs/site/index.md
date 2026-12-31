@@ -8,7 +8,7 @@ title: "Núcleo"
 <h1>The nucleus of your agent platform.</h1>
 <p>Núcleo is a distribution of OpenClaw: an official OpenClaw release, pinned, with our fixes and hardening on top, built from our own source and tested before every release.</p>
 <p>The Núcleo app is how you talk to it, on your desktop, your phone and the web.</p>
-<p class="nucleo-hero-actions"><a class="nucleo-button primary" href="/install">Install with nucleoctl</a><a class="nucleo-button" href="/chela">Get the Núcleo app</a></p>
+<p class="nucleo-hero-actions"><a class="nucleo-button primary" href="/install">Install with nucleoctl</a><a class="nucleo-button" href="/clients">Get the Núcleo app</a></p>
 </div>
 <img class="nucleo-hero-mark logo-dark" src="/assets/nucleo-dark.svg" alt="Núcleo">
 <img class="nucleo-hero-mark logo-light" src="/assets/nucleo-light.svg" alt="Núcleo">
@@ -35,5 +35,5 @@ This site covers what is ours: installing and running Núcleo, what it changes f
 - [Update and roll back](/update), and [run it day to day](/manage).
 - [Why Núcleo](/design), [what we change](/changes) and [how its configuration differs](/configuration).
 - [Releases](/releases): versions, channels and the pinned OpenClaw release.
-- [The Núcleo app](/chela), the client.
+- [The Núcleo app](/clients), the client.
 - [Get help](/help).
