@@ -97,7 +97,9 @@ function confirmAutomationChanges(
         {
           questions: [
             {
-              questionId: AUTOMATION_CONFIRMATION_QUESTION_ID,
+              // The model-facing ask_user schema names the answer key `id`; it maps it to
+              // the protocol's questionId itself and refuses any other key.
+              id: AUTOMATION_CONFIRMATION_QUESTION_ID,
               header: "Automation",
               question: automationConfirmationQuestion(action, args),
               options: [
