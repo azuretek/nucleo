@@ -652,6 +652,9 @@ export function printCronShow(
   if (job.notifyOnResult) {
     runtime.log("notify on result: yes");
   }
+  if (job.resultAttention) {
+    runtime.log(`result attention: ${job.resultAttention}`);
+  }
   if (job.resultConversation) {
     runtime.log("result conversation: yes");
   }

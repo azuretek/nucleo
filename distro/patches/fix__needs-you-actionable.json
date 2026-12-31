@@ -1,0 +1,15 @@
+{
+  "branch": "fix/needs-you-actionable",
+  "carriedSince": "2026-12-31",
+  "pr": null,
+  "issue": 490,
+  "runner": "repo",
+  "subject": "list only results that need a person in Needs you",
+  "featureOrFix": "Activity's Needs you and its badge list an unread automation result only when its automation's resultAttention calls for it: flagged, the default and stored as absent, lists a result recorded as blocked or needs_attention, always lists every new result and never lists none, while approvals, questions, failing automations and failed deliveries are listed as before and every result stays in History; cron.add, cron.update, cron.get and full and compact cron.list rows accept and return resultAttention, the automations tool and the openclaw cron CLI set it with --result-attention, the automation editor sets it with Show results in Needs you, and an update with flagged or null clears it",
+  "tests": [
+    "ui/src/pages/activity/needs-you.test.ts",
+    "ui/src/lib/cron/editor-save.node.test.ts",
+    "src/gateway/server-methods/cron.result-attention.test.ts",
+    "src/cli/cron-cli/result-attention.test.ts"
+  ]
+}

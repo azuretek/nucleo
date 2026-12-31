@@ -31,6 +31,7 @@ export const DEFAULT_CRON_FORM: CronFormState = {
   idleOnly: false,
   notifyOnResult: false,
   resultConversation: false,
+  resultAttention: "flagged",
   payloadSkipIfScratchEmpty: false,
   deliveryTarget: "",
   deliveryDirectPolicy: "",

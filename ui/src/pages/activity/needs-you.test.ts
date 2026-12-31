@@ -150,9 +150,9 @@ it("lists a one-time automation that failed and turned itself off, with the stat
   ]);
 });
 
-it("lists an unread automation result until it is read", () => {
+it("lists an unread automation result that needs a person until it is read", () => {
   const result = job({
-    lastMeaningfulResult: { outcome: "done", summary: "4 items, 1 deadline", atMs: at },
+    lastMeaningfulResult: { outcome: "needs_attention", summary: "4 items, 1 deadline", atMs: at },
   });
   expect(composeNeedsYou(sources({ automations: [result] }))).toEqual([
     expect.objectContaining({
@@ -166,6 +166,70 @@ it("lists an unread automation result until it is read", () => {
   expect(
     composeNeedsYou(sources({ automations: [result], isAutomationResultRead: () => true })),
   ).toEqual([]);
+});
+
+it("keeps an ordinary unread result out of Needs you, since History reads it", () => {
+  const results = (["progress", "done"] as const).map((outcome, index) =>
+    job({
+      id: "job-" + outcome,
+      lastMeaningfulResult: { outcome, summary: "Proof passed", atMs: at + index },
+    }),
+  );
+  expect(composeNeedsYou(sources({ automations: results }))).toEqual([]);
+});
+
+it("lists a result its automation flagged as blocked or needing attention", () => {
+  const results = (["blocked", "needs_attention", "progress"] as const).map((outcome, index) =>
+    job({
+      id: "job-" + outcome,
+      lastMeaningfulResult: { outcome, summary: outcome, atMs: at + index },
+    }),
+  );
+  expect(
+    composeNeedsYou(sources({ automations: results })).map((item) => [item.kind, item.detail]),
+  ).toEqual([
+    ["automationResult", "needs_attention"],
+    ["automationResult", "blocked"],
+  ]);
+});
+
+it("follows each automation's result attention: always lists any unread result, never lists none", () => {
+  const items = composeNeedsYou(
+    sources({
+      automations: [
+        job({
+          id: "job-always",
+          resultAttention: "always",
+          lastMeaningfulResult: { outcome: "progress", summary: "Weekly digest", atMs: at },
+        }),
+        job({
+          id: "job-never",
+          resultAttention: "never",
+          lastMeaningfulResult: { outcome: "needs_attention", summary: "Pick one", atMs: at },
+        }),
+        job({
+          id: "job-flagged",
+          resultAttention: "flagged",
+          lastMeaningfulResult: { outcome: "done", summary: "Nothing to do", atMs: at },
+        }),
+      ],
+    }),
+  );
+  expect(items.map((item) => [item.kind, item.detail])).toEqual([
+    ["automationResult", "Weekly digest"],
+  ]);
+});
+
+it("still lists a failing automation whatever its result attention", () => {
+  const failing = job({
+    resultAttention: "never",
+    lastRunStatus: "error",
+    lastRunError: "Login rejected",
+    lastMeaningfulResult: { outcome: "progress", summary: "Earlier result", atMs: at - 1 },
+  });
+  expect(composeNeedsYou(sources({ automations: [failing] })).map((item) => item.kind)).toEqual([
+    "automationAttention",
+  ]);
 });
 
 it("titles an automation row as Watching does: description, else display name, else name", () => {
@@ -188,7 +252,7 @@ it("titles an automation row as Watching does: description, else display name, e
           id: "job-prices",
           name: "price-drops",
           displayName: undefined,
-          lastMeaningfulResult: { outcome: "done", summary: "One refund is possible", atMs: at },
+          lastMeaningfulResult: { outcome: "blocked", summary: "One refund is possible", atMs: at },
         }),
       ],
     }),

@@ -36,6 +36,7 @@ const CompactCronJobSchema = closedObject({
   labels: job.labels,
   notifyOnResult: job.notifyOnResult,
   outliveConversation: job.outliveConversation,
+  resultAttention: job.resultAttention,
   resultConversation: job.resultConversation,
   owner: job.owner,
   enabled: job.enabled,
