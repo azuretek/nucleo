@@ -182,6 +182,18 @@ export const CORE_FIELD_HELP: Record<string, string> = {
     "Accept revision-scoped OCE browser identity and scope grants through the private trusted proxy. Delegated profiles do not use email aliases or device grants.",
   "gateway.auth.trustedProxy.delegation.credentialFile":
     "Absolute path to a private file containing the revision's 32-byte credential as 64 lowercase hexadecimal characters. File replacement or removal invalidates existing grants.",
+  "gateway.auth.oidc":
+    "Sign people in to the Control UI through an OpenID Connect provider such as Google, using the authorization code flow with PKCE. Each person gets their own Gateway session and the role gateway.roles gives their profile. The configured auth mode, including the shared token, keeps working alongside it.",
+  "gateway.auth.oidc.issuer":
+    "Exact HTTPS issuer URL of the provider, such as https://accounts.google.com, without a trailing slash. Endpoints and signing keys are read from its /.well-known/openid-configuration document.",
+  "gateway.auth.oidc.clientId":
+    "OAuth client ID registered with the provider for this Gateway. ID tokens issued to other clients are refused.",
+  "gateway.auth.oidc.clientSecret":
+    "OAuth client secret for the client ID, as plaintext or a SecretRef. Sent only to the provider's token endpoint.",
+  "gateway.auth.oidc.redirectPath":
+    "Callback path under the Control UI base path, registered with the provider as an authorized redirect URI. Defaults to /auth/oidc/callback.",
+  "gateway.auth.oidc.createProfiles":
+    "Create a user profile for a verified email that has none. Off by default: an email with no profile is refused.",
   "gateway.auth.trustedProxy.cloudflareAccessJwt":
     "Opt-in check that each request's cf-access-jwt-assertion is signed by your Cloudflare Access team, is for this application, and has not expired. The user header must match the signed email claim. Without it, the Gateway trusts the identity headers from any trusted proxy source, including other local processes.",
   "gateway.auth.trustedProxy.cloudflareAccessJwt.issuer":
