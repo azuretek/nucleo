@@ -20,12 +20,16 @@ afterEach(() => {
   resetControlUiOidcSessionsForTest();
 });
 
+// Change the last character to a different one; a fixed replacement letter
+// would equal the original whenever the random token already ends with it.
+const tamper = (token: string) => token.slice(0, -1) + (token.endsWith("A") ? "B" : "A");
+
 describe("control UI OIDC sessions", () => {
   it("resolves an issued session and stores only a digest of its token", () => {
     const { token } = issueControlUiOidcSession(identity, 1_000);
     expect(token).toMatch(/^[\w-]{43}$/u);
     expect(resolveControlUiOidcSession(token, provider, 2_000)?.email).toBe("riley@example.test");
-    expect(resolveControlUiOidcSession(token.slice(0, -1) + "A", provider, 2_000)).toBeUndefined();
+    expect(resolveControlUiOidcSession(tamper(token), provider, 2_000)).toBeUndefined();
   });
 
   it("refuses an unknown or missing token", () => {
