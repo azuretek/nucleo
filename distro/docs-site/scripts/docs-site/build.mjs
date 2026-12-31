@@ -471,7 +471,7 @@ function assetUrl(file) {
 
 function siteHeader(page) {
   const controls = homeStringsForLocale(page.locale).controls;
-  const network = [["GitHub", brand.repoUrl], ["Releases", brand.releasesUrl], ["Chela", brand.clientUrl], ["Support", supportUrl]];
+  const network = [["GitHub", brand.repoUrl], ["Releases", brand.releasesUrl], ["Núcleo app", brand.clientUrl], ["Support", supportUrl]];
   return `<header class="site-header">
 <div class="header-row">
 <div class="header-left"><a class="brand" href="${pageUrl(allPageByKey.get(pageKey(page.locale, "index")) ?? page)}"${previewLinkAttrs(allPageByKey.get(pageKey(page.locale, "index")) ?? page, "Núcleo Docs")}><img class="logo-dark" src="${publicPath("/assets/nucleo-dark.svg")}" alt=""><img class="logo-light" src="${publicPath("/assets/nucleo-light.svg")}" alt=""><span class="brand-name">Núcleo</span><span class="brand-tag">Docs</span></a></div>
@@ -488,7 +488,7 @@ function siteFooter(analyticsEligible = false) {
   const home = { locale: "en", slug: "index", title: "Docs" };
   const socials = [["GitHub", brand.repoUrl, "github"]];
   const groups = [
-    ["Product", [["Docs", pageUrl(home), home], ["Releases", brand.releasesUrl], ["Chela", brand.clientUrl]]],
+    ["Product", [["Docs", pageUrl(home), home], ["Releases", brand.releasesUrl], ["Núcleo app", brand.clientUrl]]],
     ["Project", [["GitHub", brand.repoUrl], ["Support", supportUrl]]],
   ];
   return `<footer class="site-footer">

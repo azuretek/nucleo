@@ -5,7 +5,7 @@ Núcleo is a faster, leaner distribution of OpenClaw: upstream OpenClaw pinned t
 ## Goals
 
 - **Faster and more efficient than stock OpenClaw**: quicker startup, less memory and CPU at rest, less work per request.
-- **Chela is the client.** We build for and test against Chela on iOS, Android, desktop and the web. It is built on the Control UI, and the Control UI stays the base on every platform.
+- **The Núcleo app is the client.** We build for and test against the Núcleo app on iOS, Android, desktop and the web. It is built on the Control UI, and the Control UI stays the base on every platform.
 - **A good interface for coding**: writing, running and reviewing code with an agent is a primary use case.
 - **Deploy anywhere, including older hardware**, from an old laptop or a spare mini PC to a Raspberry Pi.
 - **Run a known thing, and ship fixes without waiting** for upstream, while every upstream-fixable change still goes upstream.
@@ -15,7 +15,7 @@ Núcleo is a faster, leaner distribution of OpenClaw: upstream OpenClaw pinned t
 - **Stability over the newest thing.** A platform people rely on across their devices has to keep working between upgrades, so we pin a release, move it one release at a time, and gate every change.
 - **Small and older hardware is a target, not an afterthought.** A change that grows memory, disk or startup time has to justify the cost, and a lighter way to do the same thing is a reason to diverge from upstream.
 - **Performance is measured, not assumed.** A performance patch carries the measurement that justifies it.
-- **One client, every device.** We build for Chela on the Control UI rather than separate native interfaces, so a feature lands on every platform at once.
+- **One client, every device.** We build for the Núcleo app on the Control UI rather than separate native interfaces, so a feature lands on every platform at once.
 - **Stay mergeable.** Renaming stops at what is seen from outside, so every upstream release still merges cleanly.
 - **Test what we change**, and never edit or weaken upstream's tests to get a green.
 

@@ -140,7 +140,7 @@ jobs:
           echo "lint-parts: ${{ needs.lint-parts.result }}"
           test "${{ needs.lint-parts.result }}" = success
 
-  # ★ Test and build run here, on GitHub's hosted runners, like Chela and Cuate: every push to main
+  # ★ Test and build run here, on GitHub's hosted runners, like the Núcleo app and Cuate: every push to main
   # (the assembled tree, or a tooling change on it) is gated, built into the image, pushed to
   # ghcr.io and published as a dev pre-release. Pull requests run lint and tests, the two checks the
   # branch ruleset requires; only a push builds and publishes.
@@ -260,7 +260,7 @@ jobs:
           echo "patch-tests: ${{ needs.patch-tests.result }}"
           test "${{ needs.patch-tests.result }}" = success
 
-  # Publishes Núcleo's site: its own pages (distro/docs/site), Chela's (azuretek/chela docs/site) and
+  # Publishes Núcleo's site: its own pages (distro/docs/site), the Núcleo app's (azuretek/chela docs/site) and
   # the changes it carries (rendered from distro/patches/*.json at build time), with the builder vendored in
   # distro/docs-site. GitHub Pages serves it at azuretek.github.io/nucleo, and a root-path build is
   # uploaded as the docs-site artifact that the host serving nucleo.azuretek.com pulls. Links to any
@@ -313,7 +313,7 @@ jobs:
           set -euo pipefail
           npm ci
           node --test scripts/docs-site/brand.test.mjs
-          # Núcleo's pages, Chela's pages (from azuretek/chela main) and the carried changes.
+          # Núcleo's pages, the Núcleo app's pages (from azuretek/chela main) and the carried changes.
           git clone --depth 1 https://github.com/azuretek/chela.git ../../.chela
           # nucleoctl's install scripts, served at the site root so the Install page's one-liners work.
           git clone --depth 1 https://github.com/azuretek/nucleoctl.git ../../.nucleoctl

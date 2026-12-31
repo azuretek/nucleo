@@ -1,0 +1,17 @@
+{
+  "branch": "nucleo/client-shares-product-name",
+  "carriedSince": "2026-12-30",
+  "pr": null,
+  "issue": 425,
+  "subject": "call the client the Núcleo app on every version surface",
+  "featureOrFix": "a client that publishes the product name Núcleo is shown as the Núcleo app in the sidebar line, the build chip and About, so the client and the gateway are never both just Núcleo; old chela-* and new nucleo-* client ids read alike",
+  "tests": [
+    "ui/src/lib/product-identity.test.ts",
+    "ui/src/pages/about/view.test.tsx",
+    "ui/src/pages/apps/view.test.tsx"
+  ],
+  "upstream": {
+    "disposition": "distro-only",
+    "reason": "names the fork's own client"
+  }
+}

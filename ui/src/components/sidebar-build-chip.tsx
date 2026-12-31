@@ -6,6 +6,7 @@ import { formatDateTimeMs } from "../lib/format.ts";
 import { handleNavigationClick } from "../lib/navigation-click.ts";
 import {
   clientLabel,
+  clientName,
   gatewayIdentity,
   nucleoLabel,
   productLabel,
@@ -84,7 +85,7 @@ export function SidebarBuildChip(props: {
         <dl class="sidebar-hover-card__metadata">
           {client ? (
             <div class="sidebar-hover-card__metadata-row">
-              <dt>{client.product}</dt>
+              <dt>{clientName(client)}</dt>
               <dd class="sidebar-hover-card__metadata-value--mono">
                 {[clientLabel(client), client.commit].filter(Boolean).join(" ")}
               </dd>

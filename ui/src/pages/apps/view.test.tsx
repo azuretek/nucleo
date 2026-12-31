@@ -5,7 +5,7 @@ import { i18n } from "../../i18n/index.ts";
 import { mountSolid } from "../../test-helpers/mount-solid.ts";
 import { Apps } from "./view.tsx";
 
-// Chela for the phone and the desktop, the Chrome extension and ClawHub, then Núcleo's own support
+// The Núcleo app for the phone and the desktop, the Chrome extension and ClawHub, then Núcleo's own support
 // and docs. No store listing, download or community link goes to OpenClaw.
 const EXPECTED_EXTERNAL_HREFS = [
   "https://github.com/azuretek/chela",
@@ -36,7 +36,7 @@ it("renders every external link in order with safe target and rel", () => {
   }
 });
 
-it("offers Chela on every desktop, and no app Núcleo does not ship", () => {
+it("offers the Núcleo app on every desktop, and no app Núcleo does not ship", () => {
   const container = renderIntoContainer();
   const titles = [...container.querySelectorAll(".apps-card__title")].map(
     (title) => title.textContent,
@@ -53,7 +53,7 @@ it("offers Chela on every desktop, and no app Núcleo does not ship", () => {
     const card = [...container.querySelectorAll(".apps-card")].find(
       (candidate) => candidate.querySelector("h3")?.textContent === name,
     );
-    expect(card?.querySelector("a")?.textContent?.trim()).toBe("Download Chela");
+    expect(card?.querySelector("a")?.textContent?.trim()).toBe("Download the Núcleo app");
   }
   expect(container.textContent).not.toMatch(/Discord|App Store|Google Play|Wear OS|Apple Watch/u);
   expect(container.querySelector("a[href^='openclaw:']")).toBeNull();

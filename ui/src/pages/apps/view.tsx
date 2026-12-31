@@ -73,7 +73,7 @@ const externalCta = (href: string, labelKey: string): AppCardCta => ({
   href,
   labelKey,
 });
-// Chela is the Núcleo client on every platform it ships for; there is no native app beyond it.
+// The Núcleo app is the Núcleo client on every platform it ships for; there is no native app beyond it.
 const APP_SECTIONS: readonly AppSection[] = [
   {
     id: "mobile",

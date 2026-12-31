@@ -16,7 +16,7 @@ Every Núcleo build runs one pinned OpenClaw release with our changes on top. Th
 
 `<build>` counts the commits since the pinned OpenClaw release, so it only rises, and `<sha>` is the commit it was built from. The image carries the same version and proves it at build time against the package, the build info and the CLI.
 
-The gateway reports both versions: Núcleo's, and the OpenClaw release it runs. The Control UI and Chela show Núcleo's first.
+The gateway reports both versions: Núcleo's, and the OpenClaw release it runs. The Control UI and the Núcleo app show Núcleo's first.
 
 ## Channels
 
