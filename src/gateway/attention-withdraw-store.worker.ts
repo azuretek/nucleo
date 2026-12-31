@@ -6,6 +6,7 @@ import {
 } from "../infra/kysely-sync.js";
 import type { EngineConnection } from "../infra/sql-connection.js";
 import { requestSqliteWorkerOperationAdmission } from "../infra/sqlite-worker-operation-admission.js";
+import { updateConfigMachineStateInDatabase } from "../state/config-machine-state-write.js";
 import type { DB as StateDatabase } from "../state/openclaw-state-db.generated.js";
 import { runOpenClawStateWriteTransaction } from "../state/openclaw-state-db.js";
 import type {
@@ -70,27 +71,13 @@ function parseHead(value: string | undefined): AttentionHead {
 }
 
 function writeValue(database: EngineConnection, stateKey: string, value: unknown, now: number) {
-  const valueJson = JSON.stringify(value);
-  executeSqliteQuerySync(
-    database,
-    getNodeSqliteKysely<MachineState>(database)
-      .insertInto("config_machine_state")
-      .values({ state_key: stateKey, value_json: valueJson, updated_at_ms: now })
-      .onConflict((conflict) =>
-        conflict.column("state_key").doUpdateSet({ value_json: valueJson, updated_at_ms: now }),
-      ),
-  );
+  updateConfigMachineStateInDatabase(database, stateKey, () => value, now);
 }
 
 function writePerson(database: EngineConnection, record: AttentionPerson, now: number) {
   const stateKey = personKey(record.person);
   if (record.deliveries.length === 0 && record.withdrawals.length === 0) {
-    executeSqliteQuerySync(
-      database,
-      getNodeSqliteKysely<MachineState>(database)
-        .deleteFrom("config_machine_state")
-        .where("state_key", "=", stateKey),
-    );
+    updateConfigMachineStateInDatabase(database, stateKey, () => undefined, now);
     return;
   }
   writeValue(database, stateKey, record, now);

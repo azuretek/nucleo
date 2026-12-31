@@ -132,7 +132,7 @@ async function authenticateGatewayConnectCore(
     return undefined;
   }
   let { scopes } = admission;
-  const { role, isControlUi, startupPending } = admission;
+  const { role, isControlUi, isNativeAppUi, startupPending } = admission;
   const startupBootstrapConnect = startupPending && isStartupNodeBootstrapConnect(connectParams);
 
   const device = connectParams.device;
@@ -557,7 +557,7 @@ async function authenticateGatewayConnectCore(
   // the bootstrap session and that token to the current shared-auth generation.
   const controlUiBootstrapSharedGatewaySessionGeneration =
     authMethod === "bootstrap-token" &&
-    isControlUi &&
+    (isControlUi || isNativeAppUi) &&
     role === "operator" &&
     isControlUiOperatorBootstrapProfile({
       profile: issuedBootstrapProfile,

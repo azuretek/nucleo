@@ -22,7 +22,8 @@ vi.mock("../state/user-profile-list.js", () => ({
     };
   },
 }));
-vi.mock("../state/user-preferences.js", () => ({
+vi.mock("../state/user-preferences.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../state/user-preferences.js")>()),
   getUserPreferenceValues: async (profileIds: readonly string[], key: string) => ({
     values: new Map(
       key === NOTIFICATION_DELIVERY_PREFERENCES_KEY

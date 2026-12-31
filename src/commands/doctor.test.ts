@@ -43,7 +43,8 @@ vi.mock("./doctor-sqlite-maintenance-lock.js", () => ({
   withDoctorSqliteMaintenanceLock: mocks.withDoctorSqliteMaintenanceLock,
 }));
 
-vi.mock("../infra/github-issue.js", () => ({
+vi.mock("../infra/github-issue.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../infra/github-issue.js")>()),
   prepareGithubIssue: (input: { body: string; title: string }) => ({
     ...input,
     browserFallback: {

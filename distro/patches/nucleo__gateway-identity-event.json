@@ -1,0 +1,15 @@
+{
+  "branch": "nucleo/gateway-identity-event",
+  "carriedSince": "2026-12-31",
+  "pr": null,
+  "issue": 465,
+  "subject": "tell the Núcleo app when the gateway identity it reads is published",
+  "featureOrFix": "publishGatewayIdentity dispatches nucleo:gateway-identity on the target after it defines __NUCLEO_GATEWAY_IDENTITY__, on every hello, so the app reads the live identity and its client entry (minimum version and links) when it is published rather than when the socket connects, which can be before the store has published; a target that cannot dispatch still gets the global",
+  "tests": [
+    "ui/src/lib/product-identity-event.test.ts"
+  ],
+  "upstream": {
+    "disposition": "distro-only",
+    "reason": "serves the fork's own client"
+  }
+}

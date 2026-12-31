@@ -14,6 +14,10 @@ import type { ControlUiBuildInfo } from "../build-info-types.ts";
 
 export const CLIENT_IDENTITY_GLOBAL = "__NUCLEO_CLIENT_IDENTITY__";
 export const GATEWAY_IDENTITY_GLOBAL = "__NUCLEO_GATEWAY_IDENTITY__";
+// Dispatched on the target after every publish. The hello can reach this page before its store
+// runs (the early connection is adopted later), so a client that reads the identity when the
+// socket connects can read the previous one, or none; it reads it when it hears this instead.
+export const GATEWAY_IDENTITY_EVENT = "nucleo:gateway-identity";
 export const PRODUCT_NAME = "Núcleo";
 export const UPSTREAM_NAME = "OpenClaw";
 
@@ -203,5 +207,9 @@ export function publishGatewayIdentity(
     enumerable: false,
     configurable: true,
   });
+  const events = target as Partial<EventTarget>;
+  if (typeof events.dispatchEvent === "function" && typeof Event === "function") {
+    events.dispatchEvent(new Event(GATEWAY_IDENTITY_EVENT));
+  }
   return published;
 }

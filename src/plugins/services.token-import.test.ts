@@ -18,13 +18,16 @@ import { createPluginRecord } from "./status.test-helpers.js";
 import type { OpenClawPluginServiceContext, ProviderPlugin } from "./types.js";
 
 const mocks = vi.hoisted(() => ({ update: vi.fn(), publish: vi.fn(), redact: vi.fn() }));
-vi.mock("../agents/auth-profiles/store-runtime.js", () => ({
+vi.mock("../agents/auth-profiles/store-runtime.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../agents/auth-profiles/store-runtime.js")>()),
   updateAuthProfileStoreWithLock: mocks.update,
 }));
-vi.mock("../gateway/model-auth-refresh.js", () => ({
+vi.mock("../gateway/model-auth-refresh.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../gateway/model-auth-refresh.js")>()),
   refreshModelAuthStateAfterMutation: mocks.publish,
 }));
-vi.mock("../logging/secret-redaction-registry.js", () => ({
+vi.mock("../logging/secret-redaction-registry.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../logging/secret-redaction-registry.js")>()),
   registerSecretValueForRedaction: mocks.redact,
 }));
 const handles: PluginServicesHandle[] = [];

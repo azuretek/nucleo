@@ -1388,6 +1388,13 @@ const config = {
     // Focused tests consume these diagnostic/test seams; production code uses
     // the surrounding runtime helpers rather than importing the exports.
     "extensions/signal/src/setup-core.ts": ["exports"],
+    // Focused tests exercise these seams directly; production reaches them in-module
+    // (the subscription keeper service, Cuate hook delivery, the iMessage doctor and
+    // Lobster caller admission). The full-tree scan still audits their test consumers.
+    "extensions/anthropic/subscription-keeper.ts": ["exports"],
+    "extensions/imessage/src/cuate/hook.ts": ["exports"],
+    "extensions/imessage/src/doctor.ts": ["exports"],
+    "extensions/lobster/src/lobster-gateway-scope.ts": ["exports"],
     // Focused CLI tests exercise plan construction through this explicit test seam.
     "extensions/onepassword/src/secret-ref-cli.ts": ["exports"],
     // Mirror config parsing, redaction mapping, cap fitting, and the runner are

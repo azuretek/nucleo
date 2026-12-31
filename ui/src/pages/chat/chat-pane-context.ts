@@ -610,10 +610,18 @@ export abstract class ChatPaneContext extends ChatPaneLifecycle {
       const questionClient = canUseQuestionPrompts(snapshot) ? startupClient : null;
       setQuestionPromptClient(this.questionPromptState, questionClient);
       if (questionClient) {
-        void refreshPendingQuestionsWithRetry(
+        // Pending questions draw below the transcript, so they wait for it to show.
+        void this.context.connectionBootstrap.run(
           this.questionPromptState,
-          questionClient,
-          clientIsCurrent,
+          () =>
+            clientIsCurrent()
+              ? refreshPendingQuestionsWithRetry(
+                  this.questionPromptState,
+                  questionClient,
+                  clientIsCurrent,
+                )
+              : Promise.resolve(),
+          { afterFirstScreen: true },
         );
       }
       this.headerPresentation.worktreePaths = new Map();

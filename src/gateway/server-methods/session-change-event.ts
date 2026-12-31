@@ -65,8 +65,8 @@ type PendingSessionChange = {
   owner: SessionChangeOwner;
   key: string;
   latest?: SessionChange;
-  /** A transcript change that a newer notice of another kind displaced before publication. */
-  transcript?: SessionChange;
+  /** A settlement that a newer row-only notice displaced before publication. */
+  settlement?: SessionChange;
   catalogChanged: boolean;
   due: boolean;
   firstDeferredAt?: number;
@@ -364,10 +364,10 @@ function startPendingSessionChange(pending: PendingSessionChange, leading?: Sess
       await publishSessionChange(pending.context, leading);
     }
     while (pending.due) {
-      const next = pending.transcript ?? pending.latest;
+      const next = pending.settlement ?? pending.latest;
       if (next) {
-        if (pending.transcript === next) {
-          pending.transcript = undefined;
+        if (pending.settlement === next) {
+          pending.settlement = undefined;
         } else {
           pending.latest = undefined;
         }
@@ -382,7 +382,7 @@ function startPendingSessionChange(pending: PendingSessionChange, leading?: Sess
     })
     .then(() => {
       pending.work = undefined;
-      if (pending.due && (pending.transcript || pending.latest)) {
+      if (pending.due && (pending.settlement || pending.latest)) {
         startPendingSessionChange(pending);
       } else if (!pending.timer) {
         releasePendingSessionChange(pending);
@@ -396,7 +396,7 @@ function finishPendingSessionChange(pending: PendingSessionChange): void {
     pending.timer = null;
   }
   pending.due = true;
-  if (pending.transcript || pending.latest) {
+  if (pending.settlement || pending.latest) {
     startPendingSessionChange(pending);
   } else if (!pending.work) {
     releasePendingSessionChange(pending);
@@ -490,15 +490,13 @@ export function emitSessionsChanged(
       ...payload,
       ...(pending.catalogChanged ? { catalogChanged: true as const } : {}),
     };
-    const displaced = pending.latest;
-    if (
-      displaced &&
-      displaced.payload.reason !== payload.reason &&
-      SESSION_TRANSCRIPT_CHANGE_REASONS.has(displaced.payload.reason)
-    ) {
-      // Clients reread the transcript only for a transcript reason. Publish this notice
-      // with its own reason before the newer one instead of letting the newer one replace it.
-      pending.transcript = displaced;
+    if (SESSION_TRANSCRIPT_CHANGE_REASONS.has(payload.reason)) {
+      // The newest notice already makes clients reread the transcript.
+      pending.settlement = undefined;
+    } else if (pending.latest?.payload.reason === "agent.input.settled") {
+      // A row-only notice would hide the settlement, so clients would never reread the
+      // settled turn. Publish the settlement first, then the row update.
+      pending.settlement = pending.latest;
     }
     // Notifications are best effort: rapid delete/recreate cycles coalesce to the latest row.
     pending.latest = { payload: latestPayload, scope };
