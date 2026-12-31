@@ -209,6 +209,9 @@ const enDevices = {
       limitedAccessHint: "Use device tools, chat, and approve requests without admin controls.",
       nodeAccess: "Device",
       nodeAccessHint: "Let agents run commands and use tools on this device.",
+      appAccess: "Núcleo app",
+      appAccessHint:
+        "Scan with the Núcleo app to chat and approve requests, without admin controls.",
       generateCode: "Create setup code",
       transportLimitedTitle: "Limited to protect your connection",
       transportLimitedHint:
@@ -236,6 +239,7 @@ const enDevices = {
         "This code no longer works, but the device may not have received access. Check Manage devices, remove the device if needed, then create a new code.",
       fullAccessSummary: "Full access",
       nodeAccessSummary: "Device access",
+      appAccessSummary: "Núcleo app access",
       done: "Done",
       expiredTitle: "Setup code expired",
       generateNewCode: "Create new code",

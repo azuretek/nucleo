@@ -21,7 +21,7 @@ export type DeviceBootstrapProfileInput = {
   purpose?: DeviceBootstrapPurpose;
 };
 
-export type PairingSetupAccess = "full" | "limited" | "node";
+export type PairingSetupAccess = "full" | "limited" | "node" | "control-ui";
 
 /** Operator scopes allowed to cross the short-lived bootstrap handoff boundary. */
 export const BOOTSTRAP_HANDOFF_OPERATOR_SCOPES = [
@@ -101,6 +101,17 @@ export const VOICE_NODE_PAIRING_SETUP_BOOTSTRAP_PROFILE: DeviceBootstrapProfile 
   purpose: "voice-node",
 };
 
+/**
+ * Núcleo: the pairing code a Núcleo app or a browser redeems for one Control UI
+ * operator device. One role and the bounded handoff scopes, never operator.admin
+ * or operator.pairing, so a code can pair a device and do nothing more.
+ */
+export const CONTROL_UI_PAIRING_SETUP_BOOTSTRAP_PROFILE: DeviceBootstrapProfile = {
+  roles: ["operator"],
+  scopes: [...BOOTSTRAP_HANDOFF_OPERATOR_SCOPES],
+  purpose: "control-ui",
+};
+
 /** Compare normalized bootstrap profiles, including their closed purpose. */
 export function deviceBootstrapProfilesEqual(
   left: DeviceBootstrapProfileInput | undefined,
@@ -138,6 +149,9 @@ export function isNodePairingSetupBootstrapProfile(
 export function resolvePairingSetupAccess(
   input: DeviceBootstrapProfileInput | undefined,
 ): PairingSetupAccess {
+  if (deviceBootstrapProfilesEqual(input, CONTROL_UI_PAIRING_SETUP_BOOTSTRAP_PROFILE)) {
+    return "control-ui";
+  }
   if (deviceBootstrapProfilesEqual(input, FULL_ACCESS_PAIRING_SETUP_BOOTSTRAP_PROFILE)) {
     return "full";
   }
