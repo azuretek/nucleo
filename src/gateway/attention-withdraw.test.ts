@@ -8,8 +8,8 @@ import { ensureProfileForEmail } from "../state/user-profiles.js";
 import { createOpenClawTestState } from "../test-utils/openclaw-test-state.js";
 import { forgetAttentionWithdrawCacheForTest } from "./attention-withdraw-state.js";
 import {
-  carryAttentionWithdrawals,
   noteAttentionDelivered,
+  prepareCarriedWithdrawals,
   withdrawViewedThread,
 } from "./attention-withdraw.js";
 import type { GatewayClient } from "./server-methods/client-types.js";
@@ -246,9 +246,10 @@ describe("browsers get no push that shows nothing", () => {
     expect(send).not.toHaveBeenCalled();
     restart();
 
-    const carry = carryAttentionWithdrawals(send);
+    const targets = [subscription("laptop", ana), subscription("tablet", ana)];
+    const carry = (await prepareCarriedWithdrawals(targets)).carry(send);
     await carry({
-      subscriptions: [subscription("laptop", ana), subscription("tablet", ana)],
+      subscriptions: targets,
       payload: { title: "Agent finished", body: "Reply ready", tag: "openclaw-next", thread: "x" },
     });
     const payloads = Object.fromEntries(

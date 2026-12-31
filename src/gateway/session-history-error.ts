@@ -10,7 +10,7 @@ import {
 } from "./gateway-busy-error.js";
 
 /** Why a history read did not finish, so a client can say what is slow and offer Retry. */
-export type SessionHistoryUnavailableReason =
+type SessionHistoryUnavailableReason =
   | "worker_queue"
   | "worker_timeout"
   | "database"
@@ -83,9 +83,4 @@ export function resolveSessionHistoryUnavailable(
     default:
       return undefined;
   }
-}
-
-/** The message alone, for callers that only show text. */
-export function resolveSessionHistoryUnavailableMessage(error: unknown): string | undefined {
-  return resolveSessionHistoryUnavailable(error)?.message;
 }
