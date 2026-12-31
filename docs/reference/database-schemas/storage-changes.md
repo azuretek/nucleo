@@ -3688,3 +3688,14 @@ whose failure began the current failure-alert cycle.
   them, and refuses `notificationsOnly` in `cron.add` and `cron.update`.
 
 There is no SQL migration, table, column, index, or schema-version change.
+
+## Automations that outlive their creating conversation
+
+An automation's optional `outliveConversation` flag is saved inside the existing `cron_jobs.job_json` definition, beside `notifyOnResult`. Only `true` is stored; off is absent.
+
+- **Writer:** `cron.add`, `cron.update`, and declaration convergence, through the cron service. The Gateway protocol schema accepts a boolean (and `null` on update).
+- **Reader:** `cron.get`, `cron.list` (full and compact rows), the automations tool, the CLI, the session archive step, which then leaves the job enabled, and occurrence admission, which then runs the job detached instead of pausing it once its creating conversation is archived or removed. It is left out of the run revision, like `labels`.
+- **Upgrade:** existing jobs do not opt in; nothing is rewritten.
+- **Downgrade:** an older Gateway keeps `outliveConversation` in `job_json` but never acts on it, so archiving the creating conversation disables the job again, and it refuses the field in `cron.add` and `cron.update`.
+
+There is no SQL migration, table, column, index, or schema-version change.

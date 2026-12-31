@@ -29,6 +29,7 @@ import { bindScheduledExecutionContext } from "./execution-context-registry.js";
 import {
   buildScheduledExecutionContext,
   classifyScheduledParent,
+  resolveOutlivedParentSessionId,
   resolveScheduledPrincipal,
   resolveScheduledRequester,
   type ScheduledAdmissionFacts,
@@ -222,9 +223,12 @@ export async function admitScheduledOccurrence(
       requester ??= principal.requester;
       const live = classifyScheduledParent(parentRow);
       const parentSessionKey = principal.parent.sessionKey;
-      // A failed read never pauses.
+      // A failed read never pauses. A job that outlives its conversation runs detached
+      // once that conversation is archived or deleted; the builder makes the same call.
       if (typeof live === "string") {
-        pause = { reason: live, parentSessionKey };
+        if (!resolveOutlivedParentSessionId(job, parentRow)) {
+          pause = { reason: live, parentSessionKey };
+        }
       } else if (live.worktree && !live.worktree.exists) {
         pause = { reason: "worktree-missing", parentSessionKey, worktreePath: live.worktree.path };
       }

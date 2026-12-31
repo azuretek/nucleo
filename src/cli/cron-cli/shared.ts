@@ -646,6 +646,9 @@ export function printCronShow(
       )}`,
     );
   }
+  if (job.outliveConversation) {
+    runtime.log("outlive conversation: yes");
+  }
   if (job.notifyOnResult) {
     runtime.log("notify on result: yes");
   }

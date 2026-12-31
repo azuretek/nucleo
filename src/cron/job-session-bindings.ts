@@ -9,10 +9,10 @@ import type { CronJob, CronStoredJob } from "./types.js";
 
 type CronJobSessionBinding = Pick<
   CronStoredJob,
-  "id" | "agentId" | "sessionKey" | "sessionTarget" | "sourceConversation"
+  "id" | "agentId" | "sessionKey" | "sessionTarget" | "sourceConversation" | "outliveConversation"
 >;
 
-type PreparedBinding = Omit<CronJobSessionBinding, "sourceConversation"> & {
+type PreparedBinding = Omit<CronJobSessionBinding, "sourceConversation" | "outliveConversation"> & {
   sourceSessionKey: string | undefined;
   defaultAgentId: string | undefined;
   mainKey: string | undefined;
@@ -24,7 +24,9 @@ const preparedBindings = new WeakMap<CronJobSessionBinding, PreparedBinding[]>()
 /**
  * Maps each canonical session key to its owning agent: the session the run
  * joins (main/isolated/session:<key>) plus the explicit wake/delivery lane in
- * job.sessionKey and the creating conversation. Keys compare equal to physical
+ * job.sessionKey and the creating conversation, unless the job outlives that
+ * conversation, which archive then neither disables nor counts as a dependent.
+ * Keys compare equal to physical
  * Gateway session-store rows; values retain ownership when the key is unqualified.
  */
 export function resolveCronJobSessionBindings(
@@ -33,7 +35,7 @@ export function resolveCronJobSessionBindings(
 ): ReadonlyMap<string, string> {
   const mainKey = opts.cfg.session?.mainKey;
   const scope = opts.cfg.session?.scope;
-  const sourceSessionKey = job.sourceConversation?.sessionKey;
+  const sourceSessionKey = job.outliveConversation ? undefined : job.sourceConversation?.sessionKey;
   const prepared = preparedBindings.get(job);
   // These scalar facts are the binding revision, including in-place edits.
   // Keep separate bounded slots for interleaved callers with different routing.
@@ -106,7 +108,7 @@ export function resolveCronJobSessionBindings(
       add(resolveCronSessionTargetSessionKey(job.sessionTarget));
     }
     add(job.sessionKey);
-    add(job.sourceConversation?.sessionKey);
+    add(sourceSessionKey);
   } catch {
     // Malformed persisted targets are quarantined by the store loader; a job
     // that slips through must not break session listing, so bind nothing.

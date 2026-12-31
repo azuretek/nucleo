@@ -474,6 +474,12 @@ function buildCronToolSchema(options?: CronToolSchemaOptions): TSchema {
               "True opens each successful result as a new conversation; false or null turns it off",
           }),
         ),
+        outliveConversation: Type.Optional(
+          Type.Union([Type.Boolean(), Type.Null()], {
+            description:
+              "True keeps the automation running after the conversation that created it is archived or deleted, detached with its own memory; false or null pauses it then",
+          }),
+        ),
         owner: Type.Optional(
           Type.Object(
             {

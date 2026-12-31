@@ -589,6 +589,7 @@ export type CronJobPatch = Partial<
     | "displayName"
     | "labels"
     | "notifyOnResult"
+    | "outliveConversation"
     | "resultConversation"
     | "owner"
     | "pendingOwnerProfileId"
@@ -605,6 +606,7 @@ export type CronJobPatch = Partial<
   displayName?: string | null;
   labels?: Record<string, string> | null;
   notifyOnResult?: boolean | null;
+  outliveConversation?: boolean | null;
   resultConversation?: boolean | null;
   pacing?: CronPacing | null;
   activeHours?: CronActiveHours | null;

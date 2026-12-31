@@ -41,6 +41,11 @@ export type CronJobBase<TSchedule, TSessionTarget, TWakeMode, TPayload, TDeliver
     labels?: Record<string, string>;
     /** A successful run with a result raises an attention notification. */
     notifyOnResult?: boolean;
+    /**
+     * Archiving or deleting the creating conversation neither disables nor pauses the
+     * job; it then runs detached, keeping its recorded requester check.
+     */
+    outliveConversation?: boolean;
     resultConversation?: boolean;
     enabled: boolean;
     deleteAfterRun?: boolean;

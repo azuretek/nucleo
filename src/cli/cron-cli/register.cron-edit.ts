@@ -237,6 +237,9 @@ export function registerCronEditCommand(cron: Command) {
           if (typeof opts.resultConversation === "boolean") {
             patch.resultConversation = opts.resultConversation;
           }
+          if (typeof opts.outliveConversation === "boolean") {
+            patch.outliveConversation = opts.outliveConversation;
+          }
           if (opts.enable && opts.disable) {
             throw new CronCliError("Choose --enable or --disable, not both");
           }
