@@ -352,6 +352,7 @@ export function createGatewayAuthenticatedRequestDispatcher(params: {
     const releaseAuthority = clients.retainRequest(client);
     // Reserve receipt order before profile preparation can yield. A failed middle
     // request must still carry the unfinished predecessor for later frames.
+    (globalThis as any).__t462?.("ws:received", 0, true);
     const credentialMutationBarrier = deviceCredentialMutationBarrier;
     const mutationCompletion = DEVICE_CREDENTIAL_INVALIDATING_METHODS.has(req.method)
       ? createDeferredCore()
@@ -502,6 +503,7 @@ export function createGatewayAuthenticatedRequestDispatcher(params: {
 
       const executeRequest = async () => {
         diagnostics?.bindTrace();
+        (globalThis as any).__t462?.("ws:execute", 0, true);
         const settled = createDeferredCore();
         let entry: GatewayRequestEntry | undefined;
         // Ordinary mutations survive reconnects; an explicit reload wait instead
@@ -550,6 +552,7 @@ export function createGatewayAuthenticatedRequestDispatcher(params: {
           if (!hasCurrentClientAuthority()) {
             return;
           }
+          (globalThis as any).__t462?.("ws:loadServerMethods", 0, true);
           const { handleGatewayRequest } = await loadGatewayServerMethods();
           entry?.assertOpen();
           // Node completion traffic retains its native yielding and existing close-drain
@@ -577,6 +580,7 @@ export function createGatewayAuthenticatedRequestDispatcher(params: {
               await start;
             } finally {
               timing.queueMs = performance.now() - queueStartedAt;
+              (globalThis as any).__t462?.("ws:startQueue", timing.queueMs, true);
               diagnostics?.finishQueue();
             }
           }
@@ -586,6 +590,7 @@ export function createGatewayAuthenticatedRequestDispatcher(params: {
           if (signal?.aborted || !hasCurrentClientAuthority()) {
             return;
           }
+          (globalThis as any).__t462?.("ws:handlerStart", 0, true);
           timing.handlerStartedAt = performance.now();
           const logContext = {
             method: req.method,

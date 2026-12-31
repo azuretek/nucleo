@@ -324,6 +324,7 @@ export async function handleGatewayRequest(
   let observationResponded = false;
   let respondCancelled = opts.respond;
   const dispatch = async (retainRoot?: () => void) => {
+    (globalThis as any).__t462?.("sm:dispatch", 0, true);
     const observationSignal = observation ? getAsyncWorkSignal() : undefined;
     using chatSendDiagnostics =
       req.method === "chat.send" ? startChatSendDiagnostics(context.logGateway) : undefined;
@@ -378,6 +379,7 @@ export async function handleGatewayRequest(
         context,
         signal,
       };
+      (globalThis as any).__t462?.("sm:authorize", 0, true);
       const authorization = await authorizeGatewayRequestPreDispatch({
         ...requestFacts,
         methodRegistry,
@@ -393,6 +395,7 @@ export async function handleGatewayRequest(
           requestMutationAuthority.assertPreparationCurrent();
         },
       });
+      (globalThis as any).__t462?.("sm:authorized", 0, true);
       sessionAccessAuthority = authorization.sessionAccessAuthority;
       workboardDiagnostics?.mark("admission");
       releaseSessionMutation = authorization.sessionMutationAuthorization?.release;
@@ -401,6 +404,7 @@ export async function handleGatewayRequest(
         respond(false, undefined, authorization.error);
         return;
       }
+      (globalThis as any).__t462?.("sm:getHandler", 0, true);
       const handler = methodRegistry.getHandler(req.method) as GatewayRequestHandler | undefined;
       if (!handler) {
         const error = errorShape(ErrorCodes.INVALID_REQUEST, `unknown method: ${req.method}`);

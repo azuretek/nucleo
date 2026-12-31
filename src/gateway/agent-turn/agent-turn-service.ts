@@ -143,6 +143,7 @@ export function createAgentTurnService(
       },
       assertInputCommitAllowed,
     ]);
+    (globalThis as any).__t462?.("turn:routing", 0, true);
     const routing = await prepareAgentRequestRouting({
       ...preflight,
       admissionSignal,
@@ -171,6 +172,7 @@ export function createAgentTurnService(
       }
       assertGatewayLifetimeCurrent?.();
     };
+    (globalThis as any).__t462?.("turn:acquireSessionActorStorage", 0, true);
     const sessionStorage = await acquireSessionActorStorage(
       { sessionKey: routing.requestedSessionKey, agentId: routing.agentId },
       {
@@ -216,6 +218,7 @@ export function createAgentTurnService(
       let respondToAdmissionOutcome = () => false;
       try {
         assertAdmissionCurrent?.();
+        (globalThis as any).__t462?.("turn:contentPhase", 0, true);
         const content = await prepareAgentContentPhase({
           ...preflight,
           ...routing,
@@ -307,6 +310,7 @@ export function createAgentTurnService(
           admissionController.assertAllowed();
           return admissionController.respondToOutcome();
         };
+        (globalThis as any).__t462?.("turn:resetPhase", 0, true);
         const resetPhase = await runAgentResetPhase({
           assertAdmissionCurrent: assertRequestCurrent,
           request,
@@ -337,6 +341,7 @@ export function createAgentTurnService(
         }
 
         if (requestedSessionKey) {
+          (globalThis as any).__t462?.("turn:prepareAgentSession", 0, true);
           const preparedSession = await prepareAgentSession({
             cfg,
             requestedSessionKey,
@@ -372,6 +377,7 @@ export function createAgentTurnService(
           // Authorize the canonical session the run will actually target — covering
           // keyless requests whose default/effective session is resolved only here —
           // before any run side effects (admission, dispatch).
+          (globalThis as any).__t462?.("turn:authorizeAgentTurnSession", 0, true);
           const sessionAuthorizationError = await authorizeAgentTurnSession({
             cfg: cfgLocal,
             principal,
@@ -462,6 +468,7 @@ export function createAgentTurnService(
             );
           }
           try {
+            (globalThis as any).__t462?.("turn:admission.acquire", 0, true);
             await admissionController.acquire(storePath ?? `agent:${sessionAgentId}`);
           } catch (err) {
             io.emitAcceptance([
@@ -474,6 +481,7 @@ export function createAgentTurnService(
           if (admissionController.respondToOutcome()) {
             return;
           }
+          (globalThis as any).__t462?.("turn:persistSession", 0, true);
           const persistedSession = await persistAgentSessionPhase({
             controllerInput: earlyRunAbort?.entry?.input,
             freshChild: preparedSession.freshChild,
@@ -529,6 +537,7 @@ export function createAgentTurnService(
           Object.assign(session, persistedSession);
         }
 
+        (globalThis as any).__t462?.("turn:deliveryPhase", 0, true);
         const delivery = await resolveAgentDeliveryPhase({
           ...content,
           ...session,
@@ -566,6 +575,7 @@ export function createAgentTurnService(
           io,
           client: principal,
         };
+        (globalThis as any).__t462?.("turn:prepareRunDispatch", 0, true);
         const preparedDispatch = await prepareAgentRunDispatch({
           ...runParams,
           sourceWork: preparationSource.work,
@@ -609,6 +619,7 @@ export function createAgentTurnService(
         if (!preparedDispatch) {
           return;
         }
+        (globalThis as any).__t462?.("turn:dispatchPrepared", 0, true);
         session.resolvedSessionId = session.admittedSessionId;
         // The prepared dispatch now owns either transcript-persisted media or its
         // closed unpersisted ref set; admission must not retain a second owner.
@@ -648,6 +659,7 @@ export function createAgentTurnService(
           dedupeLifecycle.handlePreparationFailure(assertAdmissionCurrent)(error);
         }
       } finally {
+        (globalThis as any).__t462?.("turn:finishPreparation", 0, true);
         await finishAgentTurnPreparation({
           transferred: gatewayAdmissionTransferred,
           cleanupRunAbort: () => earlyRunAbort?.cleanup(),
