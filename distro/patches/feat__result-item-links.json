@@ -15,5 +15,13 @@
     "src/cli/cron-cli/items.test.ts",
     "ui/src/lib/cron/automation-item-ref.test.ts",
     "ui/src/e2e/cron-result-items.e2e.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "result lines that open a conversation about one item",
+    "order": 55,
+    "after": [
+      "feat/automation-result-conversations"
+    ]
+  }
 }

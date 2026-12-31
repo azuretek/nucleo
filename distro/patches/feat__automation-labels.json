@@ -10,5 +10,10 @@
     "src/gateway/server-methods/cron.labels.test.ts",
     "src/cli/cron-cli/labels.test.ts",
     "ui/src/pages/cron/view-description.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "machine-readable automation tags",
+    "order": 43
+  }
 }

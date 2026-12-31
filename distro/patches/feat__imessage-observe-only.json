@@ -11,5 +11,10 @@
     "extensions/imessage/src/cuate/observe-only.test.ts",
     "extensions/imessage/src/observe-only-status.test.ts",
     "extensions/imessage/src/channel.runtime.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "rehearse an account beside another bridge; send the imsg transport only, the Cuate half stays here",
+    "order": 86
+  }
 }

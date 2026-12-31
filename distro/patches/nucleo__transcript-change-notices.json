@@ -7,5 +7,10 @@
   "featureOrFix": "sessions.changed notices for one session are coalesced for 100 ms and the newest reason used to replace the waiting one, so a rename or other row change landing right after a busy turn's failure notice turned chat.dispatch-error into patch and the open chat never reread its transcript, leaving the turn without Retry and Cancel until a reload; a waiting notice whose reason says the transcript changed is now published first with its own reason, the set of such reasons lives in one module the publisher and the Control UI share, and repeated notices of one kind still fold into one",
   "tests": [
     "src/gateway/server-methods/session-change-event.transcript.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "a newer session notice erases the transcript-changed one",
+    "order": 13
+  }
 }

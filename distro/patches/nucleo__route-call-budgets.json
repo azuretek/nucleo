@@ -17,5 +17,10 @@
     "ui/src/pages/devices/devices-page.test.tsx",
     "ui/src/pages/devices/devices-page.warm-route-data.test.tsx",
     "ui/src/pages/profile/profile-page.denied-identity.test.tsx"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "routes make first-screen Gateway calls nobody declared",
+    "order": 36
+  }
 }

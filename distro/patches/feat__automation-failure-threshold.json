@@ -18,5 +18,13 @@
     "src/gateway/channel-notification-destination.test.ts",
     "ui/src/lib/cron/editor-failure-threshold.node.test.ts",
     "ui/src/e2e/cron-failure-threshold.e2e.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "alert on a failing automation only after N failures",
+    "order": 54,
+    "after": [
+      "feat/automation-result-notifications"
+    ]
+  }
 }

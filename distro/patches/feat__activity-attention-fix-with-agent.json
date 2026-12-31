@@ -12,5 +12,13 @@
     "ui/src/pages/activity/needs-you.test.ts",
     "ui/src/pages/activity/automation-fix-prompt.test.ts",
     "ui/src/e2e/activity-watching.e2e.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "draft a fix for a failing automation from Activity",
+    "order": 75,
+    "after": [
+      "feat/activity-watching"
+    ]
+  }
 }

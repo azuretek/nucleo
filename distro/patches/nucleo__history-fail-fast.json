@@ -11,5 +11,10 @@
     "src/gateway/gateway-busy-error.test.ts",
     "src/gateway/session-history-worker-runtime.test.ts",
     "src/config/sessions/session-transcript-read-worker-runtime.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "a busy history read hangs instead of failing with a reason",
+    "order": 30
+  }
 }

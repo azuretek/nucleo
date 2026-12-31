@@ -10,5 +10,10 @@
     "src/channels/inbound-addressing.test.ts",
     "src/routing/resolve-route.addressing.test.ts",
     "extensions/imessage/src/monitor/route-addressing.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "a route binding decides which messages reach its agent",
+    "order": 47
+  }
 }

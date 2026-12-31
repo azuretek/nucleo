@@ -16,5 +16,13 @@
     "ui/src/lib/cron/run-conversation.node.test.ts",
     "ui/src/pages/cron/route-model.removed.test.ts",
     "ui/src/e2e/cron-run-conversation.e2e.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "open failed and past runs as conversations",
+    "order": 53,
+    "after": [
+      "feat/automation-result-conversations"
+    ]
+  }
 }

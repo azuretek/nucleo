@@ -11,5 +11,13 @@
     "src/gateway/server-cron.result-items-surfaces.test.ts",
     "src/cron/isolated-agent/delivery-payload-normalization.result-items.test.ts",
     "ui/src/e2e/cron-result-items-history.e2e.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "item blocks leak into history, Activity and deliveries",
+    "order": 56,
+    "after": [
+      "feat/result-item-links"
+    ]
+  }
 }

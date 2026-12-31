@@ -9,5 +9,10 @@
   "tests": [
     "src/cron/run-id.test.ts",
     "src/agents/tools/cron-tool.automation.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "a running automation cannot name its own occurrence",
+    "order": 23
+  }
 }

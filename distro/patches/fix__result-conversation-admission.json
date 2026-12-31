@@ -9,5 +9,13 @@
   "tests": [
     "src/gateway/server-cron.result-conversation.test.ts",
     "src/gateway/automation-result-conversation.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "the promised result conversation is not opened",
+    "order": 52,
+    "after": [
+      "feat/automation-result-conversations"
+    ]
+  }
 }

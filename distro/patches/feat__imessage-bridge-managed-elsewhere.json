@@ -8,5 +8,10 @@
   "featureOrFix": "with channels.imessage.manageBridge set to false, a bridge stall never runs imsg launch from any iMessage RPC client; the cached capability verdict is still dropped and the request fails with guidance that the bridge is managed elsewhere, while the default keeps automatic recovery",
   "tests": [
     "extensions/imessage/src/client.bridge-managed-elsewhere.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "do not relaunch Messages when another program manages the bridge",
+    "order": 83
+  }
 }

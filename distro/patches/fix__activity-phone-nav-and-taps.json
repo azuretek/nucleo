@@ -13,5 +13,13 @@
     "ui/src/e2e/activity-tap-targets.e2e.test.ts",
     "ui/src/e2e/activity-watching.e2e.test.ts",
     "ui/src/e2e/activity-current-work.e2e.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "Activity navigation on phones",
+    "order": 74,
+    "after": [
+      "feat/activity-needs-you-and-now"
+    ]
+  }
 }

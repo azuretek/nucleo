@@ -9,5 +9,10 @@
     "src/gateway/server.agent.gateway-server-agent-a.test.ts",
     "src/gateway/notification-delivery.test.ts",
     "src/auto-reply/reply/agent-runner-execution-session-events.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "extends openclaw/openclaw#233220, already merged upstream, to every turn a helper runs",
+    "order": 10
+  }
 }

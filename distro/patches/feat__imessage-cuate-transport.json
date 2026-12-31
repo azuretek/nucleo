@@ -14,5 +14,9 @@
     "extensions/imessage/src/cuate/gates.test.ts",
     "extensions/imessage/src/cuate/config.test.ts",
     "extensions/imessage/src/cuate/transport-end-to-end.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "distro-only",
+    "reason": "a transport for Cuate, our own bridge server; offer upstream only as a plugin if Cuate is published for general use"
+  }
 }

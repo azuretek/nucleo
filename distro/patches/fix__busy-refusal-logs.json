@@ -13,5 +13,10 @@
     "src/infra/worker-task-pool.preparation.test.ts",
     "src/gateway/server/ws-connection/request-start.pressure.test.ts",
     "src/agents/model-fallback.worker-deadline.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "a busy refusal logs nothing about what refused it",
+    "order": 22
+  }
 }

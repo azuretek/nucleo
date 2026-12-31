@@ -24,6 +24,7 @@ Never commit a generated table here: `validate-manifest.mjs` fails when this pag
 | `subject`      | yes                  | one line saying what the patch does                                                           |
 | `featureOrFix` | yes                  | the behaviour the patch exists for, which its tests prove                                     |
 | `tests`        | yes                  | the test files that prove it; empty only when a build step's `covers` names the patch         |
+| `upstream`     | no                   | its upstream triage: `disposition`, `reason`, `order`, `after` (see below)                    |
 
 A retired patch is an entry in `retired` in `nucleo.json` (its name, subject, the pin it left on, and why), not a file: it is a decision about a patch, kept beside the manifest so the release that drops it can say why. A patch carried again is removed from `retired`.
 
@@ -34,6 +35,10 @@ A retired patch is an entry in `retired` in `nucleo.json` (its name, subject, th
 3. If it fixes upstream, fix it here first, then open it upstream as an issue and a pull request from a topic branch against their `main`, and record that pull request in the patch file (`pr`, `prRepo: "upstream"`). A change the upstream pull request picks up later, from a review, a lint or a check, lands here first too.
 4. The gate accepts a patch on its feature or fix, by its tests, never on its diff being present.
 5. A later change to a carried patch is another pull request to `main`. There is no patch branch to keep in step.
+
+## Where a patch goes upstream
+
+`upstream.disposition` is `"file"` for a patch that should go upstream or `"distro-only"` for one that stays here, and `reason` says why. A `"file"` patch is filed in `order`, and only once every patch named in `after` has merged upstream, because an upstream pull request is never stacked on another unmerged one. A patch that already has an upstream pull request needs no triage: the pull request is its status. The carry drive reads these fields from `main` and files at most three at a time.
 
 ## Carried and left to upstream
 

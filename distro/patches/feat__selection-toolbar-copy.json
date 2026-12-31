@@ -11,5 +11,10 @@
     "ui/src/pages/chat/components/chat-selection-popup.test.ts",
     "ui/src/pages/chat/components/chat-selection-popup-lazy.test.ts",
     "ui/src/e2e/chat-selection-copy.e2e.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "small Control UI feature: copy from the selection toolbar",
+    "order": 40
+  }
 }

@@ -11,5 +11,13 @@
     "src/gateway/notification-copy.test.ts",
     "ui/src/app/local-attention-notifications.test.ts",
     "ui/src/pages/chat/route-run-anchor.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "notify a desktop window without a push subscription",
+    "order": 61,
+    "after": [
+      "nucleo/per-session-attention"
+    ]
+  }
 }

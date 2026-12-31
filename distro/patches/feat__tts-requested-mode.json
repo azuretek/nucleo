@@ -10,5 +10,10 @@
     "src/tts/tts-requested-mode.test.ts",
     "src/tts/captioned-final-eligibility.requested.test.ts",
     "src/auto-reply/reply/dispatch-from-config.tts-requested.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "speak only when asked",
+    "order": 41
+  }
 }

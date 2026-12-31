@@ -16,5 +16,13 @@
     "src/gateway/server-methods/cron.list-compact.test.ts",
     "ui/src/e2e/activity-watching.e2e.test.ts",
     "ui/src/e2e/activity-needs-you-now.e2e.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "Activity Watching tab",
+    "order": 72,
+    "after": [
+      "feat/activity-needs-you-and-now"
+    ]
+  }
 }

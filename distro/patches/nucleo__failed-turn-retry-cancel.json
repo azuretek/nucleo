@@ -12,5 +12,13 @@
     "src/gateway/chat-display-projection.failed-turn.test.ts",
     "ui/src/pages/chat/components/chat-failed-turn.test.ts",
     "ui/src/pages/chat/chat-failed-turn-actions.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "a turn refused as busy offers no retry or cancel",
+    "order": 31,
+    "after": [
+      "nucleo/history-fail-fast"
+    ]
+  }
 }

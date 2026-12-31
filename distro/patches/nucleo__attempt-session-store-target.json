@@ -7,5 +7,10 @@
   "featureOrFix": "an embedded attempt reads and maintains the quota resume state of its session in the session store the run targets, instead of resolving the default store again from config, so a run with an explicit store never opens a second agent database it does not own; the retry-after E2E now passes under the repository runner's SQLite teardown custody guard",
   "tests": [
     "src/agents/embedded-agent-runner.retry-after-failover.e2e.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "quota resume state read from the wrong session store",
+    "order": 12
+  }
 }

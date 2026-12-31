@@ -8,5 +8,13 @@
   "featureOrFix": "with channels.imessage.inboundServices set, an inbound message whose own service is not listed, or that reports none, is dropped first as service not allowed, and tapback and poll-vote approvals over an unlisted service do not resolve; unset accepts every service",
   "tests": [
     "extensions/imessage/src/service-gate.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "accept only the listed services",
+    "order": 81,
+    "after": [
+      "feat/imessage-service-field"
+    ]
+  }
 }

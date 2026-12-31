@@ -9,5 +9,10 @@
     "src/infra/worker-task-pool.timing.test.ts",
     "src/gateway/worker-task-log.test.ts",
     "src/infra/worker-task-pool.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "worker tasks log no pool, queue wait or run time",
+    "order": 34
+  }
 }

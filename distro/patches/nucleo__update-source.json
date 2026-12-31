@@ -7,5 +7,9 @@
   "tests": [
     "src/infra/update-github-releases.test.ts",
     "src/infra/update-startup.github-releases.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "distro-only",
+    "reason": "reads update notices from the fork's releases"
+  }
 }

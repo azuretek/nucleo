@@ -11,5 +11,9 @@
     "ui/src/app/app-host.document-title.test.ts",
     "ui/src/components/sidebar-build-chip.node.test.ts",
     "ui/src/components/sidebar-build-chip.test.tsx"
-  ]
+  ],
+  "upstream": {
+    "disposition": "distro-only",
+    "reason": "shows the fork's product version"
+  }
 }

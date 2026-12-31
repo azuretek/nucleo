@@ -9,5 +9,10 @@
   "tests": [
     "src/agents/agent-tools.automation-confirmation.test.ts",
     "src/agents/agent-tools.automation-confirmation.assembly.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "an automation saved on a turn the person did not start; public under upstream SECURITY.md",
+    "order": 27
+  }
 }
