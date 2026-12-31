@@ -270,13 +270,27 @@ function entryWarnings(entry: DeviceInventoryEntry, gatewayVersion: string | nul
   return warnings;
 }
 
+function appName(app: NonNullable<DeviceInventoryEntry["app"]>): string {
+  return t("devices.inventory.appName", { product: app.product, version: app.version });
+}
+
 function identityParts(
   entry: Pick<PresenceEntry, "platform" | "deviceFamily" | "modelIdentifier">,
   name: string,
+  app?: DeviceInventoryEntry["app"],
 ): string[] {
   const parts: string[] = [];
-  if (entry.platform) {
-    parts.push(prettifyPlatform(entry.platform, entry.deviceFamily));
+  const platform = entry.platform
+    ? prettifyPlatform(entry.platform, entry.deviceFamily)
+    : undefined;
+  if (app) {
+    parts.push(
+      platform
+        ? t("devices.inventory.appOnPlatform", { app: appName(app), platform })
+        : appName(app),
+    );
+  } else if (platform) {
+    parts.push(platform);
   }
   const family = entry.modelIdentifier ? macFamilyLabel(entry.modelIdentifier) : undefined;
   if (family && family !== name) {
@@ -287,7 +301,7 @@ function identityParts(
 
 /** The closed row names the machine and, once it is gone, when it was last around. */
 function entryMeta(entry: DeviceInventoryEntry, connected: boolean): string[] {
-  const parts = identityParts(entry, entry.name);
+  const parts = identityParts(entry, entry.name, entry.app);
   if (!connected && entry.lastSeenAtMs) {
     parts.push(t("devices.inventory.seen", { time: formatRelativeTimestamp(entry.lastSeenAtMs) }));
   } else if (!connected && entry.approvedAtMs) {
@@ -471,6 +485,11 @@ function InventoryEntry(props: {
           </DeviceFact>
         </Show>
         <CommandFact values={props.entry.node?.commands ?? []} />
+        <Show when={props.entry.app}>
+          {(app) => (
+            <DeviceFact label={t("devices.inventory.appLabel")}>{appName(app())}</DeviceFact>
+          )}
+        </Show>
         <VersionFacts
           modelIdentifier={props.entry.modelIdentifier}
           version={props.entry.version}

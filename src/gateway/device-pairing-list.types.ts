@@ -21,6 +21,7 @@ export type PairedDevice = Omit<PendingDevice, "requestId" | "silent" | "isRepai
   connected?: boolean;
   /** Server-computed: an OpenClaw ID browser, managed on the Access page rather than as a device. */
   managedBy?: "openclaw-id";
+  app?: { id: string; product: string; version: string };
   createdAtMs?: number;
   approvedAtMs?: number;
   lastSeenAtMs?: number;

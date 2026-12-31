@@ -1,4 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
+import {
+  deleteNativePushRegistration,
+  upsertNativePushRegistration,
+} from "../../infra/push-native.js";
 import { createDeferredCore } from "../../shared/deferred.js";
 import { captureNodeWakeLifecycle } from "../node-wake-state.js";
 import { setDeviceTokenBindingOwner } from "../openclaw-id/device-token-binding.js";
@@ -61,6 +65,36 @@ it("marks live device connections in the pairing list", async () => {
     ["device-1", false],
     ["device-2", true],
   ]);
+});
+
+it("names the app each device's native push registration reports, and none for the rest", async () => {
+  const app = { id: "nucleo-mobile", product: "Núcleo", version: "0.0.1-dev.450" };
+  const phone = {
+    platform: "ios" as const,
+    token: "fcm:token-1",
+    key: Buffer.alloc(32, 9).toString("base64url"),
+    ticket: "v1.ticket",
+    relayUrl: "https://relay.example.test/relay",
+    registeredAtMs: 1,
+    userProfileId: null,
+  };
+  await upsertNativePushRegistration({ ...phone, deviceId: "device-1", client: app });
+  await upsertNativePushRegistration({ ...phone, deviceId: "device-2" });
+  try {
+    pairing.listDevicePairing.mockResolvedValue({ pending: [], paired: [device(1), device(2)] });
+    const opts = createOptions("device.pair.list", {}, createClient(scopes));
+    await invoke(opts);
+    const payload = vi.mocked(opts.respond).mock.calls[0]?.[1] as {
+      paired: Array<{ deviceId: string; app?: unknown }>;
+    };
+    expect(payload.paired.map((d) => [d.deviceId, d.app])).toEqual([
+      ["device-1", app],
+      ["device-2", undefined],
+    ]);
+  } finally {
+    await deleteNativePushRegistration("device-1");
+    await deleteNativePushRegistration("device-2");
+  }
 });
 
 // OpenClaw ID browsers are managed on the Access page; nodes and unbound pairings are not.

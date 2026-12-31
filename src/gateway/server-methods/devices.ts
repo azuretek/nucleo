@@ -34,7 +34,11 @@ import {
   updatePairedDeviceMetadata,
 } from "../../infra/device-pairing.js";
 import type { DiagnosticSecurityEventInput } from "../../infra/diagnostic-events.js";
-import { deleteNativePushRegistration } from "../../infra/push-native.js";
+import {
+  deleteNativePushRegistration,
+  listNativePushRegistrations,
+  type NativePushClient,
+} from "../../infra/push-native.js";
 import type {
   DevicePairingList,
   PairedDevice as RedactedPairedDevice,
@@ -95,6 +99,7 @@ function redactPairedDevice(
   device: PairedDevice,
   connected?: boolean,
   managedByOpenClawId = false,
+  app?: NativePushClient,
 ): RedactedPairedDevice {
   // Pairing lists are visible to operators; expose token lifecycle metadata
   // without returning raw token material or the internal approved-scope set.
@@ -103,6 +108,7 @@ function redactPairedDevice(
     ...rest,
     ...(connected !== undefined ? { connected } : {}),
     ...(managedByOpenClawId ? { managedBy: "openclaw-id" as const } : {}),
+    ...(app ? { app } : {}),
     tokens: summarizeDeviceTokens(tokens),
   };
 }
@@ -450,7 +456,20 @@ export async function listManualDevicePairing(
   authz: DeviceSessionAuthz,
   context: GatewayRequestContext,
 ): Promise<DevicePairingList> {
-  const list = await listDevicePairing();
+  const [list, registrations] = await Promise.all([
+    listDevicePairing(),
+    listNativePushRegistrations().catch((error: unknown) => {
+      context.logGateway.warn(
+        `device pairing list names no apps: native push registrations were not read: ${String(error)}`,
+      );
+      return [];
+    }),
+  ]);
+  const apps = new Map(
+    registrations.flatMap((registration) =>
+      registration.client ? [[registration.deviceId, registration.client] as const] : [],
+    ),
+  );
   let visibleList = list;
   if (authz.callerDeviceId && !authz.isAdminCaller) {
     visibleList = {
@@ -467,6 +486,7 @@ export async function listManualDevicePairing(
         device,
         context.hasConnectedClientsForDevice?.(device.deviceId.trim()) ?? false,
         isManagedByOpenClawId(context, device),
+        apps.get(device.deviceId.trim()),
       ),
     ),
   } satisfies DevicePairingList;
