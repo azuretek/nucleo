@@ -173,13 +173,13 @@ export async function waitForInheritedGatewayConnections(httpServer: HttpServer)
   if (!sockets) {
     return;
   }
+  const open = Array.from(sockets).filter((socket) => !socket.closed);
   await Promise.all(
-    Array.from(sockets, (socket) =>
-      socket.closed
-        ? undefined
-        : new Promise<void>((resolve) => {
-            socket.once("close", () => resolve());
-          }),
+    open.map(
+      (socket) =>
+        new Promise<void>((resolve) => {
+          socket.once("close", () => resolve());
+        }),
     ),
   );
 }
