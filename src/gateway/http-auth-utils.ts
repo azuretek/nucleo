@@ -163,9 +163,15 @@ function resolveControlUiReadOperatorScopes(
       : intersectOperatorScopes(["operator.sessions.read"], scopes);
   }
   // An OpenID Connect session carries no authority of its own: its scopes come
-  // only from the person's profile and gateway.roles, never from this default.
+  // only from the person's gateway.roles role, never from this default. Like an
+  // ambient trusted-proxy identity, a cookie-borne read is narrowed to session reads.
   if (authMethod === "oidc-session") {
-    return [];
+    return authenticatedRequest?.operatorRolePolicy
+      ? intersectOperatorScopes(
+          ["operator.sessions.read"],
+          applyHttpOperatorRoleScopeCeiling([...CLI_DEFAULT_OPERATOR_SCOPES], authenticatedRequest),
+        )
+      : [];
   }
   return authMethod === "bootstrap-token" ? [] : [...CLI_DEFAULT_OPERATOR_SCOPES];
 }
