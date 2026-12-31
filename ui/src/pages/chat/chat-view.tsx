@@ -3,9 +3,9 @@ import type { Component } from "solid-js";
 import { createMemo, createSignal, createUniqueId, lazy, merge, Show } from "solid-js";
 import type { ControlUiSurfaceProps } from "../../../../src/plugin-sdk/control-ui.js";
 import type { ApplicationContext } from "../../app/context-types.ts";
+import { retryControlUiImport } from "../../app/stale-chunk-reload.ts";
 import { createSkillFileHovercard } from "../../components/skill-file-hovercard.tsx";
 import { Icon } from "../../components/solid/icon.tsx";
-import { registerChatHistoryStatusEnglish } from "../../i18n/locales/en-chat-history-status.ts";
 import { registerChatSessionEnglish } from "../../i18n/locales/en-chat-session.ts";
 import { composerInputFocusElement, focusComposerInput } from "../../lib/composer-input.ts";
 import {
@@ -59,7 +59,34 @@ import { TranscriptSearch } from "./components/chat-transcript-search.tsx";
 import { TemplateSetupComposer } from "./template-setup-composer.tsx";
 
 registerEnglishCatalog(registerChatSessionEnglish);
-registerEnglishCatalog(registerChatHistoryStatusEnglish);
+
+// No first screen shows the history status, so its copy loads when a status first needs it,
+// and a status waits for its copy rather than showing its keys.
+const [historyStatusCopy, setHistoryStatusCopy] = createSignal(false);
+let historyStatusCopyLoad: Promise<void> | undefined;
+
+export function loadChatHistoryStatusCopy(): Promise<void> {
+  return (historyStatusCopyLoad ??= retryControlUiImport(
+    () => import("../../i18n/locales/en-chat-history-status.ts"),
+  ).then(
+    ({ registerChatHistoryStatusEnglish }) => {
+      registerEnglishCatalog(registerChatHistoryStatusEnglish);
+      setHistoryStatusCopy(true);
+    },
+    (error: unknown) => {
+      historyStatusCopyLoad = undefined;
+      throw error;
+    },
+  ));
+}
+
+function withHistoryStatusCopy<T>(status: T | undefined): T | undefined {
+  if (status === undefined || historyStatusCopy()) {
+    return status;
+  }
+  loadChatHistoryStatusCopy().catch(() => undefined);
+  return undefined;
+}
 
 export type { ChatProps } from "./chat-view-frame.ts";
 
@@ -480,7 +507,7 @@ function ChatContent(input: {
   };
   const historySlowness = () => {
     const state = frame().historyLoadState;
-    return state?.phase === "failed" ? state.slowness : undefined;
+    return withHistoryStatusCopy(state?.phase === "failed" ? state.slowness : undefined);
   };
   // Cancel keeps what is on screen and hides this failure; a later failure shows again.
   const [dismissedFailure, setDismissedFailure] = createSignal<object>();
@@ -500,11 +527,11 @@ function ChatContent(input: {
   };
   const historyRetry = () => {
     const status = syncStatus();
-    return status?.kind === "busy" ? status : undefined;
+    return withHistoryStatusCopy(status?.kind === "busy" ? status : undefined);
   };
   const catchingUp = () => {
     const status = syncStatus();
-    return status?.kind === "catching-up" ? status : undefined;
+    return withHistoryStatusCopy(status?.kind === "catching-up" ? status : undefined);
   };
   const retryControl = connectedElementRef<HTMLButtonElement>();
   const conversationFrame = connectedElementRef<HTMLDivElement>();

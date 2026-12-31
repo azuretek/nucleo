@@ -1,6 +1,6 @@
 /* @vitest-environment jsdom */
 import { GatewayProtocolRequestTimeoutError } from "@openclaw/gateway-client/browser";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GatewayRequestError } from "../../api/gateway-connect-errors.ts";
 import { flush } from "../../test-helpers/solid-settle.ts";
 import {
@@ -19,6 +19,7 @@ import { makeChatHost } from "./chat-host.test-support.ts";
 import { CHAT_OUTBOX_RETRY_BUSY_MIN_MS, retryableGatewayDelayMs } from "./chat-outbox-retry.ts";
 import { resetChatViewState } from "./chat-view-state.test-support.ts";
 import { renderChatView } from "./chat-view.test-helpers.ts";
+import { loadChatHistoryStatusCopy } from "./chat-view.tsx";
 import {
   installTranscriptDomMocks,
   resetTranscriptTestDom,
@@ -55,6 +56,9 @@ function recordRetries(state: object) {
   });
   return statuses;
 }
+
+// The status copy loads on first use; these render a status synchronously.
+beforeAll(loadChatHistoryStatusCopy);
 
 describe("a slow or busy Gateway, as the chat sees it", () => {
   beforeEach(() => vi.useFakeTimers());

@@ -1,11 +1,12 @@
 /* @vitest-environment jsdom */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { setChatHistoryLoad, setChatHistoryRetrying } from "./chat-history-state.ts";
 import { makeChatHost } from "./chat-host.test-support.ts";
 import type { ChatState } from "./chat-state-contract.ts";
 import { resolveChatSyncStatus } from "./chat-sync-status.ts";
 import { resetChatViewState } from "./chat-view-state.test-support.ts";
 import { renderChatView } from "./chat-view.test-helpers.ts";
+import { loadChatHistoryStatusCopy } from "./chat-view.tsx";
 import {
   installTranscriptDomMocks,
   resetTranscriptTestDom,
@@ -32,6 +33,9 @@ function inFlight(state: ChatState, startup: boolean) {
 function status(state: ChatState, transcriptEmpty = false) {
   return resolveChatSyncStatus({ state, sessionKey: state.sessionKey, transcriptEmpty });
 }
+
+// The status copy loads on first use; these render a status synchronously.
+beforeAll(loadChatHistoryStatusCopy);
 
 describe("chat sync status", () => {
   it("is idle with no read, after a committed read, and for another chat's read", () => {
