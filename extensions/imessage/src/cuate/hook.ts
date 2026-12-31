@@ -1,11 +1,11 @@
 import { createDecipheriv, createHmac, timingSafeEqual } from "node:crypto";
 
-export const CUATE_HOOK_MAX_SKEW_SECONDS = 300;
+const CUATE_HOOK_MAX_SKEW_SECONDS = 300;
 const KEY_BYTES = 32;
 
 export type CuateHookKeys = ReadonlyMap<string, Buffer>;
 
-export type CuateHookSignatureVerdict = "ok" | "missing" | "stale" | "bad";
+type CuateHookSignatureVerdict = "ok" | "missing" | "stale" | "bad";
 
 export type CuateHookOpened =
   | { ok: true; id: string; event: string; data: unknown }

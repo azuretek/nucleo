@@ -20,8 +20,6 @@ export type CuateIngressRaw = {
 
 export type CuateMappedEvent = { eventId: string; raw: CuateIngressRaw };
 
-export const CUATE_INBOUND_EVENTS = ["message.new", "message.edited", "reaction"] as const;
-
 const EDITED_PREFIX = "[edited] ";
 
 function chatRowId(chatId: unknown): number | null {

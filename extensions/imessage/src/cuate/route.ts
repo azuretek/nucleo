@@ -35,7 +35,7 @@ function reply(res: ServerResponse, status: number, reason: string): true {
   return true;
 }
 
-export async function handleCuateHookHttpRequest(
+async function handleCuateHookHttpRequest(
   req: IncomingMessage,
   res: ServerResponse,
 ): Promise<true> {

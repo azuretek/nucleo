@@ -2,8 +2,6 @@ import { resolveSecretInputString } from "openclaw/plugin-sdk/secret-input";
 import type { IMessageAccountConfig } from "../account-types.js";
 import { parseCuateHookKeys, parseCuateHookSecrets, type CuateHookKeys } from "./hook.js";
 
-export type IMessageTransportKind = "cuate" | "imsg";
-
 export type ResolvedCuateAccount = {
   url: string;
   token: string;
@@ -11,12 +9,6 @@ export type ResolvedCuateAccount = {
   keys: CuateHookKeys;
   catchUp: boolean;
 };
-
-export function resolveIMessageTransport(
-  config: Pick<IMessageAccountConfig, "transport">,
-): IMessageTransportKind {
-  return config.transport === "cuate" ? "cuate" : "imsg";
-}
 
 export function resolveCuateAccount(params: {
   accountId: string;
