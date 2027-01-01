@@ -133,6 +133,20 @@ it.each(["stop (SIGTERM)", "restart (SIGUSR2)"] as const)(
   },
 );
 
+it("retains shutdown cleanup across a reset only until cleanup begins", () => {
+  const cleanupSignal = getGatewayShutdownCleanupSignal();
+  resetGatewayWorkAdmission({ retainShutdownCleanup: true });
+  expect(getGatewayShutdownCleanupSignal()).toBe(cleanupSignal);
+  expect(cleanupSignal.aborted).toBe(false);
+
+  markGatewayRestartDraining("stop (SIGTERM)");
+  beginGatewayShutdownCleanup();
+  resetGatewayWorkAdmission({ retainShutdownCleanup: true });
+  expect(cleanupSignal.aborted).toBe(true);
+  expect(getGatewayShutdownCleanupSignal()).not.toBe(cleanupSignal);
+  expect(getGatewayShutdownCleanupSignal().aborted).toBe(false);
+});
+
 it("classifies draining errors only while an authoritative restart signal or drain is active", () => {
   const error = new GatewayDrainingError();
   const firstDrainSignal = getGatewayRestartDrainSignal();
