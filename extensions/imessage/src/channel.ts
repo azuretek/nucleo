@@ -45,6 +45,7 @@ import {
   sanitizeOutboundText,
 } from "./monitor/sanitize-outbound.js";
 import { normalizeIMessageMessagingTarget } from "./normalize.js";
+import { assertIMessageSendOutsideOwnerCommandChat } from "./owner-command-chats.js";
 import type { IMessageProbe } from "./probe.js";
 import { registerIMessageSendStatus } from "./send-status.js";
 import { imessageSetupContract } from "./setup-core.js";
@@ -83,6 +84,11 @@ async function sendIMessageOutbound(
   kind: "text" | "media",
   options: IMessageOutboundOptions = {},
 ) {
+  assertIMessageSendOutsideOwnerCommandChat({
+    sessionKey: ctx.sessionKey,
+    accountId: ctx.accountId,
+    to: ctx.to,
+  });
   return await (
     await loadIMessageChannelRuntime()
   ).sendIMessageOutbound({

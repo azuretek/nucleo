@@ -39,6 +39,7 @@ import {
   resolveIMessageMessageId,
   type IMessageChatContext,
 } from "./monitor-reply-cache.js";
+import { assertIMessageSendOutsideOwnerCommandChat } from "./owner-command-chats.js";
 import {
   getCachedIMessagePrivateApiStatus,
   imessageRpcSupportsMethod,
@@ -380,6 +381,7 @@ export const imessageMessageActions: ChannelMessageActionAdapter = {
     senderIsOwner,
     gatewayClientScopes,
     conversationReadOrigin,
+    sessionKey,
   }) => {
     // Group administration mutates the host's Messages identity, so model-driven
     // actions need owner provenance or an admin-scoped Gateway caller.
@@ -397,6 +399,22 @@ export const imessageMessageActions: ChannelMessageActionAdapter = {
     });
     assertActionEnabled(action, account.config.actions);
     assertIMessageAccountSends(account);
+    if (sessionKey) {
+      let target: IMessageTarget | null = null;
+      try {
+        target = resolveIMessageActionTarget({
+          actionParams: params,
+          currentChannelId: toolContext?.currentChannelId,
+        });
+      } catch {
+        // The action reports its own target error below.
+      }
+      assertIMessageSendOutsideOwnerCommandChat({
+        sessionKey,
+        accountId: account.accountId,
+        to: target,
+      });
+    }
     if (account.config.transport === "cuate") {
       return await handleCuateMessageAction({ action, params, cfg, account, toolContext });
     }

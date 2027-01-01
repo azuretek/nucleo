@@ -10,6 +10,8 @@ import type { OpenClawConfig } from "openclaw/plugin-sdk/config-contracts";
 import { createTestPluginServiceScheduler } from "openclaw/plugin-sdk/plugin-test-api";
 import type { registerPluginHttpRoute as RegisterRoute } from "openclaw/plugin-sdk/webhook-ingress";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { imessageMessageActions } from "../actions.js";
+import { imessagePlugin } from "../channel.js";
 import { monitorIMessageProvider } from "../monitor/monitor-provider.js";
 import { observedDecisions } from "../monitor/observe-only.test-support.js";
 import { installIMessageStateRuntimeForTest } from "../test-support/runtime.js";
@@ -454,6 +456,91 @@ describe("owner commands in other chats on the Cuate transport", () => {
     await turn!.delivery.deliver({ text: "The wifi password is on the fridge" });
     await monitor.stop();
     expect(requestOwnerReplyApproval).toHaveBeenCalledTimes(1);
+    expect(sends().map((call) => call.path)).toEqual([`/api/v1/chats/${GROUP_CHAT}/messages`]);
+  });
+
+  it("keeps the message tool from posting into the chat around the owner reply gate", async () => {
+    // With message-tool replies the turn's normal reply is private, and the tool is the way out.
+    const cfg = {
+      ...config(cuate.url, {}, { confirm: "always" }),
+      messages: { groupChat: { visibleReplies: "message_tool" } },
+    } as OpenClawConfig;
+    const attempts: string[] = [];
+    const outcome = async (send: () => Promise<unknown>) => {
+      try {
+        await send();
+        return "sent";
+      } catch (err) {
+        return String(err);
+      }
+    };
+    runChannelInboundEvent.mockImplementationOnce(async (event) => {
+      const adapter = (event as { adapter: { resolveTurn: () => unknown } }).adapter;
+      const turn = (await adapter.resolveTurn()) as {
+        route: { sessionKey: string };
+        ctxPayload: { To?: string };
+      };
+      const to = turn.ctxPayload.To ?? "";
+      const sessionKey = turn.route.sessionKey;
+      // What the message tool does while the turn runs, with the turn's chat as its target.
+      attempts.push(
+        await outcome(
+          async () =>
+            await imessagePlugin.outbound!.sendText!({
+              cfg,
+              to,
+              text: "[[confirm]] Rain after 4",
+              accountId: "default",
+              sessionKey,
+            }),
+        ),
+      );
+      attempts.push(
+        await outcome(
+          async () =>
+            await imessageMessageActions.handleAction!({
+              channel: "imessage",
+              action: "reply",
+              cfg,
+              accountId: "default",
+              sessionKey,
+              params: { messageId: `GUID-OWNER-GROUP-${run}`, text: "Rain after 4" },
+              toolContext: { currentChannelId: to, currentChannelProvider: "imessage" },
+            }),
+        ),
+      );
+      return { admission: { kind: "handled", reason: "test" }, dispatched: false };
+    });
+    const monitor = await start(cfg);
+    await monitor.deliver([ROWS[1]!]);
+    const [turn] = await monitor.turns(1);
+    await vi.waitFor(() => expect(attempts).toHaveLength(2), { timeout: 10_000 });
+    expect({ attempts, sends: sends().map((call) => call.path) }).toEqual({
+      attempts: [
+        expect.stringContaining("owner reply gate"),
+        expect.stringContaining("owner reply gate"),
+      ],
+      sends: [],
+    });
+
+    // The turn's own reply is delivered, so it goes through the gate and waits for approval.
+    expect(
+      (turn as unknown as { replyOptions: { sourceReplyDeliveryMode?: string } }).replyOptions
+        .sourceReplyDeliveryMode,
+    ).toBe("automatic");
+    await turn!.delivery.deliver({ text: "Rain after 4" });
+    await monitor.stop();
+    expect(requestOwnerReplyApproval).toHaveBeenCalledTimes(1);
+    expect(sends()).toEqual([]);
+
+    // Once the turn is over, the session's message tool reaches the chat as before.
+    await imessagePlugin.outbound!.sendText!({
+      cfg,
+      to: `chat_id:${GROUP_CHAT}`,
+      text: "Later news",
+      accountId: "default",
+      sessionKey: turn!.route.sessionKey,
+    });
     expect(sends().map((call) => call.path)).toEqual([`/api/v1/chats/${GROUP_CHAT}/messages`]);
   });
 
