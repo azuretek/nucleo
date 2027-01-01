@@ -1,19 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
+import { OWNER_REPLY_SENSITIVE_CATEGORIES } from "../config/zod-schema.owner-bindings.js";
 import {
   type EmbeddedPluginApprovalBroker,
   setEmbeddedPluginApprovalBroker,
 } from "../infra/embedded-plugin-approval-broker.js";
+import { resolveOwnerMessagePolicy } from "./owner-message-policy.js";
 import {
   buildOwnerAudienceNotice,
   classifyOwnerReplySensitivity,
   createOwnerReplyGate,
   OWNER_REPLY_CONFIRM_DIRECTIVE,
-  OWNER_REPLY_SENSITIVE_CATEGORIES,
   type OwnerMessagePolicy,
   type OwnerReplyApprovalDecision,
   requestOwnerReplyApproval,
-  resolveOwnerMessagePolicy,
 } from "./owner-messages.js";
 
 const risky: OwnerMessagePolicy = {

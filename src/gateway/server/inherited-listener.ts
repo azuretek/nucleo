@@ -33,7 +33,7 @@ export type InheritedListenerHold = {
 
 // Node's default listen backlog, and the gateway's 30 second stop budget: a generation that is
 // not serving by then is not coming, and a client is better off reconnecting than waiting on.
-export const DEFAULT_INHERITED_LISTENER_HOLD: InheritedListenerHold = {
+const DEFAULT_INHERITED_LISTENER_HOLD: InheritedListenerHold = {
   maxConnections: 511,
   timeoutMs: 30_000,
 };

@@ -6,7 +6,6 @@ import {
   type OwnerPrivateRouteSchema,
 } from "../config/zod-schema.owner-bindings.js";
 
-export { OWNER_REPLY_SENSITIVE_CATEGORIES };
 export type OwnerReplySensitiveCategory = (typeof OWNER_REPLY_SENSITIVE_CATEGORIES)[number];
 export type OwnerBindingPolicyConfig = z.infer<typeof OwnerBindingPolicySchema>;
 export type OwnerPrivateRoute = z.infer<typeof OwnerPrivateRouteSchema>;

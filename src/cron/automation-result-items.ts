@@ -1,7 +1,7 @@
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { sanitizeChatDisplayText } from "../shared/text/chat-display.js";
 
-export const AUTOMATION_RESULT_ITEMS_FENCE = "openclaw-items";
+const AUTOMATION_RESULT_ITEMS_FENCE = "openclaw-items";
 
 export const AUTOMATION_RESULT_ITEM_LIMITS = {
   blockBytes: 65_536,
