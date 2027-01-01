@@ -2,13 +2,13 @@
 
 import { expect, it, vi } from "vitest";
 import type { GatewayBrowserClient } from "../api/gateway.ts";
+import type { ExecApprovalRequest } from "../app/exec-approval.ts";
 import {
   DEFAULT_SIDEBAR_ENTRIES,
   normalizeSidebarEntries,
   parseSidebarEntry,
   SIDEBAR_NAV_ROUTES,
 } from "../sidebar-entries.ts";
-import type { ExecApprovalRequest } from "../app/exec-approval.ts";
 import "../test-helpers/app-sidebar-suite.ts";
 import { selectSidebarView } from "../test-helpers/app-sidebar-setup.ts";
 import {

@@ -1054,7 +1054,8 @@ export async function loadCliSessionPromptContext(
     const stored = projectSessionContextMessage(selected);
     if (stored) {
       const message =
-        projectAutomationRecordMessage(stored, fitsCliReseedEntry) ?? projectRecordedModelPrompt(stored);
+        projectAutomationRecordMessage(stored, fitsCliReseedEntry) ??
+        projectRecordedModelPrompt(stored);
       historyMessages.push(
         anchoredOpening &&
           entry.type === "message" &&

@@ -391,7 +391,10 @@ export abstract class ChatPaneStateOwner {
       replyHost: state,
       replyRunId: this.reconnectRun,
       replyScope: () => {
-        if (this.state !== state || (state.connected && state.client?.recoveryScopeReady === false)) {
+        if (
+          this.state !== state ||
+          (state.connected && state.client?.recoveryScopeReady === false)
+        ) {
           return undefined;
         }
         const rosterSessionId = selectedChatSessionRow(state)?.sessionId ?? null;

@@ -44,4 +44,5 @@
 # OPENCLAW_STOP_TIMEOUT_MS (owner-approved 2026-12-31) sizes the Gateway shutdown budget from the supervisor stop timeout.
 # OPENCLAW_AGENT_CLI_ (owner-approved 2026-12-31) prefixes the agent CLI shim carrier keys OPENCLAW_AGENT_CLI_GATEWAY_TOKEN and OPENCLAW_AGENT_CLI_GATEWAY_PASSWORD.
 # OPENCLAW_GATEWAY_LISTEN_FD (owner-approved 2026-12-31) names a listening socket the supervisor hands the Gateway, so the port stays open across a restart.
-478
+# Re-pinning to upstream v2026.12.24 adds the five names it documents above and drops OPENCLAW_API_KEY and OPENCLAW_LOCK_PATTERN: net three.
+481
