@@ -11,5 +11,14 @@
     "ui/src/lib/cron/editor-save.node.test.ts",
     "src/gateway/server-methods/cron.result-attention.test.ts",
     "src/cli/cron-cli/result-attention.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "Needs you lists ordinary automation results, so only flagged ones should count",
+    "order": 74,
+    "after": [
+      "feat/activity-needs-you-tab",
+      "feat/activity-history"
+    ]
+  }
 }
