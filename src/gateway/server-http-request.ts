@@ -22,6 +22,7 @@ import {
   CONTROL_UI_IMAGE_HTTP_ROUTES,
   CONTROL_UI_USER_IMAGE_HTTP_ROUTES,
 } from "./control-ui-image-http-routes.js";
+import { isControlUiOidcRoutePath } from "./control-ui-oidc-routes.js";
 import { controlUiPluginAssetRoot } from "./control-ui-plugin-assets-contract.js";
 import { resolveAssistantMediaRoutePath } from "./control-ui-resource-routes.js";
 import {
@@ -77,6 +78,7 @@ import {
   getControlUiPluginAssetsModule,
   getCanvasServeModule,
   getBoardHttpModule,
+  getControlUiOidcHttpModule,
   getEmbeddingsHttpModule,
   getManagedMediaAttachmentsModule,
   getArtifactDownloadsModule,
@@ -481,6 +483,16 @@ export function createGatewayHttpRequestHandler(
           scopedRequestPath === "/oauth/mcp/callback" &&
           Boolean(opts.handleMcpOAuthCallbackRequest),
         () => opts.handleMcpOAuthCallbackRequest?.(req, res) ?? false,
+      );
+      // Control UI OpenID Connect sign-in exists only while gateway.auth.oidc is configured.
+      addRequestStage(
+        controlUiEnabled &&
+          isControlUiOidcRoutePath(scopedRequestPath, configSnapshot, controlUiRouteBasePath),
+        async () =>
+          (await getControlUiOidcHttpModule()).handleControlUiOidcHttpRequest(req, res, {
+            basePath: controlUiRouteBasePath,
+            config: configSnapshot,
+          }),
       );
       // The hook owner claims only its configured base path before entering HTTP admission;
       // this unconditional dispatcher must stay plain so unrelated routes can fall through.

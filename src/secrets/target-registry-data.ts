@@ -151,6 +151,7 @@ const CORE_SECRET_TARGET_REGISTRY: SecretTargetRegistryEntry[] = [
     "database.postgres.connection",
     "gateway.auth.token",
     "gateway.auth.password",
+    "gateway.auth.oidc.clientSecret",
     "gateway.controlUi.github.token",
     "gateway.remote.edgeAuth.*",
     "gateway.remote.password",

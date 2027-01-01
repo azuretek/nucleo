@@ -11,6 +11,7 @@ import { openEditor } from "../lib/editor-links.ts";
 import { formatUiError } from "../lib/format-error.ts";
 import { canCallGatewayMethod, isGatewayMethodAdvertised } from "../lib/gateway-methods.ts";
 import type { IdentityAvatars } from "../lib/identity-avatar-loader.ts";
+import { signOutOfOidcSession } from "../lib/oidc-sign-out.ts";
 import {
   projectApplicationConfig,
   projectGateway,
@@ -318,6 +319,22 @@ function renderSidebarMenus(
         });
         const config =
           view.sessionDataContext && projectApplicationConfig(view.sessionDataContext.config);
+        const oidcSignOut = createMemo(() => {
+          const signOutPath = config?.read().oidcSignOutPath;
+          const gateway = view.sessionDataContext?.gateway;
+          return signOutPath && gateway
+            ? () =>
+                void signOutOfOidcSession({
+                  signOutPath,
+                  basePath: view.basePath,
+                  forgetDeviceToken: () => gateway.forgetDeviceToken?.() ?? false,
+                }).then((signedOut) => {
+                  if (!signedOut) {
+                    showToast({ severity: "error", message: t("nav.signOutFailed") });
+                  }
+                })
+            : undefined;
+        });
         const IdentityMenu = dynamic(() =>
           config?.read().openclawIdEnabled ? OpenClawIdIdentityMenu : SidebarIdentityMenu,
         );
@@ -349,6 +366,7 @@ function renderSidebarMenus(
               ...projected.positionedMenuHandlers("identity"),
               onNavigate: (routeId, options) => view.onNavigate?.(routeId, options),
               onRetryConnect: view.onRetryConnect,
+              onOidcSignOut: oidcSignOut(),
             }}
           />
         );

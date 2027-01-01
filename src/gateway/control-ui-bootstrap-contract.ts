@@ -39,6 +39,13 @@ export const CONTROL_UI_TERMINAL_ENABLED_ATTRIBUTE = "data-openclaw-terminal-ena
 /** Public feature opt-in for callback/loader startup; never carries viewer data or authority. */
 export const CONTROL_UI_ID_LABS_ATTRIBUTE = "data-openclaw-id-enabled";
 
+/**
+ * Public OpenID Connect sign-in entry, present only when `gateway.auth.oidc` is set. It names
+ * the start route and the provider's brand, never the client ID, secret or issuer.
+ */
+export const CONTROL_UI_OIDC_SIGN_IN_ATTRIBUTE = "data-openclaw-oidc-sign-in";
+export type ControlUiOidcSignIn = { startPath: string; provider: "google" | "oidc" };
+
 export const CONTROL_UI_ENVIRONMENT_ATTRIBUTE = "data-openclaw-environment";
 export const CONTROL_UI_ENVIRONMENT_COLORS = [
   "teal",
@@ -121,6 +128,8 @@ export type ControlUiBootstrapConfig = {
   cliAgentsEnabled?: boolean;
   /** Only explicit no-auth Gateways permit native asset loading without scoped cookies. */
   pluginAssetsRequireAuth?: boolean;
+  /** Sign-out route, present only when an OpenID Connect session admitted this request. */
+  oidcSignOutPath?: string;
   pluginFrameGrants?: ControlUiPluginFrameGrantAck[];
   pluginControlUiModules?: PluginControlUiModule[];
 };

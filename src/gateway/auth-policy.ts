@@ -72,6 +72,9 @@ export function resolveGatewayAuthPolicyGrant(
       methodEnabled = Boolean(auth.password);
       fallbackCredentialGeneration = auth.password ? sha256Base64Url(auth.password) : undefined;
     }
+  } else if (authMethod === "oidc-session") {
+    // Removing the provider ends every grant made through its sessions.
+    methodEnabled = config.gateway?.auth?.oidc !== undefined;
   }
   return {
     grant,

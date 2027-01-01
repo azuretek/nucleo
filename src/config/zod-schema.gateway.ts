@@ -66,6 +66,17 @@ const CloudflareAccessIssuerSchema = z
     /^https:\/\/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.cloudflareaccess\.com$/u,
     "Expected a Cloudflare Access HTTPS issuer origin without a trailing slash",
   );
+const OidcIssuerSchema = z
+  .string()
+  .trim()
+  .refine((value) => {
+    try {
+      const url = new URL(value);
+      return url.protocol === "https:" && !url.search && !url.hash && !value.endsWith("/");
+    } catch {
+      return false;
+    }
+  }, "Expected the provider's exact HTTPS issuer URL without a trailing slash");
 const GATEWAY_HTTP_LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const GatewayHttpImagesSchema = z.strictObject(ResponsesEndpointUrlFetchShape).optional();
 
@@ -318,6 +329,27 @@ const GatewayConfigObjectSchema = z
         password: SecretInputSchema.optional().register(sensitive),
         /** Allow Tailscale identity headers when serve mode is enabled. */
         allowTailscale: z.boolean().optional(),
+        /**
+         * Control UI sign-in through an OpenID Connect provider, alongside the
+         * configured mode. Absent, the Gateway authenticates exactly as before.
+         */
+        oidc: z
+          .strictObject({
+            /** Exact issuer URL, such as https://accounts.google.com. */
+            issuer: OidcIssuerSchema,
+            /** OAuth client ID registered with the provider for this Gateway. */
+            clientId: z.string().trim().min(1),
+            /** OAuth client secret (plaintext or SecretRef). */
+            clientSecret: SecretInputSchema.register(sensitive),
+            /** Callback path under the Control UI base path.  @default "/auth/oidc/callback" */
+            redirectPath: z
+              .string()
+              .regex(/^\/[\w./-]*$/u, "Expected a path starting with /")
+              .optional(),
+            /** Create a profile for a verified email that has none.  @default false */
+            createProfiles: z.boolean().optional(),
+          })
+          .optional(),
         /** Operator scopes granted to verified trusted-proxy or Tailscale identities. */
         identityScopes: z.record(z.string().min(1), z.array(OperatorScopeSchema)).optional(),
         /** Rate-limit configuration for failed authentication attempts. */

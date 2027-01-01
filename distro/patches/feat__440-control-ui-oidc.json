@@ -1,0 +1,28 @@
+{
+  "branch": "feat/440-control-ui-oidc",
+  "carriedSince": "2026-12-31",
+  "pr": null,
+  "issue": 440,
+  "runner": "repo",
+  "subject": "sign in to the Control UI through an OpenID Connect provider such as Google",
+  "featureOrFix": "an optional gateway.auth.oidc block (issuer, client ID, client secret as a secret input, redirect path) makes the Control UI login gate offer Sign in with Google, or Sign in with single sign-on for another provider, for the serving Gateway only; the Gateway discovers the provider through /.well-known/openid-configuration, runs the authorization code flow with PKCE (S256) and a state cookie on the callback path, verifies the ID token signature against the provider's JWKS and checks iss, aud, exp, nonce and email_verified; the redirect origin comes from gateway.publicOrigin or the Tailscale published origin, never the Host header, and returnTo is confined to the base path; a verified email maps to its existing profile (created only with createProfiles) and a gateway.roles role, and an email with neither is refused with no session; the Gateway then issues its own hashed, short-lived, refreshing session in an HttpOnly Secure SameSite=Lax cookie that admits the Control UI WebSocket connect (still through device pairing) carrying the person's profile id with scopes capped to the role, and the Control UI reads with operator.sessions.read capped by the role's scopes and nothing without a role policy; a device token paired under an OIDC session is honoured only beside a live session cookie for the same verified email, so sign-out, expiry and a restart end a copied token; the identity menu's Sign out posts the same-origin sign-out route, which revokes the session, then forgets the stored device token and reloads, and a refused sign-out keeps the browser signed in with a toast; the shared gateway token keeps working unchanged, and with no oidc block authentication is exactly as before",
+  "tests": [
+    "src/gateway/control-ui-oidc.test.ts",
+    "src/gateway/control-ui-oidc-session.test.ts",
+    "src/gateway/auth.oidc-session.test.ts",
+    "src/gateway/control-ui-oidc-http.test.ts",
+    "src/gateway/control-ui-oidc-person.test.ts",
+    "src/gateway/control-ui-oidc-read-scopes.test.ts",
+    "src/gateway/control-ui-oidc-document.test.ts",
+    "src/gateway/server.auth.oidc-session.test.ts",
+    "ui/src/app/oidc-sign-in-document.test.ts",
+    "ui/src/components/login-gate-oidc.test.ts",
+    "ui/src/lib/oidc-sign-out.test.ts",
+    "ui/src/e2e/oidc-sign-out.e2e.test.ts"
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "sign in to the Control UI with OpenID Connect",
+    "order": 91
+  }
+}

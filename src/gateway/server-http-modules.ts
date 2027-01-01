@@ -20,6 +20,9 @@ export const getControlUiPluginAssetsModule = createLazyRuntimeModule(
 export const getCanvasServeModule = createLazyRuntimeModule(
   () => import("../canvas/serve.runtime.js"),
 );
+export const getControlUiOidcHttpModule = createLazyRuntimeModule(
+  () => import("./control-ui-oidc-http.js"),
+);
 export const getBoardHttpModule = createLazyRuntimeModule(() => import("./board-http.js"));
 export const getEmbeddingsHttpModule = createLazyRuntimeModule(
   () => import("./embeddings-http.js"),

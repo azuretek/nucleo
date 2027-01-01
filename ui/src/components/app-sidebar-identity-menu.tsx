@@ -93,6 +93,8 @@ export type SidebarIdentityMenuParams = {
   onClose: (restoreFocus?: boolean) => void;
   onNavigate: (routeId: NavigationRouteId, options?: ApplicationNavigationOptions) => void;
   onRetryConnect?: () => void;
+  /** Present when an OpenID Connect session admitted this browser. */
+  onOidcSignOut?: () => void;
   /** Optional feature-owned extension; the ordinary menu has no feature runtime. */
   extension?: {
     identity: { name: string; detail: string | null } | null;
@@ -289,6 +291,19 @@ export function renderSidebarIdentityMenu(params: SidebarIdentityMenuParams): So
     content: <div class="sidebar-customize-menu__separator" role="separator" />,
   };
   const openclawIdentity = () => params.extension?.identity;
+  const signOutEntries = (): MenuEntry[] => [
+    ...(params.extension?.signOut ?? []),
+    ...(params.onOidcSignOut
+      ? [
+          {
+            id: `${COMMAND_VALUE_PREFIX}oidc-sign-out`,
+            label: t("nav.signOut"),
+            class: "sidebar-customize-menu__item",
+            content: <span class="sidebar-customize-menu__text">{t("nav.signOut")}</span>,
+          },
+        ]
+      : []),
+  ];
   const profileName = () =>
     openclawIdentity()?.name ??
     params.profileViewer?.name ??
@@ -388,7 +403,7 @@ export function renderSidebarIdentityMenu(params: SidebarIdentityMenuParams): So
             },
           ]
         : []),
-      ...(params.extension?.signOut.length ? [signOutSeparator, ...params.extension.signOut] : []),
+      ...(signOutEntries().length ? [signOutSeparator, ...signOutEntries()] : []),
       footerSeparator,
       {
         kind: "group",
@@ -496,6 +511,9 @@ export function renderSidebarIdentityMenu(params: SidebarIdentityMenuParams): So
             break;
           case `${COMMAND_VALUE_PREFIX}retry-connect`:
             params.onRetryConnect?.();
+            break;
+          case `${COMMAND_VALUE_PREFIX}oidc-sign-out`:
+            params.onOidcSignOut?.();
             break;
         }
       }}

@@ -25,6 +25,8 @@ export type ResolvedGatewayAuth = {
   password?: string;
   allowTailscale: boolean;
   trustedProxy?: GatewayTrustedProxyConfig;
+  /** Control UI OpenID Connect sign-in; absent unless gateway.auth.oidc is configured. */
+  oidcProvider?: { issuer: string; clientId: string };
 };
 
 /** Merge sparse runtime auth overrides without erasing configured values. */
@@ -43,6 +45,7 @@ export function mergeGatewayAuthConfig(
     "allowTailscale",
     "rateLimit",
     "trustedProxy",
+    "oidc",
   ] as const) {
     if (override[key] !== undefined) {
       Object.assign(merged, { [key]: override[key] });
@@ -80,6 +83,9 @@ export function resolveGatewayAuthFromCredentials(params: {
       authConfig.allowTailscale ??
       (params.tailscaleMode === "serve" && mode !== "password" && mode !== "trusted-proxy"),
     trustedProxy: authConfig.trustedProxy,
+    ...(authConfig.oidc
+      ? { oidcProvider: { issuer: authConfig.oidc.issuer, clientId: authConfig.oidc.clientId } }
+      : {}),
   };
 }
 

@@ -10,13 +10,19 @@ import {
   CONTROL_UI_BOOTSTRAP_CONFIG_ATTRIBUTE,
   CONTROL_UI_BUILD_ID_ATTRIBUTE,
   CONTROL_UI_ENVIRONMENT_ATTRIBUTE,
+  CONTROL_UI_OIDC_SIGN_IN_ATTRIBUTE,
   CONTROL_UI_ROOT_PUBLIC_ASSETS,
   CONTROL_UI_TERMINAL_ENABLED_ATTRIBUTE,
   controlUiPublicAssetVersion,
   isControlUiVersionedPublicAsset,
   type ControlUiBootstrapConfig,
+  type ControlUiOidcSignIn,
 } from "./control-ui-contract.js";
 import { buildControlUiCspHeader, computeInlineScriptHashes } from "./control-ui-csp.js";
+import {
+  resolveControlUiOidcProvider,
+  resolveControlUiOidcRoutePaths,
+} from "./control-ui-oidc-routes.js";
 import {
   controlUiPreloadLinks,
   selectControlUiRoutePreloads,
@@ -105,6 +111,17 @@ export async function serveControlUiIndexHtml(
   const idAttribute = isOpenClawIdEnabled(config?.gateway?.openclawId)
     ? ` ${CONTROL_UI_ID_LABS_ATTRIBUTE}="true"`
     : "";
+  const oidc = config?.gateway?.auth?.oidc;
+  const oidcSignIn: ControlUiOidcSignIn | null = oidc
+    ? {
+        startPath: resolveControlUiOidcRoutePaths(normalizedBasePath, oidc.redirectPath).start,
+        provider: resolveControlUiOidcProvider(oidc.issuer),
+      }
+    : null;
+  // The login gate renders before any credential exists, so the entry is public.
+  const oidcAttribute = oidcSignIn
+    ? ` ${CONTROL_UI_OIDC_SIGN_IN_ATTRIBUTE}="${escapeHtml(JSON.stringify(oidcSignIn))}"`
+    : "";
   const environmentAttributes = environment
     ? ` ${CONTROL_UI_ENVIRONMENT_ATTRIBUTE}="${escapeHtml(JSON.stringify(environment))}"`
     : "";
@@ -121,7 +138,7 @@ export async function serveControlUiIndexHtml(
       .replace(
         /<html\b/i,
         () =>
-          `<html${basePathAttribute}${ingress ? ' data-openclaw-remote-ingress="true"' : ""}${proxySessionEntry ? ' data-openclaw-proxy-session-entry="true"' : ""} ${CONTROL_UI_TERMINAL_ENABLED_ATTRIBUTE}="${allowWasm === true}"${environmentAttributes}${buildAttribute}${bootstrapAttribute}${idAttribute}`,
+          `<html${basePathAttribute}${ingress ? ' data-openclaw-remote-ingress="true"' : ""}${proxySessionEntry ? ' data-openclaw-proxy-session-entry="true"' : ""} ${CONTROL_UI_TERMINAL_ENABLED_ATTRIBUTE}="${allowWasm === true}"${environmentAttributes}${buildAttribute}${bootstrapAttribute}${idAttribute}${oidcAttribute}`,
       ),
   );
   const document = sessionEntryPath

@@ -310,7 +310,9 @@ async function resolveConnectAuthDecisionCore(
   const personalAmbientCredential =
     personalCredential &&
     authResult.ok &&
-    (authResult.method === "trusted-proxy" || authResult.method === "tailscale");
+    (authResult.method === "trusted-proxy" ||
+      authResult.method === "tailscale" ||
+      authResult.method === "oidc-session");
   if (
     !params.hasDeviceIdentity ||
     !params.deviceId ||

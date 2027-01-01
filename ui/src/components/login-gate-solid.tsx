@@ -15,6 +15,7 @@ import type { ThemeBranding, ThemeMascot } from "../../../packages/gateway-proto
 import { normalizeBasePath } from "../app-route-paths.ts";
 import { canReloadControlUiDocument } from "../app/document-reload-guard.ts";
 import { beginNativeWindowDrag } from "../app/native-window-drag.ts";
+import { oidcSignInHref, readOidcSignInDocumentEntry } from "../app/oidc-sign-in-document.ts";
 import { controlUiPublicAssetPath } from "../app/public-assets.ts";
 import { hasEmbedderTransport, isRemoteControlUiIngress } from "../app/remote-ingress.ts";
 import { retryStaleChunkReloadWhenReachable } from "../app/stale-chunk-reload.ts";
@@ -381,6 +382,26 @@ function StatusBody(
   );
 }
 
+/** The configured OpenID Connect provider, offered only for the Gateway serving this page. */
+function OidcSignInSlot(props: ViewProps) {
+  const entry = readOidcSignInDocumentEntry();
+  return (
+    <Show
+      when={
+        entry !== null &&
+        canPairBrowserWithGateway(props.model.gatewayUrl, props.model.resourceBasePath)
+      }
+    >
+      <a
+        class="btn login-gate__oidc-sign-in"
+        href={oidcSignInHref(entry?.startPath ?? "", window.location)}
+      >
+        {entry?.provider === "google" ? t("login.oidc.google") : t("login.oidc.provider")}
+      </a>
+    </Show>
+  );
+}
+
 function FormBody(props: ViewProps & { feedback: LoginFailureFeedback | null }) {
   return (
     <section
@@ -399,6 +420,7 @@ function FormBody(props: ViewProps & { feedback: LoginFailureFeedback | null }) 
         </p>
       </div>
       <LoginForm {...props} withSubmit />
+      <OidcSignInSlot {...props} />
       <BrowserPairSlot {...props} />
       {props.feedback ? (
         <>
