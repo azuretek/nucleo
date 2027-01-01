@@ -1,7 +1,8 @@
 {
   "branch": "fix/510-responses-call-id-observer",
   "carriedSince": "2027-01-01",
-  "pr": null,
+  "pr": 528,
+  "prRepo": "fork",
   "issue": 510,
   "runner": "repo",
   "subject": "compare Responses tool-call ids as the provider receives them, so a replay normalization is not reported as a history rewrite",
