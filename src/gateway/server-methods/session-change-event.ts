@@ -23,6 +23,7 @@ import {
 } from "../session-request-agent.js";
 import type { SessionRowReadView } from "../session-row-prepared-read.js";
 import { getSessionRowProjection } from "../session-row-projection-access.js";
+import { identity, type Row } from "../session-row-projection-record.js";
 import { resolveSessionStoreKey } from "../session-store-key.js";
 import {
   resolveSessionSubscriptionKey,
@@ -58,6 +59,8 @@ type SessionChange = {
   scope: SessionEventAgentScope | null;
   /** Lifecycle revision of the pending entry when this notice arrived. */
   lifecycleRevision?: number;
+  /** The row a settlement announced, captured when it arrived. */
+  row?: Row;
   /** True once a lifecycle change committed after this notice arrived. */
   superseded?: () => boolean;
 };
@@ -161,6 +164,14 @@ function snapshotTarget(payload: SessionChangedPayload, scope: SessionEventAgent
     (scope[0] || scope[2] || parseAgentSessionKey(payload.sessionKey))
     ? { key: payload.sessionKey, agentId: scope[1] }
     : undefined;
+}
+
+// A kept settlement is published only against the physical row it announced: the same
+// generation at the same agent, store and key, so a store switch or a replaced row drops it.
+function holdsSettledRow(change: SessionChange, read: SessionRowReadView | undefined) {
+  const query = snapshotTarget(change.payload, change.scope);
+  const described = change.row && query ? read?.describe(query, change.row) : undefined;
+  return Boolean(described && change.row && identity(described) === identity(change.row));
 }
 
 function resolveSessionDrain(
@@ -361,15 +372,26 @@ function releasePendingSessionChange(pending: PendingSessionChange): void {
   }
 }
 
-async function publishSessionChange(context: SessionChangeContext, change: SessionChange) {
+async function publishSessionChange(
+  context: SessionChangeContext,
+  change: SessionChange,
+  settlement?: SessionChange,
+) {
   const { payload, scope } = change;
   const projection = getSessionRowProjection(context);
   const query = snapshotTarget(payload, scope);
   let publicationStarted = false;
   const broadcast = (read?: SessionRowReadView) => {
     publicationStarted = true;
-    if (change.superseded?.()) {
-      return;
+    // The kept settlement and the notice that displaced it share one prepared row view.
+    if (settlement && !settlement.superseded?.() && holdsSettledRow(settlement, read)) {
+      broadcastSessionsChanged(
+        context,
+        settlement.payload,
+        settlement.scope,
+        "snapshot-or-invalidate",
+        read,
+      );
     }
     broadcastSessionsChanged(context, payload, scope, "snapshot-or-invalidate", read);
   };
@@ -387,24 +409,29 @@ async function publishSessionChange(context: SessionChangeContext, change: Sessi
     if (publicationStarted) {
       throw error;
     }
-    if (change.superseded?.()) {
-      return;
-    }
     log.warn("Session change preparation failed", { error: formatErrorMessageWithCode(error) });
     broadcastSessionsChanged(context, payload, scope, "invalidate");
   }
 }
 
-function takePendingSessionChange(pending: PendingSessionChange): SessionChange | undefined {
+function takePendingSessionChange(
+  pending: PendingSessionChange,
+): { change: SessionChange; settlement?: SessionChange } | undefined {
   const { settlement, latest } = pending;
   pending.settlement = undefined;
-  if (settlement && latest && !SESSION_TRANSCRIPT_CHANGE_REASONS.has(latest.payload.reason)) {
-    // A reset committed since this settlement arrived clears the turn it announced.
-    const revision = settlement.lifecycleRevision;
-    return { ...settlement, superseded: () => pending.lifecycleRevision !== revision };
-  }
   pending.latest = undefined;
-  return latest;
+  if (!latest) {
+    return undefined;
+  }
+  if (!settlement || SESSION_TRANSCRIPT_CHANGE_REASONS.has(latest.payload.reason)) {
+    return { change: latest };
+  }
+  // A reset committed since this settlement arrived clears the turn it announced.
+  const revision = settlement.lifecycleRevision;
+  return {
+    change: latest,
+    settlement: { ...settlement, superseded: () => pending.lifecycleRevision !== revision },
+  };
 }
 
 function startPendingSessionChange(pending: PendingSessionChange, leading?: SessionChange): void {
@@ -420,7 +447,7 @@ function startPendingSessionChange(pending: PendingSessionChange, leading?: Sess
     while (pending.due) {
       const next = takePendingSessionChange(pending);
       if (next) {
-        await publishSessionChange(pending.context, next);
+        await publishSessionChange(pending.context, next.change, next.settlement);
       } else {
         break;
       }
@@ -545,7 +572,8 @@ export function emitSessionsChanged(
       pending.lifecycleRevision += 1;
     } else if (
       pending.latest?.payload.reason === "agent.input.settled" &&
-      pending.latest.lifecycleRevision === pending.lifecycleRevision
+      pending.latest.lifecycleRevision === pending.lifecycleRevision &&
+      pending.latest.row !== undefined
     ) {
       // Keep the settlement until a notice that makes clients reread actually goes out;
       // a row-only notice published alone would hide it. One from before a committed
@@ -553,10 +581,14 @@ export function emitSessionsChanged(
       pending.settlement = pending.latest;
     }
     // Notifications are best effort: rapid delete/recreate cycles coalesce to the latest row.
+    const settledQuery =
+      payload.reason === "agent.input.settled" ? snapshotTarget(payload, scope) : undefined;
+    const row = settledQuery ? getSessionRowProjection(context)?.capture(settledQuery) : undefined;
     pending.latest = {
       payload: latestPayload,
       scope,
       lifecycleRevision: pending.lifecycleRevision,
+      ...(row ? { row } : {}),
     };
     if (pending.due) {
       startPendingSessionChange(pending);
