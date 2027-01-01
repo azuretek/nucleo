@@ -53,19 +53,34 @@ export async function runGatewayStartupObservers(params: {
       if (!context || params.signal.aborted || params.isClosing?.()) {
         return;
       }
-      await params.startDurableProcesses?.();
-      const { resumeAgentDeletions } = await import("./server-agent-deletion-recovery.js");
-      await resumeAgentDeletions(context, params.signal);
-      const activateSubagentRegistry = await params.loadSubagentRegistryActivation();
+      await measureStartup(params.startupTrace, "post-attach.durable-processes", () =>
+        params.startDurableProcesses?.(),
+      );
+      await measureStartup(params.startupTrace, "post-attach.agent-deletions", async () => {
+        const { resumeAgentDeletions } = await import("./server-agent-deletion-recovery.js");
+        await resumeAgentDeletions(context, params.signal);
+      });
+      const activateSubagentRegistry = await measureStartup(
+        params.startupTrace,
+        "post-attach.subagent-registry-import",
+        () => params.loadSubagentRegistryActivation(),
+      );
       if (params.signal.aborted || params.isClosing?.()) {
         return;
       }
-      await activateSubagentRegistry(params.resolveGatewayContext);
+      await measureStartup(params.startupTrace, "post-attach.subagent-registry", () =>
+        activateSubagentRegistry(params.resolveGatewayContext),
+      );
       if (params.signal.aborted || params.isClosing?.()) {
         return;
       }
-      const { resumeMarkedSessions } = await import("./session-restart-resume.js");
+      const { resumeMarkedSessions } = await measureStartup(
+        params.startupTrace,
+        "post-attach.session-resume-import",
+        () => import("./session-restart-resume.js"),
+      );
       const unlock = async () => {
+        params.startupTrace?.mark("post-attach.session-resume-prepared");
         if (!params.signal.aborted && !params.isClosing?.()) {
           await params.unlockStartupMethods?.();
         }
