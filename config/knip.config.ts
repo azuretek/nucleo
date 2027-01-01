@@ -1337,6 +1337,15 @@ const config = {
     "src/gateway/notification-device-in-use.ts": ["exports"],
     "src/gateway/server-methods/chat-failed-turn.ts": ["exports", "types"],
     "src/gateway/worker-task-log.ts": ["exports"],
+    // Focused tests drive the relay default, release selection, build-info reader, token
+    // importer, worker-failure readers and docs-site routes of these owners directly;
+    // production reaches them in-module. The full-tree scan still audits their consumers.
+    "src/infra/push-native.ts": ["exports"],
+    "src/infra/update-github-releases.ts": ["exports"],
+    "src/nucleo-version.ts": ["exports"],
+    "src/plugins/service-token-import.ts": ["exports"],
+    "src/sessions/session-run-error.ts": ["exports"],
+    "src/shared/nucleo-links.ts": ["exports"],
     // Launcher rollback tests age the trial record against this budget.
     "src/update/launcher.ts": ["exports"],
     // Session and cron state type this slot through `import(...)` type queries.

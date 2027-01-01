@@ -2,7 +2,7 @@ import { logVerbose } from "../globals.js";
 import { compileConfigRegexes } from "../security/config-regex.js";
 import type { ResolvedTtsConfig } from "./tts-types.js";
 
-export const DEFAULT_TTS_REQUEST_PHRASES = [
+const DEFAULT_TTS_REQUEST_PHRASES = [
   "\\bout loud\\b",
   "\\bin your voice\\b",
   "\\bvoice (?:message|note|reply|memo)\\b",

@@ -1,5 +1,5 @@
 /** The stop timeout a supervisor that the gateway cannot inspect declares for it, such as a container runtime. */
-export const STOP_TIMEOUT_ENV = "OPENCLAW_STOP_TIMEOUT_MS";
+const STOP_TIMEOUT_ENV = "OPENCLAW_STOP_TIMEOUT_MS";
 
 /** Below this a gateway has no room to drain at all, so a smaller value is taken for a mistake. */
 const MIN_STOP_TIMEOUT_MS = 1_000;

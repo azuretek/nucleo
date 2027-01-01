@@ -39,7 +39,7 @@ const log = createSubsystemLogger("sessions/run-failure");
 const RUN_FAILED_BEFORE_REPLY_TRANSCRIPT_TYPE = "run-failed-before-reply";
 
 /** Which owner recorded a failed-run notice, so a busy refusal in the log names its path. */
-export type SessionRunFailureSource =
+type SessionRunFailureSource =
   | "chat.send"
   | "session-lifecycle"
   | "subagent-registry"
