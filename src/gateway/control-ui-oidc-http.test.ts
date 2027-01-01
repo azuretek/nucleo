@@ -86,7 +86,8 @@ beforeEach(() => {
         });
       }
       if (url === issuer + "/token" && init?.method === "POST") {
-        const code = new URLSearchParams(String(init.body)).get("code") ?? "";
+        const form = new URLSearchParams(await new Response(init.body).text());
+        const code = form.get("code") ?? "";
         return Response.json({ id_token: idToken(nonceByCode.get(code) ?? "") });
       }
       return new Response(null, { status: 404 });
@@ -132,7 +133,10 @@ async function request(
 
 function setCookies(response: Captured): string[] {
   const value = response.headers["set-cookie"];
-  return Array.isArray(value) ? value : value ? [String(value)] : [];
+  if (Array.isArray(value)) {
+    return value.filter((line): line is string => typeof line === "string");
+  }
+  return typeof value === "string" ? [value] : [];
 }
 
 function cookieValue(response: Captured, name: string) {

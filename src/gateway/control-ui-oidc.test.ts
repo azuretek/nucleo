@@ -17,8 +17,8 @@ const strangerKey = generateKeyPairSync("rsa", { modulusLength: 2048 });
 
 const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
-function idToken(claims: Record<string, unknown>, options?: { key?: KeyObject; alg?: string }) {
-  const signed = `${encode({ alg: options?.alg ?? "RS256", kid })}.${encode(claims)}`;
+function idToken(payload: Record<string, unknown>, options?: { key?: KeyObject; alg?: string }) {
+  const signed = `${encode({ alg: options?.alg ?? "RS256", kid })}.${encode(payload)}`;
   const signature = sign("RSA-SHA256", Buffer.from(signed), options?.key ?? providerKey.privateKey);
   return `${signed}.${signature.toString("base64url")}`;
 }
@@ -65,7 +65,7 @@ beforeEach(() => {
         });
       }
       if (url === `${issuer}/token` && init?.method === "POST") {
-        const body = new URLSearchParams(String(init.body));
+        const body = new URLSearchParams(await new Response(init.body).text());
         tokenRequests.push({ body });
         const pendingNonce = pendingNonces.get(body.get("code") ?? "");
         return Response.json({ id_token: issueToken(pendingNonce ?? "") });
