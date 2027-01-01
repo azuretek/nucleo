@@ -8,6 +8,7 @@ import {
   readResidentUserProfileForEmail,
 } from "../state/user-profile-list.js";
 import { ensureCanonicalUserProfileForEmail } from "../state/user-profile-writes.js";
+import { describeControlUiOidcRolesClaim } from "./control-ui-oidc-groups.js";
 import { resolveControlUiOidcRoutePaths } from "./control-ui-oidc-routes.js";
 import {
   CONTROL_UI_OIDC_SESSION_MAX_MS,
@@ -48,10 +49,13 @@ export type ControlUiOidcPersonCheck =
  * the trusted-proxy identity path does. With no profile for the email, the
  * person is refused unless gateway.auth.oidc.createProfiles allows creating one.
  * Without gateway.roles.default there is no role to grant, so everyone is refused.
+ * `groups` are this sign-in's roles-claim values; they decide the role in place
+ * of any earlier sign-in's, so the role checked here is the one the session gets.
  */
 export async function checkControlUiOidcPerson(params: {
   email: string;
   config: OpenClawConfig;
+  groups?: readonly string[];
 }): Promise<ControlUiOidcPersonCheck> {
   const { config } = params;
   if (!isNamedOperatorRoleEnforcementEnabled(config)) {
@@ -75,6 +79,8 @@ export async function checkControlUiOidcPerson(params: {
     profile.role ?? null,
     config,
     profile.githubLogin ?? null,
+    undefined,
+    params.groups === undefined ? undefined : { oidcGroups: params.groups },
   );
   if (!effectiveRole) {
     return { ok: false, reason: "no_role" };
@@ -140,7 +146,12 @@ function resolveProvider(config: OpenClawConfig): ControlUiOidcProviderConfig | 
   if (!oidc || !clientSecret) {
     return undefined;
   }
-  return { issuer: oidc.issuer, clientId: oidc.clientId, clientSecret };
+  return {
+    issuer: oidc.issuer,
+    clientId: oidc.clientId,
+    clientSecret,
+    ...(oidc.rolesClaim === undefined ? {} : { rolesClaim: oidc.rolesClaim }),
+  };
 }
 
 /**
@@ -289,11 +300,29 @@ export async function handleControlUiOidcHttpRequest(
     log.info("sign-in refused: " + reason);
     return respondText(res, 403, "Sign-in refused: " + reason, { "set-cookie": [clearState] });
   }
+  // A configured claim that is missing or malformed counts as no groups, so the
+  // next rule decides. The log names the claim and the reason, never its values.
+  let groups: readonly string[] | undefined;
+  if (identity.rolesClaim) {
+    if (identity.rolesClaim.ok) {
+      groups = identity.rolesClaim.values;
+    } else {
+      groups = [];
+      log.info(
+        "roles claim " +
+          JSON.stringify(describeControlUiOidcRolesClaim(provider.rolesClaim ?? "")) +
+          " " +
+          identity.rolesClaim.reason +
+          " in ID token; resolving the role without groups",
+      );
+    }
+  }
   let person: ControlUiOidcPersonCheck;
   try {
     person = await (options.checkPerson ?? checkControlUiOidcPerson)({
       email: identity.email,
       config: options.config,
+      ...(groups === undefined ? {} : { groups }),
     });
   } catch (error) {
     log.warn("profile resolution failed: " + String(error));
@@ -312,6 +341,8 @@ export async function handleControlUiOidcHttpRequest(
     clientId: provider.clientId,
     subject: identity.subject,
     email: identity.email,
+    profileId: person.profileId,
+    ...(groups === undefined ? {} : { groups }),
   });
   return respondRedirect(res, 302, identity.returnTo, [
     clearState,

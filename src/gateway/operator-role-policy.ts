@@ -18,6 +18,11 @@ import { notifyListeners, registerListener } from "../shared/listeners.js";
 import { roleScopesAllow } from "../shared/operator-scope-compat.js";
 import { captureResidentUserProfileAccess } from "../state/user-profile-list.js";
 import type { UserProfileRoleChange } from "../state/user-profile-writes.js";
+import {
+  onControlUiOidcGroupsChanged,
+  readLiveControlUiOidcGroups,
+  resolveControlUiOidcGroupRole,
+} from "./control-ui-oidc-groups.js";
 import { bumpGatewayAccessRevision } from "./gateway-access-revision.js";
 import {
   isOpenClawIdTunnelPrincipalCurrent,
@@ -168,6 +173,11 @@ export function invalidateOperatorRolePolicy(
   });
 }
 
+// A sign-in or session end that changes a profile's claim groups can change its role.
+onControlUiOidcGroupsChanged((profileId) => {
+  invalidateOperatorRolePolicy(profileId, { roleOnly: true });
+});
+
 export function onOperatorRolePolicyChanged(
   listener: (change: OperatorRolePolicyChange) => void,
 ): () => void {
@@ -181,14 +191,22 @@ export function publishOperatorRoleConfigChange(context: object | undefined): vo
   }
 }
 
-/** Resolve names once for both authorization and the administrative profile projection. */
+export type OperatorRoleSource = "assigned" | "githubLogin" | "oidcGroup" | "default";
+
+/**
+ * Resolve names once for both authorization and the administrative profile projection.
+ * Order: explicit assignment, GitHub login, OIDC group in config order, default. The
+ * groups are those of the profile's live OIDC session unless `opts.oidcGroups` supplies
+ * the ones a sign-in in progress carries.
+ */
 export function resolveOperatorRoleSelection(
   profileId: string | undefined,
   assignedRole: string | null,
   cfg: OpenClawConfig,
   githubLogin: string | null,
   subject: OperatorRoleSubject = { profileId, openclawIdMember: false },
-): { effectiveRole?: string; roleSource: "assigned" | "githubLogin" | "default" } {
+  opts?: { oidcGroups?: readonly string[] },
+): { effectiveRole?: string; roleSource: OperatorRoleSource } {
   const roles = cfg.gateway?.roles;
   if (
     !roles ||
@@ -213,6 +231,15 @@ export function resolveOperatorRoleSelection(
     const role = key === undefined ? undefined : assignments[key];
     if (role && Object.hasOwn(roles.definitions, role)) {
       return { effectiveRole: role, roleSource: "githubLogin" };
+    }
+  }
+  if (roles.assignments?.byOidcGroup) {
+    const groupRole = resolveControlUiOidcGroupRole(
+      opts?.oidcGroups !== undefined ? opts.oidcGroups : readLiveControlUiOidcGroups(profileId),
+      roles,
+    );
+    if (groupRole) {
+      return { effectiveRole: groupRole, roleSource: "oidcGroup" };
     }
   }
   return { effectiveRole: roles.default, roleSource: "default" };

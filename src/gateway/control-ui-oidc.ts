@@ -8,6 +8,11 @@ import {
 } from "node:crypto";
 import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { readResponseWithLimit } from "../infra/http-response-body.js";
+import {
+  readControlUiOidcRolesClaim,
+  type ControlUiOidcRolesClaim,
+  type ControlUiOidcRolesClaimResult,
+} from "./control-ui-oidc-groups.js";
 
 /**
  * Control UI sign-in through a standard OpenID Connect provider: the
@@ -22,6 +27,8 @@ export type ControlUiOidcProviderConfig = {
   clientId: string;
   /** Resolved client secret; never a SecretRef here. */
   clientSecret: string;
+  /** ID token claim holding groups or roles (gateway.auth.oidc.rolesClaim). */
+  rolesClaim?: ControlUiOidcRolesClaim;
 };
 
 type ProviderMetadata = {
@@ -231,6 +238,8 @@ export type VerifiedControlUiOidcIdentity = {
   subject: string;
   /** Lowercased verified email address. */
   email: string;
+  /** The configured roles claim, read after every other check passed; absent without one. */
+  rolesClaim?: ControlUiOidcRolesClaimResult;
 };
 
 /**
@@ -244,6 +253,7 @@ export async function verifyControlUiOidcIdToken(params: {
   issuer: string;
   clientId: string;
   nonce: string;
+  rolesClaim?: ControlUiOidcRolesClaim;
 }): Promise<VerifiedControlUiOidcIdentity> {
   const [encodedHeader, encodedPayload, encodedSignature, ...extra] = params.idToken
     .trim()
@@ -300,7 +310,14 @@ export async function verifyControlUiOidcIdToken(params: {
   if (typeof payload.sub !== "string" || payload.sub.length === 0) {
     throw new ControlUiOidcError("id_token_invalid");
   }
-  return { issuer: params.issuer, subject: payload.sub, email };
+  return {
+    issuer: params.issuer,
+    subject: payload.sub,
+    email,
+    ...(params.rolesClaim === undefined
+      ? {}
+      : { rolesClaim: readControlUiOidcRolesClaim(payload, params.rolesClaim) }),
+  };
 }
 
 function randomToken(): string {
@@ -422,6 +439,7 @@ export async function completeControlUiOidcSignIn(params: {
     issuer: params.provider.issuer,
     clientId: params.provider.clientId,
     nonce: pending.nonce,
+    ...(params.provider.rolesClaim === undefined ? {} : { rolesClaim: params.provider.rolesClaim }),
   });
   return { ...identity, returnTo: pending.returnTo };
 }

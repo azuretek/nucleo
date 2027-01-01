@@ -1,0 +1,23 @@
+{
+  "branch": "feat/518-oidc-group-roles",
+  "carriedSince": "2027-01-01",
+  "pr": null,
+  "issue": 518,
+  "runner": "repo",
+  "subject": "give people a gateway role from their OpenID Connect group or role claim",
+  "featureOrFix": "an optional gateway.auth.oidc.rolesClaim names the ID token claim that holds groups or roles, as a top-level name or the path segments of a nested claim, and gateway.roles.assignments.byOidcGroup maps exact claim values to defined roles, validated like byGithubLogin and requiring gateway.roles.default and rolesClaim, with integer-like keys rejected because JavaScript would reorder them; role resolution runs explicit profile assignment, then byGithubLogin, then the first byOidcGroup value in config order that the token carried whatever order the provider sent, then the default, and users.list reports roleSource oidcGroup; the claim is read at every sign-in and held only with that sign-in's in-memory Gateway session, never stored, so a later sign-in without the group, sign-out or the session's end drops the group role, falling back to the profile's next newest live session, and each change invalidates retained authorization for the profile; a missing, malformed or oversized claim counts as no groups and is logged by claim name and reason without its contents; without rolesClaim role resolution is exactly as before",
+  "tests": [
+    "src/gateway/control-ui-oidc-groups.test.ts",
+    "src/gateway/control-ui-oidc-http.test.ts",
+    "src/gateway/control-ui-oidc-person.test.ts",
+    "src/config/zod-schema.gateway-oidc-roles.test.ts"
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "gateway roles from OpenID Connect group or role claims",
+    "order": 92,
+    "after": [
+      "feat/440-control-ui-oidc"
+    ]
+  }
+}

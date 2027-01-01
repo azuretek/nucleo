@@ -16,6 +16,7 @@ import {
   resolveControlUiOidcSession,
 } from "./control-ui-oidc-session.js";
 import { resetControlUiOidcStateForTest } from "./control-ui-oidc.js";
+import { resolveOperatorRoleSelection } from "./operator-role-policy.js";
 
 const issuer = "https://accounts.example.test";
 const clientId = "control-ui-client";
@@ -39,6 +40,8 @@ function config(overrides: Record<string, unknown> = {}, oidc: Record<string, un
 }
 
 const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+// Extra claims the fake provider puts in the next ID token, such as a groups claim.
+let tokenClaims: Record<string, unknown> = {};
 function idToken(nonce: string) {
   const now = Math.floor(Date.now() / 1000);
   const signed =
@@ -53,6 +56,7 @@ function idToken(nonce: string) {
       exp: now + 300,
       iat: now,
       nonce,
+      ...tokenClaims,
     });
   return (
     signed +
@@ -68,6 +72,7 @@ beforeEach(() => {
   resetControlUiOidcStateForTest();
   resetControlUiOidcSessionsForTest();
   nonceByCode.clear();
+  tokenClaims = {};
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string | URL, init?: RequestInit) => {
@@ -327,5 +332,76 @@ describe("sanitizeControlUiOidcReturnTo", () => {
     ["/ui-other", "/ui", "/ui/"],
   ])("%s under %j returns %s", (raw, base, expected) => {
     expect(sanitizeControlUiOidcReturnTo(raw, base)).toBe(expected);
+  });
+});
+
+describe("Control UI OIDC roles claim", () => {
+  const groupRoles = {
+    default: "member",
+    definitions: {
+      member: { sessions: { others: "none" } },
+      admin: { sessions: { others: "write" } },
+    },
+    assignments: { byOidcGroup: { ops: "admin" } },
+  };
+
+  async function signIn(cfg: OpenClawConfig, seen: unknown[]) {
+    const started = await start(cfg);
+    return callback(
+      cfg,
+      { ...started, cookie: CONTROL_UI_OIDC_STATE_COOKIE + "=" + started.state },
+      async (params) => {
+        seen.push(params.groups);
+        return { ok: true, profileId: "profile-avery", role: "member" };
+      },
+    );
+  }
+
+  it("signs in with the mapped group's role and drops it at a later sign-in without the group", async () => {
+    const cfg = config({ roles: groupRoles }, { rolesClaim: "groups" });
+    const seen: unknown[] = [];
+    const role = () => resolveOperatorRoleSelection("profile-avery", null, cfg, null);
+
+    tokenClaims = { groups: ["staff", "ops"] };
+    const first = await signIn(cfg, seen);
+    expect(first.status).toBe(302);
+    const token = cookieValue(first, CONTROL_UI_OIDC_SESSION_COOKIE);
+    expect(resolveControlUiOidcSession(token, { issuer, clientId })).toMatchObject({
+      profileId: "profile-avery",
+      groups: ["staff", "ops"],
+    });
+    expect(role()).toEqual({ effectiveRole: "admin", roleSource: "oidcGroup" });
+
+    tokenClaims = { groups: ["staff"] };
+    expect((await signIn(cfg, seen)).status).toBe(302);
+    expect(role()).toEqual({ effectiveRole: "member", roleSource: "default" });
+    expect(seen).toEqual([["staff", "ops"], ["staff"]]);
+  });
+
+  it("treats a missing or malformed claim as no groups and still signs the person in", async () => {
+    const cfg = config({ roles: groupRoles }, { rolesClaim: ["realm_access", "roles"] });
+    const seen: unknown[] = [];
+    tokenClaims = { realm_access: { roles: ["ops"] } };
+    await signIn(cfg, seen);
+    tokenClaims = { realm_access: { roles: ["ops", 1] } };
+    const malformed = await signIn(cfg, seen);
+    expect(malformed.status).toBe(302);
+    expect(malformed.body).not.toContain("ops");
+    tokenClaims = {};
+    expect((await signIn(cfg, seen)).status).toBe(302);
+    expect(seen).toEqual([["ops"], [], []]);
+    expect(resolveOperatorRoleSelection("profile-avery", null, cfg, null).roleSource).toBe(
+      "default",
+    );
+  });
+
+  it("passes no groups and stores none without rolesClaim", async () => {
+    const cfg = config();
+    const seen: unknown[] = [];
+    tokenClaims = { groups: ["ops"] };
+    const response = await signIn(cfg, seen);
+    const token = cookieValue(response, CONTROL_UI_OIDC_SESSION_COOKIE);
+    expect(seen).toEqual([undefined]);
+    expect(resolveControlUiOidcSession(token, { issuer, clientId })?.groups).toBeUndefined();
   });
 });
