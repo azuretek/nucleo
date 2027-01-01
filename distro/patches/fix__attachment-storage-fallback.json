@@ -1,0 +1,18 @@
+{
+  "branch": "fix/attachment-storage-fallback",
+  "carriedSince": "2026-12-31",
+  "pr": 508,
+  "prRepo": "fork",
+  "issue": 498,
+  "runner": "repo",
+  "subject": "send a message with attachments from memory when attachment storage lost its connection or stopped answering",
+  "featureOrFix": "a send whose attachment staging fails because IndexedDB lost its connection (reopened once first) or stopped answering within the staging deadline is sent from memory exactly once with no durable row that could send it again; staging refused for any other reason still keeps the draft and attachments and sends nothing; inside a native client the refusal names neither browser settings nor tabs; and the refusal's notice offers Retry, which presses Send again",
+  "tests": [
+    "ui/src/pages/chat/outbox-payloads-storage-fallback.test.ts",
+    "ui/src/pages/chat/chat-view-notices-retry.test.tsx"
+  ],
+  "upstream": {
+    "disposition": "distro-only",
+    "reason": "the memory send covers failures our staging deadline (fix/composer-send-stall) reports and the in-app wording reads our native client identity; the reopen of a lost connection can be filed upstream once the deadline is"
+  }
+}

@@ -76,6 +76,7 @@ import { attachmentBatchRejection } from "./components/chat-attachment-admission
 import { recordNonTranscriptInputHistory } from "./input-history.ts";
 import {
   captureOutboxPayloadOwner,
+  outboxPayloadAllowsMemorySend,
   outboxPayloadError,
   prepareOutboxPayload,
   retireOutboxPayload,
@@ -642,6 +643,9 @@ export async function handleSendChat(
     };
     queued.asyncQuestionItemId =
       resumedEdit?.source.asyncQuestionItemId ?? opts?.asyncQuestionItemId;
+    // Set when attachment storage lost its connection or stopped answering: the bytes are
+    // still in this page, so the input is sent from memory rather than refused.
+    let attachmentsInMemory = false;
     if (queued.attachments?.length) {
       const payload = await prepareOutboxPayload(host, queued);
       const currentEdit = activeQueuedMessageEdit(host);
@@ -655,11 +659,15 @@ export async function handleSendChat(
         }
         return;
       }
-      if (payload.status === "failed") {
+      if (payload.status === "failed" && !outboxPayloadAllowsMemorySend(payload)) {
         setChatError(host, outboxPayloadError(payload.reason));
         return;
       }
-      queued = { ...queued, ...payload.update };
+      if (payload.status === "ready") {
+        queued = { ...queued, ...payload.update };
+      } else {
+        attachmentsInMemory = true;
+      }
       const hold = admissionHoldReason();
       if (hold || (intent && (isChatBusy(host) || hasDirectSessionRun(host)))) {
         retireOutboxPayload(queued);
@@ -683,17 +691,20 @@ export async function handleSendChat(
     if (!resumedEdit) {
       scheduleChatScroll(host, true, true, { source: "manual" });
     }
-    const admissionResult = chatOutboxOwner(host).admit(
-      host,
-      admission,
-      queued,
-      resumedEdit
-        ? {
-            id: resumedEdit.id,
-            expected: resumedEdit.source,
-          }
-        : undefined,
-    );
+    // Without a stored payload a durable row would only retry the storage that just failed.
+    const admissionResult = attachmentsInMemory
+      ? ("storage-failed" as const)
+      : chatOutboxOwner(host).admit(
+          host,
+          admission,
+          queued,
+          resumedEdit
+            ? {
+                id: resumedEdit.id,
+                expected: resumedEdit.source,
+              }
+            : undefined,
+        );
     const admittedDurably = admissionResult === "admitted";
     if (admittedDurably) {
       guard.releaseAttachments();
@@ -714,7 +725,7 @@ export async function handleSendChat(
     }
     const canSendFromMemory =
       !admittedDurably &&
-      !queued.attachments?.length &&
+      (!queued.attachments?.length || attachmentsInMemory) &&
       (!resumedEdit || !resumedEdit.sourceWasDurable) &&
       // A still-open edit means its stored source outlived the rejected write;
       // sending the replacement from memory would strand the original as a duplicate.
@@ -727,7 +738,12 @@ export async function handleSendChat(
         ...cleared,
         previousGoalDraftMode,
       });
-      setChatError(host, formatChatQueueAdmissionError(admissionResult, Boolean(resumedEdit)));
+      setChatError(
+        host,
+        attachmentsInMemory
+          ? outboxPayloadError("unavailable")
+          : formatChatQueueAdmissionError(admissionResult, Boolean(resumedEdit)),
+      );
       return;
     }
     setChatError(host, null);

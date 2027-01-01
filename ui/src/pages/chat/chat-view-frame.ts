@@ -139,6 +139,7 @@ export type ChatProps = Omit<
     onScrollToBottom?: (options?: { smooth?: boolean }) => void;
     onRefresh: () => void | Promise<unknown>;
     onDismissError?: () => void;
+    onRetryError?: () => void;
     agentsList: {
       agents: Array<{
         id: string;

@@ -9,9 +9,11 @@ import {
   retireOutboxPayloadStorage,
   writeOutboxPayload,
   type OutboxPayloadFailure,
+  type OutboxPayloadFailureCause,
 } from "../../lib/chat/outbox-payload-store.runtime.ts";
 import type { StoredChatOutboxScope } from "../../lib/chat/outbox-store-scope.ts";
 import { storageTargetForGateway, type ChatComposerScope } from "../../lib/chat/outbox-store.ts";
+import { readClientIdentity } from "../../lib/product-identity.ts";
 import { resolveUiConversationIdentity } from "../../lib/sessions/session-key.ts";
 import { isIncognitoComposerScope } from "./composer-persistence-state.ts";
 import { captureDurableChatAttachments } from "./durable-composer-persistence.ts";
@@ -22,14 +24,32 @@ type PayloadUpdate = Pick<ChatQueueItem, "attachments" | "attachmentPayload"> & 
 };
 type PayloadResult =
   | { status: "ready"; update: PayloadUpdate }
-  | { status: "failed"; reason: OutboxPayloadFailure };
+  | { status: "failed"; reason: OutboxPayloadFailure; cause?: OutboxPayloadFailureCause };
 
 const PAYLOAD_PREPARATION_DEADLINE_MS = 15_000;
 
 export function outboxPayloadError(reason: OutboxPayloadFailure): string {
+  // Inside a native client there are no browser settings or other tabs to point at.
+  if (reason === "unavailable" && readClientIdentity()) {
+    return t("chat.sendErrors.outboxPayloadUnavailableInApp");
+  }
   return t(
     `chat.sendErrors.outboxPayload${reason === "capacity" ? "Capacity" : reason === "missing" ? "Missing" : "Unavailable"}`,
   );
+}
+
+/**
+ * Staging failed because storage lost its connection or stopped answering, not because of a
+ * policy, a capacity limit or another tab holding the database. The bytes are still in this
+ * page, so the submission may be sent from memory instead of being refused.
+ */
+export function outboxPayloadAllowsMemorySend(result: PayloadResult): boolean {
+  return result.status === "failed" && result.reason === "unavailable" && Boolean(result.cause);
+}
+
+/** The shown error is an attachment-storage refusal, which pressing Send again retries. */
+export function isOutboxPayloadUnavailableError(message: string | null | undefined): boolean {
+  return Boolean(message) && message === outboxPayloadError("unavailable");
 }
 
 export function failOutboxPayload(item: ChatQueueItem, reason: OutboxPayloadFailure) {
@@ -210,7 +230,7 @@ function preparePayloadWithinDeadline(
         },
         () => undefined,
       );
-      resolve({ status: "failed", reason: "unavailable" });
+      resolve({ status: "failed", reason: "unavailable", cause: "stalled" });
     }, PAYLOAD_PREPARATION_DEADLINE_MS);
   });
   return Promise.race([preparing, stalled]).finally(() => clearTimeout(timer));
