@@ -1,0 +1,20 @@
+{
+  "branch": "fix/oidc-return-to-dot-segments",
+  "carriedSince": "2027-01-01",
+  "pr": null,
+  "issue": 536,
+  "runner": "repo",
+  "subject": "keep the OIDC sign-in return target on this Control UI when the path carries dot segments",
+  "featureOrFix": "the return target an OIDC sign-in comes back to is refused, and the callback falls back to the Control UI root, when the path it normalizes to starts with two slashes, so a target that passed the raw scheme-relative check only because dot segments hid a host can no longer redirect the browser to that host from a Control UI at the root base path; ordinary paths, including ones with dot segments that stay local, return where they did",
+  "tests": [
+    "src/gateway/control-ui-oidc-http.test.ts"
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "fixes the returnTo check that feat/440-control-ui-oidc adds, so it goes upstream with that patch",
+    "order": 92,
+    "after": [
+      "feat/440-control-ui-oidc"
+    ]
+  }
+}

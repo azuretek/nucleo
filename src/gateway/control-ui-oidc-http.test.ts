@@ -234,6 +234,17 @@ describe("Control UI OIDC routes", () => {
     expect(cookieValue(response, CONTROL_UI_OIDC_STATE_COOKIE)).toBe("");
   });
 
+  it("returns to this Control UI when the start link hides another host behind dot segments", async () => {
+    const cfg = config();
+    const started = await start(cfg, "/.//attacker.example.test/");
+    const response = await callback(cfg, {
+      ...started,
+      cookie: CONTROL_UI_OIDC_STATE_COOKIE + "=" + started.state,
+    });
+    expect(response.status).toBe(302);
+    expect(response.headers.location).toBe("/");
+  });
+
   it("refuses a callback this browser did not start, and never replays one", async () => {
     const cfg = config();
     const noCookie = await start(cfg);
@@ -321,6 +332,10 @@ describe("sanitizeControlUiOidcReturnTo", () => {
     ["/chat?x=1#top", "", "/chat?x=1#top"],
     ["//attacker.example.test/", "", "/"],
     ["/\\attacker.example.test", "", "/"],
+    ["/.//attacker.example.test/", "", "/"],
+    ["/%2e//attacker.example.test/", "", "/"],
+    ["/a/..//attacker.example.test/", "", "/"],
+    ["/./chat", "", "/chat"],
     ["https://attacker.example.test/", "", "/"],
     ["/ui/chat", "/ui", "/ui/chat"],
     ["/elsewhere", "/ui", "/ui/"],

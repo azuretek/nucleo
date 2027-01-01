@@ -146,7 +146,8 @@ function resolveProvider(config: OpenClawConfig): ControlUiOidcProviderConfig | 
 /**
  * A return target is a path on this Control UI only: absolute paths under the
  * base path, never a scheme-relative or backslash form a browser would treat
- * as another host.
+ * as another host. The check runs again on the parsed path, because parsing
+ * removes dot segments and can turn "/./" followed by "/host" into "//host".
  */
 export function sanitizeControlUiOidcReturnTo(raw: string | null, basePath: string): string {
   const fallback = basePath + "/";
@@ -159,7 +160,7 @@ export function sanitizeControlUiOidcReturnTo(raw: string | null, basePath: stri
   } catch {
     return fallback;
   }
-  if (url.origin !== "https://control-ui.invalid") {
+  if (url.origin !== "https://control-ui.invalid" || url.pathname.startsWith("//")) {
     return fallback;
   }
   if (basePath && url.pathname !== basePath && !url.pathname.startsWith(basePath + "/")) {
