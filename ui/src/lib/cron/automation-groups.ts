@@ -13,7 +13,7 @@ export function isAutomationFailedOrStopped(job: CronCompactJob): boolean {
   return Boolean(job.autoDisabled) || hasUnrecoveredRunFailure(job);
 }
 
-export function isAutomationFailing(job: CronCompactJob): boolean {
+function isAutomationFailing(job: CronCompactJob): boolean {
   return isAutomationFailedOrStopped(job) || (job.enabled && hasMissedCronDelivery(job));
 }
 

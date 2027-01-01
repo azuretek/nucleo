@@ -1405,6 +1405,23 @@ const config = {
     "ui/src/pages/model-providers/data.ts": ["exports"],
     "ui/src/pages/plugins/credential-editor.tsx": ["types"],
     "ui/src/pages/plugins/skill-preview.tsx": ["exports"],
+    // Focused Control UI tests drive the attention, push-registration, route-budget,
+    // sidebar-disclosure, automation-setup and product-identity seams of these owners
+    // directly; production reaches them in-module. The full-tree scan still audits
+    // their consumers.
+    "ui/src/app/attention-presence.ts": ["exports", "types"],
+    "ui/src/app/attention-view.ts": ["exports"],
+    "ui/src/app/attention-withdrawals.ts": ["exports"],
+    "ui/src/app/local-attention-notifications.ts": ["exports"],
+    "ui/src/app/native-push-registration.ts": ["exports"],
+    "ui/src/app/route-first-screen-calls.ts": ["exports", "types"],
+    "ui/src/components/sidebar-disclosure-store.ts": ["exports"],
+    "ui/src/lib/cron/run-conversation.ts": ["exports"],
+    "ui/src/lib/cron/setup-draft.ts": ["exports"],
+    "ui/src/lib/cron/setup-patterns.ts": ["exports"],
+    "ui/src/lib/cron/setup-schedule.ts": ["exports"],
+    "ui/src/lib/cron/setup-try.ts": ["exports"],
+    "ui/src/lib/product-identity.ts": ["exports"],
     // Focused media tests consume these explicit seams; production uses the helpers in-module.
     "src/agents/embedded-agent-subscribe.handlers.lifecycle.ts": ["exports"],
     "src/gateway/server-methods/chat-webchat-media.ts": ["exports"],

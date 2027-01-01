@@ -5,7 +5,7 @@ import type { ControlUiReadinessOutlet } from "./control-ui-readiness.ts";
 import { ROUTES_DRAWN_FROM_SHELL_READS } from "./route-first-screen-calls.ts";
 
 /** Bounds how long a slow first screen can hold the shell's background reads. */
-export const FIRST_SCREEN_BACKGROUND_DEADLINE_MS = 4_000;
+const FIRST_SCREEN_BACKGROUND_DEADLINE_MS = 4_000;
 
 type FirstScreenClient = {
   readonly connectionGeneration?: number;

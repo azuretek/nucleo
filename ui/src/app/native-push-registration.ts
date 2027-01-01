@@ -9,7 +9,7 @@ import { attentionNotificationUrl } from "./local-attention-notifications.ts";
 
 export const ATTENTION_PATH_EVENT = "openclaw:attention-path";
 
-export type NativePushRegistration = {
+type NativePushRegistration = {
   token: string;
   platform: "ios" | "android";
   key: string;
@@ -21,7 +21,7 @@ function isClientField(value: unknown): value is string {
 }
 
 /** The optional hooks a native shell exposes on `window.openclawShell`. */
-export type NativePushShell = {
+type NativePushShell = {
   pushRegistration?: () => unknown;
   takeAttentionPath?: () => unknown;
 };

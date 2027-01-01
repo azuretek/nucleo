@@ -1,13 +1,9 @@
 import type { CronCompactJob } from "../../api/types.ts";
 import { hasMissedCronDelivery } from "../cron-status.ts";
 
-export type AutomationAttentionReason =
-  | "failed"
-  | "autoDisabled"
-  | "notDelivered"
-  | "oneShotMissed";
+type AutomationAttentionReason = "failed" | "autoDisabled" | "notDelivered" | "oneShotMissed";
 
-export type AutomationAttentionAlert = "none" | "sent" | "notDelivered";
+type AutomationAttentionAlert = "none" | "sent" | "notDelivered";
 
 export type AutomationAttention = {
   reasons: readonly AutomationAttentionReason[];

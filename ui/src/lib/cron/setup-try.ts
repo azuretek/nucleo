@@ -25,9 +25,9 @@ import { redactToolDetail } from "../browser-redact.ts";
 /** The label that marks a trial copy, so a copy left by a lost connection can be recognised. */
 export const SETUP_TRIAL_LABEL = "setup.trial";
 /** How long a trial waits for its run, the longest an unattended agent turn usually takes. */
-export const SETUP_TRIAL_WAIT_MS = 5 * 60_000;
+const SETUP_TRIAL_WAIT_MS = 5 * 60_000;
 /** The most of a trial's output the guide shows; the rest is in the run history of a saved job. */
-export const SETUP_TRIAL_OUTPUT_MAX = 4_000;
+const SETUP_TRIAL_OUTPUT_MAX = 4_000;
 const TITLE_MAX = 80;
 
 type RequestClient = {
@@ -74,7 +74,7 @@ export function buildSetupTrialRequest(
 }
 
 /** Plain, bounded text for automation output shown in the guide: never Markdown, links or HTML. */
-export function plainTrialOutput(text: string): string {
+function plainTrialOutput(text: string): string {
   const plain = sanitizeExecApprovalDisplayText(
     redactToolDetail(stripResultLinks(flattenMarkdownToPlainText(text))),
   ).trim();
