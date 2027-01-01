@@ -733,8 +733,11 @@ export function tryBeginGatewaySuspendAdmission(
   };
 }
 
-/** Clears restart/suspend admission during SIGUSR2 and isolated tests. */
-export function resetGatewayWorkAdmission(): void {
+/**
+ * Clears restart/suspend admission during SIGUSR2 and isolated tests. A live suite server that
+ * has not begun shutdown cleanup retains its signal, so idle owners keep their warm workers.
+ */
+export function resetGatewayWorkAdmission(options?: { retainShutdownCleanup?: boolean }): void {
   // SIGUSR2 can abandon old async chains before their finally blocks run.
   // Retire their ALS records so surviving chains must re-enter admission.
   GATEWAY_WORK_ADMISSION_STATE.restartDrainController.abort(
@@ -749,8 +752,13 @@ export function resetGatewayWorkAdmission(): void {
   GATEWAY_WORK_ADMISSION_STATE.activeRootWork.clear();
   GATEWAY_WORK_ADMISSION_STATE.restartDrainReason = undefined;
   GATEWAY_WORK_ADMISSION_STATE.restartDrainController = new AbortController();
-  GATEWAY_WORK_ADMISSION_STATE.shutdownCleanupController.abort();
-  GATEWAY_WORK_ADMISSION_STATE.shutdownCleanupController = createShutdownCleanupController();
+  if (
+    !options?.retainShutdownCleanup ||
+    GATEWAY_WORK_ADMISSION_STATE.shutdownCleanupController.signal.aborted
+  ) {
+    GATEWAY_WORK_ADMISSION_STATE.shutdownCleanupController.abort();
+    GATEWAY_WORK_ADMISSION_STATE.shutdownCleanupController = createShutdownCleanupController();
+  }
   GATEWAY_WORK_ADMISSION_STATE.restartSignalPending = false;
   GATEWAY_WORK_ADMISSION_STATE.restartSignalGeneration += 1;
   if (GATEWAY_WORK_ADMISSION_STATE.suspendPhase !== "accepting") {
