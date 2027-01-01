@@ -161,6 +161,14 @@ export abstract class ChatPaneRetainedPresentation extends ChatPaneBoard {
             current?.agentId === target?.agentId
           );
         },
+        // The header draws a saved card first, so its read waits for the transcript to paint.
+        scheduleAutomaticRead: (read: () => Promise<unknown>) => {
+          void this.context.connectionBootstrap.run(
+            JSON.stringify(["progressCard.get", target?.sessionKey, target?.agentId]),
+            read,
+            { afterFirstScreen: true },
+          );
+        },
       },
     };
   }

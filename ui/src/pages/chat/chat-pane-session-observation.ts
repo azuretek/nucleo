@@ -646,14 +646,25 @@ export abstract class ChatPaneSessionObservation extends ChatPaneSessionCreation
       ) {
         // Mobile may have no roster yet. Discover only concrete targets, and never let this
         // optional read clear a row or replace facts accepted by history or another reader.
-        const reconcile = observation.captureReconcile();
-        void sessions.describe({ key }, { client: scope.client }).then(
-          ({ session }) => {
-            if (session && ownsPane() && !observation.hasObserved) {
-              reconcile(session);
+        // The header draws from the saved chat meanwhile, so the read waits for the transcript
+        // to paint, and is skipped when the roster read released after it has observed the row.
+        void this.context.connectionBootstrap.run(
+          binding,
+          () => {
+            if (!ownsPane() || observation.hasObserved) {
+              return Promise.resolve();
             }
+            const reconcile = observation.captureReconcile();
+            return sessions.describe({ key }, { client: scope.client }).then(
+              ({ session }) => {
+                if (session && ownsPane() && !observation.hasObserved) {
+                  reconcile(session);
+                }
+              },
+              () => {},
+            );
           },
-          () => {},
+          { afterFirstScreen: true },
         );
       }
       const transcriptSessionId = state.currentSessionId ?? retainedTranscriptSessionId;
