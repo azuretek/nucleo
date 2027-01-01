@@ -68,6 +68,9 @@ export function compactCronJobFixture(job: CronJob): CronCompactJob {
     runningAtMs: job.state.runningAtMs,
     oneShotEnded: job.state.oneShotEnded,
     lastMeaningfulResult: job.state.lastMeaningfulResult,
+    ...(job.state.lastRunRecoveredAtMs != null
+      ? { lastRunRecoveredAtMs: job.state.lastRunRecoveredAtMs }
+      : {}),
     autoDisabled: job.state.autoDisabled,
     admissionDeferred: job.state.admissionDeferred,
     lastDeliveryStatus: job.state.lastDeliveryStatus,

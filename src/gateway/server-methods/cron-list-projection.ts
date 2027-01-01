@@ -102,6 +102,7 @@ function compactCronListJob(job: CronJob): CronCompactJob {
     lastRunAtMs: job.state.lastRunAtMs ?? null,
     lastDurationMs: job.state.lastDurationMs,
     lastTriggerEvalAtMs: job.state.lastTriggerEvalAtMs,
+    lastRunRecoveredAtMs: job.state.lastRunRecoveredAtMs,
     lastMeaningfulResult: job.state.lastMeaningfulResult,
     scriptOffer: job.state.scriptOffer,
     lastRunStatus: job.state.lastRunStatus ?? job.state.lastStatus ?? null,

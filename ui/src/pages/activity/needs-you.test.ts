@@ -232,6 +232,24 @@ it("still lists a failing automation whatever its result attention", () => {
   ]);
 });
 
+it("leaves out an automation whose failed check a later healthy check recovered", () => {
+  const failure = {
+    lastRunStatus: "error" as const,
+    lastRunError: "cron trigger evaluation failed (timeout)",
+  };
+  const items = composeNeedsYou(
+    sources({
+      automations: [
+        job({ id: "job-recovered", ...failure, lastRunRecoveredAtMs: at }),
+        job({ id: "job-still-failing", ...failure }),
+      ],
+    }),
+  );
+  expect(items.map((item) => item.id)).toEqual([
+    JSON.stringify(["automationAttention", "job-still-failing"]),
+  ]);
+});
+
 it("titles an automation row as Watching does: description, else display name, else name", () => {
   const items = composeNeedsYou(
     sources({

@@ -398,6 +398,8 @@ export type CronJobState = Omit<
     signature?: string;
     scope: "run" | "trigger";
   };
+  /** Stage the last failed run failed in; never projected. A quiet check resolves only a trigger failure. */
+  lastRunFailureScope?: "run" | "trigger";
   /** Start of the run whose failure began the current notice cycle; never projected. */
   lastFailureAlertRunAtMs?: number;
   /** Fences notification settlement when multiple cycles share a timestamp. */

@@ -3710,3 +3710,14 @@ An automation's optional `resultAttention` setting is saved inside the existing 
 - **Downgrade:** an older Gateway keeps `resultAttention` in `job_json` but never returns it, its Control UI lists every unread result in Needs you again, and it refuses the field in `cron.add` and `cron.update`.
 
 There is no SQL migration, table, column, index, or schema-version change.
+
+## A recovered check
+
+Two cron job state fields are saved inside the existing `cron_jobs.state_json`: `lastRunFailureScope` (`run` or `trigger`, the stage the last failed run failed in; never returned) and `lastRunRecoveredAtMs` (when a later healthy condition check resolved a failed check).
+
+- **Writer:** the cron service. A run result writes the scope on failure and clears both; a non-firing healthy check writes the recovery time when the last run failed in its check.
+- **Reader:** `cron.get`, `cron.list` (full and compact rows) and the automations tool return `lastRunRecoveredAtMs`; the Control UI then no longer lists the automation as failing in Needs you, while History keeps the failed run.
+- **Upgrade:** a job failing now carries no scope, so it reads as not recovered until its next run.
+- **Downgrade:** an older Gateway ignores both fields and lists the job as failing again until its next run.
+
+There is no SQL migration, table, column, index, or schema-version change.

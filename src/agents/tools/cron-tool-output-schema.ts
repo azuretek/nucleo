@@ -69,6 +69,7 @@ const CompactCronJobSchema = closedObject({
   oneShotEnded: job.state.properties.oneShotEnded,
   lastDurationMs: job.state.properties.lastDurationMs,
   lastTriggerEvalAtMs: job.state.properties.lastTriggerEvalAtMs,
+  lastRunRecoveredAtMs: job.state.properties.lastRunRecoveredAtMs,
   lastMeaningfulResult: job.state.properties.lastMeaningfulResult,
   autoDisabled: job.state.properties.autoDisabled,
   admissionDeferred: job.state.properties.admissionDeferred,
