@@ -30,9 +30,14 @@ import type {
   CronToolsAllowExecTargetRequirement,
 } from "./scheduled-tool-policy.js";
 import type { CronStreamSandboxTarget } from "./stream-sandbox-target.js";
-import type { CronActiveHours, CronJobBase, CronPacing } from "./types-shared.js";
+import type {
+  CronActiveHours,
+  CronJobBase,
+  CronPacing,
+  CronResultAttention,
+} from "./types-shared.js";
 
-export type { CronPacing } from "./types-shared.js";
+export type { CronPacing, CronResultAttention } from "./types-shared.js";
 export type {
   CronToolsAllowExecTarget,
   CronToolsAllowExecTargetRequirement,
@@ -590,6 +595,7 @@ export type CronJobPatch = Partial<
     | "labels"
     | "notifyOnResult"
     | "outliveConversation"
+    | "resultAttention"
     | "resultConversation"
     | "owner"
     | "pendingOwnerProfileId"
@@ -607,6 +613,7 @@ export type CronJobPatch = Partial<
   labels?: Record<string, string> | null;
   notifyOnResult?: boolean | null;
   outliveConversation?: boolean | null;
+  resultAttention?: CronResultAttention | null;
   resultConversation?: boolean | null;
   pacing?: CronPacing | null;
   activeHours?: CronActiveHours | null;

@@ -34,6 +34,7 @@ export type CronCompactJob = Pick<
   | "labels"
   | "notifyOnResult"
   | "outliveConversation"
+  | "resultAttention"
   | "resultConversation"
   | "owner"
   | "agentId"

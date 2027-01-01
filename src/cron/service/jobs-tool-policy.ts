@@ -86,6 +86,7 @@ export function resolveCronJobRunRevision(job: CronStoredJob): string {
     labels: _labels,
     notifyOnResult: _notifyOnResult,
     outliveConversation: _outliveConversation,
+    resultAttention: _resultAttention,
     resultConversation: _resultConversation,
     ...definition
   } = job;

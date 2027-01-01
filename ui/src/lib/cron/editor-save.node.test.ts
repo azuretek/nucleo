@@ -120,6 +120,30 @@ describe("automation result notification opt-in", () => {
   });
 });
 
+describe("automation result attention", () => {
+  it("saves always and never, reopens them, and stores the flagged default as absent", async () => {
+    const stored = storedJob({});
+    const readJob = () => readPublicJob(stored);
+    const state = createSaveState(stored);
+    startCronEdit(state, readJob());
+    expect(state.cronForm.resultAttention).toBe("flagged");
+
+    state.cronForm.resultAttention = "always";
+    await saveAndReopen(state, readJob);
+    expect(stored.resultAttention).toBe("always");
+    expect(state.cronForm.resultAttention).toBe("always");
+
+    state.cronForm.resultAttention = "never";
+    await saveAndReopen(state, readJob);
+    expect(stored.resultAttention).toBe("never");
+
+    state.cronForm.resultAttention = "flagged";
+    await saveAndReopen(state, readJob);
+    expect(stored).not.toHaveProperty("resultAttention");
+    expect(state.cronForm.resultAttention).toBe("flagged");
+  });
+});
+
 describe("automation save editor ownership", () => {
   it.each([true, false])("saves ordinary job policies enabled=%s", async (enabled) => {
     const stored = storedJob({

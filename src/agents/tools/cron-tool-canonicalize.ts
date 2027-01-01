@@ -66,6 +66,7 @@ const CRON_RECOVERABLE_OBJECT_KEYS: ReadonlySet<string> = new Set([
   "labels",
   "notifyOnResult",
   "outliveConversation",
+  "resultAttention",
   "resultConversation",
   "deleteAfterRun",
   "agentId",

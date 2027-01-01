@@ -519,6 +519,12 @@ const enCron = {
       notifyOnResult: "Notify me when it has a result",
       notifyOnResultHelp:
         "After a successful run, sends an attention notification with the first line of its result. A run with nothing to report sends none.",
+      resultAttention: "Show results in Needs you",
+      resultAttentionHelp:
+        "Which results wait for you in Activity's Needs you. Every result is still listed in History.",
+      resultAttentionFlagged: "Only when the run says it is blocked or needs you",
+      resultAttentionAlways: "Every new result",
+      resultAttentionNever: "Never",
       resultConversation: "Open each result as a conversation",
       resultConversationHelp:
         "After a successful run with a result, opens a new conversation that starts with it, so you can reply. Each one is archived after a few days without activity.",

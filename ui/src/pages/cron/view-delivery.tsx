@@ -108,6 +108,17 @@ function DeliveryRows(
         label={t("cron.form.resultConversation")}
         help={t("cron.form.resultConversationHelp")}
       />
+      <CronSelect
+        {...props}
+        field="resultAttention"
+        label={t("cron.form.resultAttention")}
+        help={t("cron.form.resultAttentionHelp")}
+        options={[
+          { value: "flagged", label: t("cron.form.resultAttentionFlagged") },
+          { value: "always", label: t("cron.form.resultAttentionAlways") },
+          { value: "never", label: t("cron.form.resultAttentionNever") },
+        ]}
+      />
       <CronInput
         {...props}
         field="sessionKey"

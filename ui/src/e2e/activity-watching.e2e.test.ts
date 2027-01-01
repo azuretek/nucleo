@@ -34,6 +34,8 @@ const jobs = [
     displayName: "Price watch",
     description: "Price drops on things you bought",
     configRevision: "prices-1",
+    // Every new result of this automation waits in Needs you, so its ordinary result is listed there.
+    resultAttention: "always",
     schedule: daily,
     state: {
       lastRunStatus: "ok",
