@@ -28,7 +28,7 @@ function sendHost(message: string) {
   });
 }
 
-function sentAttachments(host: ReturnType<typeof makeChatHost>) {
+function sentAttachments(host: ReturnType<typeof sendHost>) {
   return requestCalls(host.request, "chat.send").map(
     ([, params]) => (params as { attachments?: unknown[] } | undefined)?.attachments?.length ?? 0,
   );
