@@ -7,7 +7,7 @@ import { stripAutomationResultItems } from "./automation-result-items.js";
 import type { CronEvent } from "./types.js";
 const QUIET_REPLY_REASONS: ReadonlySet<string> = new Set(["empty", "silent", "heartbeat"]);
 
-export const COMMAND_OUTPUT_HEADINGS: ReadonlySet<string> = new Set([
+const COMMAND_OUTPUT_HEADINGS: ReadonlySet<string> = new Set([
   "stdout:",
   "stderr:",
   "action-required output preserved:",

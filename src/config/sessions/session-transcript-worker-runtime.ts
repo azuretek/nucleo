@@ -145,7 +145,7 @@ export async function prewarmSessionHistoryWorker(
 }
 
 /** How long a foreground history read may wait for a worker before it fails as busy. */
-export const SESSION_HISTORY_QUEUE_BUDGET_MS = 5_000;
+const SESSION_HISTORY_QUEUE_BUDGET_MS = 5_000;
 
 /** Single and batch reads synchronously retain the same lane-aware database owner. */
 export function retainSessionHistoryWorkerDatabase(

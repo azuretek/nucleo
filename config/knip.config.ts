@@ -1346,6 +1346,12 @@ const config = {
     "src/plugins/service-token-import.ts": ["exports"],
     "src/sessions/session-run-error.ts": ["exports"],
     "src/shared/nucleo-links.ts": ["exports"],
+    // Focused tests drive the confirmation answers, the result-item bounds and the
+    // receipt digest of these owners directly; production reaches them in-module.
+    // The full-tree scan still audits their consumers.
+    "src/agents/agent-tools.automation-confirmation.ts": ["exports"],
+    "src/cron/automation-result-items.ts": ["exports"],
+    "src/cron/run-id.ts": ["exports"],
     // Launcher rollback tests age the trial record against this budget.
     "src/update/launcher.ts": ["exports"],
     // Session and cron state type this slot through `import(...)` type queries.

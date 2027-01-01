@@ -37,7 +37,7 @@ import type {
   CronResultAttention,
 } from "./types-shared.js";
 
-export type { CronPacing, CronResultAttention } from "./types-shared.js";
+export type { CronPacing } from "./types-shared.js";
 export type {
   CronToolsAllowExecTarget,
   CronToolsAllowExecTargetRequirement,

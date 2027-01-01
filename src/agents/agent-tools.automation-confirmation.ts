@@ -45,7 +45,7 @@ function fenced(text: string): string {
 }
 
 /** The exact definition the tool would save, as the person reads it. */
-export function automationConfirmationQuestion(action: string, args: Record<string, unknown>) {
+function automationConfirmationQuestion(action: string, args: Record<string, unknown>) {
   const saved = Object.fromEntries(
     Object.entries(args).filter(([key]) => key !== "action" && !CALL_OPTION_KEYS.has(key)),
   );
