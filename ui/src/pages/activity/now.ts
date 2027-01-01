@@ -128,8 +128,8 @@ export function runningAutomations(jobs: readonly CronCompactJob[]): CronCompact
     .toSorted((left, right) => (right.runningAtMs ?? 0) - (left.runningAtMs ?? 0));
 }
 
-export const JUST_FINISHED_WINDOW_MS = 30 * 60_000;
-export const JUST_FINISHED_LIMIT = 5;
+const JUST_FINISHED_WINDOW_MS = 30 * 60_000;
+const JUST_FINISHED_LIMIT = 5;
 
 export type JustFinished =
   | { kind: "session"; identity: string; atMs: number; failed: boolean; row: GatewaySessionRow }

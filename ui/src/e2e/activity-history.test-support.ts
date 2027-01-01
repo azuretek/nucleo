@@ -95,7 +95,7 @@ export const historyJobs: CronJob[] = [
     state: { lastRunStatus: "ok", lastRunAtMs: at(16 * hour + 30 * minute) },
   }),
 ];
-export const historyWatchJobIds = new Set(["bill-watch", "price-drops"]);
+const historyWatchJobIds = new Set(["bill-watch", "price-drops"]);
 
 // cron.runs ids as the Gateway records them: a scheduled run's receipt-backed id, or the public
 // request id of a run started by hand. Neither is an id audit.run.inspect resolves.
@@ -140,7 +140,7 @@ export const historyRuns: CronRunLogEntry[] = [
   }),
 ];
 
-export const historyQuestion = {
+const historyQuestion = {
   id: "question-camping",
   questions: [
     {
@@ -188,14 +188,14 @@ function historyPulse(sessions: readonly { lastActivityAt: number }[]) {
   };
 }
 
-export function historyListing(sessions = historySessions, running = 0) {
+function historyListing(sessions = historySessions, running = 0) {
   return {
     ...chatSessionListResponse(sessions),
     activityPulse: { ...historyPulse(sessions), running },
   };
 }
 
-export function historyCompactJobs(jobs = historyJobs) {
+function historyCompactJobs(jobs = historyJobs) {
   return {
     ...cronList(jobs, "history-1"),
     jobs: jobs.map((job) => ({

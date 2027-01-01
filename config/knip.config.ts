@@ -1422,6 +1422,18 @@ const config = {
     "ui/src/lib/cron/setup-schedule.ts": ["exports"],
     "ui/src/lib/cron/setup-try.ts": ["exports"],
     "ui/src/lib/product-identity.ts": ["exports"],
+    // Focused tests drive the OIDC session cookie name, idle bound, reset and
+    // per-subject revocation seams and the ID-token verifier directly; production
+    // reaches them in-module, and per-subject revocation has no production caller
+    // yet. The Activity and chat page owners expose their page size, history window,
+    // busy-retry floor and draft-storage error copy to focused tests the same way.
+    // The full-tree scan still audits their consumers.
+    "src/gateway/control-ui-oidc-session.ts": ["exports"],
+    "src/gateway/control-ui-oidc.ts": ["exports"],
+    "ui/src/pages/activity/history-runs.ts": ["exports"],
+    "ui/src/pages/chat/chat-history-window.ts": ["exports"],
+    "ui/src/pages/chat/chat-outbox-retry.ts": ["exports"],
+    "ui/src/pages/chat/composer-persistence-feedback.ts": ["exports"],
     // Focused media tests consume these explicit seams; production uses the helpers in-module.
     "src/agents/embedded-agent-subscribe.handlers.lifecycle.ts": ["exports"],
     "src/gateway/server-methods/chat-webchat-media.ts": ["exports"],

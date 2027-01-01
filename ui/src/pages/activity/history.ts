@@ -23,7 +23,7 @@ const WINDOW_MINUTES: Record<Exclude<ActivityTimeFilter, "all">, number> = {
   "30d": 43200,
 };
 
-export function historyWindowMinutes(time: ActivityTimeFilter): number | null {
+function historyWindowMinutes(time: ActivityTimeFilter): number | null {
   return time === "all" ? null : WINDOW_MINUTES[time];
 }
 
