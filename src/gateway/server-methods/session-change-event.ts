@@ -56,7 +56,9 @@ type SessionChangeContext = Pick<
 type SessionChange = {
   payload: SessionChangedPayload;
   scope: SessionEventAgentScope | null;
-  /** True once a lifecycle change committed after this notice was taken for publication. */
+  /** Lifecycle revision of the pending entry when this notice arrived. */
+  lifecycleRevision?: number;
+  /** True once a lifecycle change committed after this notice arrived. */
   superseded?: () => boolean;
 };
 
@@ -397,8 +399,8 @@ function takePendingSessionChange(pending: PendingSessionChange): SessionChange 
   const { settlement, latest } = pending;
   pending.settlement = undefined;
   if (settlement && latest && !SESSION_TRANSCRIPT_CHANGE_REASONS.has(latest.payload.reason)) {
-    // A reset committed while the row is prepared clears the turn this settlement announced.
-    const revision = pending.lifecycleRevision;
+    // A reset committed since this settlement arrived clears the turn it announced.
+    const revision = settlement.lifecycleRevision;
     return { ...settlement, superseded: () => pending.lifecycleRevision !== revision };
   }
   pending.latest = undefined;
@@ -541,13 +543,21 @@ export function emitSessionsChanged(
       // A reset, delete or new session supersedes the turn the settlement announced.
       pending.settlement = undefined;
       pending.lifecycleRevision += 1;
-    } else if (pending.latest?.payload.reason === "agent.input.settled") {
+    } else if (
+      pending.latest?.payload.reason === "agent.input.settled" &&
+      pending.latest.lifecycleRevision === pending.lifecycleRevision
+    ) {
       // Keep the settlement until a notice that makes clients reread actually goes out;
-      // a row-only notice published alone would hide it.
+      // a row-only notice published alone would hide it. One from before a committed
+      // reset is not kept.
       pending.settlement = pending.latest;
     }
     // Notifications are best effort: rapid delete/recreate cycles coalesce to the latest row.
-    pending.latest = { payload: latestPayload, scope };
+    pending.latest = {
+      payload: latestPayload,
+      scope,
+      lifecycleRevision: pending.lifecycleRevision,
+    };
     if (pending.due) {
       startPendingSessionChange(pending);
       return;
