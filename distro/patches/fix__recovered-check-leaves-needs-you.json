@@ -9,5 +9,14 @@
   "tests": [
     "src/cron/service/timer-outcomes.recovered-check.test.ts",
     "ui/src/pages/activity/needs-you.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "a condition check that recovers still lists its automation as failing until the next run; the scheduler and Automations list half stands alone, the Needs you half changes Activity",
+    "order": 76,
+    "after": [
+      "feat/activity-needs-you-tab",
+      "fix/needs-you-actionable"
+    ]
+  }
 }
