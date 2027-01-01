@@ -16,7 +16,7 @@ import { readResponseWithLimit } from "./http-body.js";
 import { createAsyncLock, readJsonIfExists, writeJson } from "./json-files.js";
 import { truncateGraphemes } from "./notification-text.js";
 
-export const NATIVE_PUSH_PLATFORMS = ["ios", "android"] as const;
+const NATIVE_PUSH_PLATFORMS = ["ios", "android"] as const;
 export type NativePushPlatform = (typeof NATIVE_PUSH_PLATFORMS)[number];
 
 /**
@@ -59,7 +59,7 @@ export const NATIVE_PUSH_NOTICE_KINDS = ["clear"] as const;
 export type NativePushNoticeKind = (typeof NATIVE_PUSH_NOTICE_KINDS)[number];
 
 /** How strongly an alert may interrupt, by iOS's interruption level names. */
-export type NativePushInterruption = "time-sensitive" | "active";
+type NativePushInterruption = "time-sensitive" | "active";
 
 /**
  * What a phone opens and shows: plain copy, and the Control UI path a tap opens. `subtitle`,
