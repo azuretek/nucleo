@@ -30,6 +30,10 @@ import {
 } from "./user-profile-github-identity.js";
 import { runUserProfileWriteTransaction } from "./user-profile-mutation.js";
 import {
+  resolveProfileForOidcSubject,
+  type OidcSubjectProfileInput,
+} from "./user-profile-oidc-identity.worker.js";
+import {
   openClawIdProfileProvider,
   type OpenClawIdProfileRoleAssignment,
 } from "./user-profile-openclaw-id.types.js";
@@ -187,6 +191,10 @@ const userProfileWriteOperations = {
     "userProfiles.ensureTailscale",
     (input: Parameters<typeof ensureProfileForTailscaleIdentity>[0], owned) =>
       ensureProfileForTailscaleIdentity(input, owned),
+  ),
+  "userProfiles.resolveOidcSubject": createUserProfileWriteOperation(
+    "userProfiles.resolveOidcSubject",
+    (input: OidcSubjectProfileInput, owned) => resolveProfileForOidcSubject(input, owned),
   ),
   "userProfiles.ensureOpenClawId": createUserProfileWriteOperation(
     "userProfiles.ensureOpenClawId",

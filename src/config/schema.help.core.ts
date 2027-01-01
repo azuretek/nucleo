@@ -183,7 +183,7 @@ export const CORE_FIELD_HELP: Record<string, string> = {
   "gateway.auth.trustedProxy.delegation.credentialFile":
     "Absolute path to a private file containing the revision's 32-byte credential as 64 lowercase hexadecimal characters. File replacement or removal invalidates existing grants.",
   "gateway.auth.oidc":
-    "Sign people in to the Control UI through an OpenID Connect provider such as Google, using the authorization code flow with PKCE. Each person gets their own Gateway session and the role gateway.roles gives their profile. The configured auth mode, including the shared token, keeps working alongside it.",
+    "Sign people in to the Control UI through an OpenID Connect provider such as Google, using the authorization code flow with PKCE. Each person gets their own Gateway session and the role gateway.roles gives their profile. A person's first sign-in binds the provider's subject to the profile their verified email names, and later sign-ins follow the subject, not the email: a subject whose email now names another profile, or an email whose profile is bound to another subject, is refused. The configured auth mode, including the shared token, keeps working alongside it.",
   "gateway.auth.oidc.issuer":
     "Exact HTTPS issuer URL of the provider, such as https://accounts.google.com, without a trailing slash. Endpoints and signing keys are read from its /.well-known/openid-configuration document.",
   "gateway.auth.oidc.clientId":
@@ -193,7 +193,7 @@ export const CORE_FIELD_HELP: Record<string, string> = {
   "gateway.auth.oidc.redirectPath":
     "Callback path under the Control UI base path, registered with the provider as an authorized redirect URI. Defaults to /auth/oidc/callback.",
   "gateway.auth.oidc.createProfiles":
-    "Create a user profile for a verified email that has none. Off by default: an email with no profile is refused.",
+    "Create a user profile, bound to the signing-in subject, for a first sign-in whose verified email has none. Off by default: such a sign-in is refused.",
   "gateway.auth.oidc.rolesClaim":
     'ID token claim holding the person\'s groups or roles, matched by gateway.roles.assignments.byOidcGroup: a top-level claim name such as groups, or an array of path segments for a nested claim such as ["realm_access", "roles"]. The claim is read at every sign-in and applies only while that sign-in\'s session lasts, so a group removed at the provider takes effect at the next sign-in or when the session ends. A missing or malformed claim counts as no groups and is logged without its contents. Google ID tokens carry no groups claim.',
   "gateway.auth.trustedProxy.cloudflareAccessJwt":
