@@ -9,6 +9,7 @@ import type { CronEvent, CronJob } from "../cron/types.js";
 import { withOpenClawTestState } from "../test-utils/openclaw-test-state.js";
 import {
   automationFailureConversationText,
+  automationResultConversationText,
   automationRunConversationKey,
   createAutomationResultConversation,
   openAutomationFailureConversation,
@@ -63,6 +64,17 @@ async function messagesOf(sessionKey: string) {
     ),
   };
 }
+
+describe("a successful run's result conversation text", () => {
+  it("masks secrets in the result of a job that opens each result as a conversation", () => {
+    const text = automationResultConversationText(
+      { action: "finished", status: "ok", summary: "deploy done token=" + SECRET },
+      job(),
+    );
+    expect(text).toContain("deploy done");
+    expect(text).not.toContain(SECRET);
+  });
+});
 
 describe("a failed run's conversation text", () => {
   it("shows the status, the error and the summary, with secrets masked", () => {

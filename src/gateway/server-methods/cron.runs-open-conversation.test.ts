@@ -37,6 +37,7 @@ const brief = {
 };
 
 const RUN_AT = Date.UTC(2026, 11, 26, 15);
+const SECRET = "sk-ant-abcdefghijklmnopqrstuvwxyz";
 
 async function withCron(
   run: (fixture: {
@@ -147,6 +148,19 @@ describe("cron.runs.openConversation", () => {
       expect(
         await reply(context, "cron.runs.openConversation", { id: jobId, runId: "run-9" }),
       ).toEqual({ agentId: "main", sessionKey, created: false });
+    });
+  });
+
+  it("masks secrets in a successful run's result before it opens as a conversation", async () => {
+    await withCron(async ({ context, jobId, record }) => {
+      record({ runId: "run-5", status: "ok", summary: "deploy done token=" + SECRET });
+      const opened = await reply(context, "cron.runs.openConversation", {
+        id: jobId,
+        runId: "run-5",
+      });
+      const text = await firstMessageText(opened.sessionKey as string);
+      expect(text).toContain("deploy done");
+      expect(text).not.toContain(SECRET);
     });
   });
 

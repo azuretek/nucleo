@@ -1,0 +1,18 @@
+{
+  "branch": "fix/automation-output-to-model-review",
+  "carriedSince": "2027-01-01",
+  "pr": null,
+  "issue": 530,
+  "runner": "repo",
+  "subject": "neutralize an item title quoted before the frame and mask secrets in a successful run's conversation",
+  "featureOrFix": "an item conversation's opening message quotes the item's title in its label with forged frame markers and model special tokens neutralized, as they are inside the frame, while the stored item keeps its title; and a successful run's conversation text, whether opened from the run page through cron.runs.openConversation or by a job that opens each result as a conversation, has secrets masked with the same redaction a failed run's error and summary get, so a token a command printed reaches neither the model nor the transcript",
+  "tests": [
+    "src/gateway/automation-result-items.test.ts",
+    "src/gateway/server-methods/cron.runs-open-conversation.test.ts",
+    "src/gateway/automation-failure-conversation.test.ts"
+  ],
+  "upstream": {
+    "disposition": "distro-only",
+    "reason": "item conversations and run conversations exist only in Núcleo"
+  }
+}

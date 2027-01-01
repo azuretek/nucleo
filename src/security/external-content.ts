@@ -312,7 +312,8 @@ export function truncateSanitizedExternalContent(
   return { text, truncated: true, retainedRawChars };
 }
 
-function sanitizeExternalContentText(content: string): string {
+/** Neutralizes forged frame markers and model special tokens, as inside a frame. */
+export function sanitizeExternalContentText(content: string): string {
   return sanitizeModelSpecialTokens(replaceMarkers(content));
 }
 

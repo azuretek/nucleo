@@ -39,7 +39,12 @@ export function automationResultConversationText(
   job: CronJob | undefined,
 ): string | undefined {
   const text = job?.resultConversation === true ? automationResultText(evt) : undefined;
-  return job ? commandOutputText(text, job) : undefined;
+  return job ? maskSecrets(commandOutputText(text, job)) : undefined;
+}
+
+// A result is shown to the person and replayed to the model, so secrets are masked as in a failure.
+function maskSecrets(text: string | undefined): string | undefined {
+  return text ? redactToolPayloadText(text) : text;
 }
 
 function commandOutputText(text: string | undefined, job: CronJob): string | undefined {
@@ -59,7 +64,7 @@ export function automationRunConversationText(
   if (failure) {
     return { text: failure, failed: true };
   }
-  const text = commandOutputText(automationResultText(run), job);
+  const text = maskSecrets(commandOutputText(automationResultText(run), job));
   return text ? { text } : undefined;
 }
 
