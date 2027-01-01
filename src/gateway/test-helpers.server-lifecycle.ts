@@ -19,5 +19,7 @@ export async function resetGatewayLifecycleTestState(
     setGatewayRestartPolicy({ allowExternal: false });
     setPreRestartDeferralCheck(() => 0);
   }
-  resetGatewayWorkAdmission();
+  // A per-case reset around a live suite server is not a shutdown; aborting cleanup would
+  // retire every idle session worker and cold-start them inside the next timed request.
+  resetGatewayWorkAdmission({ retainShutdownCleanup: phase === "runtime" });
 }
