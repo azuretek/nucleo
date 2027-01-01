@@ -3,7 +3,9 @@ import { stableStringify } from "@openclaw/normalization-core";
 import { sanitizeForLog } from "../../../packages/terminal-core/src/ansi.js";
 import { isOwnedTranscriptPayload } from "../../config/sessions/transcript-json.js";
 import type { Message } from "../../llm/types.js";
-import { isDeeplyFrozenPlainData } from "../../shared/immutable-data.js";
+import { freezeTrustedJsonSnapshot, isDeeplyFrozenPlainData } from "../../shared/immutable-data.js";
+import { normalizeOpenAIResponsesToolCallIds } from "../embedded-agent-helpers/openai.js";
+import type { AgentMessage } from "../runtime/index.js";
 
 export const MAX_HISTORY_DIFF_FIELDS = 8;
 // Persistence-only metadata is absent from provider messages; content is hashed separately.
@@ -39,6 +41,66 @@ type RecordFingerprint =
 const recordFingerprints = new WeakMap<object, RecordFingerprint>();
 const immutableValueFingerprints = new WeakMap<object, string>();
 export const messageFingerprints = new WeakMap<Message, PromptHistoryFingerprint>();
+
+/** How a route's requests carry stored tool-call ids. */
+export type PromptToolCallIdShape = "stored" | "openai-responses";
+// Responses requests carry normalized tool-call ids, and replay persists that normalization, so
+// a message whose ids it rewrites is fingerprinted in that shape, keyed on the stored message.
+const responsesMessageFingerprints = new WeakMap<Message, PromptHistoryFingerprint>();
+
+function isSealedMessage(message: Message): boolean {
+  return isOwnedTranscriptPayload(message) || isDeeplyFrozenPlainData(message);
+}
+
+/** The message as a request with this id shape carries it, when that differs from storage. */
+function wireShapedCopy(message: Message, idShape: PromptToolCallIdShape): Message | undefined {
+  if (
+    idShape !== "openai-responses" ||
+    (message.role !== "assistant" && message.role !== "toolResult")
+  ) {
+    return undefined;
+  }
+  // SAFETY: provider messages are agent messages; the normalizer rewrites only tool-call ids.
+  const [wire] = normalizeOpenAIResponsesToolCallIds([message as AgentMessage]);
+  // SAFETY: the rewritten copy keeps the stored message's role and shape; only ids change.
+  return wire && wire !== message ? (wire as Message) : undefined;
+}
+
+/** Whether the message's fingerprint for this id shape is already cached. */
+export function hasPromptHistoryFingerprint(
+  message: Message,
+  idShape: PromptToolCallIdShape = "stored",
+): boolean {
+  return (
+    (idShape === "openai-responses" && responsesMessageFingerprints.has(message)) ||
+    (messageFingerprints.has(message) && !wireShapedCopy(message, idShape))
+  );
+}
+
+/** Caches a fingerprint prepared elsewhere, such as in the hashing worker, under its id shape. */
+export function cachePromptHistoryFingerprint(
+  message: Message,
+  fingerprint: PromptHistoryFingerprint,
+  idShape: PromptToolCallIdShape = "stored",
+): void {
+  (wireShapedCopy(message, idShape) ? responsesMessageFingerprints : messageFingerprints).set(
+    message,
+    fingerprint,
+  );
+}
+
+function reuseCachedFingerprint(
+  cache: WeakMap<Message, PromptHistoryFingerprint>,
+  message: Message,
+  cached: PromptHistoryFingerprint,
+  previous: PromptHistoryFingerprint | undefined,
+): PromptHistoryFingerprint {
+  if (previous && previous !== cached && sameHistoryFingerprint(previous, cached)) {
+    cache.set(message, previous);
+    return previous;
+  }
+  return cached;
+}
 
 function fingerprintValue(value: unknown): string {
   if (value && typeof value === "object" && isOwnedTranscriptPayload(value)) {
@@ -144,16 +206,32 @@ export function sameHistoryFingerprint(
 export function fingerprintMessage(
   message: Message,
   previous?: PromptHistoryFingerprint,
+  idShape: PromptToolCallIdShape = "stored",
 ): PromptHistoryFingerprint {
+  if (idShape === "openai-responses") {
+    const cached = responsesMessageFingerprints.get(message);
+    if (cached) {
+      return reuseCachedFingerprint(responsesMessageFingerprints, message, cached, previous);
+    }
+    const wire = wireShapedCopy(message, idShape);
+    if (wire) {
+      const sealed = isSealedMessage(message);
+      // A sealed message keeps its compact fingerprint only while its wire copy is sealed too.
+      const fingerprint = fingerprintMessage(
+        sealed ? freezeTrustedJsonSnapshot(wire) : wire,
+        previous,
+      );
+      if (sealed) {
+        responsesMessageFingerprints.set(message, fingerprint);
+      }
+      return fingerprint;
+    }
+  }
   const cached = messageFingerprints.get(message);
   if (cached) {
-    if (previous && previous !== cached && sameHistoryFingerprint(previous, cached)) {
-      messageFingerprints.set(message, previous);
-      return previous;
-    }
-    return cached;
+    return reuseCachedFingerprint(messageFingerprints, message, cached, previous);
   }
-  const immutableMessage = isOwnedTranscriptPayload(message) || isDeeplyFrozenPlainData(message);
+  const immutableMessage = isSealedMessage(message);
   const { content } = message;
   const envelope = fingerprintRecord(message, MESSAGE_ENVELOPE_OMITTED_FIELDS);
   // The record owner replaces this revision when any envelope field changes.
