@@ -262,6 +262,9 @@ const NO_VIOLATIONS = {
   warm: { undeclared: [], duplicates: [] },
 };
 
+/** The most Gateway calls a chat route may send before its transcript is drawn, cold or warm. */
+const CHAT_FIRST_SCREEN_CALL_BOUND = 10;
+
 /** How late the slow-contract case delivers the automation contract's chunk. */
 const LATE_CONTRACT_MS = 500;
 
@@ -288,6 +291,17 @@ suite.define(() => {
             splashGap("cold", cold) +
             splashGap("warm", warm),
         ).toEqual(NO_VIOLATIONS);
+        if (routeId === "chat") {
+          for (const [load, census] of [
+            ["cold", cold],
+            ["warm", warm],
+          ] as const) {
+            expect(
+              census.calls.length,
+              "chat " + load + " first screen sent " + JSON.stringify(summarize(census)),
+            ).toBeLessThanOrEqual(CHAT_FIRST_SCREEN_CALL_BOUND);
+          }
+        }
       });
     },
   );
