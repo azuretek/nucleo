@@ -44,7 +44,12 @@ export async function listenGatewayHttpServer(params: {
     // No bind happens, so the exclusive bind no longer refuses a second gateway. State
     // ownership already refuses a second owner of the state before either one listens.
     try {
-      await attachInheritedGatewayListener({ httpServer, fd: inheritedListenFd, port });
+      await attachInheritedGatewayListener({
+        httpServer,
+        fd: inheritedListenFd,
+        host: bindHost,
+        port,
+      });
     } catch (err) {
       throw new GatewayLockError(
         `failed to serve ${serviceName} on the socket inherited as descriptor ${inheritedListenFd} (${GATEWAY_LISTEN_FD_ENV}) for ${endpointScheme}://${bindHost}:${port}: ${String(err)}`,

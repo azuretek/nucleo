@@ -40,11 +40,13 @@ async function closeServer(server: Server): Promise<void> {
 }
 
 // The supervisor's side: one listening socket, created once and handed to each gateway.
-async function openSupervisorSocket(): Promise<{ server: Server; fd: number; port: number }> {
+async function openSupervisorSocket(
+  host = "127.0.0.1",
+): Promise<{ server: Server; fd: number; port: number }> {
   const server = createServer();
   supervisors.add(server);
   await new Promise<void>((resolve) => {
-    server.listen(0, "127.0.0.1", () => resolve());
+    server.listen(0, host, () => resolve());
   });
   const address = server.address();
   if (!address || typeof address === "string") {
@@ -68,6 +70,8 @@ function startGateway(params: {
   port: number;
   stateDir: string;
   hold?: InheritedListenerHold;
+  /** The configured bind host the gateway serves; loopback unless a test names another. */
+  bindHost?: string;
 }): {
   child: ChildProcess;
   next: (kind: string) => Promise<ChildMessage>;
@@ -82,6 +86,7 @@ function startGateway(params: {
       OPENCLAW_STATE_DIR: params.stateDir,
       OPENCLAW_GATEWAY_PORT: String(params.port),
       OPENCLAW_TEST_LISTENER_NAME: params.name,
+      OPENCLAW_TEST_LISTENER_BIND_HOST: params.bindHost ?? "127.0.0.1",
       [GATEWAY_LISTEN_FD_ENV]: "3",
     },
   });
@@ -235,5 +240,34 @@ describe.skipIf(process.platform === "win32")("gateway on an inherited listening
         `listens on port ${supervisor.port}, not the configured port ${supervisor.port + 1}`,
       ),
     });
+  });
+
+  it("refuses an inherited socket that listens on another address than the configured loopback host", async () => {
+    // A port-only supervisor socket listens on every interface, while the configured bind is
+    // loopback: every exposure check reads the configured host, so serving it would skip them.
+    const supervisor = await openSupervisorSocket("0.0.0.0");
+    const gateway = startGateway({
+      name: "a",
+      fd: supervisor.fd,
+      port: supervisor.port,
+      stateDir: path.join(tempDirs.make("openclaw-inherited-listener-"), "state"),
+    });
+    await expect(gateway.next("failed")).resolves.toMatchObject({
+      message: expect.stringContaining("listens on 0.0.0.0, not the configured host 127.0.0.1"),
+    });
+  });
+
+  it("serves an inherited socket on every interface when the configured host is every interface", async () => {
+    const supervisor = await openSupervisorSocket("0.0.0.0");
+    const gateway = startGateway({
+      name: "a",
+      fd: supervisor.fd,
+      port: supervisor.port,
+      stateDir: path.join(tempDirs.make("openclaw-inherited-listener-"), "state"),
+      bindHost: "0.0.0.0",
+    });
+    await gateway.next("serving");
+    await releaseSupervisorCopy(supervisor.server);
+    await expect(request(supervisor.port)).resolves.toBe("a:1");
   });
 });
