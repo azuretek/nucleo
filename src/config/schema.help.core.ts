@@ -194,6 +194,8 @@ export const CORE_FIELD_HELP: Record<string, string> = {
     "Callback path under the Control UI base path, registered with the provider as an authorized redirect URI. Defaults to /auth/oidc/callback.",
   "gateway.auth.oidc.createProfiles":
     "Create a user profile for a verified email that has none. Off by default: an email with no profile is refused.",
+  "gateway.auth.oidc.rolesClaim":
+    'ID token claim holding the person\'s groups or roles, matched by gateway.roles.assignments.byOidcGroup: a top-level claim name such as groups, or an array of path segments for a nested claim such as ["realm_access", "roles"]. The claim is read at every sign-in and applies only while that sign-in\'s session lasts, so a group removed at the provider takes effect at the next sign-in or when the session ends. A missing or malformed claim counts as no groups and is logged without its contents. Google ID tokens carry no groups claim.',
   "gateway.auth.trustedProxy.cloudflareAccessJwt":
     "Opt-in check that each request's cf-access-jwt-assertion is signed by your Cloudflare Access team, is for this application, and has not expired. The user header must match the signed email claim. Without it, the Gateway trusts the identity headers from any trusted proxy source, including other local processes.",
   "gateway.auth.trustedProxy.cloudflareAccessJwt.issuer":
@@ -227,11 +229,15 @@ export const CORE_FIELD_HELP: Record<string, string> = {
   "gateway.roles":
     "Named operator-role catalog. A default enables enforcement for all identified profiles. Without a default, only current linked OpenClaw ID members use their profile role across sign-in routes. Enforced profiles without a resolvable role cannot connect.",
   "gateway.roles.default":
-    "Optional installation-wide enforcement switch and fallback for authenticated profiles without a valid explicit or GitHub login assignment. Its name must match a configured definition. Without a default, only current linked OpenClaw ID members need a resolvable assignment.",
+    "Optional installation-wide enforcement switch and fallback for authenticated profiles without a valid explicit, GitHub login, or OIDC group assignment. Its name must match a configured definition. Without a default, only current linked OpenClaw ID members need a resolvable assignment.",
   "gateway.roles.assignments":
     "Optional declarative role assignments for authenticated profiles. A valid explicit assignment made with users.setRole takes precedence over these mappings, followed by the default role.",
   "gateway.roles.assignments.byGithubLogin":
     "Requires gateway.roles.default, even for an empty mapping. Maps cached GitHub identity logins to configured role names, matching case-insensitively after trimming. Invalid logins, duplicate normalized logins, and unknown roles are rejected. Profiles without a cached GitHub identity use their explicit assignment or default role.",
+  "gateway.roles.assignments.byOidcGroup":
+    "Requires gateway.roles.default and gateway.auth.oidc.rolesClaim. Maps exact, case-sensitive values of the OIDC roles claim to configured role names. Applies after a valid explicit assignment and a byGithubLogin match, before the default; where several values match, the one listed first here wins, whatever order the provider sends. Unknown roles and integer-like keys are rejected.",
+  "gateway.roles.assignments.byOidcGroup.*":
+    "Configured role name for this roles-claim value. Applies while the profile's most recent live OIDC session carried the value.",
   "gateway.roles.assignments.byGithubLogin.*":
     "Configured role name for this GitHub login. Applies when the profile has a matching cached GitHub identity and no valid explicit role assignment. Changes hot-apply when config reload is enabled.",
   "gateway.roles.definitions":

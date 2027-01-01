@@ -348,6 +348,17 @@ const GatewayConfigObjectSchema = z
               .optional(),
             /** Create a profile for a verified email that has none.  @default false */
             createProfiles: z.boolean().optional(),
+            /**
+             * ID token claim holding groups or roles for gateway.roles.assignments.byOidcGroup:
+             * a top-level claim name such as "groups", or path segments for a nested claim
+             * such as ["realm_access", "roles"]. Absent, role resolution is unchanged.
+             */
+            rolesClaim: z
+              .union([
+                z.string().trim().min(1).max(256),
+                z.array(z.string().min(1).max(256)).min(1).max(8),
+              ])
+              .optional(),
           })
           .optional(),
         /** Operator scopes granted to verified trusted-proxy or Tailscale identities. */
@@ -473,6 +484,13 @@ const GatewayConfigObjectSchema = z
           .strictObject({
             /** Case-insensitive GitHub login assignments; explicit profile assignments win. */
             byGithubLogin: z.record(z.string(), GatewayOperatorRoleNameSchema).optional(),
+            /**
+             * Exact OIDC roles-claim values mapped to role names, after explicit and GitHub
+             * login assignments; where several match, the one listed first wins.
+             */
+            byOidcGroup: z
+              .record(z.string().min(1).max(256), GatewayOperatorRoleNameSchema)
+              .optional(),
           })
           .optional(),
         /** Closed capability bundles indexed by administrator-selected role names. */
@@ -498,6 +516,35 @@ const GatewayConfigObjectSchema = z
               "gateway.roles.assignments.byGithubLogin requires gateway.roles.default to enable named-role enforcement",
             path: ["assignments", "byGithubLogin"],
           });
+        }
+        if (roles.default === undefined && roles.assignments?.byOidcGroup !== undefined) {
+          ctx.addIssue({
+            code: "custom",
+            message:
+              "gateway.roles.assignments.byOidcGroup requires gateway.roles.default to enable named-role enforcement",
+            path: ["assignments", "byOidcGroup"],
+          });
+        }
+        for (const [group, role] of Object.entries(roles.assignments?.byOidcGroup ?? {})) {
+          const path = ["assignments", "byOidcGroup", group];
+          // JavaScript lists integer-like keys first whatever their written order,
+          // which would break "the one listed first wins".
+          if (/^(?:0|[1-9]\d*)$/u.test(group) && Number(group) < 2 ** 32 - 1) {
+            ctx.addIssue({
+              code: "custom",
+              message:
+                "An integer-like group name cannot keep its config order; match a non-numeric claim value",
+              path,
+            });
+          }
+          if (!Object.hasOwn(roles.definitions, role)) {
+            ctx.addIssue({
+              code: "custom",
+              message:
+                "gateway.roles.assignments.byOidcGroup must name a configured role definition",
+              path,
+            });
+          }
         }
         const githubLogins = new Set<string>();
         for (const [login, role] of Object.entries(roles.assignments?.byGithubLogin ?? {})) {
@@ -709,6 +756,17 @@ const GatewayConfigObjectSchema = z
       .optional(),
   })
   .superRefine((gateway, ctx) => {
+    if (
+      gateway.roles?.assignments?.byOidcGroup !== undefined &&
+      gateway.auth?.oidc?.rolesClaim === undefined
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["roles", "assignments", "byOidcGroup"],
+        message:
+          "gateway.roles.assignments.byOidcGroup requires gateway.auth.oidc.rolesClaim to name the claim it matches",
+      });
+    }
     const gatewayPort = gateway.port ?? 18789;
     const permanentPorts = new Map<number, string>();
     for (const [name, entry] of Object.entries(gateway.portals?.permanent ?? {})) {

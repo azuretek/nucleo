@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
-import { ensureCanonicalUserProfileForEmail } from "../state/user-profile-writes.js";
+import {
+  ensureCanonicalUserProfileForEmail,
+  setCanonicalUserProfileRole,
+} from "../state/user-profile-writes.js";
 import { useProfileState } from "../state/user-profiles-fixture.test-support.js";
 import { checkControlUiOidcPerson } from "./control-ui-oidc-http.js";
 
@@ -60,5 +63,37 @@ describe("checkControlUiOidcPerson", () => {
     await expect(
       checkControlUiOidcPerson({ email: "avery@example.test", config: config() }),
     ).resolves.toEqual({ ok: true, profileId: profile.id, role: "member" });
+  });
+
+  it("resolves the role from this sign-in's groups, below an explicit assignment", async () => {
+    await state.hydrate();
+    const profile = await ensureCanonicalUserProfileForEmail("avery@example.test");
+    const cfg = config(
+      {
+        roles: {
+          default: "member",
+          definitions: {
+            member: { sessions: { others: "none" } },
+            admin: { sessions: { others: "write" } },
+          },
+          assignments: { byOidcGroup: { ops: "admin" } },
+        },
+      },
+      { rolesClaim: "groups" },
+    );
+    const check = (groups?: string[]) =>
+      checkControlUiOidcPerson({ email: "avery@example.test", config: cfg, groups });
+    await expect(check(["ops"])).resolves.toEqual({
+      ok: true,
+      profileId: profile.id,
+      role: "admin",
+    });
+    await expect(check([])).resolves.toEqual({ ok: true, profileId: profile.id, role: "member" });
+    await setCanonicalUserProfileRole(profile.id, "member");
+    await expect(check(["ops"])).resolves.toEqual({
+      ok: true,
+      profileId: profile.id,
+      role: "member",
+    });
   });
 });
