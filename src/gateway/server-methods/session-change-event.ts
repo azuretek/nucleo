@@ -52,6 +52,8 @@ type SessionChangeContext = Pick<
 type SessionChange = {
   payload: SessionChangedPayload;
   scope: SessionEventAgentScope | null;
+  /** True once a lifecycle change committed after this notice was taken for publication. */
+  superseded?: () => boolean;
 };
 
 type SessionChangeOwner = {
@@ -67,6 +69,8 @@ type PendingSessionChange = {
   latest?: SessionChange;
   /** A settlement that a newer row-only notice displaced before publication. */
   settlement?: SessionChange;
+  /** Counts reset, delete and new notices, so an in-flight settlement can see it was superseded. */
+  lifecycleRevision: number;
   catalogChanged: boolean;
   due: boolean;
   firstDeferredAt?: number;
@@ -333,6 +337,9 @@ async function publishSessionChange(context: SessionChangeContext, change: Sessi
   let publicationStarted = false;
   const broadcast = (read?: SessionRowReadView) => {
     publicationStarted = true;
+    if (change.superseded?.()) {
+      return;
+    }
     broadcastSessionsChanged(context, payload, scope, "snapshot-or-invalidate", read);
   };
   try {
@@ -349,6 +356,9 @@ async function publishSessionChange(context: SessionChangeContext, change: Sessi
     if (publicationStarted) {
       throw error;
     }
+    if (change.superseded?.()) {
+      return;
+    }
     log.warn("Session change preparation failed", { error: formatErrorMessageWithCode(error) });
     broadcastSessionsChanged(context, payload, scope, "invalidate");
   }
@@ -358,7 +368,9 @@ function takePendingSessionChange(pending: PendingSessionChange): SessionChange 
   const { settlement, latest } = pending;
   pending.settlement = undefined;
   if (settlement && latest && !SESSION_TRANSCRIPT_CHANGE_REASONS.has(latest.payload.reason)) {
-    return settlement;
+    // A reset committed while the row is prepared clears the turn this settlement announced.
+    const revision = pending.lifecycleRevision;
+    return { ...settlement, superseded: () => pending.lifecycleRevision !== revision };
   }
   pending.latest = undefined;
   return latest;
@@ -499,6 +511,7 @@ export function emitSessionsChanged(
     if (SESSION_LIFECYCLE_REASONS.has(payload.reason)) {
       // A reset, delete or new session supersedes the turn the settlement announced.
       pending.settlement = undefined;
+      pending.lifecycleRevision += 1;
     } else if (pending.latest?.payload.reason === "agent.input.settled") {
       // Keep the settlement until a notice that makes clients reread actually goes out;
       // a row-only notice published alone would hide it.
@@ -531,6 +544,7 @@ export function emitSessionsChanged(
     context,
     owner,
     key: publicationKey,
+    lifecycleRevision: 0,
     catalogChanged: payload.catalogChanged === true,
     due: false,
     timer: null,
