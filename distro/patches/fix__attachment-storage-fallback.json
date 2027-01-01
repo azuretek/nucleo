@@ -1,7 +1,8 @@
 {
   "branch": "fix/attachment-storage-fallback",
   "carriedSince": "2026-12-31",
-  "pr": null,
+  "pr": 508,
+  "prRepo": "fork",
   "issue": 498,
   "runner": "repo",
   "subject": "send a message with attachments from memory when attachment storage lost its connection or stopped answering",
