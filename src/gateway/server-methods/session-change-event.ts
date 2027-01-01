@@ -2,6 +2,10 @@ import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { formatErrorMessageWithCode } from "../../infra/errors.js";
 import { createSubsystemLogger } from "../../logging/subsystem.js";
 import { parseAgentSessionKey } from "../../routing/session-key.js";
+import {
+  onSessionIdentityMutation,
+  type SessionIdentityMutation,
+} from "../../sessions/session-lifecycle-events.js";
 import { sessionChanges } from "../../sessions/session-row-changes.js";
 import { runOutsideAsyncWorkScope } from "../../shared/async-work-scope.js";
 import { bumpGatewayAccessRevision } from "../gateway-access-revision.js";
@@ -52,7 +56,9 @@ type SessionChangeContext = Pick<
 type SessionChange = {
   payload: SessionChangedPayload;
   scope: SessionEventAgentScope | null;
-  /** True once a lifecycle change committed after this notice was taken for publication. */
+  /** Lifecycle revision of the pending entry when this notice arrived. */
+  lifecycleRevision?: number;
+  /** True once a lifecycle change committed after this notice arrived. */
   superseded?: () => boolean;
 };
 
@@ -84,6 +90,27 @@ const SESSIONS_CHANGED_MAX_WAIT_MS = 500;
 const log = createSubsystemLogger("gateway/session-events");
 const sessionChangeOwners = new WeakMap<object, SessionChangeOwner>();
 const pendingSessionChanges = new Set<PendingSessionChange>();
+let stopCommittedLifecycleWatch: (() => void) | undefined;
+
+function supersedeCommittedLifecycle(mutation: SessionIdentityMutation): void {
+  const sessionKeys =
+    mutation.kind === "delete"
+      ? mutation.previous.sessionKeys
+      : [...mutation.previous.sessionKeys, ...mutation.current.sessionKeys];
+  const scope: SessionEventAgentScope = [mutation.agentId, mutation.agentId, undefined];
+  for (const pending of pendingSessionChanges) {
+    const cfg = pending.context.getRuntimeConfig();
+    if (
+      sessionKeys.some(
+        (sessionKey) =>
+          sessionChangeKey(cfg, { sessionKey, reason: mutation.kind }, scope) === pending.key,
+      )
+    ) {
+      pending.settlement = undefined;
+      pending.lifecycleRevision += 1;
+    }
+  }
+}
 
 function ownerFor(context: object): SessionChangeOwner {
   let owner = sessionChangeOwners.get(context);
@@ -323,6 +350,10 @@ function broadcastSessionsChanged(
 
 function releasePendingSessionChange(pending: PendingSessionChange): void {
   pendingSessionChanges.delete(pending);
+  if (pendingSessionChanges.size === 0) {
+    stopCommittedLifecycleWatch?.();
+    stopCommittedLifecycleWatch = undefined;
+  }
   pending.owner.pending.delete(pending.key);
   if (pending.owner.pending.size === 0) {
     pending.owner.unregister?.();
@@ -368,8 +399,8 @@ function takePendingSessionChange(pending: PendingSessionChange): SessionChange 
   const { settlement, latest } = pending;
   pending.settlement = undefined;
   if (settlement && latest && !SESSION_TRANSCRIPT_CHANGE_REASONS.has(latest.payload.reason)) {
-    // A reset committed while the row is prepared clears the turn this settlement announced.
-    const revision = pending.lifecycleRevision;
+    // A reset committed since this settlement arrived clears the turn it announced.
+    const revision = settlement.lifecycleRevision;
     return { ...settlement, superseded: () => pending.lifecycleRevision !== revision };
   }
   pending.latest = undefined;
@@ -512,13 +543,21 @@ export function emitSessionsChanged(
       // A reset, delete or new session supersedes the turn the settlement announced.
       pending.settlement = undefined;
       pending.lifecycleRevision += 1;
-    } else if (pending.latest?.payload.reason === "agent.input.settled") {
+    } else if (
+      pending.latest?.payload.reason === "agent.input.settled" &&
+      pending.latest.lifecycleRevision === pending.lifecycleRevision
+    ) {
       // Keep the settlement until a notice that makes clients reread actually goes out;
-      // a row-only notice published alone would hide it.
+      // a row-only notice published alone would hide it. One from before a committed
+      // reset is not kept.
       pending.settlement = pending.latest;
     }
     // Notifications are best effort: rapid delete/recreate cycles coalesce to the latest row.
-    pending.latest = { payload: latestPayload, scope };
+    pending.latest = {
+      payload: latestPayload,
+      scope,
+      lifecycleRevision: pending.lifecycleRevision,
+    };
     if (pending.due) {
       startPendingSessionChange(pending);
       return;
@@ -551,6 +590,7 @@ export function emitSessionsChanged(
   };
   owner.pending.set(publicationKey, next);
   pendingSessionChanges.add(next);
+  stopCommittedLifecycleWatch ??= onSessionIdentityMutation(supersedeCommittedLifecycle);
   next.timer = setTimeout(
     () => finishPendingSessionChange(next),
     SESSIONS_CHANGED_DEBOUNCE_MS,
