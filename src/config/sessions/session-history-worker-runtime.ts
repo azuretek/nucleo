@@ -59,8 +59,11 @@ import { captureSessionTranscriptStorageEnvironment } from "./transcript-target-
 
 type ForegroundHistoryResult = SessionHistoryWorkerResult | SessionColdMetadataWorkerResult;
 
-/** Read timing a shared history read reports, for every receiver that observes it. */
-type HistoryReadTimingHolder = { value?: SessionHistoryReadTiming };
+/**
+ * Read timing a shared history read reports, for every receiver that observes it. `timed` asks
+ * the worker for timestamps, and any observed receiver that joins before the read starts sets it.
+ */
+type HistoryReadTimingHolder = { timed: boolean; value?: SessionHistoryReadTiming };
 const historyReadTimings = new Map<string, HistoryReadTimingHolder>();
 
 type AdmittedSessionHistoryDelta = SessionHistoryDelta & { assertCurrent: () => void };
@@ -146,8 +149,7 @@ function readQueuedHistory(
         // Initial metadata probes share only in-flight work; queued restores bypass sharing.
         return owner.readColdMetadata({ sessionId: input.sessionId, env: input.env });
       }
-      // The key is the serialized input, so every receiver of this read decides observation alike.
-      const timing: HistoryReadTimingHolder = {};
+      const timing: HistoryReadTimingHolder = { timed: observation !== undefined };
       historyReadTimings.set(key, timing);
       const forgetTiming = () => {
         if (historyReadTimings.get(key) === timing) {
@@ -157,7 +159,7 @@ function readQueuedHistory(
       const operation = owner.run(
         () => {
           started();
-          return observation ? { ...input, timed: true } : input;
+          return timing.timed ? { ...input, timed: true } : input;
         },
         key.length * 2,
         readSignal,
@@ -179,6 +181,10 @@ function readQueuedHistory(
   }
   // start runs synchronously, so this is the timing of the read this receiver joined.
   const timing = historyReadTimings.get(key);
+  if (timing) {
+    // Observation depends on the caller's trace, not the key, so a traced joiner turns it on.
+    timing.timed = true;
+  }
   return received.then(
     (page) => {
       observation.finish("ok", timing?.value);
