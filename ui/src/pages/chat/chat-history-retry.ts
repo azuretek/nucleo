@@ -28,10 +28,10 @@ export const CHAT_HISTORY_RETRY_WINDOW_MS = 60_000;
 export const CHAT_HISTORY_MAX_BUSY_RETRIES = 2;
 
 /** Whether the Gateway or the network is the slow part, so the user is told which. */
-export type ChatRequestSlowCause = "gateway" | "network";
+type ChatRequestSlowCause = "gateway" | "network";
 
 /** Why the Gateway is the slow part, as far as its answer (or its silence) says. */
-export type ChatGatewayBusyReason =
+type ChatGatewayBusyReason =
   | "starting"
   | "restarting"
   | "suspending"

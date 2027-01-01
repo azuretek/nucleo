@@ -6,7 +6,7 @@ import { normalizeControlUiBasePath } from "./control-ui-shared.js";
  * so the request router can match them without loading the sign-in code.
  */
 
-export const CONTROL_UI_OIDC_DEFAULT_REDIRECT_PATH = "/auth/oidc/callback";
+const CONTROL_UI_OIDC_DEFAULT_REDIRECT_PATH = "/auth/oidc/callback";
 const START_PATH = "/auth/oidc/start";
 const SIGN_OUT_PATH = "/auth/oidc/signout";
 

@@ -12,7 +12,7 @@ export const CHAT_HISTORY_WINDOW_PAGES = 3;
 const HISTORY_PAGES = CHAT_HISTORY_WINDOW_PAGES - 1;
 
 /** One read page above the live end, identified by its newest transcript row. */
-export type ChatHistoryWindowPage = {
+type ChatHistoryWindowPage = {
   /** Source identity of the newest row this page contributed. */
   last: string;
   /** Reads the rows above this page. */
@@ -318,9 +318,7 @@ export function planWindowAfterNewerPage(
  * to latest or a send does. Returns the live-end plan, or null when nothing is
  * out of memory.
  */
-export function planWindowAtLiveEnd(
-  state: ChatHistoryWindowHost,
-): Required<ChatHistoryWindowPlan> | null {
+function planWindowAtLiveEnd(state: ChatHistoryWindowHost): Required<ChatHistoryWindowPlan> | null {
   const resolved = resolveChatHistoryWindow(state);
   if (!resolved?.window.detached) {
     return null;

@@ -17,7 +17,7 @@ import { automationTitle } from "../../lib/cron/automation-title.ts";
 import { automationResultNeedsPerson } from "../../lib/cron/result-attention.ts";
 import { resolveSessionDisplayName } from "../../lib/session-display.ts";
 
-export const needsYouKinds = [
+const needsYouKinds = [
   "approval",
   "question",
   "sessionReview",
@@ -25,7 +25,7 @@ export const needsYouKinds = [
   "deliveryFailed",
   "automationResult",
 ] as const;
-export type NeedsYouKind = (typeof needsYouKinds)[number];
+type NeedsYouKind = (typeof needsYouKinds)[number];
 
 type SessionTarget = { href: string; options: ApplicationNavigationOptions };
 
@@ -209,7 +209,7 @@ export function composeNeedsYou(sources: NeedsYouSources): NeedsYouItem[] {
   );
 }
 
-export const needsYouGroups = ["decisions", "automations", "conversations"] as const;
+const needsYouGroups = ["decisions", "automations", "conversations"] as const;
 export type NeedsYouGroup = (typeof needsYouGroups)[number];
 
 export function groupNeedsYou(
