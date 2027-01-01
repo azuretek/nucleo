@@ -430,6 +430,7 @@ export async function readSessionHistoryPageInWorker(
                 const deadline = new AbortController();
                 const timer = setTimeout(() => deadline.abort(error), 3_000);
                 timer.unref();
+                const t462At = performance.now();
                 try {
                   await waitForSessionTranscriptProjection(
                     capturedScope,
@@ -447,6 +448,11 @@ export async function readSessionHistoryPageInWorker(
                   throw waitError;
                 } finally {
                   clearTimeout(timer);
+                  (globalThis as any).__t462?.(
+                    "hist:rebuildWait",
+                    performance.now() - t462At,
+                    !deadline.signal.aborted,
+                  );
                 }
                 page = await readPage();
               }

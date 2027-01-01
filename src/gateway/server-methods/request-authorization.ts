@@ -102,6 +102,7 @@ export async function authorizeGatewayRequestPreDispatch(params: {
   let startupReadResult: { cfg: OpenClawConfig; agents?: string[]; timedOut: boolean } | undefined;
   signal?.throwIfAborted();
   if (params.context.ensureSessionRowProjection) {
+    (globalThis as any).__t462?.("auth:projection", 0, true);
     params.markSessionSubscribePhase?.("projectionReadiness");
     await params.context.ensureSessionRowProjection();
   }
@@ -168,12 +169,14 @@ export async function authorizeGatewayRequestPreDispatch(params: {
   while (true) {
     signal?.throwIfAborted();
     startupReadSignal?.throwIfAborted();
+    (globalThis as any).__t462?.("auth:upload", 0, true);
     const uploadError = gatewayRouterUploadPolicyError(params, params.methodRegistry);
     if (uploadError) {
       return { error: uploadError };
     }
     // GitHub-backed connections receive hello before remote account resolution. Profile-owned
     // methods must cross this single router fence before session authorization or handler work.
+    (globalThis as any).__t462?.("auth:profile", 0, true);
     const profileError = await authorizeAuthenticatedProfileForMethod({
       client: params.client,
       sessionScope: scopeAuthorization.sessionScope,
@@ -242,7 +245,9 @@ export async function authorizeGatewayRequestPreDispatch(params: {
       let agents = startupWriteAgents(params, cfg);
       let refusal = startupWriteRefusal(agents);
       if (!refusal && cfg.session?.store) {
+        (globalThis as any).__t462?.("auth:storeAgents", 0, true);
         const inputAgents = await prepareStartupStoreAgents(agents, cfg, waitSignal);
+        (globalThis as any).__t462?.("auth:storeAgentsDone", 0, true);
         agents = [...new Set([...agents, ...inputAgents])];
         if (params.context.getRuntimeConfig() !== cfg) {
           continue;
@@ -355,6 +360,7 @@ export async function authorizeGatewayRequestPreDispatch(params: {
       }
       params.expectedProfileBinding?.assertCurrent();
     }
+    (globalThis as any).__t462?.("auth:sessionPolicy", 0, true);
     const sessionPolicy = params.methodRegistry.getSessionAccess?.(params.method);
     if (params.consumeSessionTurn && (params.method !== "chat.send" || sessionPolicy)) {
       throw new Error("Session turn consumers require core chat.send admission");

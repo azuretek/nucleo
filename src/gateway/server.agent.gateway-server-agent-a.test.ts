@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { expectDefined } from "@openclaw/normalization-core/expect";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { createDeferred, withinTest } from "../../test/helpers/promise.js";
 import { configFor, modelDefinition } from "../agents/model-auth.fixtures.test-support.js";
 import { resetPreparedModelCatalogStateForTest } from "../agents/prepared-model-runtime.test-support.js";
@@ -42,10 +42,19 @@ import {
   writeSessionStore,
 } from "./test-helpers.js";
 
+beforeAll(() => {
+  (globalThis as any).__t462?.("all:start", 0, true);
+});
+beforeEach(() => {
+  (globalThis as any).__t462?.("each:start", 0, true);
+});
 installGatewayTestHooks({ scope: "suite" });
 
 const gatewaySuite = installConnectedSessionStoreGatewaySuite("openclaw-gw-session-", {
   client: { id: "gateway-client", version: "1.0.0", platform: "test", mode: "backend" },
+});
+beforeAll(() => {
+  (globalThis as any).__t462?.("all:end", 0, true);
 });
 
 const BASE_IMAGE_PNG =
@@ -150,12 +159,20 @@ async function expectNoNewInboundMedia(before: Set<string>): Promise<void> {
 const defaultRegistry = createRegistry([]);
 
 describe("gateway server agent", () => {
-  beforeEach(() => setRegistry(defaultRegistry));
+  beforeEach(() => {
+    (globalThis as any).__t462?.("each:end", 0, true);
+    setRegistry(defaultRegistry);
+  });
 
   test("agent resolves a bare key through configured fixed-store ownership", async () => {
+    const __t462a = performance.now();
+    (globalThis as any).__t462?.("test:start", 0, true);
     testState.agentConfig = { sessionStore: { agentId: "ops" } };
     await setExplicitOwnership();
+    (globalThis as any).__t462?.("setup:setExplicitOwnership", performance.now() - __t462a, true);
+    const __t462b = performance.now();
     await setTestSessionStore({ global: sessionEntry("sess-ops-global") }, "ops");
+    (globalThis as any).__t462?.("setup:setTestSessionStore", performance.now() - __t462b, true);
 
     let admittedOwner: { sessionKey?: string; agentId?: string } | undefined;
     agentCommandMock.mockImplementationOnce(async () => {

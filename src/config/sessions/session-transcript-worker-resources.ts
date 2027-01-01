@@ -91,6 +91,18 @@ const historyReadCandidates = new Map<string, HistoryDatabaseResource>();
 const historySetTimeout = setTimeout;
 const historyClearTimeout = clearTimeout;
 const databaseWorkerLanes: SessionDatabaseWorkerLane[] = [];
+const __t462caller = () =>
+  String(new Error().stack ?? "")
+    .split("\n")
+    .slice(2, 8)
+    .map((line) =>
+      line
+        .trim()
+        .replace(/^at /, "")
+        .replace(/\(?[^ ]*\/(src|packages|test)\//, "$1/")
+        .replace(/\)$/, ""),
+    )
+    .join(" < ");
 
 export function registerSessionTranscriptReaderLane<Pool extends SessionDatabaseWorkerLane["pool"]>(
   name: string,
@@ -213,6 +225,7 @@ export function releaseRetiredDatabaseCustody(lane: SessionDatabaseWorkerLane): 
 }
 
 export function rotateDatabaseWorkers(lane: SessionDatabaseWorkerLane): Promise<void> {
+  (globalThis as any).__t462?.("db:rotate:" + lane.name + ":" + __t462caller(), 0, true);
   const rotation = lane.pool.rotate();
   lane.rotation = rotation;
   refreshDatabaseWorkerPressureSubscription();
@@ -271,6 +284,18 @@ async function closeDatabaseWorkerResource(
   idle: boolean,
 ): Promise<void> {
   const pool = historyWorkerLanes.find((candidate) => candidate === lane)?.pool;
+  (globalThis as any).__t462?.(
+    "db:close:" +
+      lane.name +
+      ":idle=" +
+      idle +
+      ":historyPool=" +
+      Boolean(pool) +
+      ":nativeClose=" +
+      Boolean(pool?.canCloseNativeResources()),
+    0,
+    true,
+  );
   // Active or unqualified readers keep native-exit custody. Proven idle readers
   // release the exact database while retaining this worker's loaded code.
   if (!idle || !pool?.canCloseNativeResources()) {
@@ -412,6 +437,18 @@ export function acquireHistoryDatabaseResource(
     const close = () => {
       if (!owned.closing) {
         const idle = owned.pending === 0;
+        (globalThis as any).__t462?.(
+          "db:resclose:" +
+            path.basename(database.path) +
+            ":pending=" +
+            owned.pending +
+            ":lanes=" +
+            [...owned.nativeLanes].map((lane) => lane.name).join("|") +
+            ":" +
+            __t462caller(),
+          0,
+          true,
+        );
         owned.closing = (async () => {
           await Promise.all(
             [...owned.nativeLanes].map((lane) => closeDatabaseWorkerResource(owned, lane, idle)),

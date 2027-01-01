@@ -127,6 +127,7 @@ export async function persistAgentSessionPhase(
     );
     return undefined;
   };
+  (globalThis as any).__t462?.("persist:enter", 0, true);
   if (params.freshChild) {
     // Creation committed the final metadata. The acquired work lease supplies the
     // current entry and still rejects reset/replacement before launch.
