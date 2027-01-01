@@ -51,6 +51,7 @@ export type CronCompactJob = Pick<
     | "scriptOffer"
     | "lastDurationMs"
     | "lastTriggerEvalAtMs"
+    | "lastRunRecoveredAtMs"
     | "runningAtMs"
     | "autoDisabled"
     | "admissionDeferred"

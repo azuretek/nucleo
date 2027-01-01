@@ -483,7 +483,7 @@ function requestFailureNotification(
   return "new";
 }
 
-function failureRecoveryScope(
+export function failureRecoveryScope(
   detail?: CronFailureNotificationDetail,
 ): FailureAlertIncident["scope"] {
   return detail?.kind === "script-failure" && detail.source === "trigger" ? "trigger" : "run";

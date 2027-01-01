@@ -1,0 +1,13 @@
+{
+  "branch": "fix/recovered-check-leaves-needs-you",
+  "carriedSince": "2026-12-31",
+  "pr": null,
+  "issue": 503,
+  "runner": "repo",
+  "subject": "stop listing an automation as failing once a later healthy check recovers it",
+  "featureOrFix": "a run records the stage it failed in (lastRunFailureScope, never returned), and a later non-firing healthy condition check stamps lastRunRecoveredAtMs when the last run failed in its check; cron.get, cron.list full and compact rows and the automations tool return lastRunRecoveredAtMs, the next run clears it, and the Control UI's Needs you, the Automations list's needs-attention group and the rail count leave such an automation out while History keeps the failed run; a failed payload run is never called recovered by a quiet check",
+  "tests": [
+    "src/cron/service/timer-outcomes.recovered-check.test.ts",
+    "ui/src/pages/activity/needs-you.test.ts"
+  ]
+}

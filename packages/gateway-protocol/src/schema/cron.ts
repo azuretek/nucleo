@@ -444,6 +444,8 @@ const CronJobRuntimeFeedbackProperties = {
   lastFailureNotificationDeliveryError: Type.Optional(Type.String()),
   lastFailureAlertAtMs: Type.Optional(CronDateTimestampMsSchema),
   lastTriggerEvalAtMs: Type.Optional(CronDateTimestampMsSchema),
+  /** When a later healthy check resolved the failed check the last run records; the next run clears it. */
+  lastRunRecoveredAtMs: Type.Optional(CronDateTimestampMsSchema),
   triggerEvalCount: Type.Optional(Type.Integer({ minimum: 0 })),
   lastTriggerFireAtMs: Type.Optional(CronDateTimestampMsSchema),
   triggerState: Type.Optional(Type.Unknown()),
