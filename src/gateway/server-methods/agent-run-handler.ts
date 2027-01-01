@@ -46,8 +46,11 @@ export const agentRunHandler: GatewayRequestHandlers["agent"] = async ({
         }
       : undefined,
   );
+  (globalThis as any).__t462?.("phase:enter", 0, true);
   const principal = captureAgentTurnPrincipal(client);
+  const __t462p = performance.now();
   const preflight = await prepareAgentRequestPreflight({ request, context, client: principal, io });
+  (globalThis as any).__t462?.("phase:preflight", performance.now() - __t462p, Boolean(preflight));
   if (!preflight) {
     return;
   }
@@ -55,6 +58,7 @@ export const agentRunHandler: GatewayRequestHandlers["agent"] = async ({
     principal,
     registerToolEventRecipient: context.registerToolEventRecipient,
   });
+  const __t462s = performance.now();
   try {
     await createAgentTurnService({ context, isWebchatConnect }).startTurn({
       assertAdmissionCurrent,
@@ -65,7 +69,9 @@ export const agentRunHandler: GatewayRequestHandlers["agent"] = async ({
       io,
       onRunObserved,
     });
+    (globalThis as any).__t462?.("phase:startTurn", performance.now() - __t462s, true);
   } catch (error) {
+    (globalThis as any).__t462?.("phase:startTurn", performance.now() - __t462s, false);
     if (error instanceof SessionMutationAuthorizationChangedError) {
       respond(false, undefined, error.error);
       return;

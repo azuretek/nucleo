@@ -107,6 +107,11 @@ export function createWorkerTaskPoolWorker<Input, Output>(params: {
     if (params.host.requiresReady) {
       slot.ready = false;
     }
+    (slot as any).t462 = {
+      name: String((options as any).name ?? workerUrl.pathname.split("/").pop()),
+      at: performance.now(),
+    };
+    (globalThis as any).__t462?.("wk:create:" + (slot as any).t462.name, 0, true);
     const created = params.host.createWorker(workerUrl, workerOptions);
     slot.native = created.native;
     return created.worker;
@@ -117,6 +122,10 @@ export function createWorkerTaskPoolWorker<Input, Output>(params: {
       return;
     }
     counted = true;
+    const t462 = (slot as any).t462;
+    if (t462) {
+      (globalThis as any).__t462?.("wk:started:" + t462.name, performance.now() - t462.at, true);
+    }
     params.onStarted(worker);
     observeStart?.();
     observeStart = undefined;
@@ -141,6 +150,10 @@ export function createWorkerTaskPoolWorker<Input, Output>(params: {
     if (slot.ready === false) {
       if (isRecord(message) && message.status === "ready") {
         slot.ready = true;
+        const t462 = (slot as any).t462;
+        if (t462) {
+          (globalThis as any).__t462?.("wk:ready:" + t462.name, performance.now() - t462.at, true);
+        }
       } else {
         params.onFailure(
           workerTaskUnavailableError(slot, "worker task server did not become ready"),

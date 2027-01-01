@@ -20,6 +20,11 @@ export class WorkerTaskPool<Input, Output> {
   private readonly core: WorkerTaskPoolCore<Input, Output>;
 
   constructor(options: WorkerTaskPoolOptions<Output>) {
+    (this as any).t462Name =
+      (options as any).name ??
+      String(options.workerUrl?.pathname ?? "pool")
+        .split("/")
+        .pop();
     this.core = new WorkerTaskPoolCore<Input, Output>(
       options,
       createWorkerTaskHost(undefined, options.workerClass),
@@ -31,7 +36,32 @@ export class WorkerTaskPool<Input, Output> {
   }
 
   run(input: WorkerTaskInput<Input>, options: WorkerTaskOptions<Input>): Promise<Output> {
-    return this.core.run(input, options);
+    const t462 = (globalThis as any).__t462;
+    if (!t462) {
+      return this.core.run(input, options);
+    }
+    const name = String((this as any).t462Name);
+    const start = performance.now();
+    let dispatched: number | undefined;
+    const wrapped = (
+      typeof input === "function"
+        ? (...args: unknown[]) => {
+            dispatched = performance.now();
+            t462("pool:" + name + ":queued", dispatched - start, true);
+            return (input as any)(...args);
+          }
+        : input
+    ) as WorkerTaskInput<Input>;
+    return this.core.run(wrapped, options).then(
+      (out) => {
+        t462("pool:" + name + ":run", performance.now() - (dispatched ?? start), true);
+        return out;
+      },
+      (error: unknown) => {
+        t462("pool:" + name + ":run", performance.now() - (dispatched ?? start), false);
+        throw error;
+      },
+    );
   }
 
   get isClosed(): boolean {

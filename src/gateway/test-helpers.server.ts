@@ -1,3 +1,36 @@
+import { appendFileSync as __t462append, mkdirSync as __t462mkdir } from "node:fs";
+import { expect as __t462expect } from "vitest";
+const __t462file =
+  process.env.T462_LOG ??
+  (process.env.RUNNER_TEMP ? process.env.RUNNER_TEMP + "/nucleo-logs/t462.jsonl" : undefined);
+const __t462recs: Array<Record<string, unknown>> = [];
+const __t462write = (rec: Record<string, unknown>) => {
+  let test: unknown;
+  try {
+    test = __t462expect.getState().currentTestName;
+  } catch {}
+  const full = { ...rec, pid: process.pid, at: Date.now(), test };
+  __t462recs.push(full);
+  if (__t462recs.length > 400) __t462recs.shift();
+  if (__t462file) {
+    try {
+      __t462mkdir(__t462file.slice(0, __t462file.lastIndexOf("/")), { recursive: true });
+      __t462append(__t462file, JSON.stringify(full) + "\n");
+    } catch {}
+  }
+};
+(globalThis as any).__t462 = (what: string, ms: number, ok: boolean) =>
+  __t462write({ kind: "timing", what, ms: Math.round(ms), ok });
+if (!(globalThis as any).__t462stall) {
+  (globalThis as any).__t462stall = true;
+  let last = Date.now();
+  setInterval(() => {
+    const now = Date.now();
+    const gap = now - last - 100;
+    if (gap > 500) __t462write({ kind: "stall", gapMs: gap });
+    last = now;
+  }, 100).unref();
+}
 // Gateway server test helpers create isolated config/state dirs, start gateway
 // servers/clients, and provide common RPC/session fixtures.
 import fs from "node:fs/promises";
@@ -1116,17 +1149,25 @@ export async function rpcReq<T extends Record<string, unknown>>(
   params?: unknown,
   timeout?: number | AbortSignal,
 ) {
+  const __t462pre = performance.now();
   // Config publication leaves in-flight session writers owned by the Gateway.
   publishGatewayTestConfig();
   if (hasUnsyncedGatewayTestSessionConfig()) {
     await persistTestSessionConfig();
   }
   if (method === "agent" || method === "chat.send" || method === "chat.metadata") {
+    const __t462r = performance.now();
     await prepareGatewayReplyRuntimeForTest();
+    (globalThis as any).__t462?.(
+      "rpc-prep:prepareGatewayReplyRuntimeForTest",
+      performance.now() - __t462r,
+      true,
+    );
   }
   const { randomUUID } = await import("node:crypto");
   const id = randomUUID();
   const started = performance.now();
+  (globalThis as any).__t462?.("rpc-prep:" + method, started - __t462pre, true);
   if (typeof timeout === "object") {
     timeout.throwIfAborted();
   }
@@ -1137,10 +1178,13 @@ export async function rpcReq<T extends Record<string, unknown>>(
   );
   ws.send(JSON.stringify({ type: "req", id, method, params }));
   try {
-    return await responsePromise;
+    const __t462res = await responsePromise;
+    (globalThis as any).__t462?.("rpc:" + method, performance.now() - started, true);
+    return __t462res;
   } catch (error) {
+    (globalThis as any).__t462?.("rpc:" + method, performance.now() - started, false);
     throw new Error(
-      `Gateway test RPC ${method}: ${String(error)}; elapsed ${Math.round(performance.now() - started)}ms; active roots: ${getActiveGatewayRootWorkHolders().join(", ") || "none"}`,
+      `Gateway test RPC ${method}: ${String(error)}; elapsed ${Math.round(performance.now() - started)}ms; active roots: ${getActiveGatewayRootWorkHolders().join(", ") || "none"}; t462 ${JSON.stringify(__t462recs.slice(-40))}`,
       { cause: error },
     );
   }

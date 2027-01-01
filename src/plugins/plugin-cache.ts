@@ -317,6 +317,21 @@ export function getPluginMetadataSnapshotCache(snapshot: object): PluginCache {
 
 /** Only the lifecycle owner retires the process cache; operation scopes remain independent. */
 export function resetPluginCache(): void {
+  (globalThis as any).__t462?.(
+    "plugin:resetPluginCache:" +
+      String(new Error().stack ?? "")
+        .split("\n")
+        .slice(2, 5)
+        .map((line) =>
+          line
+            .trim()
+            .replace(/^at /, "")
+            .replace(/\(.*?\/(src\/[^)]*)\)/, "($1)"),
+        )
+        .join(" < "),
+    0,
+    true,
+  );
   const previous = state.current;
   state.current = undefined;
   if (previous) {

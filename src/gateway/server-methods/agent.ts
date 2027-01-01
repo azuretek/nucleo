@@ -205,7 +205,16 @@ export const agentHandlers: GatewayRequestHandlers = {
     methods: ["agent"],
     loadHandlers: createLazyPromise(
       async () => ({
-        agent: (await import("./agent-run-handler.js")).agentRunHandler,
+        agent: await (async () => {
+          const s = performance.now();
+          const m = await import("./agent-run-handler.js");
+          (globalThis as any).__t462?.(
+            "lazy-import:agent-run-handler",
+            performance.now() - s,
+            true,
+          );
+          return m.agentRunHandler;
+        })(),
       }),
       { cacheRejections: true },
     ),
