@@ -5,6 +5,7 @@ import {
   beginPromptCacheObservation,
   collectPromptCacheTools,
   completePromptCacheObservation,
+  promptToolCallIdShape,
   type PromptCacheChange,
 } from "./prompt-cache-observability.js";
 import { preparePromptCacheHistory, type ProviderPromptState } from "./provider-prompt-state.js";
@@ -68,7 +69,7 @@ export function createPromptCacheRequestObserver(
       context: Pick<Parameters<StreamFn>[1], "systemPrompt" | "tools" | "messages">,
       signal?: AbortSignal,
     ) => {
-      await preparePromptCacheHistory(context.messages, signal);
+      await preparePromptCacheHistory(context.messages, signal, promptToolCallIdShape(model.api));
       if (request) {
         completePromptCacheObservation(params);
       }

@@ -5,7 +5,7 @@ export function chatComposerDraftStorageError(): string {
 }
 
 // Storage policy refusing an oversized draft is not a database failure; say which one happened.
-export function chatComposerDraftSizeError(): string {
+function chatComposerDraftSizeError(): string {
   return t("chat.queue.draftSizeExceeded");
 }
 

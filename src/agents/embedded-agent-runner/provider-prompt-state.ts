@@ -33,9 +33,11 @@ import {
 import type { SessionEntry } from "../sessions/session-manager-types.js";
 import { log } from "./logger.js";
 import {
+  cachePromptHistoryFingerprint,
   fingerprintMessage,
-  messageFingerprints,
+  hasPromptHistoryFingerprint,
   type PromptHistoryFingerprint,
+  type PromptToolCallIdShape,
 } from "./prompt-cache-history.js";
 import {
   prepareProviderPrompt,
@@ -227,7 +229,9 @@ export function clearProviderPromptState(runId: string): void {
   providerPromptStates.delete(runId);
 }
 
-export type PromptPreparationTask = ProviderPromptTask | { history: readonly Message[] };
+export type PromptPreparationTask =
+  | ProviderPromptTask
+  | { history: readonly Message[]; toolCallIdShape?: PromptToolCallIdShape };
 export type PromptPreparationResult =
   | { kind: "history"; fingerprints: PromptHistoryFingerprint[] }
   | { kind: "provider"; prompt: ReturnType<typeof prepareProviderPrompt> };
@@ -513,16 +517,17 @@ function promptHistoryInputBytes(value: unknown): number {
   return bytes;
 }
 
-/** Only new sealed transcript publications need worker preparation. */
+/** Only new sealed transcript publications need worker preparation, in the route's id shape. */
 export async function preparePromptCacheHistory(
   messages: readonly Message[],
   signal?: AbortSignal,
+  toolCallIdShape: PromptToolCallIdShape = "stored",
 ): Promise<void> {
   signal?.throwIfAborted();
   const missing = messages.filter(
     (message) =>
-      !messageFingerprints.has(message) &&
-      (isOwnedTranscriptPayload(message) || isDeeplyFrozenPlainData(message)),
+      (isOwnedTranscriptPayload(message) || isDeeplyFrozenPlainData(message)) &&
+      !hasPromptHistoryFingerprint(message, toolCallIdShape),
   );
   if (missing.length === 0) {
     return;
@@ -533,7 +538,7 @@ export async function preparePromptCacheHistory(
     let fingerprints: PromptHistoryFingerprint[];
     try {
       const result = await promptHashPool.run(
-        { history: batch },
+        { history: batch, toolCallIdShape },
         { signal, inputBytes: promptHistoryInputBytes(batch) },
       );
       if (result.kind !== "history") {
@@ -546,10 +551,12 @@ export async function preparePromptCacheHistory(
       }
       // Diagnostic preparation must not prevent an otherwise valid model request.
       log.warn("[prompt-cache] history preparation worker unavailable; preparing locally");
-      fingerprints = batch.map((message) => fingerprintMessage(message));
+      fingerprints = batch.map((message) =>
+        fingerprintMessage(message, undefined, toolCallIdShape),
+      );
     }
     for (let index = 0; index < batch.length; index++) {
-      messageFingerprints.set(batch[index]!, fingerprints[index]!);
+      cachePromptHistoryFingerprint(batch[index]!, fingerprints[index]!, toolCallIdShape);
     }
   }
 }

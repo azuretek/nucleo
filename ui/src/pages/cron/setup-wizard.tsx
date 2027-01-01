@@ -191,11 +191,13 @@ export function SetupWizard(props: SetupWizardProps) {
   }
 
   async function setUpWithAgent() {
-    const [agents, handoff] = await Promise.all([
+    const [agents, openWithDraft] = await Promise.all([
       app.agents.state.agentsList ?? app.agents.ensureList(),
-      import("../new-session/draft-navigation-handoff.ts"),
+      import("../new-session/draft-navigation-handoff.ts").then(
+        ({ openNewSessionWithDraft }) => openNewSessionWithDraft,
+      ),
     ]);
-    handoff.openNewSessionWithDraft(
+    openWithDraft(
       app,
       agents?.defaultId ?? "",
       buildSetupAgentPrompt(

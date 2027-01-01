@@ -82,6 +82,22 @@ it("retires idle readers during shutdown without interrupting a pending read", a
   }
 });
 
+it("keeps idle readers warm across a reset that retains shutdown cleanup", async () => {
+  const request = input();
+  observed.run.mockResolvedValue(absent);
+  await request.read(sessionStoreLane);
+  try {
+    resetGatewayWorkAdmission({ retainShutdownCleanup: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(observed.rotate).not.toHaveBeenCalled();
+    expect(sessionStoreLane.native).toBe(true);
+  } finally {
+    resetGatewayWorkAdmission();
+  }
+  await vi.advanceTimersByTimeAsync(0);
+  expect(observed.rotate).toHaveBeenCalledOnce();
+});
+
 it("keeps native close conservative until an unqualified reader is retired", async () => {
   const pool = createSessionTranscriptHistoryPool();
   const request = { kind: "prewarm" as const, database: input().database, env: {} };
