@@ -1,7 +1,8 @@
 {
   "branch": "feat/518-oidc-group-roles",
   "carriedSince": "2027-01-01",
-  "pr": null,
+  "pr": 533,
+  "prRepo": "fork",
   "issue": 518,
   "runner": "repo",
   "subject": "give people a gateway role from their OpenID Connect group or role claim",
