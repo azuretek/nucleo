@@ -58,9 +58,12 @@ export function hasCurrentPreparedModelCatalogReplacement(
 type ModelRuntimeClose = (error: Error) => Promise<void>;
 class ProcessModelRuntimeLifetimes {
   readonly closeCallbacks = new Set<ModelRuntimeClose>();
+  /** Shared native workers outlive the owners that borrow them; only a full close retires them. */
+  readonly sharedWorkerCloseCallbacks = new Set<ModelRuntimeClose>();
   retirePlugins?: () => Promise<void>;
   epoch = 0;
   closing?: Promise<void>;
+  closingRetainsSharedWorkers = false;
 }
 
 const lifetimes = resolveGlobalSingleton(
@@ -86,40 +89,60 @@ export function registerPreparedModelRuntimeClose(close: ModelRuntimeClose): () 
   return () => lifetimes.closeCallbacks.delete(close);
 }
 
+/** A shared worker keeps its process lifetime when only its borrowing owners close. */
+export function registerPreparedModelSharedWorkerClose(close: ModelRuntimeClose): () => void {
+  capturePreparedModelRuntimeLifetime();
+  lifetimes.sharedWorkerCloseCallbacks.add(close);
+  return () => lifetimes.sharedWorkerCloseCallbacks.delete(close);
+}
+
 /** Install the shared plugin resource owner only when a real generation acquires it. */
 export function registerPreparedPluginRetirement(retire: () => Promise<void>): void {
   capturePreparedModelRuntimeLifetime();
   lifetimes.retirePlugins ??= retire;
 }
 
-/** Fence admission before abort callbacks run; old publications cannot enter the next lifetime. */
-export function closePreparedModelRuntimeSnapshots(): Promise<void> {
+/**
+ * Fence admission before abort callbacks run; old publications cannot enter the next lifetime.
+ * `retainSharedWorkers` closes every owner but keeps shared native workers for the next lifetime.
+ */
+export function closePreparedModelRuntimeSnapshots(options?: {
+  retainSharedWorkers?: boolean;
+}): Promise<void> {
+  const retainSharedWorkers = options?.retainSharedWorkers === true;
   if (lifetimes.closing) {
-    return lifetimes.closing;
+    // A full close that arrives during an owner-only close still retires the shared workers.
+    return lifetimes.closingRetainsSharedWorkers && !retainSharedWorkers
+      ? lifetimes.closing.then(() => closePreparedModelRuntimeSnapshots())
+      : lifetimes.closing;
   }
   const closed = createDeferredCore();
   lifetimes.closing = closed.promise;
+  lifetimes.closingRetainsSharedWorkers = retainSharedWorkers;
   lifetimes.epoch += 1;
   const error = new PreparedModelRuntimeClosedError();
-  void Promise.allSettled(
-    [...lifetimes.closeCallbacks].map(async (close) => await close(error)),
-  ).then(async (results) => {
-    try {
-      await lifetimes.retirePlugins?.();
-      lifetimes.retirePlugins = undefined;
-    } catch (reason) {
-      results.push({ status: "rejected", reason });
-    }
-    const failures = results.flatMap((result) =>
-      result.status === "rejected" ? [result.reason] : [],
-    );
-    if (failures.length) {
-      closed.reject(new AggregateError(failures, "Prepared model runtime failed to close"));
-    } else {
-      lifetimes.closing = undefined;
-      closed.resolve();
-    }
-  });
+  const callbacks = retainSharedWorkers
+    ? [...lifetimes.closeCallbacks]
+    : [...lifetimes.closeCallbacks, ...lifetimes.sharedWorkerCloseCallbacks];
+  void Promise.allSettled(callbacks.map(async (close) => await close(error))).then(
+    async (results) => {
+      try {
+        await lifetimes.retirePlugins?.();
+        lifetimes.retirePlugins = undefined;
+      } catch (reason) {
+        results.push({ status: "rejected", reason });
+      }
+      const failures = results.flatMap((result) =>
+        result.status === "rejected" ? [result.reason] : [],
+      );
+      if (failures.length) {
+        closed.reject(new AggregateError(failures, "Prepared model runtime failed to close"));
+      } else {
+        lifetimes.closing = undefined;
+        closed.resolve();
+      }
+    },
+  );
   return closed.promise;
 }
 
