@@ -744,10 +744,17 @@ async function resetPreparedModelRuntimeSnapshotsForTest(): Promise<void> {
   modelRuntimeBuildTimeoutMs = DEFAULT_MODEL_RUNTIME_BUILD_TIMEOUT_MS;
 }
 
+/** Closes every owner but keeps shared catalog workers, as one Gateway keeps them across agents. */
+async function resetPreparedModelRuntimeOwnersForTest(): Promise<void> {
+  await closePreparedModelRuntimeSnapshots({ retainSharedWorkers: true });
+  modelRuntimeBuildTimeoutMs = DEFAULT_MODEL_RUNTIME_BUILD_TIMEOUT_MS;
+}
+
 if (process.env.VITEST || process.env.NODE_ENV === "test") {
   (globalThis as Record<PropertyKey, unknown>)[Symbol.for("openclaw.preparedModelRuntimeTestApi")] =
     {
       resetPreparedModelRuntimeSnapshotsForTest,
+      resetPreparedModelRuntimeOwnersForTest,
       getPreparedModelRuntimeOwnerCountForTest: () => owners.size,
       setModelRuntimeBuildTimeoutMsForTest: (timeoutMs: number) => {
         modelRuntimeBuildTimeoutMs = timeoutMs;

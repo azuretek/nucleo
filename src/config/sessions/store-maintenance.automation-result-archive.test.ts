@@ -9,7 +9,8 @@ const maintenanceState = vi.hoisted(() => ({
   archiveAutomationResultsAfterMs: (3 * 24 * 60 * 60 * 1000) as number | null,
 }));
 
-vi.mock("./store-maintenance-runtime.js", () => ({
+vi.mock("./store-maintenance-runtime.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./store-maintenance-runtime.js")>()),
   resolveMaintenanceConfig: () => ({
     mode: "enforce",
     pruneAfterMs: 30 * DAY_MS,

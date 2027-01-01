@@ -119,6 +119,10 @@ type QueuedBootstrapTask = {
  * screen is drawn, so work that must never reach the wire before a first screen
  * waits for that screen itself: it runs only once the screen is drawn and the
  * background hold has lifted.
+ *
+ * A chat route's first screen is its transcript, so once the first-screen hold
+ * hands a chat route to its pane, that screen counts as drawn only when the
+ * foreground pane reports ready, which it does after the transcript has painted.
  */
 export function createConnectionBootstrapCoordinator() {
   let client: object | null = null;
@@ -171,6 +175,8 @@ export function createConnectionBootstrapCoordinator() {
     priority = undefined;
     previous.finish(resume, handoff);
   };
+  // Set when a chat route's first screen is handed to its transcript pane.
+  let firstScreenAwaitsPane = false;
   const tasks = new Map<string | object, QueuedBootstrapTask>();
   const foregroundPending = (background: QueuedBootstrapTask["background"] = true) =>
     foregroundScreen !== null ||
@@ -180,6 +186,14 @@ export function createConnectionBootstrapCoordinator() {
       (!foregroundPane?.ready ||
         foregroundPane.client !== client ||
         foregroundPane.sessionKey !== foregroundRoute));
+
+  const firstScreenReady = () => {
+    if (firstScreenAwaitsPane && !foregroundPending()) {
+      // The handed-off screen is drawn once; a later session switch holds nothing new.
+      firstScreenAwaitsPane = false;
+    }
+    return firstScreenDrawn && !firstScreenAwaitsPane;
+  };
 
   const drain = () => {
     if (priority) {
@@ -219,7 +233,7 @@ export function createConnectionBootstrapCoordinator() {
       if (
         task.started ||
         (task.background && foregroundPending(task.background)) ||
-        (task.afterFirstScreen && !firstScreenDrawn)
+        (task.afterFirstScreen && !firstScreenReady())
       ) {
         continue;
       }
@@ -421,8 +435,16 @@ export function createConnectionBootstrapCoordinator() {
       firstScreenDrawn = drawn;
       drain();
     },
+    /**
+     * Hands the first screen to the chat route's transcript pane: work queued to
+     * run after the first screen waits until the foreground pane is ready.
+     */
+    handFirstScreenToPane(this: void) {
+      firstScreenAwaitsPane = true;
+      drain();
+    },
     get firstScreenDrawn() {
-      return firstScreenDrawn;
+      return firstScreenReady();
     },
     setForegroundPane(this: void, owner: object, state: ForegroundPane | null) {
       if (state && (foregroundRoute === undefined || state.sessionKey === foregroundRoute)) {

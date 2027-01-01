@@ -18,6 +18,7 @@ import {
   parseCronDeliveryPolicyOptions,
   parseCronFailureAlertOptions,
   parseCronLabelOptions,
+  parseCronResultAttention,
   registerCronMutationOptions,
   resolveCronExecutionPolicyOptions,
 } from "./register.cron-options.js";
@@ -237,6 +238,10 @@ export function registerCronEditCommand(cron: Command) {
           }
           if (typeof opts.outliveConversation === "boolean") {
             patch.outliveConversation = opts.outliveConversation;
+          }
+          if (opts.resultAttention !== undefined) {
+            const resultAttention = parseCronResultAttention(opts.resultAttention);
+            patch.resultAttention = resultAttention === "flagged" ? null : resultAttention;
           }
           for (const [key, on, off, flags] of [
             ["enabled", opts.enable, opts.disable, "--enable or --disable"],

@@ -66,7 +66,8 @@ vi.mock("../infra/device-pairing-worker.js", async (importOriginal) => ({
       mocks.paired as never,
     )?.start()) satisfies typeof import("../infra/device-pairing-worker.js").withCurrentDevicePairingSnapshot,
 }));
-vi.mock("./openclaw-id/device-token-binding.js", () => ({
+vi.mock("./openclaw-id/device-token-binding.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./openclaw-id/device-token-binding.js")>()),
   prepareDeviceTokenBindingLookup: async () => () => undefined,
 }));
 vi.mock("./openclaw-id/tunnel-principal.js", async (importOriginal) => ({

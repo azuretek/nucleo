@@ -3744,3 +3744,14 @@ An automation's optional `outliveConversation` flag is saved inside the existing
 - **Downgrade:** an older Gateway keeps `outliveConversation` in `job_json` but never acts on it, so archiving the creating conversation disables the job again, and it refuses the field in `cron.add` and `cron.update`.
 
 There is no SQL migration, table, column, index, or schema-version change.
+
+## Which automation results wait in Needs you
+
+An automation's optional `resultAttention` setting is saved inside the existing `cron_jobs.job_json` definition, beside `notifyOnResult`. Only `never` and `always` are stored; the `flagged` default is absent.
+
+- **Writer:** `cron.add`, `cron.update`, and declaration convergence, through the cron service. The Gateway protocol schema accepts `never`, `flagged` or `always` (and `null` on update); `flagged` and `null` clear it.
+- **Reader:** `cron.get`, `cron.list` (full and compact rows), the automations tool, the CLI and the Control UI, whose Needs you lists an unread result only when the setting calls for it. It is left out of the run revision, like `labels`.
+- **Upgrade:** existing jobs read as `flagged`; nothing is rewritten.
+- **Downgrade:** an older Gateway keeps `resultAttention` in `job_json` but never returns it, its Control UI lists every unread result in Needs you again, and it refuses the field in `cron.add` and `cron.update`.
+
+There is no SQL migration, table, column, index, or schema-version change.

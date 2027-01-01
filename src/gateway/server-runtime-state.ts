@@ -44,6 +44,7 @@ import type { GatewayRequestContext } from "./server-methods/types.js";
 import type { HookClientIpConfig, HooksRequestHandler } from "./server/hooks-request-handler.js";
 import { listenGatewayHttpServer } from "./server/http-listen.js";
 import { runWithGatewayHttpWorkAdmission } from "./server/http-work-admission.js";
+import { resolveInheritedGatewayListenFd } from "./server/inherited-listener.js";
 import { startPluginLegacyListeners } from "./server/plugin-legacy-listeners.js";
 import type { PluginHttpRequestHandler, PluginHttpUpgradeHandler } from "./server/plugins-http.js";
 import type { PluginRoutePathContext } from "./server/plugins-http/path-context.js";
@@ -578,6 +579,9 @@ export async function createGatewayHttpTransport(params: {
       const listenOrder = requiredAlias
         ? [requiredAlias, ...bindHosts.filter((host) => host !== requiredAlias)]
         : bindHosts;
+      // A supervisor may hand over the configured endpoint as an open socket; loopback
+      // aliases still bind themselves.
+      const inheritedListenFd = resolveInheritedGatewayListenFd();
       const boundHosts = new Set<string>();
       for (const host of listenOrder) {
         const index = bindHosts.indexOf(host);
@@ -593,6 +597,7 @@ export async function createGatewayHttpTransport(params: {
               bindHost: host,
               port: params.port,
               retryEaddrinuse: !requiredLoopbackAlias,
+              inheritedListenFd: host === params.bindHost ? inheritedListenFd : undefined,
             });
           }
           boundHosts.add(host);

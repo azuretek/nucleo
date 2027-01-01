@@ -23,7 +23,7 @@ export const CLIENT_RELEASES_URL = `${CLIENT_REPO_URL}/releases`;
 /** Núcleo's own site. */
 export const NUCLEO_SITE_ORIGIN = "https://nucleo.azuretek.com";
 /** OpenClaw's documentation, for every page that is not Núcleo's own. */
-export const OPENCLAW_DOCS_ORIGIN = "https://docs.openclaw.ai";
+export const UPSTREAM_DOCS_ORIGIN = "https://docs.openclaw.ai";
 
 /** The pages Núcleo's site renders; held equal to distro/docs/site/docs.json by the links test. */
 export const NUCLEO_SITE_ROUTES: ReadonlySet<string> = new Set([
@@ -50,6 +50,6 @@ export function nucleoDocsUrl(page = ""): string {
   const hashAt = page.indexOf("#");
   const path = (hashAt === -1 ? page : page.slice(0, hashAt)).replace(/^\/+|\/+$/g, "");
   const hash = hashAt === -1 ? "" : page.slice(hashAt);
-  const origin = NUCLEO_SITE_ROUTES.has(path) ? NUCLEO_SITE_ORIGIN : OPENCLAW_DOCS_ORIGIN;
+  const origin = NUCLEO_SITE_ROUTES.has(path) ? NUCLEO_SITE_ORIGIN : UPSTREAM_DOCS_ORIGIN;
   return path ? `${origin}/${path}${hash}` : `${origin}${hash ? `/${hash}` : ""}`;
 }

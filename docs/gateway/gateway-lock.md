@@ -22,11 +22,14 @@ The lock clears by itself after a normal stop. After a crash, the next start tak
 | `failed to acquire gateway state ownership; waited <ms>ms for Gateway state ownership at <lockPath>` | Another OpenClaw process uses this state. Stop it, or let Doctor or the update finish, then retry. Startup waits up to five minutes before it fails.                       |
 | `another gateway instance is already listening on ws://127.0.0.1:<port>`                             | The port is in use, by a Gateway or by another program. Free it, or choose another port with `openclaw gateway --port <port>`. Startup retries for about 10 seconds first. |
 | `failed to bind gateway socket on ws://127.0.0.1:<port>: <cause>`                                    | Fix the cause in the message.                                                                                                                                              |
+| `failed to serve gateway on the socket inherited as descriptor <fd> (OPENCLAW_GATEWAY_LISTEN_FD) for ws://127.0.0.1:<port>: <cause>` | The socket the supervisor passed is not a TCP listening socket on the configured `gateway.port`. Fix the supervisor's socket. Startup does not retry. |
 | `openat2 beneath root: Function not implemented (os error 38) \| ENOSYS`                             | See [Hardened systemd units](#hardened-systemd-units).                                                                                                                     |
 
 <Warning>
 Do not delete lock files. If the old process is still running, two Gateways can write to the same data.
 </Warning>
+
+A Gateway that serves a listening socket inherited from its supervisor (`OPENCLAW_GATEWAY_LISTEN_FD`, see [restart and supervision](/cli/gateway/restart-and-supervision#keep-the-port-open-across-restarts)) does not bind the port, so the port cannot refuse a second Gateway handed the same socket. The state lock refuses it first.
 
 Under a service supervisor, a new process first checks `/healthz` on the running one. If that Gateway is healthy, the new process leaves it alone. On systemd, it then exits with code `78`.
 

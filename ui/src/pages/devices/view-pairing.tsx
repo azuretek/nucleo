@@ -41,6 +41,7 @@ const PAIRING_ACCESS_OPTIONS = [
   ["full", "devices.pairing.fullAccess", "devices.pairing.fullAccessHint"],
   ["limited", "devices.pairing.limitedAccess", "devices.pairing.limitedAccessHint"],
   ["node", "devices.pairing.nodeAccess", "devices.pairing.nodeAccessHint"],
+  ["control-ui", "devices.pairing.appAccess", "devices.pairing.appAccessHint"],
 ] as const satisfies ReadonlyArray<readonly [DevicePairSetupAccess, string, string]>;
 
 export type DevicePairSetupProps = {
@@ -107,11 +108,13 @@ function SecureAccessInstructions() {
 }
 
 function accessSummaryKey(access: DevicePairSetupAccess) {
-  return access === "limited"
-    ? "devices.pairing.limitedAccess"
-    : access === "node"
-      ? "devices.pairing.nodeAccessSummary"
-      : "devices.pairing.fullAccessSummary";
+  return access === "control-ui"
+    ? "devices.pairing.appAccessSummary"
+    : access === "limited"
+      ? "devices.pairing.limitedAccess"
+      : access === "node"
+        ? "devices.pairing.nodeAccessSummary"
+        : "devices.pairing.fullAccessSummary";
 }
 
 function PairingOutcome(props: { lifecycle: PairingOutcomeLifecycle; description: string }) {

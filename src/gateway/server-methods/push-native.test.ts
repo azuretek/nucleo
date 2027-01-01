@@ -100,6 +100,29 @@ describe("push.native.register", () => {
     expect(ok).toBe(false);
   });
 
+  it("keeps the app a shell names, tells the relay none of it, and drops it when unnamed", async () => {
+    const client = { id: "nucleo-mobile", product: "Núcleo", version: "0.0.1-dev.450" };
+    await call("push.native.register", { ...params, client });
+    expect(mocks.stored.get("phone")?.client).toEqual(client);
+    expect(mocks.register).toHaveBeenCalledWith({
+      relayUrl: RELAY,
+      token: "fcm:token-1",
+      platform: "ios",
+    });
+    await call("push.native.register", params);
+    expect(mocks.stored.get("phone")).not.toHaveProperty("client");
+    for (const malformed of [
+      { ...client, build: "x" },
+      { ...client, version: "" },
+      { ...client, version: "9".repeat(65) },
+      { id: "nucleo-mobile", product: "Núcleo" },
+    ]) {
+      const [ok] = await call("push.native.register", { ...params, client: malformed });
+      expect(ok).toBe(false);
+    }
+    expect(mocks.stored.get("phone")).not.toHaveProperty("client");
+  });
+
   it("keeps the ticket when the same token registers again with a new key", async () => {
     await call("push.native.register", params);
     const renewed = Buffer.alloc(32, 3).toString("base64url");

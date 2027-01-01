@@ -52,6 +52,7 @@ import {
 } from "./connect-admission.js";
 import {
   pairedDeviceAllowsBootstrapProfile,
+  resolveDeviceMetadataVerdict,
   resolvePairedAccessScopes,
   resolvePinnedClientMetadata,
 } from "./connect-device-metadata.js";
@@ -60,7 +61,8 @@ import { authorizeExistingGatewayDevice } from "./connect-existing-device.js";
 import {
   checkNodeIdentityHolder,
   formatNodeIdentityConflictMessage,
-  formatNodeIdentityReplacementMessage,
+  formatNodeIdentityConflictRefusal,
+  formatNodeIdentityReplacementAttemptMessage,
   nodeIdentityPeerFromSession,
 } from "./connect-node-identity-conflict.js";
 import { startGatewayNodePairingSshApproval } from "./connect-node-pairing-ssh.js";
@@ -712,6 +714,17 @@ export async function authorizeGatewayConnectDevice(
       pairedClientId = paired.clientId;
       pairedBrowserOrigin = paired.browserOrigin;
       hasServerApprovedDeviceTokenBaseline = true;
+      // One approved-metadata verdict for this connect: the live-holder check and
+      // metadata pinning below both consume it.
+      const metadataPinning = resolveDeviceMetadataVerdict({
+        claim: {
+          clientId: connectParams.client.id,
+          clientMode: connectParams.client.mode,
+          platform: connectParams.client.platform,
+          deviceFamily: connectParams.client.deviceFamily,
+        },
+        paired,
+      });
       // Refuse before metadata pinning files a change: a copied state directory
       // must not let two live nodes on different machines evict each other.
       if (role === "node") {
@@ -726,37 +739,39 @@ export async function authorizeGatewayConnectDevice(
           registry: buildRequestContext().nodeRegistry,
           nodeId: device.id,
           connId,
-          claim: {
-            clientId: connectParams.client.id,
-            clientMode: connectParams.client.mode,
-            platform: connectParams.client.platform,
-            deviceFamily: connectParams.client.deviceFamily,
-          },
+          metadataChange: metadataPinning.metadataChange,
         });
         if (holderCheck.kind === "conflict") {
-          const message = formatNodeIdentityConflictMessage({
+          const peers = {
             deviceId: device.id,
             holder: nodeIdentityPeerFromSession(holderCheck.holder),
             refused: incoming,
-          });
-          logGateway.warn(message);
+          };
+          logGateway.warn(formatNodeIdentityConflictMessage(peers));
           setHandshakeState("failed");
           setCloseCause("device-identity-in-use", {
             deviceId: device.id,
             holderConnId: holderCheck.holder.connId,
           });
-          sendHandshakeErrorResponse(ErrorCodes.UNAVAILABLE, message, {
-            details: { code: ConnectErrorDetailCodes.DEVICE_IDENTITY_IN_USE, deviceId: device.id },
-          });
+          sendHandshakeErrorResponse(
+            ErrorCodes.UNAVAILABLE,
+            formatNodeIdentityConflictRefusal(peers),
+            {
+              details: {
+                code: ConnectErrorDetailCodes.DEVICE_IDENTITY_IN_USE,
+                deviceId: device.id,
+              },
+            },
+          );
           close(1008, "device identity in use by another live node");
           return undefined;
         }
         if (holderCheck.kind === "replacement") {
           logGateway.info(
-            formatNodeIdentityReplacementMessage({
+            formatNodeIdentityReplacementAttemptMessage({
               deviceId: device.id,
               previous: nodeIdentityPeerFromSession(holderCheck.holder),
-              replacement: incoming,
+              incoming,
             }),
           );
         }
@@ -768,6 +783,7 @@ export async function authorizeGatewayConnectDevice(
         devicePublicKey,
         clientAccessMetadata,
         requirePairing,
+        metadataPinning,
       });
       if (!existingDevice.ok) {
         return undefined;

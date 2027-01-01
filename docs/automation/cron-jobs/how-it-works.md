@@ -86,6 +86,18 @@ openclaw cron edit <job-id> --clear-labels
 
 The Control UI shows an automation's labels read-only under **Advanced**.
 
+## Results in Needs you
+
+Activity's **Needs you** lists what waits on a person: approvals, questions, failing automations, and a result only when its automation says it needs you. History lists every run, with its result, whatever this setting is.
+
+`resultAttention` decides which results wait in Needs you:
+
+- `flagged`, the default, which is stored as absent: a result the run records as `blocked` or `needs_attention` (with `record_result`).
+- `always`: every new result, for an automation whose results are always worth a look, such as a weekly digest.
+- `never`: none, for an automation that reports somewhere else.
+
+An ordinary `progress` or `done` result is read in History and on the automation, and it does not count toward the Needs you badge. A failing automation is listed whatever the setting is. Set it in the automation editor's **Show results in Needs you**, with `--result-attention` on the CLI, or as `resultAttention` with the automations tool, where `null` restores `flagged`.
+
 ## Result notifications
 
 Set `notifyOnResult: true` on an automation to get an [attention notification](/web/notifications#automation-results) each time a run succeeds with a result, such as a morning brief or a watcher that found something. The notification is titled by the automation's description, else its display name, else its name, and at the **Detailed** level its body is the first line of the result.

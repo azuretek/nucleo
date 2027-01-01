@@ -16,7 +16,7 @@ it("keeps log-tail redaction out of ordinary writer startup", () => {
   ).toEqual([]);
 });
 
-it.for([
+it.for<{ name: string; args: string[]; droppedWarnings?: number }>([
   {
     name: "keeps ordinary logger I/O off the main thread while preserving recovery and shutdown",
     args: [],
@@ -25,7 +25,13 @@ it.for([
     name: "resolves default log targets, including an unsafe directory, off the main thread",
     args: ["--disposable-default-root"],
   },
-])("$name", async ({ args }) => {
+  {
+    name: "closes the writer in time while an unsafe default directory drops every record",
+    args: ["--unavailable-default-root"],
+    // The writer's own task failures stay out of the log, so this line is how a person sees them.
+    droppedWarnings: 1,
+  },
+])("$name", async ({ args, droppedWarnings }) => {
   const directory = directories.make("openclaw-file-worker-");
   const result = await runNodeScript(
     (workerArgv) => [
@@ -39,4 +45,10 @@ it.for([
   );
   expect(result.error).toBeUndefined();
   expect(result.status, result.stderr).toBe(0);
+  if (droppedWarnings !== undefined) {
+    const warnings = result.stderr
+      .split("\n")
+      .filter((line) => line.includes("log directory unavailable; records dropped"));
+    expect(warnings, result.stderr).toHaveLength(droppedWarnings);
+  }
 });

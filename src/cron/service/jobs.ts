@@ -55,6 +55,11 @@ import { normalizeOptionalAgentId, normalizeRequiredName } from "./normalize.js"
 import { mergeCronPayload } from "./payload-merge.js";
 import { describeCronHostExecutionRestriction } from "./state.js";
 
+/** The stored form of a result attention setting: "flagged" is the default and is never stored. */
+function storedResultAttention(value: unknown): "never" | "always" | undefined {
+  return value === "never" || value === "always" ? value : undefined;
+}
+
 type DeliveryValidationOptions = { configuredChannels?: readonly string[] };
 
 function resetJobFailureState(job: CronStoredJob): void {
@@ -271,6 +276,9 @@ export function createJob(
     ...(labels ? { labels } : {}),
     ...(input.notifyOnResult === true ? { notifyOnResult: true } : {}),
     ...(input.outliveConversation === true ? { outliveConversation: true } : {}),
+    ...(storedResultAttention(input.resultAttention)
+      ? { resultAttention: storedResultAttention(input.resultAttention) }
+      : {}),
     ...(input.resultConversation === true ? { resultConversation: true } : {}),
     enabled,
     deleteAfterRun,
@@ -396,6 +404,14 @@ export function applyJobPatch(
       job.outliveConversation = true;
     } else {
       delete job.outliveConversation;
+    }
+  }
+  if ("resultAttention" in patch) {
+    const resultAttention = storedResultAttention(patch.resultAttention);
+    if (resultAttention) {
+      job.resultAttention = resultAttention;
+    } else {
+      delete job.resultAttention;
     }
   }
   if ("resultConversation" in patch) {
@@ -653,6 +669,12 @@ export function applyDeclarativeJobSpec(
     job.outliveConversation = true;
   } else {
     delete job.outliveConversation;
+  }
+  const declaredResultAttention = storedResultAttention(input.resultAttention);
+  if (declaredResultAttention) {
+    job.resultAttention = declaredResultAttention;
+  } else {
+    delete job.resultAttention;
   }
   if (input.resultConversation === true) {
     job.resultConversation = true;

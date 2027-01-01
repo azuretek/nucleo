@@ -89,7 +89,8 @@ function whenDrawn(isDrawn: () => boolean, callback: () => void): () => void {
   return () => observer.disconnect();
 }
 
-function afterNextPaint(callback: () => void): void {
+/** Runs once the browser has painted the frame this call was made in. */
+export function afterNextPaint(callback: () => void): void {
   if (typeof requestAnimationFrame === "function") {
     requestAnimationFrame(() => setTimeout(callback, 0));
     return;
@@ -105,10 +106,14 @@ function afterNextPaint(callback: () => void): void {
  * no loading placeholder. A deadline bounds the hold. A chat route that names its
  * session is handed to the coordinator's transcript priority instead, and a route
  * drawn from those background reads releases them at once while work queued to run
- * after the first screen still waits for that screen to be drawn.
+ * after the first screen still waits for that screen to be drawn. A chat route's
+ * first screen is its transcript, so work queued after it waits for the pane too.
  */
 export function holdBackgroundUntilFirstScreen<TClient extends FirstScreenClient | null>(params: {
-  coordinator: Pick<ConnectionBootstrapCoordinator, "setForegroundScreen" | "setFirstScreenDrawn">;
+  coordinator: Pick<
+    ConnectionBootstrapCoordinator,
+    "setForegroundScreen" | "setFirstScreenDrawn" | "handFirstScreenToPane"
+  >;
   gateway: FirstScreenGateway<TClient>;
   router: FirstScreenRouter;
   /** Installs transcript priority before this hold hands a chat route to its pane. */
@@ -175,6 +180,7 @@ export function holdBackgroundUntilFirstScreen<TClient extends FirstScreenClient
     // A bare chat route is still resolving its session and is held like any screen.
     if (isSessionRouteId(match?.routeId) && isSessionRouteData(match?.data)) {
       params.beforeChatHandoff?.();
+      params.coordinator.handFirstScreenToPane();
       release();
       return;
     }

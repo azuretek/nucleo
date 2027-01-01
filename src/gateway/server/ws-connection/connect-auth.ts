@@ -134,7 +134,7 @@ async function authenticateGatewayConnectCore(
     return undefined;
   }
   let { scopes } = admission;
-  const { role, isControlUi, startupPending } = admission;
+  const { role, isControlUi, isNativeAppUi, startupPending } = admission;
   const controlUiBuildMismatch = resolveControlUiBuildMismatch({
     clientId: connectParams.client.id,
     clientBuildId: connectParams.client.buildId,
@@ -603,7 +603,7 @@ async function authenticateGatewayConnectCore(
     : undefined;
   const controlUiBootstrapSharedGatewaySessionGeneration =
     authMethod === "bootstrap-token" &&
-    isControlUi &&
+    (isControlUi || isNativeAppUi) &&
     role === "operator" &&
     isControlUiOperatorBootstrapProfile({
       profile: issuedBootstrapProfile,

@@ -47,6 +47,7 @@ export function declarativeFields(job: CronStoredJob, includeEnabled: boolean) {
     labels: job.labels,
     notifyOnResult: job.notifyOnResult,
     outliveConversation: job.outliveConversation,
+    resultAttention: job.resultAttention,
     resultConversation: job.resultConversation,
     ...(includeEnabled
       ? {

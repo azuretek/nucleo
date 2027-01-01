@@ -53,6 +53,7 @@ export type CronFormState = {
   idleOnly: boolean;
   notifyOnResult: boolean;
   resultConversation: boolean;
+  resultAttention: "never" | "flagged" | "always";
   payloadSkipIfScratchEmpty: boolean;
   deliveryTarget: "" | "owner";
   deliveryDirectPolicy: "" | "allow" | "block";

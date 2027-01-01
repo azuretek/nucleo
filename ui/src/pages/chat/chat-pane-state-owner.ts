@@ -13,6 +13,7 @@ import type { GatewaySessionRow } from "../../api/types.ts";
 import { chatInputOwnerForContext, type ChatInputRegion } from "../../app/chat-input-owner.ts";
 import { pendingReconnectReplyScope } from "../../app/connection-bootstrap.ts";
 import type { ApplicationContext } from "../../app/context.ts";
+import { afterNextPaint } from "../../app/first-screen-bootstrap.ts";
 import { createQuestionPromptState } from "../../app/question-prompt.ts";
 import type { GatewayStatusProps } from "../../components/gateway-status.ts";
 import type { SessionPanelToggleSlot } from "../../components/session-panel-toggle-buffer.ts";
@@ -330,6 +331,35 @@ export abstract class ChatPaneStateOwner {
   }
   private readonly reconnectRun = () =>
     this.state ? reconnectChatRunId(this.state, selectedChatSessionRow(this.state)) : undefined;
+  // The transcript a paint has shown, and the one waiting on its paint, by client and session.
+  private paintedTranscript: { client: object | null; sessionKey: string } | null = null;
+  private transcriptPaintPending: { client: object | null; sessionKey: string } | null = null;
+  /**
+   * True once the browser has painted after this transcript settled. The pane's
+   * ready flag releases the work held behind a chat's first screen, so it waits
+   * for the frame that shows the transcript rather than the commit that fills it.
+   */
+  private transcriptPainted(client: object | null, sessionKey: string): boolean {
+    const painted = this.paintedTranscript;
+    if (painted?.client === client && painted.sessionKey === sessionKey) {
+      return true;
+    }
+    const pending = this.transcriptPaintPending;
+    if (pending?.client === client && pending.sessionKey === sessionKey) {
+      return false;
+    }
+    const target = { client, sessionKey };
+    this.transcriptPaintPending = target;
+    afterNextPaint(() => {
+      if (this.transcriptPaintPending !== target) {
+        return;
+      }
+      this.transcriptPaintPending = null;
+      this.paintedTranscript = target;
+      this.synchronizeForegroundTranscript();
+    });
+    return false;
+  }
   protected readonly synchronizeForegroundTranscript = () => {
     const state = this.state;
     if (state) {
@@ -340,41 +370,47 @@ export abstract class ChatPaneStateOwner {
         reconcileRetainedReconnectReply(state);
       }
     }
-    this.context?.connectionBootstrap.setForegroundPane(
-      this,
-      state && this.isConnected && this.selected && this.presented && this.inputRegion === "page"
-        ? {
-            sessionKey: resolveChatSnapshotKey(state, { sessionKey: state.sessionKey }),
-            client: state.client,
-            ready: this.transcriptReady || getAcceptedChatHistorySession(state) !== undefined,
-            replyHost: state,
-            replyRunId: this.reconnectRun,
-            replyScope: () => {
-              if (
-                this.state !== state ||
-                (state.connected && state.client?.recoveryScopeReady === false)
-              ) {
-                return undefined;
-              }
-              const rosterSessionId = selectedChatSessionRow(state)?.sessionId ?? null;
-              return {
-                ownerKey: outboxOwnerKey(state),
-                sessionId: state.currentSessionId ?? rosterSessionId,
-                rosterSessionId,
-              };
-            },
-            unattemptedSend: (runId) =>
-              !this.state?.chatRunId &&
-              this.state?.chatQueue.some(
-                (item) =>
-                  item.sendRunId === runId &&
-                  item.sendAttempts === 0 &&
-                  item.sendState === "waiting-reconnect" &&
-                  !item.retryAbortedAttempt,
-              ) === true,
-          }
-        : null,
-    );
+    if (
+      !state ||
+      !this.isConnected ||
+      !this.selected ||
+      !this.presented ||
+      this.inputRegion !== "page"
+    ) {
+      this.transcriptPaintPending = null;
+      this.context?.connectionBootstrap.setForegroundPane(this, null);
+      return;
+    }
+    const sessionKey = resolveChatSnapshotKey(state, { sessionKey: state.sessionKey });
+    // Established history stays authoritative during live-event reconciliation.
+    const settled = this.transcriptReady || getAcceptedChatHistorySession(state) !== undefined;
+    this.context?.connectionBootstrap.setForegroundPane(this, {
+      sessionKey,
+      client: state.client,
+      ready: settled && this.transcriptPainted(state.client, sessionKey),
+      replyHost: state,
+      replyRunId: this.reconnectRun,
+      replyScope: () => {
+        if (this.state !== state || (state.connected && state.client?.recoveryScopeReady === false)) {
+          return undefined;
+        }
+        const rosterSessionId = selectedChatSessionRow(state)?.sessionId ?? null;
+        return {
+          ownerKey: outboxOwnerKey(state),
+          sessionId: state.currentSessionId ?? rosterSessionId,
+          rosterSessionId,
+        };
+      },
+      unattemptedSend: (runId) =>
+        !this.state?.chatRunId &&
+        this.state?.chatQueue.some(
+          (item) =>
+            item.sendRunId === runId &&
+            item.sendAttempts === 0 &&
+            item.sendState === "waiting-reconnect" &&
+            !item.retryAbortedAttempt,
+        ) === true,
+    });
   };
   get headerOutcomeOwner(): string {
     return `${this.connectionGeneration}:${this.headerPresentationGeneration}`;

@@ -671,15 +671,20 @@ openclaw-pending-session-create {
   margin-top: 0 !important;
 }
 
-/* Cached messages stay on screen while the chat catches up; say so above them. */
+/* Cached messages stay on screen while the chat catches up; say so over their
+   top edge, out of flow, so showing or clearing the line never moves them. */
 .chat-sync-status {
+  position: absolute;
+  z-index: 23;
+  inset-block-start: var(--chat-mobile-pane-header-height, 0px);
+  inset-inline: 0;
   display: flex;
-  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
   gap: 8px;
   padding: 6px 12px;
   border-block-end: 1px solid var(--border);
+  background: var(--bg);
   color: var(--muted);
   font-size: 12px;
 }

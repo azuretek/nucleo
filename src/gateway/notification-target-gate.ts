@@ -25,7 +25,7 @@ export type NotificationTargetSkipReason =
   | "out-of-scope";
 
 /** The first of the recipient's own settings that stops the intent, or undefined. */
-export function notificationPreferencesSkipReason(
+function notificationPreferencesSkipReason(
   preferences: NotificationTargetPreferences,
   intent: Pick<NotificationIntent, "category" | "accountWide" | "agentId">,
 ): NotificationTargetSkipReason | undefined {
@@ -47,16 +47,6 @@ export function notificationPreferencesAllow(
   intent: Pick<NotificationIntent, "category" | "accountWide" | "agentId">,
 ): boolean {
   return notificationPreferencesSkipReason(preferences, intent) === undefined;
-}
-
-/**
- * Every gate one recipient passes before any transport sends to it. `client` carries the
- * recipient's current authority, resolved with the intent's required scopes.
- */
-export function canNotificationTargetReceive(
-  params: Parameters<typeof notificationTargetSkipReason>[0],
-): boolean {
-  return notificationTargetSkipReason(params) === undefined;
 }
 
 /** The first gate that stops one recipient, in the order every transport checks them. */

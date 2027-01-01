@@ -251,7 +251,7 @@ type LobsterRegistry = {
   list: () => string[];
 };
 
-export type LobsterReplayRequest = { provider: string; command: string };
+type LobsterReplayRequest = { provider: string; command: string };
 
 /**
  * The caller's authority, decided once when a run or resume starts. Every stage of

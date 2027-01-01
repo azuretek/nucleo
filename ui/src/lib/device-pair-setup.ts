@@ -21,7 +21,7 @@ export type DevicePairSetup = DevicePairSetupCodeResult & {
 };
 export type DevicePairJoinSetup = DevicePairSetup &
   Required<Pick<DevicePairSetupCodeResult, "command" | "serviceCommand" | "installedCommand">>;
-export type DevicePairSetupAccess = "full" | "limited" | "node";
+export type DevicePairSetupAccess = "full" | "limited" | "node" | "control-ui";
 type DevicePairSetupCompletion = Pick<DevicePairSetupCompletedEvent, "setupId" | "access"> & {
   deviceName?: string;
 };
@@ -239,7 +239,7 @@ export function parseDevicePairSetupCompletion(payload: unknown): DevicePairSetu
   if (
     typeof setupId !== "string" ||
     setupId.length === 0 ||
-    (access !== "full" && access !== "limited" && access !== "node")
+    (access !== "full" && access !== "limited" && access !== "node" && access !== "control-ui")
   ) {
     return null;
   }
@@ -326,7 +326,9 @@ export async function refreshDevicePairSetup(state: DevicePairSetupState) {
         ? {}
         : access === "node"
           ? { bootstrapProfile: "node", includeQr: false }
-          : { bootstrapProfile: "limited" },
+          : access === "control-ui"
+            ? { bootstrapProfile: "control-ui" }
+            : { bootstrapProfile: "limited" },
     );
     if (
       devicePairSetupRequests.get(state) !== requestToken ||
@@ -340,7 +342,10 @@ export async function refreshDevicePairSetup(state: DevicePairSetupState) {
       throw new Error(t("devices.pairing.lifecycleUnavailable"));
     }
     const resolvedAccess =
-      result.access === "full" || result.access === "limited" || result.access === "node"
+      result.access === "full" ||
+      result.access === "limited" ||
+      result.access === "node" ||
+      result.access === "control-ui"
         ? result.access
         : access;
     state.devicePairSetupLifecycle = { phase: "waiting", access: resolvedAccess, setup: result };

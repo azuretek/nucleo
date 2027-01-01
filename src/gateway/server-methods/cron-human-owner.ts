@@ -272,6 +272,7 @@ function isPassiveControl([key, value]: [string, unknown]) {
     key === "labels" ||
     key === "notifyOnResult" ||
     key === "outliveConversation" ||
+    key === "resultAttention" ||
     key === "resultConversation" ||
     (key === "enabled" && value === false)
   );

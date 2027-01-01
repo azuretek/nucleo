@@ -462,6 +462,13 @@ function buildCronJobRequestParts(state: CronJobRequestSource, form: CronFormSta
       : editingJob?.resultConversation
         ? null
         : undefined,
+    // Flagged is the default and is stored as absent, so choosing it clears a saved choice.
+    resultAttention:
+      form.resultAttention !== "flagged"
+        ? form.resultAttention
+        : editingJob?.resultAttention
+          ? null
+          : undefined,
     delivery,
     failureAlert,
   };

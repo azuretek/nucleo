@@ -3,12 +3,12 @@ import { z } from "zod";
 export const ATTENTION_RETENTION_MS = 7 * 24 * 60 * 60_000;
 export const MAX_ATTENTION_DELIVERIES_PER_PERSON = 256;
 export const MAX_ATTENTION_WITHDRAWALS_PER_PERSON = 1_000;
-export const MAX_ATTENTION_TAGS = 16;
+const MAX_ATTENTION_TAGS = 16;
 export const ATTENTION_WITHDRAWALS_PAGE = 500;
-export const ATTENTION_WITHDRAWALS_CARRIED = 16;
+const ATTENTION_WITHDRAWALS_CARRIED = 16;
 export const ATTENTION_SWEEP_INTERVAL_MS = 60 * 60_000;
 
-export const ATTENTION_TRANSPORTS = ["web", "local", "native"] as const;
+const ATTENTION_TRANSPORTS = ["web", "local", "native"] as const;
 export type AttentionTransport = (typeof ATTENTION_TRANSPORTS)[number];
 
 const text = z.string().min(1).max(512);
@@ -36,8 +36,7 @@ export const attentionPersonSchema = z.object({
 
 export type AttentionHead = z.infer<typeof attentionHeadSchema>;
 export type AttentionPerson = z.infer<typeof attentionPersonSchema>;
-export type AttentionDelivery = AttentionPerson["deliveries"][number];
-export type AttentionLoggedWithdrawal = AttentionPerson["withdrawals"][number];
+type AttentionLoggedWithdrawal = AttentionPerson["withdrawals"][number];
 export type AttentionWithdrawal = { thread: string; tags: string[]; at: number };
 
 export type AttentionDeliveryInput = {

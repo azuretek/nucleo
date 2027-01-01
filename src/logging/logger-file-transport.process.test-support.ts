@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { channel } from "node:diagnostics_channel";
 import { once } from "node:events";
 import fs from "node:fs";
 import { registerHooks } from "node:module";
@@ -8,6 +9,7 @@ import { queryObjects } from "node:v8";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 import { runWithWorkerStartObserver } from "../infra/worker-request-diagnostics.js";
 import { drainGlobalSingletonLifecycleState } from "../shared/global-singleton.js";
+import { FILE_LOG_WORKER_POOL_NAME } from "./logger-file-io.js";
 import { fileLogTransport } from "./logger-file-transport.js";
 import {
   applyLoggingConfig,
@@ -149,6 +151,41 @@ async function proveDefaultTargets(): Promise<void> {
   await drainGlobalSingletonLifecycleState();
 }
 
+async function proveUnavailableDefaultRootCloses(): Promise<void> {
+  const unsafe = path.join(directory, "unsafe-state");
+  fs.mkdirSync(unsafe, { mode: 0o777 });
+  fs.chmodSync(unsafe, 0o777);
+  process.env.OPENCLAW_STATE_DIR = unsafe;
+  process.env.OPENCLAW_PROFILE = "unavailable-proof";
+  setLoggerOverride(null);
+  applyLoggingConfig(undefined);
+  const { startWorkerTaskLogging } = await import("../gateway/worker-task-log.js");
+  startWorkerTaskLogging();
+  let writerTasks = 0;
+  const countWriterTasks = (message: unknown) => {
+    if ((message as { pool?: unknown }).pool === FILE_LOG_WORKER_POOL_NAME) {
+      writerTasks++;
+    }
+  };
+  channel("openclaw.worker.task").subscribe(countWriterTasks);
+  const child = getChildLogger({ subsystem: "unavailable-proof" });
+  for (let index = 0; index < 100; index++) {
+    child.warn("record with no log directory", { index });
+  }
+  await fileLogTransport.flush();
+  assert.equal(writerTasks, 1, "One failed resolution must answer for the whole batch");
+  const steady = setInterval(() => child.warn("logged during close"), 1);
+  const started = performance.now();
+  try {
+    await drainGlobalSingletonLifecycleState();
+  } finally {
+    clearInterval(steady);
+    channel("openclaw.worker.task").unsubscribe(countWriterTasks);
+  }
+  const closeMs = Math.round(performance.now() - started);
+  assert.ok(closeMs < 5_000, `The log writer must close in time; took ${closeMs}ms`);
+}
+
 async function proveInFlightRescue(): Promise<void> {
   const file = path.join(directory, "rescued.log");
   const payloads = [0, 1, 2, 3].map(
@@ -255,6 +292,10 @@ await runWithWorkerStartObserver(
     }
     if (process.argv[3] === "--disposable-default-root") {
       await proveDefaultTargets();
+      return;
+    }
+    if (process.argv[3] === "--unavailable-default-root") {
+      await proveUnavailableDefaultRootCloses();
       return;
     }
     const file = path.join(directory, "rotating.log");

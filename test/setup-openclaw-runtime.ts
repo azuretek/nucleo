@@ -28,6 +28,7 @@ type WorkerCleanupHelpers = {
   resetFileLockStateForTest: typeof import("../src/plugin-sdk/file-lock.js").resetFileLockStateForTest;
   resetModelsJsonReadyCacheForTest: typeof import("../src/agents/models-config-state.test-support.js").resetModelsJsonReadyCacheForTest;
   resetPreparedModelRuntimeSnapshotsForTest: typeof import("../src/agents/prepared-model-runtime.test-support.js").resetPreparedModelRuntimeSnapshotsForTest;
+  resetPreparedModelRuntimeOwnersForTest: typeof import("../src/agents/prepared-model-runtime.test-support.js").resetPreparedModelRuntimeOwnersForTest;
   resetStickySessionFallbacksForTest: typeof import("../src/agents/model-fallback-sticky.test-support.js").resetStickySessionFallbacksForTest;
 };
 
@@ -100,6 +101,8 @@ function loadWorkerCleanupHelpers(): Promise<WorkerCleanupHelpers> {
       resetModelsJsonReadyCacheForTest: modelsConfigState.resetModelsJsonReadyCacheForTest,
       resetPreparedModelRuntimeSnapshotsForTest:
         preparedModelRuntime.resetPreparedModelRuntimeSnapshotsForTest,
+      resetPreparedModelRuntimeOwnersForTest:
+        preparedModelRuntime.resetPreparedModelRuntimeOwnersForTest,
       resetStickySessionFallbacksForTest: stickyFallbacks.resetStickySessionFallbacksForTest,
     };
   })();
@@ -406,7 +409,7 @@ afterEach(async ({ task }) => {
     resetContextWindowCacheForTest,
     resetFileLockStateForTest,
     resetModelsJsonReadyCacheForTest,
-    resetPreparedModelRuntimeSnapshotsForTest,
+    resetPreparedModelRuntimeOwnersForTest,
     resetStickySessionFallbacksForTest,
   } = await loadWorkerCleanupHelpers();
   await drainOpenClawAgentWriteQueuesForTest();
@@ -417,7 +420,8 @@ afterEach(async ({ task }) => {
   resetContextWindowCacheForTest();
   resetModelsJsonReadyCacheForTest();
   resetStickySessionFallbacksForTest();
-  await resetPreparedModelRuntimeSnapshotsForTest();
+  // Keep the shared catalog worker warm across tests; the file's afterAll retires it.
+  await resetPreparedModelRuntimeOwnersForTest();
   // A beforeAll Gateway owns its registry until shutdown; case-created or replaced owners still reset.
   if (!suiteOwner || (await readLiveGatewayRegistryOwner()) !== suiteOwner) {
     await installDefaultPluginRegistry();
@@ -427,6 +431,9 @@ afterEach(async ({ task }) => {
 });
 
 afterAll(async () => {
+  // The shared catalog worker outlives each test, never the file.
+  const { resetPreparedModelRuntimeSnapshotsForTest } = await loadWorkerCleanupHelpers();
+  await resetPreparedModelRuntimeSnapshotsForTest();
   const { clearActivePluginRegistry } = await vi.importActual<
     typeof import("../src/plugins/runtime.js")
   >("../src/plugins/runtime.js");

@@ -120,7 +120,7 @@ export const DevicePairSetupCompletedEventSchema = closedObject({
   setupId: SetupIdSchema,
   deviceId: NonEmptyString,
   deviceName: Type.Optional(NonEmptyString),
-  access: stringLiteralUnion(["full", "limited", "node"]),
+  access: stringLiteralUnion(["full", "limited", "node", "control-ui"]),
   ts: Type.Integer({ minimum: 0 }),
 });
 
@@ -140,11 +140,25 @@ const SetupCodeQrDataUrlSchema = Type.String({
   pattern: "^data:image/png;base64,",
 });
 
+/**
+ * Generates a device-pairing setup code (and optional QR) so a mobile/companion
+ * client can scan it and connect to this gateway. The embedded setup code mints
+ * a short-lived bootstrap token that defaults to full native-mobile operator
+ * access, so this method requires operator.admin
+ * (enforced by the core method descriptor's method-scope policy, not the handler)
+ * and is not advertised. `bootstrapProfile: "limited"` omits operator.admin;
+ * `bootstrapProfile: "node"` narrows the handoff to a node role with no operator
+ * scopes for companion devices such as watchOS. `bootstrapProfile: "control-ui"`
+ * (Núcleo) pairs one Control UI operator device, the browser or a native app's
+ * embedded Control UI, with the bounded handoff scopes and no admin or pairing.
+ */
 export const DevicePairSetupCodeParamsSchema = closedObject({
   publicUrl: Type.Optional(NonEmptyString),
   preferRemoteUrl: Type.Optional(Type.Boolean()),
   includeQr: Type.Optional(Type.Boolean()),
-  bootstrapProfile: Type.Optional(Type.String({ enum: ["limited", "node", "voice-node"] })),
+  bootstrapProfile: Type.Optional(
+    Type.String({ enum: ["limited", "node", "voice-node", "control-ui"] }),
+  ),
   joinUrl: Type.Optional(Type.Literal(true)),
 });
 
@@ -163,7 +177,7 @@ export const DevicePairSetupCodeResultSchema = closedObject({
   ),
   auth: stringLiteralUnion(["token", "password", "trusted-proxy"]),
   urlSource: NonEmptyString,
-  access: Type.Optional(stringLiteralUnion(["full", "limited", "node"])),
+  access: Type.Optional(stringLiteralUnion(["full", "limited", "node", "control-ui"])),
   accessDowngraded: Type.Optional(Type.Boolean()),
   expiresAtMs: Type.Optional(Type.Integer({ minimum: 0 })),
 });

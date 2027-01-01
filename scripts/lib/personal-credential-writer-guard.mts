@@ -342,6 +342,10 @@ const genericCredentialCallers = new Map<string, readonly string[]>([
       ...["recordDefaultProactiveJobInDatabase", "recordConvertedProactiveJobInDatabase"].map(
         (name) => key("src/cron/proactive-job-receipt.kernel.ts", name),
       ),
+      // Attention writers address only the fixed notifications.attention. head and person keys.
+      ...["writeValue", "writePerson"].map((name) =>
+        key("src/gateway/attention-withdraw-store.worker.ts", name),
+      ),
     ],
   ],
   [

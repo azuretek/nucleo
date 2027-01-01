@@ -8,6 +8,8 @@ authoring dates (2026), not package publication dates.
 
 ## Unreleased
 
+- Add optional `hello-ok.server.clients`: one entry per Núcleo app (`id`, the `previousIds` an installed older build still sends, `minVersion`, `capabilities`, and the https `installUrl` and `releasesUrl`), so an app older than the gateway supports can say so and point at a newer build. The Control UI republishes the running app's entry on `__NUCLEO_GATEWAY_IDENTITY__` as `client`, `null` when it does not match. Additive; protocol stays v4.
+
 - Add optional `hello-ok.server.nucleoVersion`: the Núcleo release the gateway runs, beside `server.version`, which stays the OpenClaw version used for compatibility. Clients show it as the product version and read it from each hello, so a gateway update shows on the next connection. Additive; protocol stays v4.
 
 - Add `node.update` `{ nodeId }` (scope `operator.pairing`), which asks a connected node to update itself now. Nodes that support it advertise the private command `node.update.v1` and report progress with the `node.update.status` node event. `node.list`, `node.describe`, and environment summaries may carry optional `updateSupported` (the node supports the request and is older than the Gateway or must update) and `updateStatus`. Additive; protocol stays v4.

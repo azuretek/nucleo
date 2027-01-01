@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
-import { isRecord } from "openclaw/plugin-sdk/string-coerce-runtime";
+import {
+  isRecord,
+  readNonEmptyStringPreservingWhitespace,
+} from "openclaw/plugin-sdk/string-coerce-runtime";
 import type { IMessageAttachment, IMessagePayload } from "../monitor/types.js";
 
 export type CuateChat = {
@@ -17,13 +20,7 @@ export type CuateIngressRaw = {
 
 export type CuateMappedEvent = { eventId: string; raw: CuateIngressRaw };
 
-export const CUATE_INBOUND_EVENTS = ["message.new", "message.edited", "reaction"] as const;
-
 const EDITED_PREFIX = "[edited] ";
-
-function optionalString(value: unknown): string | undefined {
-  return typeof value === "string" && value ? value : undefined;
-}
 
 function chatRowId(chatId: unknown): number | null {
   if (typeof chatId !== "string" || !/^\d{1,15}$/.test(chatId)) {
@@ -38,9 +35,11 @@ export function cuateEventChatId(event: string, data: unknown): string | null {
     return null;
   }
   if (event === "reaction") {
-    return optionalString(data.chatId) ?? null;
+    return readNonEmptyStringPreservingWhitespace(data.chatId) ?? null;
   }
-  return isRecord(data.message) ? (optionalString(data.message.chatId) ?? null) : null;
+  return isRecord(data.message)
+    ? (readNonEmptyStringPreservingWhitespace(data.message.chatId) ?? null)
+    : null;
 }
 
 function chatFields(chat: CuateChat, chatId: number) {
@@ -61,15 +60,15 @@ function attachmentsOf(value: unknown): IMessageAttachment[] {
     return [];
   }
   return value.filter(isRecord).map((attachment) => ({
-    mime_type: optionalString(attachment.mime) ?? null,
-    transfer_name: optionalString(attachment.name) ?? null,
+    mime_type: readNonEmptyStringPreservingWhitespace(attachment.mime) ?? null,
+    transfer_name: readNonEmptyStringPreservingWhitespace(attachment.name) ?? null,
     missing: true,
   }));
 }
 
 function mapMessage(event: "message.new" | "message.edited", data: unknown, chat: CuateChat) {
   const message = isRecord(data) && isRecord(data.message) ? data.message : null;
-  const guid = optionalString(message?.id);
+  const guid = readNonEmptyStringPreservingWhitespace(message?.id);
   const chatId = chatRowId(message?.chatId);
   if (
     !message ||
@@ -86,14 +85,18 @@ function mapMessage(event: "message.new" | "message.edited", data: unknown, chat
   const payload: IMessagePayload = {
     guid,
     ...fields,
-    sender: fromMe ? (directHandle ?? null) : (optionalString(message.sender) ?? null),
-    sender_name: fromMe ? null : (optionalString(message.senderName) ?? null),
-    destination_caller_id: optionalString(message.destination) ?? null,
-    service: optionalString(message.service) ?? chat.service,
+    sender: fromMe
+      ? (directHandle ?? null)
+      : (readNonEmptyStringPreservingWhitespace(message.sender) ?? null),
+    sender_name: fromMe
+      ? null
+      : (readNonEmptyStringPreservingWhitespace(message.senderName) ?? null),
+    destination_caller_id: readNonEmptyStringPreservingWhitespace(message.destination) ?? null,
+    service: readNonEmptyStringPreservingWhitespace(message.service) ?? chat.service,
     is_from_me: fromMe,
     text,
-    created_at: optionalString(message.sentAt) ?? null,
-    thread_originator_guid: optionalString(message.replyTo) ?? null,
+    created_at: readNonEmptyStringPreservingWhitespace(message.sentAt) ?? null,
+    thread_originator_guid: readNonEmptyStringPreservingWhitespace(message.replyTo) ?? null,
     attachments: attachmentsOf(message.attachments),
   };
   const eventId =
@@ -108,15 +111,17 @@ function mapReaction(data: unknown, chat: CuateChat) {
     return null;
   }
   const chatId = chatRowId(data.chatId);
-  const targetId = optionalString(data.targetId);
-  const type = optionalString(data.type);
+  const targetId = readNonEmptyStringPreservingWhitespace(data.targetId);
+  const type = readNonEmptyStringPreservingWhitespace(data.type);
   if (chatId === null || String(chatId) !== chat.id || !targetId || !type) {
     return null;
   }
   const fromMe = data.fromMe === true;
   const { directHandle, ...fields } = chatFields(chat, chatId);
-  const sender = fromMe ? (directHandle ?? null) : (optionalString(data.sender) ?? null);
-  const emoji = optionalString(data.emoji);
+  const sender = fromMe
+    ? (directHandle ?? null)
+    : (readNonEmptyStringPreservingWhitespace(data.sender) ?? null);
+  const emoji = readNonEmptyStringPreservingWhitespace(data.emoji);
   const add = data.add !== false;
   const eventId = [
     "reaction",

@@ -263,10 +263,15 @@ export async function resolvePairingApprovalPlan(
     isWebchat,
     clientMode: connectParams.client.mode,
   });
+  // Núcleo: a native app's embedded Control UI (client mode "ui") redeems the
+  // bounded Control UI pairing code the way the browser does. The host-issued
+  // browser-owner profile stays a browser-only lane.
+  const nativeAppUiBootstrap = isNativeAppUi && !isControlUi && role === "operator";
   const allowBoundBootstrapProfileLookup =
     ((reason === "not-paired" && !existingPairedDevice) ||
       (reason === "scope-upgrade" && Boolean(existingPairedDevice))) &&
-    (isSetupCodeMobileNodeConnect || (isControlUi && role === "operator"));
+    (isSetupCodeMobileNodeConnect ||
+      ((isControlUi || nativeAppUiBootstrap) && role === "operator"));
   const boundBootstrapProfile =
     authMethod === "bootstrap-token" && bootstrapTokenCandidate && allowBoundBootstrapProfileLookup
       ? await getBoundDeviceBootstrapProfile({
@@ -286,6 +291,7 @@ export async function resolvePairingApprovalPlan(
     ? boundBootstrapProfile
     : null;
   const allowControlUiOwnerBootstrapPairing =
+    !nativeAppUiBootstrap &&
     reason === "scope-upgrade" &&
     isControlUiOwnerBootstrapProfile({
       profile: boundBootstrapProfile,
@@ -296,7 +302,14 @@ export async function resolvePairingApprovalPlan(
       isControlUiOperatorBootstrapProfile({
         profile: boundBootstrapProfile,
         requestedScopes: scopes,
-      })) ||
+      }) &&
+      !(
+        nativeAppUiBootstrap &&
+        isControlUiOwnerBootstrapProfile({
+          profile: boundBootstrapProfile,
+          requestedScopes: scopes,
+        })
+      )) ||
     allowControlUiOwnerBootstrapPairing;
   const controlUiOperatorBootstrapProfile = allowControlUiOperatorBootstrapPairing
     ? boundBootstrapProfile

@@ -163,6 +163,20 @@ restart.
 | `1`       | `reason: "store-unavailable"`: the state could not be read.              |
 | `2`       | `reason: "invalid-expected-pid"`: invalid argument.                      |
 
+#### Keep the port open across restarts
+
+A supervisor can create the Gateway's listening socket once and pass it to each Gateway it starts, so the port stays open while one process exits and the next one starts. Pass the open listening TCP socket as an inherited file descriptor and name it in `OPENCLAW_GATEWAY_LISTEN_FD`:
+
+```bash
+# Run by the supervisor with its listening socket open as descriptor 3.
+OPENCLAW_GATEWAY_LISTEN_FD=3 openclaw gateway run
+```
+
+- The Gateway serves its configured endpoint on that socket instead of binding it. The socket must listen on the configured `gateway.port`; any other port, or a descriptor that is not a TCP listening socket, fails startup. Loopback aliases still bind themselves.
+- The supervisor holds the socket, not the traffic: the Gateway accepts every connection itself, so peer addresses, TLS and authentication are unchanged.
+- An in-process restart keeps the socket open. A connection made while one server generation closes and the next starts waits and is answered by the next generation instead of being refused. The Gateway holds at most 511 such connections, and each for at most 30 seconds; beyond either it closes the connection so the client retries. Connections the old generation had open still close, with WebSocket code 1012 for WebSocket clients.
+- The exclusive bind can no longer refuse a second Gateway that inherits the same socket. State ownership does: a second Gateway on the same state is refused before it listens ([Gateway lock](/gateway/gateway-lock#three-layers)).
+
 In your supervisor:
 
 - Run `capabilities` on the installation you will use instead of checking the

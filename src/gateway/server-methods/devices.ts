@@ -1,3 +1,4 @@
+import { ConnectErrorDetailCodes } from "../../../packages/gateway-protocol/src/connect-error-details.js";
 import {
   ErrorCodes,
   errorShape,
@@ -14,6 +15,7 @@ import {
   approveDevicePairing,
   formatDevicePairingForbiddenMessage,
 } from "../../infra/device-pairing-approval.js";
+import type { DevicePairingApprovalOptions } from "../../infra/device-pairing-core.types.js";
 import { deviceAuthTokenForWire } from "../../infra/device-pairing-token-utils.js";
 import {
   type RevokeDeviceTokenDenyReason,
@@ -33,7 +35,11 @@ import {
   updatePairedDeviceMetadata,
 } from "../../infra/device-pairing.js";
 import type { DiagnosticSecurityEventInput } from "../../infra/diagnostic-events.js";
-import { deleteNativePushRegistration } from "../../infra/push-native.js";
+import {
+  deleteNativePushRegistration,
+  listNativePushRegistrations,
+  type NativePushClient,
+} from "../../infra/push-native.js";
 import type {
   DevicePairingList,
   PairedDevice as RedactedPairedDevice,
@@ -41,6 +47,7 @@ import type {
 import { reconcileRevokedDeviceWorker } from "../device-worker-revocation.js";
 import { GATEWAY_EVENT_DEVICE_PAIR_CHANGED } from "../events.js";
 import { clearRemovedNodeRuntimeState } from "../node-runtime-state.js";
+import type { NodeSession } from "../node-session.types.js";
 import { invalidateNodeWakeState } from "../node-wake-state.js";
 import {
   forgetDeviceTokenBindings,
@@ -48,6 +55,13 @@ import {
   isOpenClawIdBrowserDevice,
 } from "../openclaw-id/device-token-binding.js";
 import { broadcastRejectedDevicePairing } from "../pairing-events.js";
+import { resolveDeviceMetadataVerdict } from "../server/ws-connection/connect-device-metadata.js";
+import {
+  checkNodeIdentityHolder,
+  formatNodeIdentityApprovalRefusal,
+  formatNodeIdentityConflictMessage,
+  nodeIdentityPeerFromSession,
+} from "../server/ws-connection/connect-node-identity-conflict.js";
 import { holdGatewayPolicyResponse } from "../server/ws-policy-close.js";
 import {
   deniesCrossDeviceManagement,
@@ -88,12 +102,14 @@ function redactPairedDevice(
   device: PairedDevice,
   connected?: boolean,
   managedByOpenClawId = false,
+  app?: NativePushClient,
 ): RedactedPairedDevice {
   const { tokens, approvedScopes: _approvedScopes, ...rest } = device;
   return {
     ...rest,
     ...(connected !== undefined ? { connected } : {}),
     ...(managedByOpenClawId ? { managedBy: "openclaw-id" as const } : {}),
+    ...(app ? { app } : {}),
     tokens: summarizeDeviceTokens(tokens),
   };
 }
@@ -431,7 +447,20 @@ export async function listManualDevicePairing(
   authz: DeviceSessionAuthz,
   context: GatewayRequestContext,
 ): Promise<DevicePairingList> {
-  const list = await listDevicePairing();
+  const [list, registrations] = await Promise.all([
+    listDevicePairing(),
+    listNativePushRegistrations().catch((error: unknown) => {
+      context.logGateway.warn(
+        `device pairing list names no apps: native push registrations were not read: ${String(error)}`,
+      );
+      return [];
+    }),
+  ]);
+  const apps = new Map(
+    registrations.flatMap((registration) =>
+      registration.client ? [[registration.deviceId, registration.client] as const] : [],
+    ),
+  );
   let visibleList = list;
   if (authz.callerDeviceId && !authz.isAdminCaller) {
     visibleList = {
@@ -446,9 +475,82 @@ export async function listManualDevicePairing(
         device,
         context.hasConnectedClientsForDevice?.(device.deviceId.trim()) ?? false,
         isManagedByOpenClawId(context, device),
+        apps.get(device.deviceId.trim()),
       ),
     ),
   } satisfies DevicePairingList;
+}
+
+type DevicePairingApprovalState = Parameters<
+  NonNullable<DevicePairingApprovalOptions["isApprovalCurrent"]>
+>[0];
+
+/**
+ * A metadata change filed while the identity's node was stopped can outlive the
+ * stop: approving it once that node is back commits the new pin, rotates the
+ * node token and disconnects the holder, which then files the change back. The
+ * guard runs as the approval's admission check, under the pairing lock and
+ * against the request being committed, so it judges the same request the
+ * approval commits. It refuses a node metadata change while another node session
+ * holds the identity; a holder found to be stale is passed on the retry.
+ * Approving once the holder has stopped is the deliberate handover.
+ */
+function createLiveNodeApprovalGuard(registry: GatewayRequestContext["nodeRegistry"] | undefined) {
+  const staleConnIds = new Set<string>();
+  let blocked: { pending: DevicePairingApprovalState["pending"]; holder: NodeSession } | undefined;
+  return {
+    get blocked() {
+      return blocked;
+    },
+    admit({ pending, existing }: DevicePairingApprovalState): boolean {
+      blocked = undefined;
+      if (!existing || !(pending.role === "node" || pending.roles?.includes("node"))) {
+        return true;
+      }
+      const holder = registry?.get(pending.deviceId.trim());
+      if (!holder || staleConnIds.has(holder.connId)) {
+        return true;
+      }
+      if (!resolveDeviceMetadataVerdict({ claim: pending, paired: existing }).metadataChange) {
+        return true;
+      }
+      blocked = { pending, holder };
+      return false;
+    },
+    passStale(connId: string) {
+      staleConnIds.add(connId);
+    },
+  };
+}
+
+function respondNodeIdentityApprovalRefused(params: {
+  requestId: string;
+  pending: DevicePairingApprovalState["pending"];
+  holder: NodeSession;
+  context: GatewayRequestContext;
+  respond: (ok: boolean, payload?: never, error?: Parameters<RespondFn>[2]) => void;
+}) {
+  const deviceId = params.pending.deviceId.trim();
+  const peers = {
+    deviceId,
+    holder: nodeIdentityPeerFromSession(params.holder),
+    requested: {
+      displayName: params.pending.displayName,
+      platform: params.pending.platform,
+      deviceFamily: params.pending.deviceFamily,
+      remoteIp: params.pending.remoteIp,
+    },
+  };
+  params.context.logGateway.warn(
+    `${formatNodeIdentityConflictMessage({ ...peers, refused: peers.requested })} (approval of request ${params.requestId} refused; it stays pending)`,
+  );
+  params.respond(
+    false,
+    undefined,
+    errorShape(ErrorCodes.UNAVAILABLE, formatNodeIdentityApprovalRefusal(peers), {
+      details: { code: ConnectErrorDetailCodes.DEVICE_IDENTITY_IN_USE, deviceId },
+    }),
+  );
 }
 
 export async function approveManualDevicePairing({
@@ -477,17 +579,36 @@ export async function approveManualDevicePairing({
       return;
     }
   }
-  const approved = await approveDevicePairing(requestId, {
-    callerScopes: authz.callerScopes,
-    ...(assertCurrent
-      ? {
-          isApprovalCurrent: () => {
-            assertCurrent();
-            return true;
-          },
-        }
-      : {}),
-  });
+  const liveNode = createLiveNodeApprovalGuard(context.nodeRegistry);
+  const approve = () =>
+    approveDevicePairing(requestId, {
+      callerScopes: authz.callerScopes,
+      isApprovalCurrent: (state) => {
+        assertCurrent?.();
+        return liveNode.admit(state);
+      },
+    });
+  let approved = await approve();
+  if (approved?.status === "forbidden" && liveNode.blocked) {
+    // Probe outside the pairing lock; a holder that does not answer is a stale socket.
+    const { pending, holder } = liveNode.blocked;
+    const holderCheck = await checkNodeIdentityHolder({
+      registry: context.nodeRegistry,
+      nodeId: holder.nodeId,
+      metadataChange: true,
+    });
+    if (holderCheck.kind === "conflict") {
+      respondNodeIdentityApprovalRefused({ requestId, pending, holder, context, respond });
+      return;
+    }
+    liveNode.passStale(holder.connId);
+    approved = await approve();
+    if (approved?.status === "forbidden" && liveNode.blocked) {
+      // Another node took the identity during the probe.
+      respondNodeIdentityApprovalRefused({ requestId, ...liveNode.blocked, context, respond });
+      return;
+    }
+  }
   if (!approved) {
     respond(false, undefined, errorShape(ErrorCodes.INVALID_REQUEST, "unknown requestId"));
     return;

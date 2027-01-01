@@ -859,6 +859,8 @@ function releaseDev() {
   );
   if (made.status !== 0) throw new Error("release create failed: " + (made.stderr || "").trim());
   log("published " + tag);
+  // The release job's next step reads the tag this published (scripts/client-contract.mjs dispatch).
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "tag=" + tag + "\n");
   const list = spawnSync(
     "gh",
     [

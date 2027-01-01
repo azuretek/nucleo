@@ -593,6 +593,34 @@ describe("devices inventory rendering", () => {
     expect(missing?.querySelector(".device-entry__facts")?.textContent).toContain(missingDetail);
   });
 
+  it("names the app a paired phone runs on its row and in its facts", () => {
+    const container = renderDevicesContainer({
+      devicesList: {
+        pending: [],
+        paired: [
+          {
+            deviceId: "phone-1",
+            displayName: "Ana's phone",
+            platform: "ios",
+            app: { id: "nucleo-mobile", product: "Núcleo", version: "0.0.1-dev.450" },
+          },
+          { deviceId: "phone-2", displayName: "Old phone", platform: "ios" },
+        ],
+      },
+    });
+    const section = getInventorySection(container);
+    const named = getSettingsRow(section, "Ana's phone");
+    const plain = getSettingsRow(section, "Old phone");
+    expect(metaParts(named.querySelector("summary") ?? undefined)[0]).toBe(
+      "Núcleo app 0.0.1-dev.450 on iOS",
+    );
+    expect(metaParts(plain.querySelector("summary") ?? undefined)[0]).toBe("iOS");
+    openDeviceDisclosures(container);
+    const fact = Array.from(named.querySelectorAll("dt")).find((dt) => dt.textContent === "App");
+    expect(fact?.nextElementSibling?.textContent).toBe("Núcleo app 0.0.1-dev.450");
+    expect(Array.from(plain.querySelectorAll("dt"), (dt) => dt.textContent)).not.toContain("App");
+  });
+
   it("shows version differences without promising a matching release", () => {
     const container = renderDevicesContainer({
       gatewayVersion: "2026.12.16",

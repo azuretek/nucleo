@@ -272,6 +272,12 @@
       "reason": "the run-registry check cannot prove a holder gone: placement admission releases the run's queued lease before invoking the task, so a live turn between that release and its runtime registration looked gone and a second turn could run beside it (openclaw/openclaw#226771 review, #266); a stuck claim is recovered by hand until a release path can prove settlement"
     },
     {
+      "branch": "nucleo/sqlite-snapshot-staging-reuse",
+      "subject": "reuse one staging directory across snapshot retries",
+      "retiredOn": "v2026.12.12",
+      "reason": "upstream openclaw#185443 clears a failed attempt's payload before a snapshot retries into caller-owned staging, which covers the retry path this patch fixed. What it added beyond that, one reused directory when the copy allocates its own, is an allocation optimization upstream declined when it closed openclaw#155959, so it is dropped rather than carried"
+    },
+    {
       "branch": "perf/plugin-capture-identity-admission",
       "subject": "admit unchanged plugin captures by identity and copy each plugin once at startup",
       "retiredOn": "v2026.12.24",
@@ -283,5 +289,191 @@
       "retiredOn": "v2026.12.24",
       "reason": "v2026.12.24 ships openclaw#229660, which releases startup-migration originals a later verified migration supersedes; the session.maintenance.keepMigrationBackups setting and the interrupted-release follow-up go with the patch, so a config that sets keepMigrationBackups must drop it"
     }
-  ]
+  ],
+  "clientContract": {
+    "_comment": "The files the Núcleo app (azuretek/nucleo-client) depends on, and the ONE owner of that list. The release job's last step (scripts/client-contract.mjs dispatch) compares this release with the one before it, and when any file below changed it sends the app a repository_dispatch of type event naming the release; the app's .github/workflows/gateway-release.yml opens the pull request that moves its core/spec/gateway-release.json pin, so the app's gate runs against the release. A path ending in / covers everything under it. `for` names the app's core/spec files the path backs. scripts/client-contract.test.mjs fails when a listed path is not in the tree, so a file a re-pin moves is caught here rather than silently matching nothing.",
+    "repo": "azuretek/nucleo-client",
+    "event": "nucleo-release",
+    "paths": [
+      {
+        "path": "ui/src/lib/product-identity.ts",
+        "for": [
+          "client-identity.json"
+        ],
+        "why": "publishes __NUCLEO_GATEWAY_IDENTITY__ and reads the app's __NUCLEO_CLIENT_IDENTITY__, the two globals the app's About and its injected identity script are written against"
+      },
+      {
+        "path": "ui/src/app/gateway-store.ts",
+        "for": [
+          "client-identity.json"
+        ],
+        "why": "keeps the gateway identity global equal to the live connection's hello, which is what makes About name the running gateway"
+      },
+      {
+        "path": "src/gateway/server/ws-connection/connect-hello.ts",
+        "for": [
+          "client-identity.json"
+        ],
+        "why": "builds hello-ok, whose server fields (version, nucleoVersion, buildId, commit) are the gateway identity the app reads"
+      },
+      {
+        "path": "packages/gateway-protocol/src/schema/frames.ts",
+        "for": [
+          "client-identity.json",
+          "native-control-auth.json"
+        ],
+        "why": "the hello-ok and connect frame schema: a field removed or renamed here is one the app stops receiving"
+      },
+      {
+        "path": "src/nucleo-version.ts",
+        "for": [
+          "client-identity.json"
+        ],
+        "why": "the Núcleo version hello-ok names beside the OpenClaw one"
+      },
+      {
+        "path": "ui/index.html",
+        "for": [
+          "gateway-identity.json"
+        ],
+        "why": "carries data-openclaw-control-ui-build-id and data-openclaw-control-ui-base-path, the payload marker the app requires before it points a web view at an address"
+      },
+      {
+        "path": "src/gateway/control-ui-root-assets.ts",
+        "for": [
+          "gateway-identity.json"
+        ],
+        "why": "serves the Control UI shell with the build id the marker carries"
+      },
+      {
+        "path": "src/gateway/gateway-http-route-contracts.ts",
+        "for": [
+          "gateway-identity.json"
+        ],
+        "why": "makes /healthz a live probe, the health path the app reads as corroboration"
+      },
+      {
+        "path": "src/gateway/server-http-request.ts",
+        "for": [
+          "gateway-identity.json"
+        ],
+        "why": "answers the live probe with the ok key the app checks"
+      },
+      {
+        "path": "packages/gateway-protocol/src/connect-error-details.ts",
+        "for": [
+          "pairing.json"
+        ],
+        "why": "the pairing-required and upgrade reason strings and the requestId the app parses out of a 1008 close"
+      },
+      {
+        "path": "src/gateway/server/ws-connection/connect-session.ts",
+        "for": [
+          "pairing.json"
+        ],
+        "why": "closes an unapproved device's socket with 1008 and that reason"
+      },
+      {
+        "path": "src/gateway/auth.ts",
+        "for": [
+          "native-control-auth.json"
+        ],
+        "why": "the client mode and operator scopes a native descriptor is admitted with"
+      },
+      {
+        "path": "ui/src/api/gateway.ts",
+        "for": [
+          "native-control-auth.json"
+        ],
+        "why": "reads the token handover global the app sets"
+      },
+      {
+        "path": "ui/src/app/startup-settings.ts",
+        "for": [
+          "native-control-auth.json"
+        ],
+        "why": "reads the startup settings the app hands the page"
+      },
+      {
+        "path": "src/gateway/server-methods/chat-server-timing.ts",
+        "for": [
+          "reconnect-resume-shim.json"
+        ],
+        "why": "the gateway's handling of the reconnect-resume marker the app's shim strips"
+      },
+      {
+        "path": "src/utils/message-channel.ts",
+        "for": [
+          "reconnect-resume-shim.json"
+        ],
+        "why": "the message channel the reconnect-resume marker is defined for"
+      },
+      {
+        "path": "ui/src/pages/chat/chat-send-request.ts",
+        "for": [
+          "reconnect-resume-shim.json",
+          "prompt-metadata.json"
+        ],
+        "why": "builds the chat.send frame that the app's shim rewrites and its prompt hook adds the client-context block to"
+      },
+      {
+        "path": "ui/src/lib/chat/outbox-store-codec.ts",
+        "for": [
+          "outbox-reconcile.json"
+        ],
+        "why": "the queued-message record the app's reconcile script reads"
+      },
+      {
+        "path": "ui/src/components/login-gate-solid.tsx",
+        "for": [
+          "login-gate-connect.json"
+        ],
+        "why": "the login gate's connect, form and failure classes the app's script observes"
+      },
+      {
+        "path": "ui/src/lib/nodes/index.ts",
+        "for": [
+          "device-identity.json"
+        ],
+        "why": "the page's device keypair storage the app seeds and captures"
+      },
+      {
+        "path": "src/shared/attention-rules.ts",
+        "for": [
+          "attention.json"
+        ],
+        "why": "the attention and withdrawal rules the app's presence and catch-up scripts follow"
+      },
+      {
+        "path": "ui/src/styles/",
+        "for": [
+          "upstream-reference.json",
+          "tokens.json",
+          "banner.json"
+        ],
+        "why": "the Control UI classes and declarations the app's chrome borrows by name and by value"
+      },
+      {
+        "path": "ui/src/components/settings-sidebar.tsx",
+        "for": [
+          "upstream-reference.json"
+        ],
+        "why": "the settings sidebar markup whose classes the app's settings and About pages use"
+      },
+      {
+        "path": "ui/src/components/solid/settings-ui.tsx",
+        "for": [
+          "upstream-reference.json"
+        ],
+        "why": "the settings controls whose classes the app's settings page uses"
+      },
+      {
+        "path": "ui/src/app/custom-theme.ts",
+        "for": [
+          "tokens.json"
+        ],
+        "why": "the theme tokens the app's notice palettes and accents are read against"
+      }
+    ]
+  }
 }

@@ -4,7 +4,8 @@ import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { startGatewayPageActivation } from "./gateway-page-activation.ts";
 import type { ApplicationGatewayPhase } from "./gateway.ts";
 
-vi.mock("./sw-refresh.runtime.ts", () => ({
+vi.mock("./sw-refresh.runtime.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./sw-refresh.runtime.ts")>()),
   refreshControlUiServiceWorker: vi.fn(async () => false),
 }));
 

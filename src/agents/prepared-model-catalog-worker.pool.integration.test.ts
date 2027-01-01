@@ -37,6 +37,7 @@ import {
   registerPreparedModelRuntimeClose,
 } from "./prepared-model-runtime.lifecycle.js";
 import { resolvePreparedModelRuntimeOwnerBySnapshot } from "./prepared-model-runtime.owner.js";
+import { resetPreparedModelRuntimeOwnersForTest } from "./prepared-model-runtime.test-support.js";
 import { createCatalogFleetFixture } from "./test-helpers/prepared-model-catalog-fleet-fixture.js";
 import {
   loadCompletedFullCatalog,
@@ -253,6 +254,23 @@ describe("Gateway catalog worker pool", () => {
     },
   );
 
+  it("keeps the warm Gateway catalog worker when only its owners close", async () => {
+    const observed = observeWorkers();
+    const fixture = await createFleetFixture(observed.subscribe, true, { agentCount: 1 });
+    expectGeneration((await loadFleetCatalogs(fixture))[0]!);
+    expect(observed.spawned).toHaveLength(1);
+
+    // The shared per-test reset: owners close, the worker a Gateway starts once stays warm.
+    await resetPreparedModelRuntimeOwnersForTest();
+    expect(fixture.snapshots[0]!.isCurrent()).toBe(false);
+    expectPool({ workers: 1, workersCreated: 1 });
+    await refreshFleet(fixture);
+    expectGeneration(await loadCompletedFullCatalog(currentRuntime(fixture)));
+    expect(observed.spawned).toHaveLength(1);
+
+    await closePreparedModelRuntimeSnapshots();
+    expectPool({ workers: 0 });
+  });
   it("republishes failed catalog borrowers before replacing their source worker", async () => {
     const observed = observeWorkers();
     const fixture = await createFleetFixture(observed.subscribe);

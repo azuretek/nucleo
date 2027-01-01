@@ -8,7 +8,7 @@ import {
   NUCLEO_REPO_URL,
   NUCLEO_SITE_ORIGIN,
   NUCLEO_SITE_ROUTES,
-  OPENCLAW_DOCS_ORIGIN,
+  UPSTREAM_DOCS_ORIGIN,
   nucleoDocsUrl,
 } from "../../../src/shared/nucleo-links.ts";
 
@@ -141,9 +141,9 @@ describe("Núcleo links", () => {
     expect(nucleoDocsUrl("update")).toBe(`${NUCLEO_SITE_ORIGIN}/update`);
     expect(nucleoDocsUrl("/clients/pairing/")).toBe(`${NUCLEO_SITE_ORIGIN}/clients/pairing`);
     expect(nucleoDocsUrl("gateway/remote#tunnels")).toBe(
-      `${OPENCLAW_DOCS_ORIGIN}/gateway/remote#tunnels`,
+      `${UPSTREAM_DOCS_ORIGIN}/gateway/remote#tunnels`,
     );
-    expect(nucleoDocsUrl("channels")).toBe(`${OPENCLAW_DOCS_ORIGIN}/channels`);
+    expect(nucleoDocsUrl("channels")).toBe(`${UPSTREAM_DOCS_ORIGIN}/channels`);
   });
 
   it("links only to docs pages and anchors that exist, on whichever site renders them", () => {

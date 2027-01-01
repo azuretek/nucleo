@@ -65,7 +65,10 @@ import type {
 import { PreparedModelRuntimePublicationSupersededError } from "./prepared-model-runtime.errors.js";
 import { fingerprintPreparedRuntimeFacts } from "./prepared-model-runtime.fingerprint.js";
 import { markPreparedModelCatalogFull } from "./prepared-model-runtime.full-catalog.js";
-import { registerPreparedModelRuntimeClose } from "./prepared-model-runtime.lifecycle.js";
+import {
+  registerPreparedModelRuntimeClose,
+  registerPreparedModelSharedWorkerClose,
+} from "./prepared-model-runtime.lifecycle.js";
 import {
   listRegistrySyntheticAuthProviderRefs,
   scopeSyntheticAuthProviderRefs,
@@ -240,7 +243,9 @@ async function getGatewayCatalogPool(
         process.emitWarning(`Gateway catalog worker failed to retire: ${String(error)}`);
       });
     };
-    const release = registerPreparedModelRuntimeClose(async (error) => {
+    // Shutdown can refuse registration; do not expose retirement until release exists.
+    // Borrowers close with their owners; the shared worker closes only with the process lifetime.
+    const release = registerPreparedModelSharedWorkerClose(async (error) => {
       await current.close(error, "retire");
       if (gatewayCatalog.current === current) {
         gatewayCatalog.current = undefined;

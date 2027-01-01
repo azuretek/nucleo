@@ -51,6 +51,7 @@ import { projectHealthSummary } from "../../health/presentation.js";
 import { getRemoteControlUiIngressContext } from "../../ingress-attribution.js";
 import { ADMIN_SCOPE } from "../../method-scopes.js";
 import { scheduleNodeConnectionNotification } from "../../node-connection-notifications.js";
+import { NUCLEO_CLIENTS } from "../../nucleo-clients.js";
 import { resolveOpenClawIdClawOrigin } from "../../openclaw-id/claw-origin.js";
 import {
   resolveGatewayOperatorRoleActor,
@@ -219,6 +220,7 @@ export async function sendGatewayHello(
       ...(serverBuiltAt ? { builtAt: serverBuiltAt } : {}),
       bootId,
       controlUiBuildSource,
+      clients: NUCLEO_CLIENTS,
       connId,
     },
     features: projectHelloFeatures(context.helloFeatureCatalogRevision, {

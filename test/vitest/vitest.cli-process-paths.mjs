@@ -68,6 +68,8 @@ export const cliProcessTestFiles = [
   "src/state/openclaw-database-verify.process.test.ts",
   "src/daemon/schtasks-process.windows.test.ts",
   "src/gateway/server-database-engine-cron.postgres.test.ts",
+  // Hands a real listening socket to source children across server generations.
+  "src/gateway/server/inherited-listener.process.test.ts",
   "src/infra/database-engine/config-preflight.postgres.test.ts",
   "src/infra/sqlite-readonly-worker.compile-cache.process.test.ts",
 ];

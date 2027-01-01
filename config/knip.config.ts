@@ -1274,6 +1274,17 @@ const config = {
     "src/gateway/http-auth-plugin-cookie.ts": ["exports"],
     // Post-ready release tests drive the lean deferral clock with these bounds.
     "src/gateway/server-post-ready-release.ts": ["exports"],
+    // Focused tests drive the bounds, keys and reset seams of these gateway owners;
+    // production reaches them in-module, and ws-types.ts reads the presence report
+    // through an `import(...)` type query. The full-tree scan still audits their consumers.
+    "src/gateway/attention-presence.ts": ["exports", "types"],
+    "src/gateway/attention-withdraw-state.ts": ["exports"],
+    "src/gateway/attention-withdraw-store.ts": ["exports"],
+    "src/gateway/automation-result-conversation.ts": ["exports"],
+    "src/gateway/automation-result-items.ts": ["exports"],
+    "src/gateway/notification-device-in-use.ts": ["exports"],
+    "src/gateway/server-methods/chat-failed-turn.ts": ["exports", "types"],
+    "src/gateway/worker-task-log.ts": ["exports"],
     // Launcher rollback tests age the trial record against this budget.
     "src/update/launcher.ts": ["exports"],
     // Session and cron state type this slot through `import(...)` type queries.
@@ -1336,6 +1347,13 @@ const config = {
     // Focused tests consume these diagnostic/test seams; production code uses
     // the surrounding runtime helpers rather than importing the exports.
     "extensions/signal/src/setup-core.ts": ["exports"],
+    // Focused tests exercise these seams directly; production reaches them in-module
+    // (the subscription keeper service, Cuate hook delivery, the iMessage doctor and
+    // Lobster caller admission). The full-tree scan still audits their test consumers.
+    "extensions/anthropic/subscription-keeper.ts": ["exports"],
+    "extensions/imessage/src/cuate/hook.ts": ["exports"],
+    "extensions/imessage/src/doctor.ts": ["exports"],
+    "extensions/lobster/src/lobster-gateway-scope.ts": ["exports"],
     // Focused CLI tests exercise plan construction through this explicit test seam.
     "extensions/onepassword/src/secret-ref-cli.ts": ["exports"],
     // Mirror config parsing, redaction mapping, cap fitting, and the runner are

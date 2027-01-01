@@ -33,6 +33,7 @@ import { readSessionTranscriptWatermarkAsync } from "../../config/sessions/sessi
 import type { CliSessionBinding } from "../../config/sessions/types.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import { isImageMediaFact, readPersistedMediaFacts } from "../../media/media-facts.js";
+import { findExternalContentFrames } from "../../security/external-content.js";
 import {
   annotateInterSessionPromptText,
   normalizeInputProvenance,
@@ -84,6 +85,10 @@ import type { CliReusableSession, RunCliAgentParams } from "./types.js";
 const MAX_CLI_SESSION_HISTORY_BYTES = 5 * 1024 * 1024;
 const MAX_CLI_SESSION_HISTORY_MESSAGES = MAX_AGENT_HOOK_HISTORY_MESSAGES;
 const MAX_CLI_SESSION_RESEED_HISTORY_CHARS = 12 * 1024;
+const fitsCliContextEntry = (text: string) =>
+  neutralizeMarkdownFences(text).length <= MAX_CONTEXT_JSON_STRING_CHARS;
+const fitsCliReseedEntry = (text: string) =>
+  text.length <= MAX_CLI_SESSION_RESEED_HISTORY_CHARS / 2;
 const MAX_AUTO_CLI_SESSION_RESEED_HISTORY_CHARS = 256 * 1024;
 const CLI_SESSION_RESEED_HISTORY_CONTEXT_SHARE = 0.08;
 const CHARS_PER_TOKEN_ESTIMATE = 4;
@@ -198,14 +203,14 @@ export async function prepareCliSessionHistoryInput(
   const tailMessages = firstIsCompaction ? params.messages.slice(1) : params.messages;
 
   let tailRaw = "";
-  const noticeSpans: Array<[start: number, end: number]> = [];
+  const wholeSpans: Array<[start: number, end: number]> = [];
   for (const entry of tailMessages) {
     const media = entry.role === "user" ? entry.images : undefined;
     const line = render(entry, media?.length ? IMAGE_ATTACHMENT_MARKER : "");
     if (line) {
       tailRaw += tailRaw ? "\n\n" : "";
-      if (isSchedulerNoticeContextMessage(entry)) {
-        noticeSpans.push([tailRaw.length, tailRaw.length + line.length]);
+      if (isSchedulerNoticeContextMessage(entry) || findExternalContentFrames(line).length > 0) {
+        wholeSpans.push([tailRaw.length, tailRaw.length + line.length]);
       }
       tailRaw += line;
       for (const { url } of media ?? []) {
@@ -217,7 +222,7 @@ export async function prepareCliSessionHistoryInput(
   let kept = tailRaw;
   const keepTail = (budget: number) => {
     const cut = tailRaw.length - budget;
-    const split = noticeSpans.find(([start, end]) => cut > start && cut < end);
+    const split = wholeSpans.find(([start, end]) => cut > start && cut < end);
     const keep = split ? tailRaw.length - split[1] : budget;
     kept = keep > 0 ? sliceUtf16Safe(tailRaw, -keep).trimStart() : "";
     kept = params.escapeFileReferences ? kept.replace(/^@/u, "") : kept;
@@ -667,7 +672,7 @@ function renderCliPreservedTurns(
     if (message.role !== "user" && message.role !== "assistant") {
       return undefined;
     }
-    const record = projectAutomationRecordMessage(message);
+    const record = projectAutomationRecordMessage(message, fitsCliContextEntry);
     if (record) {
       const content = coerceHistoryText(record.content);
       return content
@@ -1048,7 +1053,8 @@ export async function loadCliSessionPromptContext(
     }
     const stored = projectSessionContextMessage(selected);
     if (stored) {
-      const message = projectAutomationRecordMessage(stored) ?? projectRecordedModelPrompt(stored);
+      const message =
+        projectAutomationRecordMessage(stored, fitsCliReseedEntry) ?? projectRecordedModelPrompt(stored);
       historyMessages.push(
         anchoredOpening &&
           entry.type === "message" &&

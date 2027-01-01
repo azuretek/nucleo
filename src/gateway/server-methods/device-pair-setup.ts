@@ -24,6 +24,7 @@ import {
 } from "../../pairing/setup-code.js";
 import { runCommandWithTimeout } from "../../process/exec.js";
 import {
+  CONTROL_UI_PAIRING_SETUP_BOOTSTRAP_PROFILE,
   NODE_PAIRING_SETUP_BOOTSTRAP_PROFILE,
   PAIRING_SETUP_BOOTSTRAP_PROFILE,
   VOICE_NODE_PAIRING_SETUP_BOOTSTRAP_PROFILE,
@@ -111,7 +112,9 @@ export const devicePairSetupHandlers: GatewayRequestHandlers = {
                     ? NODE_PAIRING_SETUP_BOOTSTRAP_PROFILE
                     : params.bootstrapProfile === "voice-node"
                       ? VOICE_NODE_PAIRING_SETUP_BOOTSTRAP_PROFILE
-                      : PAIRING_SETUP_BOOTSTRAP_PROFILE,
+                      : params.bootstrapProfile === "control-ui"
+                        ? CONTROL_UI_PAIRING_SETUP_BOOTSTRAP_PROFILE
+                        : PAIRING_SETUP_BOOTSTRAP_PROFILE,
               }
             : {}),
           runCommandWithTimeout: async (argv, runOpts) =>

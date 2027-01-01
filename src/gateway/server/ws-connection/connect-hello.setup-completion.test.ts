@@ -18,6 +18,7 @@ import {
   createTestGatewayScheduler,
 } from "../../../test-utils/gateway-scheduler-clock.js";
 import { withOpenClawTestState } from "../../../test-utils/openclaw-test-state.js";
+import { NUCLEO_CLIENTS } from "../../nucleo-clients.js";
 import { createPresencePublisher } from "../presence-events.js";
 
 // mock-isolation: Hello completion uses a fixed health snapshot without starting health refreshes.
@@ -241,6 +242,13 @@ it.each([false, true])(
       deliveryState: "uncertain",
     });
     expect(completionAfterHandoff).toMatchObject({ deliveryState: "confirmed" });
+    expect(context.sendFrame).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          server: expect.objectContaining({ clients: NUCLEO_CLIENTS }),
+        }),
+      }),
+    );
     expect(onHelloDelivered).toHaveBeenCalledOnce();
     expect(onHelloDelivered.mock.invocationCallOrder[0]).toBeLessThan(
       broadcast.mock.invocationCallOrder[0] ?? Number.POSITIVE_INFINITY,

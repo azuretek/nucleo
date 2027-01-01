@@ -41,4 +41,7 @@
 # OPENCLAW_GIT_LOG_ACTIVE carries the Git history-walk lock state into nested commands; renaming the worktree lock regex removed OPENCLAW_LOCK_PATTERN.
 # OPENCLAW_DISABLE_PORTALS and OPENCLAW_DISABLE_NODES independently disable their Gateway subsystems at startup.
 # OPENCLAW_UPDATE_GITHUB_REPO names the repository whose GitHub releases are the update source for an image-built distribution.
+# OPENCLAW_STOP_TIMEOUT_MS (owner-approved 2026-12-31) sizes the Gateway shutdown budget from the supervisor stop timeout.
+# OPENCLAW_AGENT_CLI_ (owner-approved 2026-12-31) prefixes the agent CLI shim carrier keys OPENCLAW_AGENT_CLI_GATEWAY_TOKEN and OPENCLAW_AGENT_CLI_GATEWAY_PASSWORD.
+# OPENCLAW_GATEWAY_LISTEN_FD (owner-approved 2026-12-31) names a listening socket the supervisor hands the Gateway, so the port stays open across a restart.
 478

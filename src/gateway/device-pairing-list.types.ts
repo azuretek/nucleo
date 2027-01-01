@@ -17,6 +17,7 @@ export type PairedDevice = Omit<PendingDevice, "requestId" | "silent" | "isRepai
   approvedVia?: PairedDeviceApprovalKind;
   connected?: boolean;
   managedBy?: "openclaw-id";
+  app?: { id: string; product: string; version: string };
   createdAtMs?: number;
   approvedAtMs?: number;
   lastSeenAtMs?: number;

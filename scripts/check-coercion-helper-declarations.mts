@@ -315,6 +315,27 @@ const EXCEPTIONAL_COERCION_HELPER_CARVE_OUTS = [
     kind: "function",
     reason: "Standalone copied response reader cannot resolve workspace packages.",
   },
+  {
+    file: "distro/docs-site/.openclaw-sync/lib/arg-utils.runtime.mjs",
+    name: "classifyBoundedUnsignedDecimal",
+    kind: "function",
+    reason:
+      "Docs-site sync copy of scripts/lib/arg-utils.runtime.mjs runs before install and cannot resolve workspace packages.",
+  },
+  {
+    file: "distro/docs-site/.openclaw-sync/lib/arg-utils.runtime.mjs",
+    name: "parsePermissiveBooleanToken",
+    kind: "function",
+    reason:
+      "Docs-site sync copy of scripts/lib/arg-utils.runtime.mjs runs before install and cannot resolve workspace packages.",
+  },
+  {
+    file: "distro/docs-site/.openclaw-sync/lib/arg-utils.runtime.mjs",
+    name: "parseStrictBooleanArg",
+    kind: "function",
+    reason:
+      "Docs-site sync copy of scripts/lib/arg-utils.runtime.mjs runs before install and cannot resolve workspace packages.",
+  },
 ] as const satisfies readonly {
   file: string;
   kind: CoercionHelperDeclarationKind;

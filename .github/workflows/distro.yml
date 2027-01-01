@@ -437,6 +437,10 @@ jobs:
     permissions:
       contents: write
       packages: write
+    # Whether the release-train App's secrets are set, for the step that mints its token: a step's if
+    # cannot read a secret itself.
+    env:
+      RELEASE_TRAIN_APP_CONFIGURED: ${{ secrets.RELEASE_TRAIN_APP_KEY != '' && secrets.RELEASE_TRAIN_APP_CLIENT_ID != '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -498,11 +502,39 @@ jobs:
           test -n "$image" || { echo "could not resolve the built image tag" >&2; exit 1; }
           node distro/scripts/stop-resume-check.mjs "$image"
       - name: publish the dev pre-release, keeping the newest ten
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           NUCLEO_IMAGE_REGISTRY: ghcr.io/${{ github.repository_owner }}
           NUCLEO_BUILD_NUMBER: ${{ needs.build.outputs.build }}
         run: node distro/scripts/nucleo.mjs release-dev
+      # The Núcleo app's half of a release (distro/docs/DISTRO.md, "The app release train"): when this
+      # release changed a file the app depends on (nucleo.json clientContract), the app is sent a
+      # repository_dispatch naming it, and the app's own workflow opens the pull request that moves its
+      # pin. The token comes from the release-train GitHub App, installed on the app's repository alone;
+      # without the App's secrets the dispatch step says the train is not connected and the release stands.
+      - name: name the app repository for the release-train token
+        id: train-target
+        run: |
+          repo=$(node -p 'require("./distro/nucleo.json").clientContract.repo')
+          echo "owner=${repo%%/*}" >> "$GITHUB_OUTPUT"
+          echo "name=${repo#*/}" >> "$GITHUB_OUTPUT"
+      - name: mint the release-train token
+        id: train-token
+        if: env.RELEASE_TRAIN_APP_CONFIGURED == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.RELEASE_TRAIN_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_TRAIN_APP_KEY }}
+          owner: ${{ steps.train-target.outputs.owner }}
+          repositories: ${{ steps.train-target.outputs.name }}
+          permission-contents: write
+      - name: tell the Núcleo app when this release changed what it depends on
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUCLEO_CLIENT_TRAIN_TOKEN: ${{ steps.train-token.outputs.token }}
+          TAG: ${{ steps.publish.outputs.tag }}
+        run: node distro/scripts/client-contract.mjs dispatch --tag "$TAG"
       - name: keep the newest ten dev images
         continue-on-error: true
         uses: actions/delete-package-versions@e5bc658cc4c965c472efe991f8beea3981499c55
