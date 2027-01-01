@@ -7,11 +7,13 @@ import * as gatewayModule from "../../agents/tools/gateway.js";
 import { setRuntimeConfigSnapshot } from "../../config/runtime-snapshot.js";
 import type { CronService } from "../../cron/service.js";
 import { loadCronStore } from "../../cron/store.js";
+import type { CronJob } from "../../cron/types.js";
 import { getPluginRuntimeGatewayRequestScope } from "../../plugins/runtime/gateway-request-scope.js";
 import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
 import { withLocalGatewayRequestScope } from "../local-request-context.js";
+import { assertHumanCronExecutionAccess } from "./cron-human-owner.js";
 import { callCron, createReadService } from "./cron-read.test-support.js";
-import type { GatewayRequestContext } from "./types.js";
+import type { GatewayClient, GatewayRequestContext } from "./types.js";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -193,5 +195,41 @@ describe("automation outlive-conversation opt-in", () => {
       const got = await tool.execute("outlive-get", { action: "get", id });
       expect(got.details).not.toHaveProperty("outliveConversation");
     });
+  });
+});
+
+describe("outliveConversation on a host-command automation, for an owner without operator.write", () => {
+  const owner = {
+    authenticatedUserProfile: { profileId: "profile-pat-example" },
+    connect: { scopes: ["operator.read", "operator.cron"] },
+  } as unknown as GatewayClient;
+  const commandJob = {
+    ...briefJob,
+    id: "job-command",
+    ownerProfileId: "profile-pat-example",
+    payload: { kind: "command", command: "echo brief" },
+  } as unknown as CronJob;
+
+  it("refuses turning it on, as it refuses enabling the job", () => {
+    expect(() => assertHumanCronExecutionAccess(owner, commandJob, { enabled: true })).toThrow(
+      /requires operator.write/,
+    );
+    expect(() =>
+      assertHumanCronExecutionAccess(owner, commandJob, { outliveConversation: true }),
+    ).toThrow(/requires operator.write/);
+  });
+
+  it("still accepts turning it off, clearing it, and pausing", () => {
+    for (const patch of [
+      { outliveConversation: false },
+      { outliveConversation: null },
+      { enabled: false },
+    ]) {
+      expect(() => assertHumanCronExecutionAccess(owner, commandJob, patch)).not.toThrow();
+    }
+    const outlived = { ...commandJob, outliveConversation: true } as CronJob;
+    expect(() =>
+      assertHumanCronExecutionAccess(owner, outlived, { outliveConversation: true }),
+    ).not.toThrow();
   });
 });

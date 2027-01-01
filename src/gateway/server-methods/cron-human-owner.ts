@@ -154,7 +154,8 @@ export function assertHumanCronExecutionAccess(
         key === "description" ||
         key === "labels" ||
         key === "notifyOnResult" ||
-        key === "outliveConversation" ||
+        // Turning it on keeps an archived conversation's job running, as enabling it does.
+        (key === "outliveConversation" && patch.outliveConversation !== true) ||
         key === "resultAttention" ||
         key === "resultConversation" ||
         (key === "enabled" && patch.enabled === false),
