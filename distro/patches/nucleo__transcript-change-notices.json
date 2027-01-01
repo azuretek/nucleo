@@ -5,7 +5,7 @@
   "prRepo": "upstream",
   "runner": "repo",
   "subject": "never let a row update hide the notice that a turn settled",
-  "featureOrFix": "sessions.changed notices for one session are coalesced for 100 ms and the newest reason replaced the waiting one, so a rename or other row-only update landing right after a busy turn settled turned agent.input.settled into patch and the open chat never reread its transcript, leaving a failed turn without Retry and Cancel until a reload; a waiting settlement displaced by a reason outside the transcript-change set is now published first with its own reason, a newer transcript-change notice drops it because that notice already makes clients reread, a replaced send is never replayed, and the reason set lives in one module the publisher and the Control UI share",
+  "featureOrFix": "sessions.changed notices for one session are coalesced for 100 ms and the newest reason replaced the waiting one, so a rename or other row-only update landing right after a turn settled turned agent.input.settled into patch and subscribers that rely on the notice (plugin onSessionsChanged listeners, a client that does not reread history on chat.error) never learned the turn settled; a waiting settlement is now kept until a notice that makes clients reread the transcript actually goes out: published first with its own reason when the winning notice is row-only, dropped when the winning notice is itself a transcript change, cleared at once by reset, delete or new, a replaced send is never replayed, and the reason set lives in one module the publisher and the Control UI share",
   "tests": [
     "src/gateway/server-methods/session-change-event.test.ts"
   ],

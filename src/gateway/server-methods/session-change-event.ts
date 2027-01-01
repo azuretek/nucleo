@@ -74,6 +74,7 @@ type PendingSessionChange = {
   work?: Promise<void>;
 };
 
+const SESSION_LIFECYCLE_REASONS: ReadonlySet<string> = new Set(["reset", "delete", "new"]);
 const SESSIONS_CHANGED_DEBOUNCE_MS = 100;
 const SESSIONS_CHANGED_MAX_WAIT_MS = 500;
 const log = createSubsystemLogger("gateway/session-events");
@@ -137,7 +138,7 @@ function resolveSessionDrain(
   scope: SessionEventAgentScope | null,
   eventReceivers: ReadonlySet<string>,
 ): { connIds: ReadonlySet<string>; subscriptionKey: string } | undefined {
-  if (!payload.sessionKey || !scope?.[1] || !["reset", "delete", "new"].includes(payload.reason)) {
+  if (!payload.sessionKey || !scope?.[1] || !SESSION_LIFECYCLE_REASONS.has(payload.reason)) {
     return undefined;
   }
   const key = resolveSessionStoreKey({
@@ -353,6 +354,16 @@ async function publishSessionChange(context: SessionChangeContext, change: Sessi
   }
 }
 
+function takePendingSessionChange(pending: PendingSessionChange): SessionChange | undefined {
+  const { settlement, latest } = pending;
+  pending.settlement = undefined;
+  if (settlement && latest && !SESSION_TRANSCRIPT_CHANGE_REASONS.has(latest.payload.reason)) {
+    return settlement;
+  }
+  pending.latest = undefined;
+  return latest;
+}
+
 function startPendingSessionChange(pending: PendingSessionChange, leading?: SessionChange): void {
   if (pending.work) {
     return;
@@ -364,13 +375,8 @@ function startPendingSessionChange(pending: PendingSessionChange, leading?: Sess
       await publishSessionChange(pending.context, leading);
     }
     while (pending.due) {
-      const next = pending.settlement ?? pending.latest;
+      const next = takePendingSessionChange(pending);
       if (next) {
-        if (pending.settlement === next) {
-          pending.settlement = undefined;
-        } else {
-          pending.latest = undefined;
-        }
         await publishSessionChange(pending.context, next);
       } else {
         break;
@@ -382,7 +388,7 @@ function startPendingSessionChange(pending: PendingSessionChange, leading?: Sess
     })
     .then(() => {
       pending.work = undefined;
-      if (pending.due && (pending.settlement || pending.latest)) {
+      if (pending.due && pending.latest) {
         startPendingSessionChange(pending);
       } else if (!pending.timer) {
         releasePendingSessionChange(pending);
@@ -396,7 +402,7 @@ function finishPendingSessionChange(pending: PendingSessionChange): void {
     pending.timer = null;
   }
   pending.due = true;
-  if (pending.settlement || pending.latest) {
+  if (pending.latest) {
     startPendingSessionChange(pending);
   } else if (!pending.work) {
     releasePendingSessionChange(pending);
@@ -490,12 +496,12 @@ export function emitSessionsChanged(
       ...payload,
       ...(pending.catalogChanged ? { catalogChanged: true as const } : {}),
     };
-    if (SESSION_TRANSCRIPT_CHANGE_REASONS.has(payload.reason)) {
-      // The newest notice already makes clients reread the transcript.
+    if (SESSION_LIFECYCLE_REASONS.has(payload.reason)) {
+      // A reset, delete or new session supersedes the turn the settlement announced.
       pending.settlement = undefined;
     } else if (pending.latest?.payload.reason === "agent.input.settled") {
-      // A row-only notice would hide the settlement, so clients would never reread the
-      // settled turn. Publish the settlement first, then the row update.
+      // Keep the settlement until a notice that makes clients reread actually goes out;
+      // a row-only notice published alone would hide it.
       pending.settlement = pending.latest;
     }
     // Notifications are best effort: rapid delete/recreate cycles coalesce to the latest row.
