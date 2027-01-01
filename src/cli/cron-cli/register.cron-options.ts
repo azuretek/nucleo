@@ -34,6 +34,10 @@ export function registerCronMutationOptions(command: Command, mode: "add" | "edi
       "--no-outlive-conversation",
       "Pause the automation when the conversation that created it is archived or deleted",
     )
+    .option(
+      "--result-attention <when>",
+      "When an unread result waits on you in Needs you: flagged (default; a blocked or needs_attention outcome), always or never",
+    )
     .option("--result-conversation", "Open each successful run's result as a new conversation")
     .option("--no-result-conversation", "Stop opening results as new conversations")
     .option(
@@ -255,6 +259,16 @@ export function parseCronFailureAlertOptions(
     failureAlert.notificationsOnly = notificationsOnly;
   }
   return failureAlert;
+}
+
+export function parseCronResultAttention(value: unknown): "never" | "flagged" | "always" {
+  const normalized = normalizeOptionalLowercaseString(
+    typeof value === "string" ? value : undefined,
+  );
+  if (normalized === "never" || normalized === "flagged" || normalized === "always") {
+    return normalized;
+  }
+  throw new CronCliError("--result-attention must be never, flagged or always");
 }
 
 export function parseCronLabelOptions(values: unknown): Record<string, string> | undefined {

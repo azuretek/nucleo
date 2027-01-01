@@ -16,7 +16,7 @@ import { readResponseWithLimit } from "./http-body.js";
 import { createAsyncLock, readJsonIfExists, writeJson } from "./json-files.js";
 import { truncateGraphemes } from "./notification-text.js";
 
-export const NATIVE_PUSH_PLATFORMS = ["ios", "android"] as const;
+const NATIVE_PUSH_PLATFORMS = ["ios", "android"] as const;
 export type NativePushPlatform = (typeof NATIVE_PUSH_PLATFORMS)[number];
 
 /**
@@ -49,14 +49,17 @@ export type NativePushRegistration = {
   registeredAtMs: number;
   /** Notices beyond an alert the shell handles; absent for a shell that handles alerts only. */
   accepts?: NativePushNoticeKind[];
+  client?: NativePushClient;
 };
+
+export type NativePushClient = { id: string; product: string; version: string };
 
 /** A notice other than an alert: `clear` removes a thread's delivered notifications. */
 export const NATIVE_PUSH_NOTICE_KINDS = ["clear"] as const;
 export type NativePushNoticeKind = (typeof NATIVE_PUSH_NOTICE_KINDS)[number];
 
 /** How strongly an alert may interrupt, by iOS's interruption level names. */
-export type NativePushInterruption = "time-sensitive" | "active";
+type NativePushInterruption = "time-sensitive" | "active";
 
 /**
  * What a phone opens and shows: plain copy, and the Control UI path a tap opens. `subtitle`,
@@ -280,6 +283,7 @@ function readRegistration(value: unknown): NativePushRegistration | undefined {
     relayUrl,
     registeredAtMs,
     accepts,
+    client,
   } = value;
   if (
     typeof deviceId !== "string" ||
@@ -300,6 +304,16 @@ function readRegistration(value: unknown): NativePushRegistration | undefined {
   const kinds = Array.isArray(accepts)
     ? NATIVE_PUSH_NOTICE_KINDS.filter((kind) => accepts.includes(kind))
     : [];
+  const app =
+    isRecord(client) &&
+    typeof client.id === "string" &&
+    typeof client.product === "string" &&
+    typeof client.version === "string" &&
+    client.id &&
+    client.product &&
+    client.version
+      ? { id: client.id, product: client.product, version: client.version }
+      : undefined;
   return {
     deviceId,
     userProfileId,
@@ -310,6 +324,7 @@ function readRegistration(value: unknown): NativePushRegistration | undefined {
     relayUrl,
     registeredAtMs,
     ...(kinds.length > 0 ? { accepts: kinds } : {}),
+    ...(app ? { client: app } : {}),
   };
 }
 

@@ -14,6 +14,7 @@ import {
 } from "../../lib/cron/automation-attention.ts";
 import { automationListGroup } from "../../lib/cron/automation-groups.ts";
 import { automationTitle } from "../../lib/cron/automation-title.ts";
+import { automationResultNeedsPerson } from "../../lib/cron/result-attention.ts";
 import { resolveSessionDisplayName } from "../../lib/session-display.ts";
 
 export const needsYouKinds = [
@@ -185,8 +186,10 @@ export function composeNeedsYou(sources: NeedsYouSources): NeedsYouItem[] {
         : "automationAttention";
       items.push(automationItem(sources, kind, job, attention.summary, attention.atMs, attention));
     } else if (
+      // An unread result needs a person only when its automation says so; History lists the rest.
       automationListGroup(job, sources.isAutomationResultRead) === "results" &&
-      job.lastMeaningfulResult
+      job.lastMeaningfulResult &&
+      automationResultNeedsPerson(job)
     ) {
       items.push(
         automationItem(

@@ -25,7 +25,8 @@ const toasts = vi.hoisted(() => ({
   shown: [] as Array<Record<string, unknown>>,
 }));
 // The banner is a toast; capture it rather than render the toast host.
-vi.mock("../lib/toast.ts", () => ({
+vi.mock("../lib/toast.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/toast.ts")>()),
   showToast: (options: Record<string, unknown>) => {
     toasts.shown.push(options);
     return true;

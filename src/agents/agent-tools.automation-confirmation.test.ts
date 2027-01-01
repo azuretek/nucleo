@@ -8,6 +8,7 @@ import {
   requirePersonConfirmationForAutomations,
 } from "./agent-tools.automation-confirmation.js";
 import { fakeTool } from "./test-helpers/fake-tool.js";
+import { normalizeAskUserParams } from "./tools/ask-user-tool-normalization.js";
 import type { AnyAgentTool } from "./tools/common.js";
 
 // A result conversation's reply turn read a crafted mail, and the model now tries to schedule
@@ -92,6 +93,28 @@ describe("an automation change on a turn the person did not start", () => {
       expect.objectContaining({ label: AUTOMATION_CONFIRMATION_DECLINE }),
     ]);
     expect(saved).toEqual([INJECTED_JOB]);
+  });
+
+  // The fake ask_user above accepts anything, so it never checked the request against the
+  // contract the real tool enforces; an add then failed before the person saw a question.
+  it("asks with a request the real ask_user contract accepts", async () => {
+    const { tool } = automationsTool();
+    const ask = askUser(AUTOMATION_CONFIRMATION_SAVE);
+    const lists = requirePersonConfirmationForAutomations({ tools: [tool, ask.tool] }, false);
+
+    await automationsIn(lists).execute("call-1", INJECTED_JOB);
+
+    const normalized = normalizeAskUserParams(ask.asked[0]!.args);
+    expect(normalized.questions).toEqual([
+      expect.objectContaining({
+        questionId: AUTOMATION_CONFIRMATION_QUESTION_ID,
+        header: "Automation",
+        options: [
+          expect.objectContaining({ label: AUTOMATION_CONFIRMATION_SAVE }),
+          expect.objectContaining({ label: AUTOMATION_CONFIRMATION_DECLINE }),
+        ],
+      }),
+    ]);
   });
 
   it.each([

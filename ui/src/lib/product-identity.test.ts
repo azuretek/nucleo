@@ -3,6 +3,7 @@ import type { ControlUiBuildInfo } from "../build-info-types.ts";
 import {
   CLIENT_IDENTITY_GLOBAL,
   GATEWAY_IDENTITY_GLOBAL,
+  clientEntry,
   clientName,
   gatewayIdentity,
   productLabel,
@@ -125,6 +126,7 @@ describe("product identity", () => {
       {
         gateway: gatewayIdentity({ version: "2026.12.12", nucleoVersion: "0.0.1-dev.142" }),
         webApp: webAppIdentity(BUILD),
+        client: null,
       },
       target,
     );
@@ -132,6 +134,7 @@ describe("product identity", () => {
       {
         gateway: gatewayIdentity({ version: "2026.12.20", nucleoVersion: "0.0.1-dev.150" }),
         webApp: webAppIdentity(BUILD),
+        client: null,
       },
       target,
     );
@@ -142,5 +145,54 @@ describe("product identity", () => {
     expect(published.product).toBe("Núcleo");
     expect(published.gateway.version).toBe("0.0.1-dev.150");
     expect(Object.isFrozen(published)).toBe(true);
+  });
+
+  const MOBILE = {
+    id: "nucleo-mobile",
+    previousIds: ["chela-mobile"],
+    minVersion: "0.0.1-dev.440",
+    capabilities: ["push.native.register"],
+    installUrl: "https://nucleo.example.test/clients",
+    releasesUrl: "https://example.test/releases",
+  };
+  const SERVER = {
+    version: "2026.12.12",
+    clients: [{ ...MOBILE, id: "nucleo-desktop", previousIds: ["chela-desktop"] }, MOBILE],
+  };
+
+  function publishFor(source: object) {
+    const target = {} as Record<string, unknown>;
+    publishGatewayIdentity(
+      {
+        gateway: gatewayIdentity(SERVER),
+        webApp: webAppIdentity(BUILD),
+        client: clientEntry(SERVER, readClientIdentity(source)),
+      },
+      target,
+    );
+    return target[GATEWAY_IDENTITY_GLOBAL] as { client: unknown };
+  }
+
+  it("publishes the gateway's entry for the app by its new or its previous id", () => {
+    for (const id of ["nucleo-mobile", "chela-mobile"]) {
+      const published = publishFor({
+        [CLIENT_IDENTITY_GLOBAL]: { ...CHELA, product: "Núcleo", client: id },
+      });
+      expect(published.client).toEqual(MOBILE);
+      expect(Object.isFrozen(published.client)).toBe(true);
+    }
+  });
+
+  it("publishes no entry in a plain browser or for an app the gateway does not list", () => {
+    expect(publishFor({}).client).toBeNull();
+    expect(
+      publishFor({ [CLIENT_IDENTITY_GLOBAL]: { ...CHELA, client: "other-desktop" } }).client,
+    ).toBeNull();
+    expect(
+      clientEntry(
+        { version: "2026.12.12" },
+        readClientIdentity({ [CLIENT_IDENTITY_GLOBAL]: CHELA }),
+      ),
+    ).toBeNull();
   });
 });

@@ -25,6 +25,10 @@ Every platform shows the same pages from one shared core, so a feature lands eve
 
 The Núcleo app is a client only. It does not run a gateway or make the device a node.
 
+## An app older than the gateway supports
+
+Every gateway names, for each app, the oldest app version it supports, what it offers that app, and where a newer build is installed from. The app reads those from the gateway it is connected to, so a gateway that needs a newer app can tell it so and send you to [the app's releases](https://github.com/azuretek/nucleo-client/releases), and moving those links never needs a new app first. Builds from before the app was renamed from Chela are matched too.
+
 ## Next
 
 - [Install the app](/clients/install)

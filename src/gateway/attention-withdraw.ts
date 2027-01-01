@@ -271,11 +271,3 @@ export async function prepareCarriedWithdrawals(
     },
   };
 }
-
-/** Reads and attaches in one call, for a sender that has no authority fence of its own. */
-export function carryAttentionWithdrawals(
-  send: WebPushNotificationSender,
-): WebPushNotificationSender {
-  return async (params) =>
-    (await prepareCarriedWithdrawals(params.subscriptions)).carry(send)(params);
-}

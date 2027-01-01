@@ -21,6 +21,7 @@ export function applyFullCronRuntime(previous: CronJob, event: Omit<Runtime, "re
       lastMeaningfulResult: event.job.state.lastMeaningfulResult,
       scriptOffer: event.job.state.scriptOffer,
       lastTriggerEvalAtMs: event.job.state.lastTriggerEvalAtMs,
+      lastRunRecoveredAtMs: event.job.state.lastRunRecoveredAtMs,
       ...event.lastDelivery,
       ...(event.action === "finished"
         ? { lastError: event.error, lastDurationMs: event.durationMs }
@@ -50,6 +51,7 @@ export function applyCompactCronRuntime(
     lastMeaningfulResult: runtime.lastMeaningfulResult,
     scriptOffer: runtime.scriptOffer,
     lastTriggerEvalAtMs: runtime.lastTriggerEvalAtMs,
+    lastRunRecoveredAtMs: runtime.lastRunRecoveredAtMs,
     ...event.lastDelivery,
     ...(event.action === "finished"
       ? { lastRunError: event.error ?? null, lastDurationMs: event.durationMs }

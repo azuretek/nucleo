@@ -52,6 +52,8 @@ type SessionChangeContext = Pick<
 type SessionChange = {
   payload: SessionChangedPayload;
   scope: SessionEventAgentScope | null;
+  /** True once a lifecycle change committed after this notice was taken for publication. */
+  superseded?: () => boolean;
 };
 
 type SessionChangeOwner = {
@@ -65,8 +67,10 @@ type PendingSessionChange = {
   owner: SessionChangeOwner;
   key: string;
   latest?: SessionChange;
-  /** A transcript change that a newer notice of another kind displaced before publication. */
-  transcript?: SessionChange;
+  /** A settlement that a newer row-only notice displaced before publication. */
+  settlement?: SessionChange;
+  /** Counts reset, delete and new notices, so an in-flight settlement can see it was superseded. */
+  lifecycleRevision: number;
   catalogChanged: boolean;
   due: boolean;
   firstDeferredAt?: number;
@@ -74,6 +78,7 @@ type PendingSessionChange = {
   work?: Promise<void>;
 };
 
+const SESSION_LIFECYCLE_REASONS: ReadonlySet<string> = new Set(["reset", "delete", "new"]);
 const SESSIONS_CHANGED_DEBOUNCE_MS = 100;
 const SESSIONS_CHANGED_MAX_WAIT_MS = 500;
 const log = createSubsystemLogger("gateway/session-events");
@@ -137,7 +142,7 @@ function resolveSessionDrain(
   scope: SessionEventAgentScope | null,
   eventReceivers: ReadonlySet<string>,
 ): { connIds: ReadonlySet<string>; subscriptionKey: string } | undefined {
-  if (!payload.sessionKey || !scope?.[1] || !["reset", "delete", "new"].includes(payload.reason)) {
+  if (!payload.sessionKey || !scope?.[1] || !SESSION_LIFECYCLE_REASONS.has(payload.reason)) {
     return undefined;
   }
   const key = resolveSessionStoreKey({
@@ -332,6 +337,9 @@ async function publishSessionChange(context: SessionChangeContext, change: Sessi
   let publicationStarted = false;
   const broadcast = (read?: SessionRowReadView) => {
     publicationStarted = true;
+    if (change.superseded?.()) {
+      return;
+    }
     broadcastSessionsChanged(context, payload, scope, "snapshot-or-invalidate", read);
   };
   try {
@@ -348,9 +356,24 @@ async function publishSessionChange(context: SessionChangeContext, change: Sessi
     if (publicationStarted) {
       throw error;
     }
+    if (change.superseded?.()) {
+      return;
+    }
     log.warn("Session change preparation failed", { error: formatErrorMessageWithCode(error) });
     broadcastSessionsChanged(context, payload, scope, "invalidate");
   }
+}
+
+function takePendingSessionChange(pending: PendingSessionChange): SessionChange | undefined {
+  const { settlement, latest } = pending;
+  pending.settlement = undefined;
+  if (settlement && latest && !SESSION_TRANSCRIPT_CHANGE_REASONS.has(latest.payload.reason)) {
+    // A reset committed while the row is prepared clears the turn this settlement announced.
+    const revision = pending.lifecycleRevision;
+    return { ...settlement, superseded: () => pending.lifecycleRevision !== revision };
+  }
+  pending.latest = undefined;
+  return latest;
 }
 
 function startPendingSessionChange(pending: PendingSessionChange, leading?: SessionChange): void {
@@ -364,13 +387,8 @@ function startPendingSessionChange(pending: PendingSessionChange, leading?: Sess
       await publishSessionChange(pending.context, leading);
     }
     while (pending.due) {
-      const next = pending.transcript ?? pending.latest;
+      const next = takePendingSessionChange(pending);
       if (next) {
-        if (pending.transcript === next) {
-          pending.transcript = undefined;
-        } else {
-          pending.latest = undefined;
-        }
         await publishSessionChange(pending.context, next);
       } else {
         break;
@@ -382,7 +400,7 @@ function startPendingSessionChange(pending: PendingSessionChange, leading?: Sess
     })
     .then(() => {
       pending.work = undefined;
-      if (pending.due && (pending.transcript || pending.latest)) {
+      if (pending.due && pending.latest) {
         startPendingSessionChange(pending);
       } else if (!pending.timer) {
         releasePendingSessionChange(pending);
@@ -396,7 +414,7 @@ function finishPendingSessionChange(pending: PendingSessionChange): void {
     pending.timer = null;
   }
   pending.due = true;
-  if (pending.transcript || pending.latest) {
+  if (pending.latest) {
     startPendingSessionChange(pending);
   } else if (!pending.work) {
     releasePendingSessionChange(pending);
@@ -490,15 +508,14 @@ export function emitSessionsChanged(
       ...payload,
       ...(pending.catalogChanged ? { catalogChanged: true as const } : {}),
     };
-    const displaced = pending.latest;
-    if (
-      displaced &&
-      displaced.payload.reason !== payload.reason &&
-      SESSION_TRANSCRIPT_CHANGE_REASONS.has(displaced.payload.reason)
-    ) {
-      // Clients reread the transcript only for a transcript reason. Publish this notice
-      // with its own reason before the newer one instead of letting the newer one replace it.
-      pending.transcript = displaced;
+    if (SESSION_LIFECYCLE_REASONS.has(payload.reason)) {
+      // A reset, delete or new session supersedes the turn the settlement announced.
+      pending.settlement = undefined;
+      pending.lifecycleRevision += 1;
+    } else if (pending.latest?.payload.reason === "agent.input.settled") {
+      // Keep the settlement until a notice that makes clients reread actually goes out;
+      // a row-only notice published alone would hide it.
+      pending.settlement = pending.latest;
     }
     // Notifications are best effort: rapid delete/recreate cycles coalesce to the latest row.
     pending.latest = { payload: latestPayload, scope };
@@ -527,6 +544,7 @@ export function emitSessionsChanged(
     context,
     owner,
     key: publicationKey,
+    lifecycleRevision: 0,
     catalogChanged: payload.catalogChanged === true,
     due: false,
     timer: null,

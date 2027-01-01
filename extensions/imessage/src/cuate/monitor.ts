@@ -9,7 +9,7 @@ import { openCuateCursorStore } from "./cursor.js";
 import { CUATE_HOOK_PATH, registerCuateHookAccount } from "./route.js";
 import { createCuateInbound, type CuateCursorStore, type CuateIngressRaw } from "./source.js";
 
-export const CUATE_CATCH_UP_INTERVAL_MS = 5 * 60_000;
+const CUATE_CATCH_UP_INTERVAL_MS = 5 * 60_000;
 
 export async function runCuateMonitor(params: {
   accountId: string;

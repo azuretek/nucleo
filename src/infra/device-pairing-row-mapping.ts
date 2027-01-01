@@ -139,6 +139,7 @@ const PAIRING_SETUP_ACCESS_MEMBERS = {
   full: true,
   limited: true,
   node: true,
+  "control-ui": true,
 } satisfies Record<PairingSetupAccess, true>;
 const PAIRING_SETUP_ACCESS_VALUES = new Set(Object.keys(PAIRING_SETUP_ACCESS_MEMBERS));
 

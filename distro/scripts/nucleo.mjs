@@ -168,6 +168,63 @@ function writePin(tag, commit) {
   return path;
 }
 
+// ★ A re-pin merges against the OLD PIN, never the base git would pick. Upstream tags each release on its
+// own release branch, so one pin is not an ancestor of the next: git's own base is the fork point on
+// upstream main, and every release-only commit on the old pin then reads as a change of ours. Measured
+// 2026-12-30, re-pinning v2026.12.12 onto v2026.12.23: 1,904 conflicts, 1,589 of them in files main
+// leaves exactly at the old tag. What main carries is pin..main, so a merge with the pin as its base
+// yields the new release plus that diff, takes the release wherever main has no change of its own, and
+// stops only where a carried change meets an upstream one (295 files for v2026.12.24, every one carried).
+// git merge cannot be given a base, so merge-tree computes the merge and this function lays it out as an
+// ordinary merge: a clean one is committed with both parents, and a conflicted one is left in progress
+// with its index stages and MERGE_HEAD, which git commit and git merge --abort both understand.
+function mergeOntoPin(base, tagCommit, message, file) {
+  const r = spawnSync(
+    "git",
+    ["merge-tree", "--write-tree", "-z", "--merge-base=" + base, "HEAD", tagCommit],
+    { cwd: MANIFEST.checkout, encoding: "utf8", maxBuffer: 512 * 1024 * 1024 },
+  );
+  if (r.status !== 0 && r.status !== 1)
+    throw new Error("git merge-tree failed: " + ((r.stderr || "").trim() || "exit " + r.status));
+  const fields = r.stdout.split("\0");
+  const tree = fields[0];
+  let i = 1;
+  const stages = [];
+  if (r.status === 1) for (; i < fields.length && fields[i] !== ""; i++) stages.push(fields[i]);
+  // Informational messages, each: <count>, that many paths, a conflict type, the message.
+  for (i += 1; i < fields.length && fields[i] !== "";) {
+    const count = Number(fields[i]);
+    const paths = fields.slice(i + 1, i + 1 + count);
+    const type = fields[i + 1 + count];
+    const text = (fields[i + 2 + count] || "").trim();
+    i += count + 3;
+    if (type !== "Auto-merging")
+      appendFileSync(file, "note " + paths.join(" ") + ": " + text + "\n");
+  }
+  if (r.status === 0) {
+    const commit = git(["commit-tree", tree, "-p", "HEAD", "-p", tagCommit, "-m", message]);
+    git(["merge", "-q", "--ff-only", commit]);
+    return true;
+  }
+  git(["read-tree", "-m", "-u", "HEAD", tree]);
+  const zero = "0".repeat(git(["rev-parse", "HEAD"]).length);
+  const conflicted = [...new Set(stages.map((s) => s.slice(s.indexOf("\t") + 1)))];
+  const info = conflicted.map((p) => "0 " + zero + "\t" + p).concat(stages);
+  execFileSync("git", ["update-index", "-z", "--index-info"], {
+    cwd: MANIFEST.checkout,
+    input: info.join("\0") + "\0",
+  });
+  for (const [name, text] of [
+    ["MERGE_HEAD", tagCommit],
+    ["MERGE_MSG", message],
+    ["MERGE_MODE", "no-ff"],
+  ]) {
+    const at = git(["rev-parse", "--path-format=absolute", "--git-path", name]);
+    writeFileSync(at, text + "\n");
+  }
+  return false;
+}
+
 function repin() {
   assertUsable();
   const tag = argValue("--tag") || MANIFEST.pinnedTag;
@@ -175,7 +232,16 @@ function repin() {
   const main = MANIFEST.fork.remote + "/" + MANIFEST.distroBranch;
   log("re-pin: merge upstream " + tag + " into " + main + " on " + branch);
   if (DRY) {
-    log("dry run: would fetch " + tag + ", cut " + branch + " from " + main + " and merge the tag");
+    log(
+      "dry run: would fetch " +
+        tag +
+        ", cut " +
+        branch +
+        " from " +
+        main +
+        " and merge the tag against the pin " +
+        MANIFEST.pinnedTag,
+    );
     return;
   }
   git(["fetch", "--quiet", MANIFEST.fork.remote, MANIFEST.distroBranch]);
@@ -190,21 +256,40 @@ function repin() {
   }
   if (gitTry(["status", "--porcelain", "--untracked-files=no"]).out)
     throw new Error("the checkout has uncommitted changes, and a re-pin needs a clean tree");
+  const base = MANIFEST.pinnedCommit;
+  if (!base || !gitTry(["merge-base", "--is-ancestor", base, main]).ok)
+    throw new Error(
+      "the pin " +
+        MANIFEST.pinnedTag +
+        " " +
+        base +
+        " is not in " +
+        main +
+        ", so it cannot be the merge base",
+    );
   git(["checkout", "-q", "-B", branch, main]);
   const file = logPath("repin");
   appendFileSync(
     file,
-    "repin " + new Date().toISOString() + " " + tag + " onto " + sha(main) + "\n",
+    "repin " +
+      new Date().toISOString() +
+      " " +
+      tag +
+      " onto " +
+      sha(main) +
+      " base " +
+      MANIFEST.pinnedTag +
+      " " +
+      sha(base) +
+      "\n",
   );
-  const merged = gitTry([
-    "merge",
-    "--no-ff",
-    "--no-edit",
-    "-m",
-    "chore(distro): merge upstream " + tag + " into main",
+  const merged = mergeOntoPin(
+    base,
     tagCommit.out,
-  ]);
-  if (!merged.ok) {
+    "chore(distro): merge upstream " + tag + " into main",
+    file,
+  );
+  if (!merged) {
     const conflicted = gitTry(["diff", "--name-only", "--diff-filter=U"])
       .out.split("\n")
       .filter(Boolean);
@@ -774,6 +859,8 @@ function releaseDev() {
   );
   if (made.status !== 0) throw new Error("release create failed: " + (made.stderr || "").trim());
   log("published " + tag);
+  // The release job's next step reads the tag this published (scripts/client-contract.mjs dispatch).
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, "tag=" + tag + "\n");
   const list = spawnSync(
     "gh",
     [

@@ -212,6 +212,7 @@ export function retainCronControlSource<T extends CronSourceCapture>(params: {
         "notifyOnResult",
         "resultConversation",
         "outliveConversation",
+        "resultAttention",
       ].includes(key),
     );
   const participantControl = controlOnly && previous.source.snapshot.participationCeiling;

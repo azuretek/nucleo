@@ -513,6 +513,7 @@ export const pushHandlers = {
           relayUrl,
           registeredAtMs: Date.now(),
           ...(accepts.length > 0 ? { accepts } : {}),
+          ...(params.client ? { client: params.client } : {}),
         });
         respond(true, { registered: true, platform }, undefined);
       });

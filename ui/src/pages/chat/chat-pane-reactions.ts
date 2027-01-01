@@ -111,24 +111,30 @@ export abstract class ChatPaneReactions extends ChatPaneSharingActions {
       this.isConnectionScopeCurrent(scope) &&
       state.sessionKey === sessionKey &&
       (selectedChatSessionRow(state)?.sessionId ?? state.currentSessionId) === sessionId;
-    void scope.client
-      .request<SessionReactionsListResult>("session.reactions.list", {
-        sessionKey,
-        ...scopedAgentParamsForSession(state, sessionKey),
-      })
-      .then((result) => {
-        if (!isCurrent() || result.sessionId !== sessionId) {
-          return;
-        }
-        // Events committed after the list began outrank its older snapshot.
-        this.reactionHydrated = true;
-        this.reactionServer = new Map([...Object.entries(result.reactions), ...updates]);
-        this.publishReactions();
-      })
-      .catch((error: unknown) => {
-        if (isCurrent()) {
-          state.chatError = formatUiError(error);
-        }
+    const readReactions = () =>
+      scope.client
+        .request<SessionReactionsListResult>("session.reactions.list", {
+          sessionKey,
+          ...scopedAgentParamsForSession(state, sessionKey),
+        })
+        .then((result) => {
+          if (!isCurrent() || result.sessionId !== sessionId) {
+            return;
+          }
+          // Events committed after the list began outrank its older snapshot.
+          this.reactionHydrated = true;
+          this.reactionServer = new Map([...Object.entries(result.reactions), ...updates]);
+          this.publishReactions();
+        })
+        .catch((error: unknown) => {
+          if (isCurrent()) {
+            state.chatError = formatUiError(error);
+          }
+        });
+    // Reactions decorate bubbles already drawn, so their read waits for the transcript.
+    void this.context.connectionBootstrap
+      .run(updates, () => (isCurrent() ? readReactions() : Promise.resolve()), {
+        afterFirstScreen: true,
       })
       .finally(() => {
         if (this.reactionReadUpdates === updates) {

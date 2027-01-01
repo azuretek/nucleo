@@ -78,6 +78,12 @@ function PaneComposer(props: ChatComposerProps & { questions: ComposerQuestions 
     state.dictation = new ComposerDictationOwner(initialDictationOptions);
   }
   const application = useOptionalApplication();
+  // Voice capabilities draw in the composer below the transcript, so they wait for it.
+  microphonePicker.scheduleCatalogWith(
+    application
+      ? (key, load) => application.connectionBootstrap.run(key, load, { afterFirstScreen: true })
+      : undefined,
+  );
   const voice = {
     dictation: state.dictation,
     picker: microphonePicker,

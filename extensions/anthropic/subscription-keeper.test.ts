@@ -11,7 +11,8 @@ import {
   type ClaudeKeeperAdapter,
 } from "./subscription-keeper.js";
 
-vi.mock("./session-catalog-executable.js", () => ({
+vi.mock("./session-catalog-executable.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./session-catalog-executable.js")>()),
   resolveClaudeTerminalExecutable: () => ({ executable: "claude" }),
 }));
 const services: Array<{ service: OpenClawPluginService; ctx: OpenClawPluginServiceContext }> = [];

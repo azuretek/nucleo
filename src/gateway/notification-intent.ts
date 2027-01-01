@@ -130,9 +130,7 @@ export type NotificationIntent = {
 };
 
 /** The three alerts about one session that may ask a person to act, each titled by that session. */
-export type NotificationAttention = "replied" | "question" | "approval";
-
-export { NOTIFICATION_PUSH_BODY_MAX };
+type NotificationAttention = "replied" | "question" | "approval";
 
 /** Conversation content a utility model condenses into a `detailed` notification body. */
 export type NotificationSummarySource =

@@ -29,7 +29,7 @@ export type AttentionPageView = {
 };
 
 /** How an alert reaches someone, quietest first. */
-export const ATTENTION_OUTCOMES = ["none", "pill", "banner", "system"] as const;
+const ATTENTION_OUTCOMES = ["none", "pill", "banner", "system"] as const;
 export type AttentionOutcome = (typeof ATTENTION_OUTCOMES)[number];
 
 /** What the alert is about: its one session, when it has exactly one. */
