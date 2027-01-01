@@ -18,6 +18,10 @@ const MAX_PAYLOAD_BYTES = 25 * 1024 * 1024;
 const MAX_RETAINED_BYTES = 250 * 1024 * 1024;
 const MAX_RETAINED_PAYLOADS = 1000;
 export type OutboxPayloadFailure = "capacity" | "unavailable" | "missing";
+// Why storage was unavailable, when that is known. "lost" is a connection the browser
+// dropped and a fresh one could not replace; "stalled" is storage that stopped answering.
+// Neither is a policy, a capacity limit or another tab holding the database.
+export type OutboxPayloadFailureCause = "lost" | "stalled";
 type PayloadReference = NonNullable<ChatQueueItem["attachmentPayload"]>;
 type PayloadOwner = {
   tabId: string;
@@ -27,7 +31,7 @@ type PayloadOwner = {
 };
 type PayloadResult<T> =
   | { status: "ready"; value: T }
-  | { status: "failed"; reason: OutboxPayloadFailure };
+  | { status: "failed"; reason: OutboxPayloadFailure; cause?: OutboxPayloadFailureCause };
 type StoredPayload = {
   key: string;
   owner: PayloadOwner;
@@ -35,14 +39,34 @@ type StoredPayload = {
   attachments: DurableComposerDraftAttachment[];
 };
 
-function storageFailure(error: unknown): { status: "failed"; reason: OutboxPayloadFailure } {
-  return {
-    status: "failed",
-    reason:
-      error instanceof DOMException && error.name === "QuotaExceededError"
-        ? "capacity"
-        : "unavailable",
-  };
+// WebKit reports a connection it lost (its storage process was suspended or restarted
+// while the page slept) as UnknownError, and a handle it already closed as InvalidStateError.
+const LOST_CONNECTION_ERRORS = new Set(["UnknownError", "InvalidStateError"]);
+
+function storageFailure(error: unknown): {
+  status: "failed";
+  reason: OutboxPayloadFailure;
+  cause?: OutboxPayloadFailureCause;
+} {
+  if (error instanceof DOMException && error.name === "QuotaExceededError") {
+    return { status: "failed", reason: "capacity" };
+  }
+  return error instanceof DOMException && LOST_CONNECTION_ERRORS.has(error.name)
+    ? { status: "failed", reason: "unavailable", cause: "lost" }
+    : { status: "failed", reason: "unavailable" };
+}
+
+// A lost connection fails every transaction on the cached handle until it is replaced,
+// and the browser does not always fire close for it. Reopen once before reporting it.
+async function withReopenedConnection<T>(
+  attempt: () => Promise<PayloadResult<T>>,
+): Promise<PayloadResult<T>> {
+  const first = await attempt();
+  if (first.status === "ready" || first.cause !== "lost") {
+    return first;
+  }
+  retireControlUiDatabase();
+  return attempt();
 }
 
 export async function writeOutboxPayload(
@@ -53,6 +77,14 @@ export async function writeOutboxPayload(
   if (bytes > MAX_PAYLOAD_BYTES) {
     return { status: "failed", reason: "capacity" };
   }
+  return withReopenedConnection(() => writeOutboxPayloadOnce(owner, attachments, bytes));
+}
+
+async function writeOutboxPayloadOnce(
+  owner: PayloadOwner,
+  attachments: DurableComposerDraftAttachment[],
+  bytes: number,
+): Promise<PayloadResult<PayloadReference>> {
   try {
     const database = await openControlUiDatabase();
     const transaction = database.transaction(STORE_NAME, "readwrite", { durability: "strict" });
@@ -106,6 +138,13 @@ export async function readOutboxPayload(
   if (reference.recoveryScope !== owner.recoveryScope) {
     return { status: "failed", reason: "missing" };
   }
+  return withReopenedConnection(() => readOutboxPayloadOnce(owner, reference));
+}
+
+async function readOutboxPayloadOnce(
+  owner: PayloadOwner,
+  reference: PayloadReference,
+): Promise<PayloadResult<DurableComposerDraftAttachment[]>> {
   try {
     const database = await openControlUiDatabase();
     const transaction = database.transaction(STORE_NAME);

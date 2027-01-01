@@ -44,6 +44,8 @@ export type ChatViewNoticesProps = {
   error?: string | null;
   errorDetail?: unknown;
   onDismissError?: () => void;
+  /** Present when the shown error is a send that can simply be tried again. */
+  onRetryError?: () => void;
 };
 
 export type ChatComposerNoticesProps = ChatPlacementStartupNoticeProps & {

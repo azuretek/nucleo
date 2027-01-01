@@ -442,6 +442,17 @@ export function ChatTopbarNoticesContent(props: ChatViewNoticesProps) {
           <ChatErrorNotice
             error={error()}
             detail={props.errorDetail}
+            action={
+              props.onRetryError ? (
+                <button
+                  class="btn btn--sm chat-error__refresh"
+                  type="button"
+                  onClick={() => props.onRetryError?.()}
+                >
+                  {t("common.retry")}
+                </button>
+              ) : undefined
+            }
             onDismiss={props.onDismissError}
           />
         )}

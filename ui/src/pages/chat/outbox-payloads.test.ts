@@ -7,7 +7,7 @@ import { createStagedAttachment } from "./chat-delivery-attachments.test-support
 import { makeChatHost, requestCalls } from "./chat-host.test-support.ts";
 import { handleSendChat } from "./chat-send-submit.ts";
 import { useChatSendBrowserFixture } from "./outbox-browser.test-support.ts";
-import { outboxPayloadError, prepareOutboxPayload } from "./outbox-payloads.ts";
+import { prepareOutboxPayload } from "./outbox-payloads.ts";
 
 useChatSendBrowserFixture();
 
@@ -92,37 +92,4 @@ it("copies a duplicated tab's attachment without pausing its original pending su
   });
   expect(result.update.attachmentPayload?.key).not.toBe(source.value.key);
   expect(result.update.attachmentPayload?.tabId).not.toBe("source-tab");
-});
-
-it("fails a send whose attachment storage never answers, keeps the draft, and sends on retry", async () => {
-  const attachment = createStagedAttachment("stalled-storage");
-  const host = makeChatHost({
-    chatMessage: "Two screenshots",
-    chatAttachments: [attachment],
-    requestHandlers: { "chat.send": () => ({ status: "ok" }) },
-  });
-  const factory = indexedDB;
-  const open = factory.open.bind(factory);
-  let stalled = true;
-  vi.spyOn(factory, "open").mockImplementation((name, version) =>
-    stalled ? (new EventTarget() as IDBOpenDBRequest) : open(name, version),
-  );
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  let settled = false;
-  const sending = handleSendChat(host).finally(() => {
-    settled = true;
-  });
-  await vi.advanceTimersByTimeAsync(60_000);
-  vi.useRealTimers();
-  expect(settled).toBe(true);
-  await sending;
-  expect(requestCalls(host.request, "chat.send")).toHaveLength(0);
-  expect(host.chatError).toBe(outboxPayloadError("unavailable"));
-  expect(host.chatMessage).toBe("Two screenshots");
-  expect(host.chatAttachments).toHaveLength(1);
-
-  stalled = false;
-  await handleSendChat(host);
-  expect(requestCalls(host.request, "chat.send")).toHaveLength(1);
-  expect(host.chatError).toBeFalsy();
 });

@@ -68,6 +68,7 @@ import type { ChatProps } from "./chat-view.tsx";
 import { sessionWorkspaceFileLinkProps } from "./components/chat-session-workspace.ts";
 import type { ComposerDictationRecoveryTarget } from "./composer-dictation-recovery.ts";
 import { isIncognitoComposerScope } from "./composer-persistence-state.ts";
+import { isOutboxPayloadUnavailableError } from "./outbox-payloads.ts";
 import { chatFailureRunId, hasAbortableSessionRun, hasDirectSessionRun } from "./run-lifecycle.ts";
 import { lockChatScroll, scheduleChatScroll } from "./scroll.ts";
 import { resolveChatProjectionRunId } from "./tool-stream-snapshot.ts";
@@ -651,6 +652,16 @@ export class ChatPaneRuntime extends ChatPaneLayoutRender {
       onToggleRealtimeCamera: () => void state.toggleRealtimeTalkCamera(),
       onSwitchRealtimeCamera: () => void state.switchRealtimeTalkCamera(),
       onDismissError: () => dismissChatError(state),
+      // A send refused for attachment storage keeps its draft, so Retry is pressing Send again.
+      onRetryError:
+        !providerPaused &&
+        composerAvailability.canSend &&
+        isOutboxPayloadUnavailableError(state.lastError)
+          ? () => {
+              dismissChatError(state);
+              void state.handleSendChat();
+            }
+          : undefined,
       onDismissRealtimeTalkError: () => dismissRealtimeTalkError(state),
       onDismissRealtimeTalkInputNotice: () =>
         state.realtimeTalk.update({ realtimeTalkInputNotice: null }),
