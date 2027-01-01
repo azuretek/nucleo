@@ -1919,6 +1919,12 @@ importers:
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
 
+  extensions/model-ladder:
+    devDependencies:
+      '@openclaw/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+
   extensions/moonshot:
     devDependencies:
       '@openclaw/plugin-sdk':

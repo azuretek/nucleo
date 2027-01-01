@@ -735,3 +735,54 @@ describe("runtime.llm.complete", () => {
     });
   });
 });
+
+describe("runtime.llm.complete provider failures", () => {
+  beforeEach(() => {
+    hoisted.acquireSimpleCompletionModelForAgent.mockReset();
+    hoisted.completeWithPreparedSimpleCompletionModel.mockReset();
+    hoisted.resolveSimpleCompletionSelectionForAgent.mockReset();
+    primeCompletionMocks();
+  });
+
+  const complete = () =>
+    withPluginRuntimePluginScope({ pluginId: "plain-plugin" }, () =>
+      createRuntimeLlm({ getConfig: () => cfg, authority: { allowComplete: true } }).complete({
+        messages: [{ role: "user", content: "Ping" }],
+      }),
+    );
+
+  it("returns the classified reason for a provider refusal", async () => {
+    hoisted.completeWithPreparedSimpleCompletionModel.mockResolvedValue({
+      content: [],
+      stopReason: "error",
+      errorMessage:
+        '429 {"type":"error","error":{"type":"rate_limit_error","message":"Rate limit reached"}}',
+      usage: createRuntimeLlmUsageFixture(),
+    });
+
+    await expect(complete()).resolves.toMatchObject({
+      stopReason: "error",
+      failoverReason: "rate_limit",
+    });
+  });
+
+  it("returns the classified reason for a server failure", async () => {
+    hoisted.completeWithPreparedSimpleCompletionModel.mockResolvedValue({
+      content: [],
+      stopReason: "error",
+      errorMessage: "503 Service Unavailable",
+      usage: createRuntimeLlmUsageFixture(),
+    });
+
+    const result = await complete();
+    expect(result.stopReason).toBe("error");
+    expect(result.failoverReason).not.toBe("rate_limit");
+    expect(result.failoverReason).toBeDefined();
+  });
+
+  it("carries no reason for a served completion", async () => {
+    const result = await complete();
+    expect(result.stopReason).toBe("stop");
+    expect(result).not.toHaveProperty("failoverReason");
+  });
+});

@@ -1,0 +1,66 @@
+{
+  "id": "model-ladder",
+  "categories": [
+    "models"
+  ],
+  "name": "Model ladder",
+  "description": "Probes an ordered list of models with real one-token calls and routes default-model runs to the first one that serves, without writing the config file.",
+  "enabledByDefault": false,
+  "activation": {
+    "onStartup": true
+  },
+  "uiHints": {
+    "enabled": {
+      "label": "Enabled",
+      "help": "Probe the ladder every five minutes and route runs on the top rung to the first rung that serves."
+    },
+    "rungs": {
+      "label": "Rungs",
+      "help": "Model refs in order, top first. The top rung must be the configured default model."
+    },
+    "sessionFailover": {
+      "label": "Session failover",
+      "help": "A run on `from` moves to `to` while `from` is refused, and back once it serves."
+    }
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "enabled": {
+        "type": "boolean",
+        "default": false
+      },
+      "rungs": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 3
+        },
+        "default": []
+      },
+      "sessionFailover": {
+        "type": "array",
+        "default": [],
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "from",
+            "to"
+          ],
+          "properties": {
+            "from": {
+              "type": "string",
+              "minLength": 3
+            },
+            "to": {
+              "type": "string",
+              "minLength": 3
+            }
+          }
+        }
+      }
+    }
+  }
+}
