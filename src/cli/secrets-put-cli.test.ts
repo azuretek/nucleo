@@ -14,12 +14,19 @@ const mocks = await vi.hoisted(async () => {
   };
 });
 
-vi.mock("../runtime.js", () => ({ defaultRuntime: mocks.defaultRuntime }));
-vi.mock("./one-shot-exit.js", () => ({
+vi.mock("../runtime.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../runtime.js")>()),
+  defaultRuntime: mocks.defaultRuntime,
+}));
+vi.mock("./one-shot-exit.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./one-shot-exit.js")>()),
   exitCliAfterOutput: (runtime: typeof mocks.defaultRuntime, exitCode: number) =>
     runtime.exit(exitCode),
 }));
-vi.mock("./secrets-store-input.js", () => ({ readSecretStoreInput: mocks.input }));
+vi.mock("./secrets-store-input.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./secrets-store-input.js")>()),
+  readSecretStoreInput: mocks.input,
+}));
 vi.mock("../secrets/store/secret-store.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../secrets/store/secret-store.js")>()),
   writeSecretStoreEntry: (params: unknown) => mocks.write(params),

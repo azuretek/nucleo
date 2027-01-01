@@ -1,5 +1,6 @@
 import type { CronCompactJob } from "../../api/types.ts";
 import { hasMissedCronDelivery } from "../cron-status.ts";
+import { hasUnrecoveredRunFailure } from "./automation-attention.ts";
 
 export const automationGroups = ["active", "paused", "history"] as const;
 export type AutomationGroup = (typeof automationGroups)[number];
@@ -9,10 +10,10 @@ export const automationListGroups = ["attention", "results", ...automationGroups
 export type AutomationListGroup = (typeof automationListGroups)[number];
 
 export function isAutomationFailedOrStopped(job: CronCompactJob): boolean {
-  return Boolean(job.autoDisabled) || job.lastRunStatus === "error";
+  return Boolean(job.autoDisabled) || hasUnrecoveredRunFailure(job);
 }
 
-export function isAutomationFailing(job: CronCompactJob): boolean {
+function isAutomationFailing(job: CronCompactJob): boolean {
   return isAutomationFailedOrStopped(job) || (job.enabled && hasMissedCronDelivery(job));
 }
 

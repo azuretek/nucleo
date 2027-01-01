@@ -9,7 +9,11 @@ serveWorkerTasks<PromptPreparationResult, PromptPreparationTask>(
       ? {
           kind: "history",
           fingerprints: task.history.map((message) => {
-            const { stringBlock: _stringBlock, ...fingerprint } = fingerprintMessage(message);
+            const { stringBlock: _stringBlock, ...fingerprint } = fingerprintMessage(
+              message,
+              undefined,
+              task.toolCallIdShape,
+            );
             return fingerprint;
           }),
         }

@@ -265,6 +265,7 @@ export function jobToForm(job: CronJob, prev: CronFormState): CronFormState {
     idleOnly: job.idleOnly === true,
     notifyOnResult: job.notifyOnResult === true,
     resultConversation: job.resultConversation === true,
+    resultAttention: job.resultAttention ?? "flagged",
     payloadSkipIfScratchEmpty: payload?.kind === "agentTurn" && payload.skipIfScratchEmpty === true,
     deliveryTarget:
       job.delivery && job.delivery.mode !== "webhook" ? (job.delivery.target ?? "") : "",

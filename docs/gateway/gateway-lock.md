@@ -20,7 +20,7 @@ Every server start uses the same admission, including the temporary Gateway star
 
 1. **Process owner** exclusively creates one sidecar keyed by the resolved shared-state database path. Gateway startup, embedded agents, and offline maintenance compete for this same owner. `OPENCLAW_ALLOW_MULTI_GATEWAY=1` does not permit sharing mutable state.
 2. **Compatibility projection** publishes the owner's PID, process start identity, role, and runtime port in the historical state-local lock. Supported older Gateways use it to detect the current process. It is metadata under the process owner, not an independent lifecycle owner.
-3. **Socket bind** binds the HTTP/WebSocket listener (default `ws://127.0.0.1:18789`) as an exclusive TCP listener.
+3. **Socket bind** binds the HTTP/WebSocket listener (default `ws://127.0.0.1:18789`) as an exclusive TCP listener. A Gateway serving a listening socket inherited from its supervisor (`OPENCLAW_GATEWAY_LISTEN_FD`, see [restart and supervision](/cli/gateway/restart-and-supervision#keep-the-port-open-across-restarts)) does not bind, so this layer cannot refuse a second Gateway handed the same socket; the process owner refuses it first.
 
 During startup or restart, the Gateway waits up to five minutes for another OpenClaw process to release state ownership. It checks ordinary contention every 250 ms so a prolonged shutdown does not leave the replacement sleeping after ownership is released. An owner in another Linux PID namespace is waited on for up to 95 seconds, which covers its 90-second heartbeat expiry after a crash. If it is still renewing its heartbeat after that, startup or Doctor fails as before and can be retried, for example by the container restart policy. Startup logs report the heartbeat age while waiting and the elapsed time when ownership is acquired.
 
@@ -64,6 +64,12 @@ Startup's earlier shared-state discovery also waits up to five minutes for live 
 
   ```text
   GatewayLockError("failed to bind gateway socket on ws://127.0.0.1:<port>: <cause>")
+  ```
+
+- An inherited socket that cannot be served, because the descriptor is not a TCP listening socket or listens on another port than the configured one, is never retried:
+
+  ```text
+  GatewayLockError("failed to serve gateway on the socket inherited as descriptor <fd> (OPENCLAW_GATEWAY_LISTEN_FD) for ws://127.0.0.1:<port>: <cause>")
   ```
 
 On shutdown, the Gateway closes its server and settles owned work before releasing its process owner and compatibility projection. Offline maintenance closes admission and retains both sidecars through state, linked config/credential, and alias removal, then drains its remaining database resources before releasing ownership.

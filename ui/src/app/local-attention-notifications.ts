@@ -44,7 +44,7 @@ export type AttentionWithdrawal = { thread: string; tags: string[]; at: number }
  * The hook a native shell exposes so a click can raise its window: `window.focus()` alone does
  * not bring a background desktop window forward. Optional; a browser has none.
  */
-export type OpenClawShellBridge = { focusWindow?: () => void };
+type OpenClawShellBridge = { focusWindow?: () => void };
 type ShellWindow = Window & { openclawShell?: OpenClawShellBridge };
 
 /** True where this page can show notifications itself and no native bridge already does. */

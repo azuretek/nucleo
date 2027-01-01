@@ -24,7 +24,10 @@ import { installIMessageStateRuntimeForTest } from "./test-support/runtime.js";
 // The real resolver runs; the spy only records whether and when a route was resolved.
 vi.mock("./conversation-route.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./conversation-route.js")>();
-  return { resolveIMessageConversationRoute: vi.fn(actual.resolveIMessageConversationRoute) };
+  return {
+    ...actual,
+    resolveIMessageConversationRoute: vi.fn(actual.resolveIMessageConversationRoute),
+  };
 });
 
 const STRANGER = "+15550100009";

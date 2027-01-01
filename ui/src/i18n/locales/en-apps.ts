@@ -9,8 +9,8 @@ const enApps = {
     sectionDesktop: "On your desktop",
     sectionBrowser: "In your browser",
     sectionCommunity: "Community",
-    ctaDownload: "Download Chela",
-    ctaGetChela: "Get Chela",
+    ctaDownload: "Download the Núcleo app",
+    ctaGetApp: "Get the Núcleo app",
     ctaSetupGuide: "Setup guide",
     ctaChromeWebStore: "Chrome Web Store",
     ctaOpenPlugins: "Open plugins",
@@ -20,19 +20,19 @@ const enApps = {
     cards: {
       ios: {
         title: "iPhone",
-        desc: "Chela for iPhone: chat, talk and approve actions from your phone.",
+        desc: "The Núcleo app for iPhone: chat, talk and approve actions from your phone.",
       },
       macos: {
         title: "macOS",
-        desc: "Chela for Mac: your Núcleo chats, approvals and notifications on the desktop.",
+        desc: "The Núcleo app for Mac: your Núcleo chats, approvals and notifications on the desktop.",
       },
       windows: {
         title: "Windows",
-        desc: "Chela for Windows: your Núcleo chats, approvals and notifications on the desktop.",
+        desc: "The Núcleo app for Windows: your Núcleo chats, approvals and notifications on the desktop.",
       },
       linux: {
         title: "Linux",
-        desc: "Chela for Linux, as an AppImage.",
+        desc: "The Núcleo app for Linux, as an AppImage.",
       },
       chrome: {
         title: "Chrome extension",

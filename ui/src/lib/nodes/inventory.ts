@@ -25,6 +25,7 @@ export type DeviceInventoryEntry = {
   deviceFamily?: string;
   version?: string;
   modelIdentifier?: string;
+  app?: { id: string; product: string; version: string };
   remoteIp?: string;
   roles: string[];
   scopes: string[];
@@ -87,6 +88,7 @@ function buildEntry(
       node?.deviceFamily,
     version: normalizeOptionalString(presence?.version) ?? node?.version,
     modelIdentifier: normalizeOptionalString(presence?.modelIdentifier) ?? node?.modelIdentifier,
+    app: device?.app,
     remoteIp: normalizeOptionalString(device?.remoteIp) ?? node?.remoteIp,
     roles,
     scopes: normalizeTrimmedStringList(device?.scopes),

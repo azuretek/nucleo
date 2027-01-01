@@ -16,6 +16,7 @@ import {
   captureGatewayRootWorkReleaseObserver,
   getActiveGatewayRootWorkCount,
 } from "../process/gateway-work-admission.js";
+import { INTERNAL_PROVENANCE_SOURCE_CHANNEL } from "../sessions/input-provenance.js";
 import * as sessionLifecycle from "../sessions/session-controller.lifecycle.js";
 import { withEnvAsync } from "../test-utils/env.js";
 import {
@@ -253,10 +254,34 @@ describe("gateway server agent", () => {
       alert: "none",
     },
     {
-      name: "helper woken by the host",
+      name: "helper woken when its own helpers settle",
       spawned: true,
-      inputProvenance: { kind: "internal_system", sourceTool: "subagent_announce" },
+      inputProvenance: {
+        kind: "inter_session",
+        sourceChannel: INTERNAL_PROVENANCE_SOURCE_CHANNEL,
+        sourceTool: "subagent_announce",
+      },
+      wakesItself: true,
       alert: "none",
+    },
+    {
+      name: "helper started as its own chat, written to by its parent",
+      spawned: true,
+      dashboard: true,
+      inputProvenance: {
+        kind: "inter_session",
+        sourceTool: "sessions_send",
+        sourceSessionKey: "agent:main:main",
+        sourceRelation: "parent",
+      },
+      alert: "agent-finished",
+    },
+    {
+      name: "helper's chat answering a person's approved command",
+      spawned: true,
+      inputProvenance: { kind: "inter_session", sourceTool: "exec_approval_followup" },
+      wakesItself: true,
+      alert: "agent-finished",
     },
     {
       name: "person writing in a helper's chat",
@@ -278,10 +303,10 @@ describe("gateway server agent", () => {
     },
   ])(
     "completion alert for a continued $name: $alert",
-    async ({ name, spawned, inputProvenance, alert }) => {
+    async ({ name, spawned, dashboard, inputProvenance, wakesItself, alert }) => {
       await prepareGatewayReplyRuntimeForTest();
       const runId = `idem-continued-${name.replace(/[^a-z]+/g, "-")}`;
-      const sessionKey = `agent:main:subagent:${runId}`;
+      const sessionKey = `agent:main:${dashboard ? "dashboard" : "subagent"}:${runId}`;
       await setTestSessionStore({
         [sessionKey]: {
           ...sessionEntry(`sess-${runId}`),
@@ -290,6 +315,7 @@ describe("gateway server agent", () => {
                 spawnedBy: "agent:main:main",
                 completionOwnerSessionKey: "agent:main:main",
                 spawnDepth: 1,
+                ...(dashboard ? { createdVia: "spawn" as const } : {}),
               }
             : {}),
         },
@@ -322,7 +348,14 @@ describe("gateway server agent", () => {
             message: "next step",
             idempotencyKey: runId,
             deliver: false,
-            ...(inputProvenance ? { inputProvenance } : {}),
+            ...(inputProvenance
+              ? {
+                  inputProvenance: {
+                    ...inputProvenance,
+                    ...(wakesItself ? { sourceSessionKey: sessionKey } : {}),
+                  },
+                }
+              : {}),
           },
           { resolveGatewayContext: kernel.gatewayRequestContext.resolveGatewayContext },
         ),

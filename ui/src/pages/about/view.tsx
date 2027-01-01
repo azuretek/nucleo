@@ -16,6 +16,7 @@ import { ThemeBrandIcon } from "../../components/theme-brand-icon.tsx";
 import { registerAboutEnglish } from "../../i18n/locales/en-about.ts";
 import { buildExternalLinkRel, EXTERNAL_LINK_TARGET } from "../../lib/external-link.ts";
 import {
+  clientName,
   PRODUCT_NAME,
   type ClientIdentity,
   type NucleoIdentity,
@@ -81,8 +82,8 @@ function aboutRows(props: AboutProps) {
   const rows: Array<{ title: string; label: string; build: AboutBuild }> = [];
   if (props.client) {
     rows.push({
-      title: props.client.product,
-      label: props.client.product,
+      title: clientName(props.client),
+      label: clientName(props.client),
       build: {
         version: props.client.version,
         commit: props.client.commit,

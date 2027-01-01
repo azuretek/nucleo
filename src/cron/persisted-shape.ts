@@ -30,6 +30,7 @@ const CRON_STATE_TIMESTAMP_FIELDS = [
   "lastFailureAlertAtMs",
   "lastTriggerEvalAtMs",
   "lastTriggerFireAtMs",
+  "lastRunRecoveredAtMs",
   "streamLastStartedAtMs",
   "streamLastExitAtMs",
 ] as const satisfies readonly (keyof CronJobState)[];

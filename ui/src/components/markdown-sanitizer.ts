@@ -163,7 +163,7 @@ const DOCS_ROOT_SEGMENTS = new Set([
 ]);
 // Docs shortlinks and the page each redirects to (docs/docs.json), so a chat link lands on the page itself.
 // Held equal to docs.json, with every destination present in docs/, by ui/src/lib/nucleo-links.test.ts.
-export const DOCS_SHORTLINKS: ReadonlyMap<string, string> = new Map([
+const DOCS_SHORTLINKS: ReadonlyMap<string, string> = new Map([
   ["/AGENTS.default", "/reference/AGENTS.default"],
   ["/RELEASING", "/reference/RELEASING"],
   ["/agent", "/concepts/agent"],

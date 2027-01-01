@@ -127,6 +127,7 @@ Source generation fails if a present channel secret-contract artifact cannot loa
 
 #### `gateway`
 
+- `gateway.auth.oidc.clientSecret`
 - `gateway.auth.password`
 - `gateway.auth.token`
 - `gateway.controlUi.github.token`

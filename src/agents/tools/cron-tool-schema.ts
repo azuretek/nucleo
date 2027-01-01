@@ -97,6 +97,7 @@ type CronToolSchemaOptions = {
   selfRemoveOnly?: boolean;
   activeRun?: boolean;
   nextCheckEnabled?: boolean;
+  executionAvailable?: boolean;
   /**
    * Whether cron.triggers.enabled is on for this deployment. When false, the
    * trigger-gated surfaces (job trigger, script payloads, stream
@@ -432,6 +433,7 @@ const cronToolSchemas = createCachedToolSchema({
       options?.selfRemoveOnly === true,
       options?.activeRun === true,
       options?.nextCheckEnabled === true,
+      options?.executionAvailable === true,
       Boolean(options?.agentSessionKey?.trim()),
     ]),
   build: buildCronToolSchema,
@@ -473,6 +475,15 @@ function buildCronToolSchema(options?: CronToolSchemaOptions): TSchema {
             description:
               "True opens each successful result as a new conversation; false or null turns it off",
           }),
+        ),
+        resultAttention: Type.Optional(
+          Type.Union(
+            [Type.Literal("never"), Type.Literal("flagged"), Type.Literal("always"), Type.Null()],
+            {
+              description:
+                "When an unread result waits on a person in Needs you: flagged (default; only a blocked or needs_attention outcome), always, or never; null restores flagged. Other results stay in History",
+            },
+          ),
         ),
         outliveConversation: Type.Optional(
           Type.Union([Type.Boolean(), Type.Null()], {
@@ -572,7 +583,7 @@ function buildCronToolSchema(options?: CronToolSchemaOptions): TSchema {
                     "scratch_get",
                     "scratch_set",
                     "record_result",
-                    "current_run",
+                    ...(options.executionAvailable ? ["current_run"] : []),
                     ...(options.nextCheckEnabled ? ["next_check"] : []),
                   ]
                 : []),

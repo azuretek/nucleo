@@ -1,0 +1,18 @@
+{
+  "branch": "fix/510-responses-call-id-observer",
+  "carriedSince": "2027-01-01",
+  "pr": 528,
+  "prRepo": "fork",
+  "issue": 510,
+  "runner": "repo",
+  "subject": "compare Responses tool-call ids as the provider receives them, so a replay normalization is not reported as a history rewrite",
+  "featureOrFix": "on an OpenAI Responses route the prompt-cache observer fingerprints a message whose tool-call ids the Responses normalizer rewrites in that wire shape, within a run and on replay alike, so the first request of a new run raises no historyRewrite for an id the provider received unchanged; a real change to a serialized call_id is still reported, other routes still report the stored-id rewrite, and resident history stays within the existing retention bound, after the request views are released included",
+  "tests": [
+    "src/agents/embedded-agent-runner/prompt-cache-request-observer.test.ts"
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "upstream main reports historyRewrite, and fails the request under OPENCLAW_PROMPT_CACHE_ASSERT, on the first request of a run after replay normalizes a Responses tool-call id the provider already received normalized",
+    "order": 92
+  }
+}

@@ -9,14 +9,19 @@ import { attentionNotificationUrl } from "./local-attention-notifications.ts";
 
 export const ATTENTION_PATH_EVENT = "openclaw:attention-path";
 
-export type NativePushRegistration = {
+type NativePushRegistration = {
   token: string;
   platform: "ios" | "android";
   key: string;
+  client?: { id: string; product: string; version: string };
 };
 
+function isClientField(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= 64;
+}
+
 /** The optional hooks a native shell exposes on `window.openclawShell`. */
-export type NativePushShell = {
+type NativePushShell = {
   pushRegistration?: () => unknown;
   takeAttentionPath?: () => unknown;
 };
@@ -43,7 +48,7 @@ export function readNativePushRegistration(value: unknown): NativePushRegistrati
     return null;
   }
   const record = value as Record<string, unknown>;
-  const { token, platform, key } = record;
+  const { token, platform, key, client } = record;
   if (
     typeof token !== "string" ||
     !/^[\w:.-]{1,4096}$/u.test(token) ||
@@ -53,7 +58,21 @@ export function readNativePushRegistration(value: unknown): NativePushRegistrati
   ) {
     return null;
   }
-  return { token, platform, key };
+  return typeof client === "object" &&
+    client !== null &&
+    "id" in client &&
+    "product" in client &&
+    "version" in client &&
+    isClientField(client.id) &&
+    isClientField(client.product) &&
+    isClientField(client.version)
+    ? {
+        token,
+        platform,
+        key,
+        client: { id: client.id, product: client.product, version: client.version },
+      }
+    : { token, platform, key };
 }
 
 /**

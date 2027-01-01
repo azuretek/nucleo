@@ -1,13 +1,9 @@
 import type { CronCompactJob } from "../../api/types.ts";
 import { hasMissedCronDelivery } from "../cron-status.ts";
 
-export type AutomationAttentionReason =
-  | "failed"
-  | "autoDisabled"
-  | "notDelivered"
-  | "oneShotMissed";
+type AutomationAttentionReason = "failed" | "autoDisabled" | "notDelivered" | "oneShotMissed";
 
-export type AutomationAttentionAlert = "none" | "sent" | "notDelivered";
+type AutomationAttentionAlert = "none" | "sent" | "notDelivered";
 
 export type AutomationAttention = {
   reasons: readonly AutomationAttentionReason[];
@@ -26,6 +22,7 @@ type AttentionJob = Pick<
   | "lastRunAtMs"
   | "lastRunStatus"
   | "lastRunError"
+  | "lastRunRecoveredAtMs"
   | "autoDisabled"
   | "lastDeliveryStatus"
   | "lastDeliveryError"
@@ -58,12 +55,19 @@ function failureAlert(job: AttentionJob): AutomationAttentionAlert | undefined {
   }
 }
 
+/** A failed last run still needs a person unless a later healthy check recovered it. */
+export function hasUnrecoveredRunFailure(
+  job: Pick<CronCompactJob, "lastRunStatus" | "lastRunRecoveredAtMs">,
+): boolean {
+  return job.lastRunStatus === "error" && job.lastRunRecoveredAtMs == null;
+}
+
 export function automationAttention(
   job: AttentionJob,
   nowMs = Date.now(),
 ): AutomationAttention | null {
   const reasons: AutomationAttentionReason[] = [];
-  const failed = job.lastRunStatus === "error";
+  const failed = hasUnrecoveredRunFailure(job);
   if (failed) {
     reasons.push("failed");
   }

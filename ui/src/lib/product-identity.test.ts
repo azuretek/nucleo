@@ -3,6 +3,8 @@ import type { ControlUiBuildInfo } from "../build-info-types.ts";
 import {
   CLIENT_IDENTITY_GLOBAL,
   GATEWAY_IDENTITY_GLOBAL,
+  clientEntry,
+  clientName,
   gatewayIdentity,
   productLabel,
   publishGatewayIdentity,
@@ -48,6 +50,41 @@ describe("product identity", () => {
     expect(upstreamLabel(gateway)).toBe("OpenClaw 2026.12.12");
   });
 
+  it("calls a client that shares the product name the app, so the line never says Núcleo twice", () => {
+    const gateway = gatewayIdentity({ version: "2026.12.12", nucleoVersion: "0.0.1-dev.142" });
+    const client = readClientIdentity({
+      [CLIENT_IDENTITY_GLOBAL]: {
+        ...CHELA,
+        product: "Núcleo",
+        client: "nucleo-desktop",
+        version: "0.0.1-dev.441",
+      },
+    });
+    expect(productLabel({ client, gateway, webApp: webAppIdentity(BUILD) })).toBe(
+      "Núcleo app 0.0.1-dev.441 · Núcleo 0.0.1-dev.142",
+    );
+  });
+
+  it("reads the old and the new client ids alike, so an installed older build keeps its label", () => {
+    const ids = [
+      "chela-desktop",
+      "chela-mobile",
+      "chela-android",
+      "nucleo-desktop",
+      "nucleo-mobile",
+      "nucleo-android",
+    ];
+    for (const id of ids) {
+      const client = readClientIdentity({
+        [CLIENT_IDENTITY_GLOBAL]: { ...CHELA, product: "Núcleo", client: id },
+      });
+      expect(client?.client).toBe(id);
+      expect(client && clientName(client)).toBe("Núcleo app");
+    }
+    const older = readClientIdentity({ [CLIENT_IDENTITY_GLOBAL]: CHELA });
+    expect(older && clientName(older)).toBe("Chela");
+  });
+
   it("shows Núcleo alone in a plain browser", () => {
     const gateway = gatewayIdentity({ version: "2026.12.12", nucleoVersion: "0.0.1-dev.142" });
     expect(
@@ -89,6 +126,7 @@ describe("product identity", () => {
       {
         gateway: gatewayIdentity({ version: "2026.12.12", nucleoVersion: "0.0.1-dev.142" }),
         webApp: webAppIdentity(BUILD),
+        client: null,
       },
       target,
     );
@@ -96,6 +134,7 @@ describe("product identity", () => {
       {
         gateway: gatewayIdentity({ version: "2026.12.20", nucleoVersion: "0.0.1-dev.150" }),
         webApp: webAppIdentity(BUILD),
+        client: null,
       },
       target,
     );
@@ -106,5 +145,54 @@ describe("product identity", () => {
     expect(published.product).toBe("Núcleo");
     expect(published.gateway.version).toBe("0.0.1-dev.150");
     expect(Object.isFrozen(published)).toBe(true);
+  });
+
+  const MOBILE = {
+    id: "nucleo-mobile",
+    previousIds: ["chela-mobile"],
+    minVersion: "0.0.1-dev.440",
+    capabilities: ["push.native.register"],
+    installUrl: "https://nucleo.example.test/clients",
+    releasesUrl: "https://example.test/releases",
+  };
+  const SERVER = {
+    version: "2026.12.12",
+    clients: [{ ...MOBILE, id: "nucleo-desktop", previousIds: ["chela-desktop"] }, MOBILE],
+  };
+
+  function publishFor(source: object) {
+    const target = {} as Record<string, unknown>;
+    publishGatewayIdentity(
+      {
+        gateway: gatewayIdentity(SERVER),
+        webApp: webAppIdentity(BUILD),
+        client: clientEntry(SERVER, readClientIdentity(source)),
+      },
+      target,
+    );
+    return target[GATEWAY_IDENTITY_GLOBAL] as { client: unknown };
+  }
+
+  it("publishes the gateway's entry for the app by its new or its previous id", () => {
+    for (const id of ["nucleo-mobile", "chela-mobile"]) {
+      const published = publishFor({
+        [CLIENT_IDENTITY_GLOBAL]: { ...CHELA, product: "Núcleo", client: id },
+      });
+      expect(published.client).toEqual(MOBILE);
+      expect(Object.isFrozen(published.client)).toBe(true);
+    }
+  });
+
+  it("publishes no entry in a plain browser or for an app the gateway does not list", () => {
+    expect(publishFor({}).client).toBeNull();
+    expect(
+      publishFor({ [CLIENT_IDENTITY_GLOBAL]: { ...CHELA, client: "other-desktop" } }).client,
+    ).toBeNull();
+    expect(
+      clientEntry(
+        { version: "2026.12.12" },
+        readClientIdentity({ [CLIENT_IDENTITY_GLOBAL]: CHELA }),
+      ),
+    ).toBeNull();
   });
 });

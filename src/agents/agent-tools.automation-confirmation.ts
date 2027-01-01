@@ -45,7 +45,7 @@ function fenced(text: string): string {
 }
 
 /** The exact definition the tool would save, as the person reads it. */
-export function automationConfirmationQuestion(action: string, args: Record<string, unknown>) {
+function automationConfirmationQuestion(action: string, args: Record<string, unknown>) {
   const saved = Object.fromEntries(
     Object.entries(args).filter(([key]) => key !== "action" && !CALL_OPTION_KEYS.has(key)),
   );
@@ -97,7 +97,9 @@ function confirmAutomationChanges(
         {
           questions: [
             {
-              questionId: AUTOMATION_CONFIRMATION_QUESTION_ID,
+              // The model-facing ask_user schema names the answer key `id`; it maps it to
+              // the protocol's questionId itself and refuses any other key.
+              id: AUTOMATION_CONFIRMATION_QUESTION_ID,
               header: "Automation",
               question: automationConfirmationQuestion(action, args),
               options: [

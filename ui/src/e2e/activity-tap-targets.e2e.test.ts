@@ -68,7 +68,7 @@ const jobs: CronJob[] = [
   listed(priceDrops, {
     state: {
       lastMeaningfulResult: {
-        outcome: "done",
+        outcome: "needs_attention",
         summary: "One refund is possible",
         atMs: at(16 * hour + 30 * minute),
       },

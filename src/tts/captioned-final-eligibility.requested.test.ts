@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 
-vi.mock("../channels/plugins/tts-capabilities.js", () => ({
+vi.mock("../channels/plugins/tts-capabilities.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../channels/plugins/tts-capabilities.js")>()),
   resolveChannelTtsVoiceDelivery: () => ({
     synthesisTarget: "voice-note",
     captionedFinalText: true,

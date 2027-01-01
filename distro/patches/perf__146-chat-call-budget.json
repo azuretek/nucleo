@@ -1,0 +1,24 @@
+{
+  "branch": "perf/146-chat-call-budget",
+  "carriedSince": "2026-12-31",
+  "pr": 471,
+  "prRepo": "fork",
+  "issue": 146,
+  "runner": "repo",
+  "subject": "hold a chat's first-screen work until its transcript paints",
+  "featureOrFix": "a chat route counted its first screen drawn when the route handed off to its pane, and the pane reported ready when its history committed, before the browser painted it, so the reads queued behind the first screen (the pane's question list) and the shell's held background reads (session groups, automations) reached the Gateway ahead of the transcript; the connection bootstrap coordinator now counts a chat route's first screen drawn only once its pane is ready, and the pane reports ready only after a paint that follows its settled transcript, which takes the chat route's calls before it is drawn from 18 to 15, cold and warm; the chat pane's reactions read and its composer's voice catalog and Talk config reads are queued behind that first screen too, since they decorate a transcript and composer already drawn, which leaves 12",
+  "tests": [
+    "ui/src/app/connection-bootstrap.test.ts",
+    "ui/src/app/first-screen-bootstrap.test.ts",
+    "ui/src/e2e/route-call-budgets.e2e.test.ts",
+    "ui/src/pages/chat/composer-microphone-picker.test.ts"
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "a chat's held reads reach the Gateway before its transcript paints",
+    "order": 91,
+    "after": [
+      "nucleo/route-call-budgets"
+    ]
+  }
+}

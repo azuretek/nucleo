@@ -32,6 +32,23 @@ describe("native push registration", () => {
     });
   });
 
+  it("hands the Gateway the app the shell names, and registers without one that is malformed", async () => {
+    const client = { id: "nucleo-mobile", product: "Núcleo", version: "0.0.1-dev.450" };
+    const shell = { token: "fcm:abc", platform: "ios", key: KEY };
+    expect(readNativePushRegistration({ ...shell, client })).toEqual({ ...shell, client });
+    expect(
+      readNativePushRegistration({ ...shell, client: { ...client, extra: "dropped" } }),
+    ).toEqual({ ...shell, client });
+    for (const malformed of [
+      "Núcleo",
+      { ...client, version: "" },
+      { ...client, version: 450 },
+      { ...client, product: "x".repeat(65) },
+    ]) {
+      expect(readNativePushRegistration({ ...shell, client: malformed })).toEqual(shell);
+    }
+  });
+
   it("does nothing in a browser, or when the shell has no registration", async () => {
     const request = vi.fn();
     expect(hasNativePushShell()).toBe(false);

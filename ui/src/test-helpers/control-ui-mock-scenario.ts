@@ -28,6 +28,8 @@ export interface ControlUiMockGatewayScenario
   awaitInitialRoster?: boolean;
   pluginAssetsRequireAuth?: boolean;
   openclawIdEnabled?: boolean;
+  /** Sign-out route the bootstrap carries when an OpenID Connect session admitted the browser. */
+  oidcSignOutPath?: string;
   pluginSurfaceUrls?: Record<string, string>;
   attachmentMaxBytes?: number;
   agentModel?: string | null;
@@ -156,11 +158,15 @@ export type NormalizedControlUiMockGatewayScenario = Required<
     ControlUiMockGatewayScenario,
     | "awaitInitialRoster"
     | "bootstrapPreferences"
+    | "oidcSignOutPath"
     | "profileActivityViewerId"
     | keyof ControlUiPluginHello
   >
 > &
-  Pick<ControlUiMockGatewayScenario, "bootstrapPreferences" | "profileActivityViewerId"> & {
+  Pick<
+    ControlUiMockGatewayScenario,
+    "bootstrapPreferences" | "oidcSignOutPath" | "profileActivityViewerId"
+  > & {
     assistantAvatarStatus: "data" | "local" | "none";
     operatorRolePolicy: ReturnType<typeof normalizeControlUiMockAuth>["operatorRolePolicy"];
     controlUiPluginHello: ControlUiPluginHello;
@@ -208,6 +214,7 @@ export function normalizeScenario(
     bootstrapPreferences: scenario.bootstrapPreferences,
     pluginAssetsRequireAuth: scenario.pluginAssetsRequireAuth ?? true,
     openclawIdEnabled: scenario.openclawIdEnabled ?? false,
+    oidcSignOutPath: scenario.oidcSignOutPath,
     attachmentMaxBytes: scenario.attachmentMaxBytes ?? DEFAULT_MOCK_ATTACHMENT_MAX_BYTES,
     automaticallyFetchFavicons: scenario.automaticallyFetchFavicons ?? false,
     communityInvite: scenario.communityInvite ?? false,

@@ -14,9 +14,10 @@ import {
 } from "../../lib/cron/automation-attention.ts";
 import { automationListGroup } from "../../lib/cron/automation-groups.ts";
 import { automationTitle } from "../../lib/cron/automation-title.ts";
+import { automationResultNeedsPerson } from "../../lib/cron/result-attention.ts";
 import { resolveSessionDisplayName } from "../../lib/session-display.ts";
 
-export const needsYouKinds = [
+const needsYouKinds = [
   "approval",
   "question",
   "sessionReview",
@@ -24,7 +25,7 @@ export const needsYouKinds = [
   "deliveryFailed",
   "automationResult",
 ] as const;
-export type NeedsYouKind = (typeof needsYouKinds)[number];
+type NeedsYouKind = (typeof needsYouKinds)[number];
 
 type SessionTarget = { href: string; options: ApplicationNavigationOptions };
 
@@ -185,8 +186,10 @@ export function composeNeedsYou(sources: NeedsYouSources): NeedsYouItem[] {
         : "automationAttention";
       items.push(automationItem(sources, kind, job, attention.summary, attention.atMs, attention));
     } else if (
+      // An unread result needs a person only when its automation says so; History lists the rest.
       automationListGroup(job, sources.isAutomationResultRead) === "results" &&
-      job.lastMeaningfulResult
+      job.lastMeaningfulResult &&
+      automationResultNeedsPerson(job)
     ) {
       items.push(
         automationItem(
@@ -206,7 +209,7 @@ export function composeNeedsYou(sources: NeedsYouSources): NeedsYouItem[] {
   );
 }
 
-export const needsYouGroups = ["decisions", "automations", "conversations"] as const;
+const needsYouGroups = ["decisions", "automations", "conversations"] as const;
 export type NeedsYouGroup = (typeof needsYouGroups)[number];
 
 export function groupNeedsYou(

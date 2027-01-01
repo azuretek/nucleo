@@ -92,7 +92,7 @@ body:
     attributes:
       label: Operating system and client
       description: Where this occurs, and which client was used.
-      placeholder: Ubuntu 24.04 gateway, Chela on iOS 26 / Control UI in Chrome
+      placeholder: Ubuntu 24.04 gateway, the Núcleo app on iOS 26 / Control UI in Chrome
     validations:
       required: true
   - type: input

@@ -56,7 +56,7 @@ function compareVersions(a: string, b: string): number {
 }
 
 /** A build carrying a prerelease number (0.0.1-dev.103) tracks the dev line; a final build the stable line. */
-export function isDevBuild(currentVersion?: string): boolean {
+function isDevBuild(currentVersion?: string): boolean {
   return Boolean(currentVersion?.includes("-"));
 }
 
@@ -64,7 +64,7 @@ export function isDevBuild(currentVersion?: string): boolean {
  * Whether a release belongs to the line this install follows. A dev build is offered only dev
  * releases and a stable build only final ones, so a channel never silently becomes the other.
  */
-export function releaseMatchesChannel(
+function releaseMatchesChannel(
   release: { prerelease: boolean; version: string },
   params: { channel: UpdateChannel; currentVersion?: string },
 ): boolean {

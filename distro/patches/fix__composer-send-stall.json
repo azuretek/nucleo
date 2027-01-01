@@ -6,9 +6,9 @@
   "issue": 336,
   "runner": "repo",
   "subject": "fail a send with attachments visibly when browser storage stops answering",
-  "featureOrFix": "staging a message's attachments into the browser outbox (tab claim, IndexedDB open, capacity read and write) settles within 15 seconds; when storage has not answered by then the send fails with the existing attachment-storage-unavailable error, nothing is sent, the draft and its attachments stay in the composer, the cached database handle and any unsettled tab claim are retired so pressing Send again opens storage afresh and sends, and a staging that finishes after the deadline has its newly written payload removed",
+  "featureOrFix": "staging a message's attachments into the browser outbox (tab claim, IndexedDB open, capacity read and write) settles within 15 seconds; when storage has not answered by then the staging is reported as stalled, which fix/attachment-storage-fallback sends from memory, the cached database handle and any unsettled tab claim are retired so the next staging opens storage afresh, and a staging that finishes after the deadline has its newly written payload removed",
   "tests": [
-    "ui/src/pages/chat/outbox-payloads.test.ts"
+    "ui/src/pages/chat/outbox-payloads-storage-fallback.test.ts"
   ],
   "upstream": {
     "disposition": "file",

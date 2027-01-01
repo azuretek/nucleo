@@ -190,6 +190,35 @@ describe("connection bootstrap coordinator", () => {
     expect(questions).toHaveBeenCalledOnce();
   });
 
+  it("counts a chat route's first screen drawn only once its pane is ready", async () => {
+    const coordinator = createConnectionBootstrapCoordinator();
+    const client = {};
+    const sessionKey = "agent:main:main";
+    const pane = {};
+    coordinator.synchronize({ client, connected: true });
+    coordinator.setFirstScreenDrawn(false);
+    const questions = vi.fn(async () => {});
+    const afterFirstScreen = coordinator.run("questions", questions, { afterFirstScreen: true });
+
+    // The first-screen hold hands the chat route to its pane and lifts its own hold.
+    coordinator.setForegroundRoute(sessionKey);
+    coordinator.handFirstScreenToPane();
+    coordinator.setFirstScreenDrawn(true);
+    coordinator.setForegroundPane(pane, { sessionKey, client, ready: false });
+    await Promise.resolve();
+    expect(coordinator.firstScreenDrawn).toBe(false);
+    expect(questions).not.toHaveBeenCalled();
+
+    coordinator.setForegroundPane(pane, { sessionKey, client, ready: true });
+    await afterFirstScreen;
+    expect(questions).toHaveBeenCalledOnce();
+    expect(coordinator.firstScreenDrawn).toBe(true);
+
+    // Switching to another session later holds background work, never first-screen work again.
+    coordinator.setForegroundRoute("agent:main:other");
+    expect(coordinator.firstScreenDrawn).toBe(true);
+  });
+
   it("runs connected bootstrap work queued by an earlier subscription", async () => {
     const coordinator = createConnectionBootstrapCoordinator();
     const hydrate = vi.fn(async () => {});

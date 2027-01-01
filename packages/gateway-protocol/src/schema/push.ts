@@ -158,6 +158,13 @@ export const PushNativeRegisterParamsSchema = closedObject({
    * is sent alerts only.
    */
   accepts: Type.Optional(Type.Array(Type.String({ enum: ["clear"] }), { maxItems: 8 })),
+  client: Type.Optional(
+    closedObject({
+      id: Type.String({ minLength: 1, maxLength: 64 }),
+      product: Type.String({ minLength: 1, maxLength: 64 }),
+      version: Type.String({ minLength: 1, maxLength: 64 }),
+    }),
+  ),
 });
 
 /** Removes the requesting paired device's native push registration. */

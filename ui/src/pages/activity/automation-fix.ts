@@ -19,15 +19,17 @@ export async function fixAutomationWithAgent(
     scope === gatewayPresentationScope(context.gateway) &&
     client === context.gateway.snapshot.client;
   try {
-    const [job, agents, handoff] = await Promise.all([
+    const [job, agents, openWithDraft] = await Promise.all([
       client.request<CronJob>("cron.get", { id: row.id }).catch(() => undefined),
       context.agents.state.agentsList ?? context.agents.ensureList(),
-      import("../new-session/draft-navigation-handoff.ts"),
+      import("../new-session/draft-navigation-handoff.ts").then(
+        ({ openNewSessionWithDraft }) => openNewSessionWithDraft,
+      ),
     ]);
     if (!isCurrent()) {
       return;
     }
-    handoff.openNewSessionWithDraft(
+    openWithDraft(
       context,
       agents?.defaultId ?? "",
       buildAutomationFixPrompt(row, job?.id === row.id ? job : undefined),

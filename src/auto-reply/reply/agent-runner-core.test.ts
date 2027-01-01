@@ -46,7 +46,7 @@ it("ends shutdown quietly with an already aborted operation", async () => {
 });
 
 it("ends a live restart refusal quietly before the operation is aborted", async () => {
-  onTestFinished(resetGatewayWorkAdmission);
+  onTestFinished(() => resetGatewayWorkAdmission());
   markGatewayRestartDraining();
   expect(await runError(new GatewayDrainingError())).toEqual({});
 });

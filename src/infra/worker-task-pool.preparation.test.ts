@@ -4,7 +4,7 @@ import { setImmediate as nextTurn } from "node:timers/promises";
 import { expectDefined } from "@openclaw/normalization-core/expect";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as nativeSections from "../../packages/worker-runtime/src/worker-task-native-sections.js";
-import { resolveSessionHistoryUnavailableMessage } from "../gateway/session-history-error.js";
+import { resolveSessionHistoryUnavailable } from "../gateway/session-history-error.js";
 import { emitDiagnosticMemorySample } from "../logging/diagnostic-memory.js";
 import { createDeferredCore } from "../shared/deferred.js";
 import {
@@ -829,8 +829,8 @@ it.each(["close", "rotate"] as const)(
     const aggregate = expectAggregate(failure, [taskFailure, retirementFailure], retirementFailure);
     expect(aggregate.message).toMatch(/exit uncertain.*original task failure/);
     expect(failure).not.toBeInstanceOf(WorkerTaskError);
-    expect(resolveSessionHistoryUnavailableMessage(taskFailure)).toBeDefined();
-    expect(resolveSessionHistoryUnavailableMessage(failure)).toBeUndefined();
+    expect(resolveSessionHistoryUnavailable(taskFailure)?.message).toBeDefined();
+    expect(resolveSessionHistoryUnavailable(failure)?.message).toBeUndefined();
     expectCalls(0, inputReleased, responseReleased, executionSettled);
     expect(pool.getSnapshot().pendingTasks).toBe(1);
     await expect(pool.run("too large", { inputBytes: 3 })).rejects.toMatchObject({

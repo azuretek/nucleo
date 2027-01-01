@@ -1,6 +1,6 @@
 // ★ What every version surface shows, in one place: the client first, Núcleo next, OpenClaw last.
 //
-// The client (Chela on the desktop, the phone or Android) publishes its own identity on a read-only
+// The client (the Núcleo app on the desktop, the phone or Android) publishes its own identity on a read-only
 // global before this page runs (__NUCLEO_CLIENT_IDENTITY__, owned by the client's
 // core/spec/client-identity.json). The gateway's identity is read from the live connection's
 // hello, never from a value captured at page load, so a gateway update shows on the next reconnect.
@@ -14,6 +14,10 @@ import type { ControlUiBuildInfo } from "../build-info-types.ts";
 
 export const CLIENT_IDENTITY_GLOBAL = "__NUCLEO_CLIENT_IDENTITY__";
 export const GATEWAY_IDENTITY_GLOBAL = "__NUCLEO_GATEWAY_IDENTITY__";
+// Dispatched on the target after every publish. The hello can reach this page before its store
+// runs (the early connection is adopted later), so a client that reads the identity when the
+// socket connects can read the previous one, or none; it reads it when it hears this instead.
+export const GATEWAY_IDENTITY_EVENT = "nucleo:gateway-identity";
 export const PRODUCT_NAME = "Núcleo";
 export const UPSTREAM_NAME = "OpenClaw";
 
@@ -37,12 +41,22 @@ export type NucleoIdentity = Readonly<{
   openclawVersion: string | null;
 }>;
 
+export type NucleoClientEntry = Readonly<{
+  id: string;
+  previousIds: readonly string[];
+  minVersion: string;
+  capabilities: readonly string[];
+  installUrl: string;
+  releasesUrl: string;
+}>;
+
 /** The fields of hello-ok.server this module reads. */
 export type HelloServerIdentity = {
   version?: string | null;
   nucleoVersion?: string | null;
   commit?: string | null;
   builtAt?: string | null;
+  clients?: readonly NucleoClientEntry[] | null;
 };
 
 function text(value: unknown): string | null {
@@ -93,6 +107,20 @@ export function gatewayIdentity(server: HelloServerIdentity | null | undefined):
   };
 }
 
+export function clientEntry(
+  server: HelloServerIdentity | null | undefined,
+  client: ClientIdentity | null,
+): NucleoClientEntry | null {
+  if (!client) {
+    return null;
+  }
+  return (
+    server?.clients?.find(
+      (entry) => entry.id === client.client || entry.previousIds.includes(client.client),
+    ) ?? null
+  );
+}
+
 /** `Núcleo 0.0.1-dev.142`, or `OpenClaw 2026.12.12` for a build that carries no Núcleo version. */
 export function nucleoLabel(identity: NucleoIdentity): string | null {
   if (identity.version) {
@@ -101,9 +129,18 @@ export function nucleoLabel(identity: NucleoIdentity): string | null {
   return identity.openclawVersion ? `${UPSTREAM_NAME} ${identity.openclawVersion}` : null;
 }
 
-/** `Chela 0.0.1-dev.440`. */
+/**
+ * What the client is called on a version surface. A client that shares the product name (the Núcleo
+ * app) is called the app, so a line naming both it and the gateway never reads Núcleo twice; a client
+ * with a name of its own keeps it. Old and new client ids read alike, since only the product decides.
+ */
+export function clientName(identity: ClientIdentity): string {
+  return identity.product === PRODUCT_NAME ? `${identity.product} app` : identity.product;
+}
+
+/** `Núcleo app 0.0.1-dev.440`. */
 export function clientLabel(identity: ClientIdentity): string {
-  return `${identity.product} ${identity.version}`;
+  return `${clientName(identity)} ${identity.version}`;
 }
 
 /** `OpenClaw 2026.12.12`, the secondary line. */
@@ -140,6 +177,7 @@ export type PublishedGatewayIdentity = Readonly<{
   product: string;
   gateway: NucleoIdentity;
   webApp: NucleoIdentity;
+  client: NucleoClientEntry | null;
 }>;
 
 /**
@@ -147,13 +185,21 @@ export type PublishedGatewayIdentity = Readonly<{
  * captured at load; frozen so a reader gets one consistent snapshot.
  */
 export function publishGatewayIdentity(
-  identity: { gateway: NucleoIdentity; webApp: NucleoIdentity },
+  identity: { gateway: NucleoIdentity; webApp: NucleoIdentity; client: NucleoClientEntry | null },
   target: object = globalThis,
 ): PublishedGatewayIdentity {
+  const { client } = identity;
   const published: PublishedGatewayIdentity = Object.freeze({
     product: PRODUCT_NAME,
     gateway: Object.freeze({ ...identity.gateway }),
     webApp: Object.freeze({ ...identity.webApp }),
+    client: client
+      ? Object.freeze({
+          ...client,
+          previousIds: Object.freeze([...client.previousIds]),
+          capabilities: Object.freeze([...client.capabilities]),
+        })
+      : null,
   });
   Object.defineProperty(target, GATEWAY_IDENTITY_GLOBAL, {
     value: published,
@@ -161,5 +207,9 @@ export function publishGatewayIdentity(
     enumerable: false,
     configurable: true,
   });
+  const events = target as Partial<EventTarget>;
+  if (typeof events.dispatchEvent === "function" && typeof Event === "function") {
+    events.dispatchEvent(new Event(GATEWAY_IDENTITY_EVENT));
+  }
   return published;
 }

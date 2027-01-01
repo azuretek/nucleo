@@ -72,7 +72,7 @@ export function resolveRecoveryArtifact(
 }
 
 /** Verified Doctor startup-migration images kept per database when nothing else asks for them. */
-export const DEFAULT_KEEP_MIGRATION_BACKUPS = 2;
+const DEFAULT_KEEP_MIGRATION_BACKUPS = 2;
 
 /** How many verified startup-migration images of each database stay as rollback points. */
 export function resolveKeepMigrationBackups(cfg: OpenClawConfig): number {

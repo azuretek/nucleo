@@ -32,6 +32,7 @@ import { resolveSessionTranscriptReadFence } from "../../config/sessions/session
 import { readSessionTranscriptWatermarkAsync } from "../../config/sessions/session-transcript-watermark.js";
 import type { CliSessionBinding } from "../../config/sessions/types.js";
 import { isImageMediaFact, readPersistedMediaFacts } from "../../media/media-facts.js";
+import { findExternalContentFrames } from "../../security/external-content.js";
 import {
   annotateInterSessionPromptText,
   normalizeInputProvenance,
@@ -53,6 +54,8 @@ import { estimateToolResultTextChars } from "../embedded-agent-runner/tool-resul
 import { MAX_AGENT_HOOK_HISTORY_MESSAGES } from "../harness/hook-history.js";
 import { resolveImageSanitizationLimits } from "../image-sanitization.js";
 import { isOpenClawRuntimeContextCustomMessage } from "../internal-runtime-context.js";
+import { projectAutomationRecordMessage } from "../replay-provenance.js";
+import type { AgentMessage } from "../runtime/index.js";
 import { wrapPromptDataBlock } from "../sanitize-for-prompt.js";
 import {
   findInheritedBranchEnd,
@@ -74,6 +77,8 @@ const MAX_CLI_SESSION_HISTORY_BYTES = 5 * 1024 * 1024;
 const MAX_CLI_SESSION_HISTORY_MESSAGES = MAX_AGENT_HOOK_HISTORY_MESSAGES;
 // Reseeding uses a context-derived budget bounded by these floor and ceiling values.
 const MAX_CLI_SESSION_RESEED_HISTORY_CHARS = 12 * 1024;
+const fitsCliContextEntry = (text: string) =>
+  neutralizeMarkdownFences(text).length <= MAX_CONTEXT_JSON_STRING_CHARS;
 const MAX_AUTO_CLI_SESSION_RESEED_HISTORY_CHARS = 256 * 1024;
 const CLI_SESSION_RESEED_HISTORY_CONTEXT_SHARE = 0.08;
 const CHARS_PER_TOKEN_ESTIMATE = 4;
@@ -102,6 +107,7 @@ type CliSessionReseedMessage =
       images?: ReturnType<typeof savedCliForkImages>;
       toolName?: string;
       isError?: boolean;
+      automationRecord?: AgentMessage;
     };
 type RawTranscriptReseedReason =
   | Extract<CliReusableSession, { mode: "invalidate" }>["invalidatedReason"]
@@ -180,21 +186,40 @@ export async function prepareCliSessionHistoryInput(
   const summaryRendered = firstIsCompaction ? renderHistoryMessage(firstEntry) : undefined;
   const tailMessages = firstIsCompaction ? params.messages.slice(1) : params.messages;
 
-  let tailRaw = "";
-  for (const entry of tailMessages) {
+  const lines = tailMessages.flatMap((entry) => {
     const media = entry.role === "user" ? entry.images : undefined;
     const line = renderHistoryMessage(entry, media?.length ? IMAGE_ATTACHMENT_MARKER : "");
-    if (line) {
-      tailRaw += (tailRaw ? "\n\n" : "") + line;
+    return line ? [{ entry, line, media }] : [];
+  });
+  let tailRaw = "";
+  const wholeSpans: Array<[start: number, end: number]> = [];
+  const spans: Array<[start: number, end: number]> = [];
+  const assembleTail = () => {
+    tailRaw = "";
+    wholeSpans.length = 0;
+    spans.length = 0;
+    images.length = 0;
+    for (const { line, media } of lines) {
+      tailRaw += tailRaw ? "\n\n" : "";
+      const start = tailRaw.length;
+      if (findExternalContentFrames(line).length > 0) {
+        wholeSpans.push([start, start + line.length]);
+      }
+      tailRaw += line;
       for (const { url } of media ?? []) {
         images.push({ kind: "image", url, start: tailRaw.length + 1 });
         tailRaw += `\n[Screenshot ${images.length}]`;
       }
+      spans.push([start, tailRaw.length]);
     }
-  }
+  };
+  assembleTail();
   let kept = tailRaw;
   const keepTail = (budget: number) => {
-    kept = budget > 0 ? sliceUtf16Safe(tailRaw, -budget).trimStart() : "";
+    const cut = tailRaw.length - budget;
+    const split = wholeSpans.find(([start, end]) => cut > start && cut < end);
+    const keep = split ? tailRaw.length - split[1] : budget;
+    kept = keep > 0 ? sliceUtf16Safe(tailRaw, -keep).trimStart() : "";
     return kept;
   };
   const truncationMarker = "[OpenClaw reseed history truncated; older turns dropped]";
@@ -225,13 +250,46 @@ export async function prepareCliSessionHistoryInput(
 
   const prefix = summaryRendered && tailRaw ? summaryRendered + "\n\n" : (summaryRendered ?? "");
   const tailBudget = historyBudget - prefix.length;
-  let renderedHistory = prefix + tailRaw;
-  if (
-    summaryRendered &&
+  const truncatesSummary = () =>
+    summaryRendered !== undefined &&
     (summaryRendered.length >= historyBudget ||
-      (renderedHistory.length > historyBudget && tailBudget <= truncationMarker.length + 1))
-  ) {
-    renderedHistory = renderTruncatedSummaryWithTail(summaryRendered);
+      (prefix.length + tailRaw.length > historyBudget &&
+        tailBudget <= truncationMarker.length + 1));
+  const keptTailBudget = (): number | undefined => {
+    if (truncatesSummary()) {
+      return historyBudget <= truncationMarker.length + "\n".length
+        ? historyBudget
+        : Math.min(tailRaw.length, Math.floor(historyBudget / 2));
+    }
+    if (tailRaw.length <= tailBudget) {
+      return undefined;
+    }
+    return tailBudget <= truncationMarker.length + "\n".length
+      ? tailBudget
+      : tailBudget - truncationMarker.length - "\n".length;
+  };
+  const keptBudget = keptTailBudget();
+  const tailCut = keptBudget === undefined ? 0 : tailRaw.length - keptBudget;
+  const straddling = spans.findIndex(([start, end]) => tailCut > start && tailCut < end);
+  const straddled = lines[straddling];
+  const reportEntry = straddled?.entry;
+  if (straddled && reportEntry?.role !== "compactionSummary" && reportEntry?.automationRecord) {
+    const room = (spans[straddling]?.[1] ?? 0) - tailCut;
+    const renderRecord = (text: string) =>
+      renderHistoryMessage({ ...reportEntry, content: text }) ?? "";
+    const fitted = projectAutomationRecordMessage(
+      reportEntry.automationRecord,
+      (text) => renderRecord(text).length <= room,
+    );
+    const fittedLine = fitted ? renderRecord(coerceHistoryText(fitted.content)) : "";
+    if (fittedLine && fittedLine.length <= room) {
+      straddled.line = fittedLine;
+      assembleTail();
+    }
+  }
+  let renderedHistory = prefix + tailRaw;
+  if (truncatesSummary()) {
+    renderedHistory = renderTruncatedSummaryWithTail(summaryRendered ?? "");
   } else if (tailRaw.length > tailBudget) {
     renderedHistory = prefix + renderTruncatedTail(tailBudget);
   }
@@ -605,6 +663,13 @@ function renderCliPreservedTurns(
     ) {
       return undefined;
     }
+    const record = projectAutomationRecordMessage(message, fitsCliContextEntry);
+    if (record) {
+      const content = coerceHistoryText(record.content);
+      return content
+        ? { entry, images: undefined, message: { role: "user" as const, content } }
+        : undefined;
+    }
     const provenance = normalizeInputProvenance(
       "provenance" in message ? message.provenance : undefined,
     );
@@ -922,6 +987,7 @@ export async function loadCliSessionPromptContext(
     };
   }
   const historyMessages = [];
+  const automationSources: Array<AgentMessage | undefined> = [];
   for (const selected of iterateSessionContextEntries(entries)) {
     const { entry } = selected;
     if (entry.type === "message") {
@@ -929,12 +995,16 @@ export async function loadCliSessionPromptContext(
       const reference = copiedOpening && handoff?.entries.get(entry);
       if (reference) {
         historyMessages.push({ role: "user" as const, content: reference, timestamp });
+        automationSources.push(undefined);
         continue;
       }
       entry.message.timestamp = timestamp;
     }
-    const message = projectSessionContextMessage(selected);
+    const projected = projectSessionContextMessage(selected);
+    const record = projected && projectAutomationRecordMessage(projected);
+    const message = record ?? projected;
     if (message) {
+      automationSources.push(record ? projected : undefined);
       historyMessages.push(
         anchoredOpening &&
           entry.type === "message" &&
@@ -962,7 +1032,14 @@ export async function loadCliSessionPromptContext(
       ...resume,
     };
   }
-  const history = projectPersistedSenderContext(historyMessages).filter(
+  const persisted = projectPersistedSenderContext(historyMessages);
+  const automationRecords = new Map(
+    persisted.flatMap((message, index) => {
+      const stored = automationSources[index];
+      return stored ? [[message, stored] as const] : [];
+    }),
+  );
+  const history = persisted.filter(
     (message) =>
       message.role === "user" || message.role === "assistant" || message.role === "toolResult",
   );
@@ -988,6 +1065,7 @@ export async function loadCliSessionPromptContext(
           timestamp,
           toolName: message.role === "toolResult" ? message.toolName : undefined,
           isError: message.role === "toolResult" ? message.isError : undefined,
+          automationRecord: automationRecords.get(message),
         };
   });
   return { reseedMessages, durableContext, sessionGapContext, ...resume };

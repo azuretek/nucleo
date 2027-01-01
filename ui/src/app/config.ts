@@ -40,6 +40,8 @@ type ApplicationConfig = {
   uploadsEnabled: boolean;
   cliAgentsEnabled?: boolean;
   pluginAssetsRequireAuth: boolean;
+  /** Sign-out route when an OpenID Connect session admitted this browser. */
+  oidcSignOutPath?: string | null;
   pluginFrameGrants: ControlUiPluginFrameGrantAck[];
   pluginControlUiModules: NonNullable<ControlUiBootstrapConfig["pluginControlUiModules"]>;
 };
@@ -138,6 +140,12 @@ function normalizeApplicationConfig(parsed: ControlUiBootstrapConfig): Applicati
     uploadsEnabled: parsed.uploadsEnabled !== false,
     cliAgentsEnabled: Boolean(parsed.cliAgentsEnabled),
     pluginAssetsRequireAuth: parsed.pluginAssetsRequireAuth !== false,
+    oidcSignOutPath:
+      typeof parsed.oidcSignOutPath === "string" &&
+      parsed.oidcSignOutPath.startsWith("/") &&
+      !parsed.oidcSignOutPath.startsWith("//")
+        ? parsed.oidcSignOutPath
+        : null,
     pluginControlUiModules: parsed.pluginControlUiModules ?? [],
     pluginFrameGrants: (parsed.pluginFrameGrants ?? [])
       .filter(

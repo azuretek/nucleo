@@ -24,8 +24,10 @@ import { readConnectionAuthReason } from "../lib/connection-hints.ts";
 import { formatUiError, formatUiExternalText } from "../lib/format-error.ts";
 import { createGatewayRetryOwner } from "../lib/gateway-retry.ts";
 import {
+  clientEntry,
   gatewayIdentity,
   publishGatewayIdentity,
+  readClientIdentity,
   webAppIdentity,
 } from "../lib/product-identity.ts";
 import { resolveSessionKey } from "../lib/sessions/navigation.ts";
@@ -466,6 +468,7 @@ export function createApplicationGateway(
         publishGatewayIdentity({
           gateway: gatewayIdentity(hello.server),
           webApp: webAppIdentity(CONTROL_UI_BUILD_INFO),
+          client: clientEntry(hello.server, readClientIdentity()),
         });
         const exactBuildIdentityAvailable = Boolean(hello.server?.buildId?.trim());
         const controlUiBuildFresh = !(

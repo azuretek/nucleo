@@ -111,6 +111,7 @@ export function toCronBroadcastEvent(evt: CronEvent) {
               "lastRunAtMs",
               "lastDurationMs",
               "lastTriggerEvalAtMs",
+              "lastRunRecoveredAtMs",
               "lastMeaningfulResult",
               "lastRunStatus",
               "lastStatus",

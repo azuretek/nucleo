@@ -4,6 +4,7 @@ import {
   splitSystemPromptCacheBoundary,
 } from "@openclaw/ai/internal/shared";
 import { getPublishedRuntimeToolInputSchema } from "@openclaw/ai/internal/tool-schema";
+import { isOpenAIResponsesApi } from "@openclaw/ai/transports";
 import { stableStringify } from "@openclaw/normalization-core";
 import { sha256Hex } from "@openclaw/normalization-core/node-crypto";
 import type { ContextEnginePromptCacheObservationChange as PromptCacheChange } from "../../context-engine/types.js";
@@ -25,6 +26,7 @@ import {
   fingerprintMessage,
   sameHistoryFingerprint,
   type PromptHistoryFingerprint,
+  type PromptToolCallIdShape,
 } from "./prompt-cache-history.js";
 import { describeProviderPrefix } from "./prompt-cache-provider-prefix.js";
 import type { ProviderPromptState } from "./provider-prompt-state.js";
@@ -135,6 +137,11 @@ const prefixChangeWarnings = createDedupeCache({ ttlMs: 0, maxSize: MAX_TRACKERS
 const MAX_NAMED_SECTION_CHANGES = 8;
 const MIN_CACHE_BREAK_TOKEN_DROP = 1_000;
 const MAX_STABLE_CACHE_READ_RATIO = 0.95;
+
+/** Responses routes send normalized tool-call ids; other routes send the stored ids. */
+export function promptToolCallIdShape(modelApi: string | null | undefined): PromptToolCallIdShape {
+  return isOpenAIResponsesApi(modelApi) ? "openai-responses" : "stored";
+}
 
 function buildTrackerKey(params: PromptCacheIdentity): string {
   // Background reviews share provider affinity, but never diagnostic request ownership.
@@ -335,8 +342,14 @@ export function beginPromptCacheObservation(
   }
   let history = previous?.history ?? [];
   let historyBytes = 0;
+  // Compare ids as the provider receives them, so a rewrite it never sees is not reported.
+  const toolCallIdShape = promptToolCallIdShape(params.modelApi);
   for (let index = 0; index < params.messages.length; index++) {
-    const fingerprint = fingerprintMessage(params.messages[index]!, previous?.history[index]);
+    const fingerprint = fingerprintMessage(
+      params.messages[index]!,
+      previous?.history[index],
+      toolCallIdShape,
+    );
     historyBytes +=
       256 + 2 * (fingerprint.packed.length + fingerprint.layout.length + fingerprint.role.length);
     if (fingerprint !== history[index]) {

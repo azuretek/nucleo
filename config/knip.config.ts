@@ -1326,6 +1326,32 @@ const config = {
     "src/gateway/http-auth-plugin-cookie.ts": ["exports"],
     // Post-ready release tests drive the lean deferral clock with these bounds.
     "src/gateway/server-post-ready-release.ts": ["exports"],
+    // Focused tests drive the bounds, keys and reset seams of these gateway owners;
+    // production reaches them in-module, and ws-types.ts reads the presence report
+    // through an `import(...)` type query. The full-tree scan still audits their consumers.
+    "src/gateway/attention-presence.ts": ["exports", "types"],
+    "src/gateway/attention-withdraw-state.ts": ["exports"],
+    "src/gateway/attention-withdraw-store.ts": ["exports"],
+    "src/gateway/automation-result-conversation.ts": ["exports"],
+    "src/gateway/automation-result-items.ts": ["exports"],
+    "src/gateway/notification-device-in-use.ts": ["exports"],
+    "src/gateway/server-methods/chat-failed-turn.ts": ["exports", "types"],
+    "src/gateway/worker-task-log.ts": ["exports"],
+    // Focused tests drive the relay default, release selection, build-info reader, token
+    // importer, worker-failure readers and docs-site routes of these owners directly;
+    // production reaches them in-module. The full-tree scan still audits their consumers.
+    "src/infra/push-native.ts": ["exports"],
+    "src/infra/update-github-releases.ts": ["exports"],
+    "src/nucleo-version.ts": ["exports"],
+    "src/plugins/service-token-import.ts": ["exports"],
+    "src/sessions/session-run-error.ts": ["exports"],
+    "src/shared/nucleo-links.ts": ["exports"],
+    // Focused tests drive the confirmation answers, the result-item bounds and the
+    // receipt digest of these owners directly; production reaches them in-module.
+    // The full-tree scan still audits their consumers.
+    "src/agents/agent-tools.automation-confirmation.ts": ["exports"],
+    "src/cron/automation-result-items.ts": ["exports"],
+    "src/cron/run-id.ts": ["exports"],
     // Launcher rollback tests age the trial record against this budget.
     "src/update/launcher.ts": ["exports"],
     // Session and cron state type this slot through `import(...)` type queries.
@@ -1379,6 +1405,35 @@ const config = {
     "ui/src/pages/model-providers/data.ts": ["exports"],
     "ui/src/pages/plugins/credential-editor.tsx": ["types"],
     "ui/src/pages/plugins/skill-preview.tsx": ["exports"],
+    // Focused Control UI tests drive the attention, push-registration, route-budget,
+    // sidebar-disclosure, automation-setup and product-identity seams of these owners
+    // directly; production reaches them in-module. The full-tree scan still audits
+    // their consumers.
+    "ui/src/app/attention-presence.ts": ["exports", "types"],
+    "ui/src/app/attention-view.ts": ["exports"],
+    "ui/src/app/attention-withdrawals.ts": ["exports"],
+    "ui/src/app/local-attention-notifications.ts": ["exports"],
+    "ui/src/app/native-push-registration.ts": ["exports"],
+    "ui/src/app/route-first-screen-calls.ts": ["exports", "types"],
+    "ui/src/components/sidebar-disclosure-store.ts": ["exports"],
+    "ui/src/lib/cron/run-conversation.ts": ["exports"],
+    "ui/src/lib/cron/setup-draft.ts": ["exports"],
+    "ui/src/lib/cron/setup-patterns.ts": ["exports"],
+    "ui/src/lib/cron/setup-schedule.ts": ["exports"],
+    "ui/src/lib/cron/setup-try.ts": ["exports"],
+    "ui/src/lib/product-identity.ts": ["exports"],
+    // Focused tests drive the OIDC session cookie name, idle bound, reset and
+    // per-subject revocation seams and the ID-token verifier directly; production
+    // reaches them in-module, and per-subject revocation has no production caller
+    // yet. The Activity and chat page owners expose their page size, history window,
+    // busy-retry floor and draft-storage error copy to focused tests the same way.
+    // The full-tree scan still audits their consumers.
+    "src/gateway/control-ui-oidc-session.ts": ["exports"],
+    "src/gateway/control-ui-oidc.ts": ["exports"],
+    "ui/src/pages/activity/history-runs.ts": ["exports"],
+    "ui/src/pages/chat/chat-history-window.ts": ["exports"],
+    "ui/src/pages/chat/chat-outbox-retry.ts": ["exports"],
+    "ui/src/pages/chat/composer-persistence-feedback.ts": ["exports"],
     // Focused media tests consume these explicit seams; production uses the helpers in-module.
     "src/agents/embedded-agent-subscribe.handlers.lifecycle.ts": ["exports"],
     "src/gateway/server-methods/chat-webchat-media.ts": ["exports"],
@@ -1388,6 +1443,13 @@ const config = {
     // Focused tests consume these diagnostic/test seams; production code uses
     // the surrounding runtime helpers rather than importing the exports.
     "extensions/signal/src/setup-core.ts": ["exports"],
+    // Focused tests exercise these seams directly; production reaches them in-module
+    // (the subscription keeper service, Cuate hook delivery, the iMessage doctor and
+    // Lobster caller admission). The full-tree scan still audits their test consumers.
+    "extensions/anthropic/subscription-keeper.ts": ["exports"],
+    "extensions/imessage/src/cuate/hook.ts": ["exports"],
+    "extensions/imessage/src/doctor.ts": ["exports"],
+    "extensions/lobster/src/lobster-gateway-scope.ts": ["exports"],
     // Focused CLI tests exercise plan construction through this explicit test seam.
     "extensions/onepassword/src/secret-ref-cli.ts": ["exports"],
     // Mirror config parsing, redaction mapping, cap fitting, and the runner are

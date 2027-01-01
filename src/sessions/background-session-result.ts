@@ -32,7 +32,6 @@ import { captureSessionTarget, runSessionMutation } from "./session-controller.l
 
 type BackgroundSessionResultCommit = { ok: true } | { ok: false; reason: string };
 
-/** What printed a cron result that is not an agent's reply: a command or a script. */
 export type CronResultOutput = "command" | "script";
 
 /** Identifies which background producer wrote a result row. */
@@ -44,15 +43,12 @@ export type BackgroundSessionResultProvenance =
       title?: string;
       items?: StoredAutomationResultItem[];
       item?: AutomationResultItemOrigin;
-      /** Set when the text is a command's or script's output rather than an agent's reply. */
       output?: CronResultOutput;
     }
   | { kind: typeof SUBAGENT_COMPLETION_RESULT_KIND }
   /** A confirmed send made by another conversation's turn, such as a message-tool send. */
   | { kind: "session"; sessionKey: string };
 
-// The producer marker keeps the shape released rows already have; program output is named
-// beside it, the one fact replay needs to show that text to the model as untrusted data.
 function provenanceFields(provenance: BackgroundSessionResultProvenance | undefined) {
   if (!provenance) {
     return {};

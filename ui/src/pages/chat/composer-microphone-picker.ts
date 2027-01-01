@@ -71,6 +71,7 @@ export class ComposerMicrophoneOwner extends EventTarget {
   private catalogSessionKey: string | undefined;
   private catalogRequest = 0;
   private catalogRead?: Promise<TalkCatalogResult>;
+  private scheduleCatalog?: (key: object, load: () => Promise<void>) => Promise<unknown>;
 
   readonly readDictationReady = async () => {
     if (this.dictationStatus === "unavailable" || this.dictationStatus === "unknown") {
@@ -89,6 +90,17 @@ export class ComposerMicrophoneOwner extends EventTarget {
 
   subscribe(listener: () => void) {
     return listen(this, "change", listener);
+  }
+
+  /**
+   * Routes the catalog read that a connection starts through a scheduler, so a
+   * chat composer reads its voice capabilities once the transcript is on screen.
+   * Opening the picker, focus and a dictation readiness check still read at once.
+   */
+  scheduleCatalogWith(
+    schedule: ((key: object, load: () => Promise<void>) => Promise<unknown>) | undefined,
+  ): void {
+    this.scheduleCatalog = schedule;
   }
 
   syncCatalog(client: GatewayBrowserClient | null, connected: boolean, sessionKey?: string): void {
@@ -125,6 +137,16 @@ export class ComposerMicrophoneOwner extends EventTarget {
       return;
     }
     this.stopFocus = listen(window, "focus", this.refreshOnFocus);
+    if (this.scheduleCatalog) {
+      // Each connection gets its own key; a later sync must not join an older read.
+      const request = this.catalogRequest;
+      void this.scheduleCatalog({}, () =>
+        request === this.catalogRequest && this.catalogRead === undefined
+          ? this.loadCatalog()
+          : Promise.resolve(),
+      );
+      return;
+    }
     void this.loadCatalog();
   }
 

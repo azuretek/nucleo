@@ -2,11 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { brand, nucleoContentLinks, nucleoHref } from "./brand.mjs";
 
-const built = new Set(["/", "/install", "/chela", "/chela/pairing"]);
+const built = new Set(["/", "/install", "/clients", "/clients/pairing"]);
 
 test("a link to one of our pages stays on this site", () => {
   assert.equal(nucleoHref("/install#reach-it-from-elsewhere", built), "/install#reach-it-from-elsewhere");
-  assert.equal(nucleoHref("/chela/pairing", built), "/chela/pairing");
+  assert.equal(nucleoHref("/clients/pairing", built), "/clients/pairing");
 });
 
 test("a link to any other docs page goes to OpenClaw's documentation", () => {
@@ -23,7 +23,7 @@ test("OpenClaw's site, community and socials are unlinked; support goes to Núcl
 });
 
 test("other links and assets are untouched", () => {
-  for (const href of ["https://clawhub.ai", "https://github.com/azuretek/chela/releases", "/assets/nucleo-dark.svg", "#top"]) {
+  for (const href of ["https://clawhub.ai", "https://github.com/azuretek/nucleo-client/releases", "/assets/nucleo-dark.svg", "#top"]) {
     assert.equal(nucleoHref(href, built), href, href);
   }
 });

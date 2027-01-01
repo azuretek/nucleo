@@ -1,6 +1,6 @@
 {
   "name": "Núcleo",
-  "description": "Núcleo, the nucleus of your agent platform: a distribution of OpenClaw, and Chela, the client to talk to it.",
+  "description": "Núcleo, the nucleus of your agent platform: a distribution of OpenClaw, and the Núcleo app, the client to talk to it.",
   "navigation": {
     "languages": [
       {
@@ -31,14 +31,14 @@
             ]
           },
           {
-            "tab": "Chela",
+            "tab": "Clients",
             "groups": [
               {
-                "group": "Use Chela",
+                "group": "The Núcleo app",
                 "pages": [
-                  "chela/index",
-                  "chela/install",
-                  "chela/pairing"
+                  "clients/index",
+                  "clients/install",
+                  "clients/pairing"
                 ]
               }
             ]
@@ -47,5 +47,9 @@
       }
     ]
   },
-  "redirects": []
+  "redirects": [
+    { "source": "/chela", "destination": "/clients" },
+    { "source": "/chela/install", "destination": "/clients/install" },
+    { "source": "/chela/pairing", "destination": "/clients/pairing" }
+  ]
 }

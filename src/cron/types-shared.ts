@@ -20,6 +20,13 @@ export type QuarantinedCronConfigJob = {
 /** Durable recovery record for a cron job skipped during store loading. */
 export type CronQuarantinedJob = QuarantinedCronConfigJob & { quarantinedAtMs: number };
 
+/**
+ * When an automation's unread result waits on a person (Needs you). "flagged", the default,
+ * means only a result whose outcome is blocked or needs_attention; every other result is
+ * read in History.
+ */
+export type CronResultAttention = "never" | "flagged" | "always";
+
 /** Optional dynamic-cadence bounds for one cron job. */
 export type CronPacing = SchemaContract<NonNullable<CronJob["pacing"]>>;
 
@@ -47,6 +54,11 @@ export type CronJobBase<TSchedule, TSessionTarget, TWakeMode, TPayload, TDeliver
      */
     outliveConversation?: boolean;
     resultConversation?: boolean;
+    /**
+     * When an unread result waits on a person. Absent means "flagged": only a blocked or
+     * needs_attention outcome does. "flagged" itself is never stored.
+     */
+    resultAttention?: CronResultAttention;
     enabled: boolean;
     deleteAfterRun?: boolean;
     createdAtMs: number;

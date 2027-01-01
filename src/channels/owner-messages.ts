@@ -6,10 +6,6 @@ import type {
 } from "./owner-message-policy.js";
 
 export {
-  isOwnerBindingRoutingEnabled,
-  OWNER_REPLY_SENSITIVE_CATEGORIES,
-  resolveOwnerMessagePolicy,
-  type OwnerBindingPolicyConfig,
   type OwnerMessagePolicy,
   type OwnerPrivateRoute,
   type OwnerReplySensitiveCategory,

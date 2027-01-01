@@ -8,8 +8,8 @@ import { registerAppsEnglish } from "../../i18n/locales/en-apps.ts";
 import { buildExternalLinkRel, EXTERNAL_LINK_TARGET } from "../../lib/external-link.ts";
 import "../../styles/apps.css";
 import {
-  CHELA_RELEASES_URL,
-  CHELA_REPO_URL,
+  CLIENT_RELEASES_URL,
+  CLIENT_REPO_URL,
   nucleoDocsUrl,
   OFFICIAL_SUPPORT_URL,
 } from "../../lib/product-links.ts";
@@ -73,7 +73,7 @@ const externalCta = (href: string, labelKey: string): AppCardCta => ({
   href,
   labelKey,
 });
-// Chela is the Núcleo client on every platform it ships for; there is no native app beyond it.
+// The Núcleo app is the Núcleo client on every platform it ships for; there is no native app beyond it.
 const APP_SECTIONS: readonly AppSection[] = [
   {
     id: "mobile",
@@ -84,7 +84,7 @@ const APP_SECTIONS: readonly AppSection[] = [
         gradient: ["#38bdf8", "#1d4ed8"],
         icon: appsBrandIcons.apple,
         copyKey: "appsPage.cards.ios",
-        ctas: [externalCta(CHELA_REPO_URL, "appsPage.ctaGetChela")],
+        ctas: [externalCta(CLIENT_REPO_URL, "appsPage.ctaGetApp")],
       },
     ],
   },
@@ -97,21 +97,21 @@ const APP_SECTIONS: readonly AppSection[] = [
         gradient: ["#a855f7", "#6b21a8"],
         icon: appsBrandIcons.apple,
         copyKey: "appsPage.cards.macos",
-        ctas: [externalCta(CHELA_RELEASES_URL, "appsPage.ctaDownload")],
+        ctas: [externalCta(CLIENT_RELEASES_URL, "appsPage.ctaDownload")],
       },
       {
         id: "windows",
         gradient: ["#818cf8", "#4338ca"],
         icon: appsBrandIcons.windows,
         copyKey: "appsPage.cards.windows",
-        ctas: [externalCta(CHELA_RELEASES_URL, "appsPage.ctaDownload")],
+        ctas: [externalCta(CLIENT_RELEASES_URL, "appsPage.ctaDownload")],
       },
       {
         id: "linux",
         gradient: ["#fbbf24", "#b45309"],
         icon: appsBrandIcons.linux,
         copyKey: "appsPage.cards.linux",
-        ctas: [externalCta(CHELA_RELEASES_URL, "appsPage.ctaDownload")],
+        ctas: [externalCta(CLIENT_RELEASES_URL, "appsPage.ctaDownload")],
       },
     ],
   },

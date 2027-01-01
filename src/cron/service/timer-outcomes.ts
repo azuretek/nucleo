@@ -14,6 +14,7 @@ import type {
   CronTriggerEvalOutcome,
 } from "../types.js";
 import {
+  failureRecoveryScope,
   finalizeCronFailureNotifications,
   resolveFailureIncident,
   resolveFailureAlert,
@@ -137,6 +138,14 @@ export function applyJobResult(
   job.state.lastRunAtMs = result.startedAt;
   job.state.lastRunStatus = result.status;
   job.state.lastStatus = result.status;
+  // A new run supersedes the last one's recovery; a failure records the stage it failed in, so a
+  // later quiet check can tell whether it resolved it.
+  delete job.state.lastRunRecoveredAtMs;
+  if (result.status === "error") {
+    job.state.lastRunFailureScope = failureRecoveryScope(result.failureNotificationDetail);
+  } else {
+    delete job.state.lastRunFailureScope;
+  }
   job.state.lastDurationMs = Math.max(0, result.endedAt - result.startedAt);
   if (result.status === "ok" && result.result && result.result.outcome !== "no_change") {
     job.state.lastMeaningfulResult = { ...result.result, atMs: result.endedAt };
@@ -690,6 +699,11 @@ export function applyTriggerNoFireResult(
     job.state.scheduleErrorCount = 0;
     applyTriggerEvaluationState(job, result.triggerEval, result.endedAt);
     resolveFailureIncident(job, { triggerOnly: true });
+    // The check that failed has now run cleanly, so the failure the last run records is resolved;
+    // lastRunStatus keeps the error, and History keeps the failed run.
+    if (job.state.lastRunStatus === "error" && job.state.lastRunFailureScope === "trigger") {
+      job.state.lastRunRecoveredAtMs ??= result.endedAt;
+    }
   }
   if (opts.scheduleMode === "immediate-preserve" || opts.scheduleMode === "stale-preserve") {
     job.state.nextRunAtMs = previousNextRunAtMs;

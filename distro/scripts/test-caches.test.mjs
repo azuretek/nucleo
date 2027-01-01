@@ -16,10 +16,18 @@ const beforeGate = () =>
     0,
     testsJob.steps.findIndex((s) => s.run === GATE),
   );
+const afterGate = () => testsJob.steps.slice(testsJob.steps.findIndex((s) => s.run === GATE) + 1);
+const isCache = (step) => /^actions\/cache(\/restore|\/save)?@/.test(String(step.uses || ""));
 const restoreOf = (dir) =>
   beforeGate().find(
-    (step) => String(step.uses || "").startsWith("actions/cache@") && step.with?.path === dir,
+    (step) =>
+      /^actions\/cache(\/restore)?@/.test(String(step.uses || "")) && step.with?.path === dir,
   );
+const COMPILE_CACHES = [
+  "${{ steps.node-compile.outputs.dir }}",
+  "${{ steps.tsx-cache.outputs.dir }}",
+  ".cache/vitest",
+];
 
 test("every tests part restores the Vitest module cache before the gate runs", () => {
   assert.ok(testsJob, "no job runs the tests gate");
@@ -60,12 +68,35 @@ test("every tests part restores the compile caches its runs write", () => {
   assert.ok(restoreOf("${{ steps.tsx-cache.outputs.dir }}"), "tsx transform cache not restored");
 });
 
+// actions/cache saves only when the job succeeds. A part whose cache was evicted then ran cold,
+// went red from the slower start and never stored a cache again, so every later run began cold.
+test("every compile cache is saved after the gate, a red gate included", () => {
+  for (const dir of COMPILE_CACHES) {
+    const restore = restoreOf(dir);
+    assert.ok(restore, "not restored: " + dir);
+    assert.match(
+      restore.uses,
+      /^actions\/cache\/restore@/,
+      dir + " restores with a success-only save",
+    );
+    assert.ok(restore.id, dir + ": the restore step needs an id for its save");
+    const save = afterGate().find(
+      (step) => /^actions\/cache\/save@/.test(String(step.uses || "")) && step.with?.path === dir,
+    );
+    assert.ok(save, "not saved after the gate: " + dir);
+    assert.equal(save.with.key, "${{ steps." + restore.id + ".outputs.cache-primary-key }}");
+    assert.equal(
+      save.if,
+      "${{ !cancelled() && steps." + restore.id + ".outputs.cache-hit != 'true' }}",
+    );
+    assert.equal(save.uses.split("@")[1], restore.uses.split("@")[1], dir + ": one pinned version");
+  }
+});
+
 // actions/cache refuses a path with a "." or ".." segment: it restores nothing and skips the save
 // with only a warning, so the job stays green while the cache is never stored.
-test("no cache the tests job restores has a relative path segment", () => {
-  const caches = beforeGate().filter((step) =>
-    String(step.uses || "").startsWith("actions/cache@"),
-  );
+test("no cache the tests job restores or saves has a relative path segment", () => {
+  const caches = testsJob.steps.filter(isCache);
   assert.ok(caches.length > 0);
   for (const step of caches) {
     for (const entry of String(step.with.path)

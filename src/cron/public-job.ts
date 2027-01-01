@@ -42,6 +42,7 @@ export function toPublicCronJob(job: CronStoredJob): CronJob {
   delete state.failureAlertIncident;
   delete state.lastFailureAlertRunAtMs;
   delete state.lastFailureNotificationId;
+  delete state.lastRunFailureScope;
   return {
     ...publicJob,
     state,

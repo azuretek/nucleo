@@ -18,7 +18,7 @@ import { getSafeLocalStorage } from "../local-storage.ts";
  */
 export const SIDEBAR_DISCLOSURE_PREFERENCE_KEY = "ui.sidebar.disclosure.v1";
 export const SIDEBAR_DISCLOSURE_ENTRY_CAP = 120;
-export const SIDEBAR_DISCLOSURE_WRITE_DELAY_MS = 500;
+const SIDEBAR_DISCLOSURE_WRITE_DELAY_MS = 500;
 const LOCAL_KEY_PREFIX = "openclaw:sidebar:disclosure:v1:";
 // Room under the per-value limit for the wrapper and a margin.
 const VALUE_BYTE_BUDGET = USER_PREFS_VALUE_BYTES - 256;

@@ -37,4 +37,7 @@
 # OPENCLAW_RESTART_SCRIPT carries the legacy Windows Gateway's batch helper path into cmd.exe.
 # OPENCLAW_GITHUB_LAUNCH (#218703) identifies a managed command's launch credential by checksum, so its gh and git can use a rotated token without overriding one the command chose.
 # OPENCLAW_UPDATE_GITHUB_REPO names the repository whose GitHub releases are the update source for an image-built distribution.
-475
+# OPENCLAW_STOP_TIMEOUT_MS (owner-approved 2026-12-31) sizes the Gateway shutdown budget from the supervisor stop timeout.
+# OPENCLAW_AGENT_CLI_ (owner-approved 2026-12-31) prefixes the agent CLI shim carrier keys OPENCLAW_AGENT_CLI_GATEWAY_TOKEN and OPENCLAW_AGENT_CLI_GATEWAY_PASSWORD.
+# OPENCLAW_GATEWAY_LISTEN_FD (owner-approved 2026-12-31) names a listening socket the supervisor hands the Gateway, so the port stays open across a restart.
+478

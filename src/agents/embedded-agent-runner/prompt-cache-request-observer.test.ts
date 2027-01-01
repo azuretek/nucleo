@@ -2,6 +2,9 @@ import { hash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runNodeScript } from "../../../test/helpers/run-node-script.js";
+import { freezeTrustedJsonSnapshot } from "../../shared/immutable-data.js";
+import { normalizeOpenAIResponsesToolCallIds } from "../embedded-agent-helpers/openai.js";
+import type { AgentMessage } from "../runtime/index.js";
 import { createPromptCacheRequestObserver } from "./prompt-cache-request-observer.js";
 import { prepareProviderPrompt } from "./provider-prompt-serialization.js";
 
@@ -129,6 +132,71 @@ describe("prompt cache request observer", () => {
       dropCause: "tracked-input-change",
       changes: [{ code: "systemPrompt", detail: "system prompt digest changed" }],
     });
+  });
+
+  const pairedId =
+    "call-b7d7d1bf-3c1e-4f0a-9d2b-398a78e980ed|function-b7d7d1bf-3c1e-4f0a-9d2b-398a78e980ed";
+  const seal = (messages: AgentMessage[], sealed: boolean) =>
+    sealed ? messages.map((message) => freezeTrustedJsonSnapshot(message)) : messages;
+  const toolCallHistory = (id: string, sealed = false) =>
+    seal(
+      [
+        { role: "user", content: "run it", timestamp: 1 },
+        {
+          role: "assistant",
+          content: [{ type: "toolCall", id, name: "exec", arguments: {} }],
+          stopReason: "toolUse",
+          timestamp: 2,
+        },
+        {
+          role: "toolResult",
+          toolCallId: id,
+          toolName: "exec",
+          content: [{ type: "text", text: "done" }],
+          isError: false,
+          timestamp: 3,
+        },
+      ] as AgentMessage[],
+      sealed,
+    );
+  const wake = { role: "user", content: "exec finished", timestamp: 4 } as AgentMessage;
+  // Each request opens a new observer, the way each run of a session does.
+  const requestsOn =
+    (api: typeof model.api | "openai-completions", sessionId: string) =>
+    (messages: AgentMessage[]) =>
+      createObserver(sessionId).onModelRequest(
+        { ...model, api },
+        {
+          systemPrompt: "stable",
+          messages: messages as Parameters<Observer["onModelRequest"]>[1]["messages"],
+        },
+      );
+
+  it.each([
+    ["in-run", false],
+    ["sealed", true],
+  ])(
+    "fingerprints Responses tool-call ids in the shape the provider receives (%s messages)",
+    async (label, sealed) => {
+      const request = requestsOn("openai-responses", scopedKey(`responses-call-id-${label}`));
+      const replayed = normalizeOpenAIResponsesToolCallIds(toolCallHistory(pairedId));
+      expect(replayed[1]).not.toEqual(toolCallHistory(pairedId)[1]);
+
+      await request(toolCallHistory(pairedId, sealed));
+      const wakeRequest = await request([...seal(replayed, sealed), wake]);
+      expect(wakeRequest.changes?.map(({ code }) => code) ?? []).not.toContain("historyRewrite");
+      await expect(
+        request([...toolCallHistory("call_changed|fc_changed", sealed), wake]),
+      ).rejects.toThrow(/historyRewrite\(message 1 \(assistant\)/);
+    },
+  );
+
+  it("reports the same id rewrite on a route that sends stored ids", async () => {
+    const request = requestsOn("openai-completions", scopedKey("completions-call-id"));
+    await request(toolCallHistory(pairedId));
+    await expect(
+      request([...normalizeOpenAIResponsesToolCallIds(toolCallHistory(pairedId)), wake]),
+    ).rejects.toThrow(/historyRewrite\(message 1 \(assistant\)/);
   });
 
   it.each([
@@ -273,11 +341,16 @@ it("bounds diagnostic retention for resident hydrated histories across requests"
   const measured = JSON.parse(result.stdout.trim().split("\n").at(-1)!) as {
     retainedFirst: number;
     retainedFinal: number;
+    retainedAfterViewRelease: number;
     residentMessages: number;
     sessionCount: number;
   };
   // Full diagnostic hashes fit within 1 KiB/message; revision maps do not.
   expect(measured.retainedFinal).toBeLessThan(measured.residentMessages * 1024 + 128 * 1024);
+  // Releasing the request views must not leave a second fingerprint shape behind.
+  expect(measured.retainedAfterViewRelease).toBeLessThan(
+    measured.residentMessages * 1024 + 128 * 1024,
+  );
   // Re-observing the resident window must replace, rather than accumulate, baselines.
   expect(measured.retainedFinal - measured.retainedFirst).toBeLessThan(
     measured.sessionCount * 64 * 1024,

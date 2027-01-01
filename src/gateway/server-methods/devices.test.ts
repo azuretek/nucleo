@@ -1,4 +1,8 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
+import {
+  deleteNativePushRegistration,
+  upsertNativePushRegistration,
+} from "../../infra/push-native.js";
 import { createDeferredCore } from "../../shared/deferred.js";
 import { captureNodeWakeLifecycle } from "../node-wake-state.js";
 import { setDeviceTokenBindingOwner } from "../openclaw-id/device-token-binding.js";
@@ -61,6 +65,36 @@ it("marks live device connections in the pairing list", async () => {
     ["device-1", false],
     ["device-2", true],
   ]);
+});
+
+it("names the app each device's native push registration reports, and none for the rest", async () => {
+  const app = { id: "nucleo-mobile", product: "Núcleo", version: "0.0.1-dev.450" };
+  const phone = {
+    platform: "ios" as const,
+    token: "fcm:token-1",
+    key: Buffer.alloc(32, 9).toString("base64url"),
+    ticket: "v1.ticket",
+    relayUrl: "https://relay.example.test/relay",
+    registeredAtMs: 1,
+    userProfileId: null,
+  };
+  await upsertNativePushRegistration({ ...phone, deviceId: "device-1", client: app });
+  await upsertNativePushRegistration({ ...phone, deviceId: "device-2" });
+  try {
+    pairing.listDevicePairing.mockResolvedValue({ pending: [], paired: [device(1), device(2)] });
+    const opts = createOptions("device.pair.list", {}, createClient(scopes));
+    await invoke(opts);
+    const payload = vi.mocked(opts.respond).mock.calls[0]?.[1] as {
+      paired: Array<{ deviceId: string; app?: unknown }>;
+    };
+    expect(payload.paired.map((d) => [d.deviceId, d.app])).toEqual([
+      ["device-1", app],
+      ["device-2", undefined],
+    ]);
+  } finally {
+    await deleteNativePushRegistration("device-1");
+    await deleteNativePushRegistration("device-2");
+  }
 });
 
 // OpenClaw ID browsers are managed on the Access page; nodes and unbound pairings are not.
@@ -215,7 +249,10 @@ it.each(["admin", "self", "shared"] as const)(
     if (shared) {
       expect(pairing.getPendingDevicePairing).toHaveBeenCalledWith(requestId);
     }
-    expect(approval.approveDevicePairing).toHaveBeenCalledWith(requestId, { callerScopes });
+    expect(approval.approveDevicePairing).toHaveBeenCalledWith(
+      requestId,
+      expect.objectContaining({ callerScopes }),
+    );
     expectDeviceSuccess(opts, { requestId, device: { ...approved, tokens: undefined } });
     if (mode === "self") {
       expect(opts.context.broadcast).toHaveBeenCalledWith(
@@ -238,6 +275,99 @@ it.each(["admin", "self", "shared"] as const)(
       });
       expectPrivate(events, ["device-1", "device-2", "pk-2"]);
     }
+  },
+);
+
+it.each([
+  ["refuses it while the holder answers", { ok: true }, false],
+  [
+    "approves it past a holder that does not answer",
+    { ok: false, error: { code: "TIMEOUT", message: "node connectivity check timed out" } },
+    true,
+  ],
+] as const)(
+  "a node metadata change over a registered holder: %s",
+  async (_case, probe, approves) => {
+    const nodePending = {
+      requestId: "req-node",
+      deviceId: "node-1",
+      publicKey: "pk-node",
+      role: "node",
+      roles: ["node"],
+      clientId: "node-host",
+      clientMode: "node",
+      displayName: "node-b",
+      platform: "macos",
+      deviceFamily: "Mac",
+      remoteIp: "192.0.2.20",
+      ts: Date.now(),
+    };
+    const existing = {
+      deviceId: "node-1",
+      publicKey: "pk-node",
+      role: "node",
+      roles: ["node"],
+      platform: "linux",
+      deviceFamily: "Linux",
+      approvedAtMs: 50,
+      createdAtMs: 50,
+    };
+    const holder = {
+      nodeId: "node-1",
+      connId: "conn-a",
+      displayName: "node-a",
+      platform: "linux",
+      deviceFamily: "Linux",
+      remoteIp: "192.0.2.10",
+      connectedAtMs: 1,
+    };
+    // The approval owner runs the admission check under its lock, against the request it commits.
+    approval.approveDevicePairing.mockImplementation(
+      async (
+        requestId: string,
+        options?: { isApprovalCurrent?: (state: Record<string, unknown>) => boolean },
+      ) =>
+        options?.isApprovalCurrent?.({ pending: nodePending, existing }) === false
+          ? { status: "forbidden", reason: "approval-policy-changed" }
+          : { status: "approved", requestId, device: { ...existing, platform: "macos" } },
+    );
+    const opts = createOptions(
+      "device.pair.approve",
+      { requestId: "req-node" },
+      createDeviceClient(["operator.admin"]),
+    );
+    const registry = opts.context.nodeRegistry as unknown as Record<string, unknown>;
+    registry.get = vi.fn(() => holder);
+    registry.checkConnectivity = vi.fn(async () => probe);
+
+    // Reset after the assertions; a reset before them would clear the recorded calls.
+    onTestFinished(() => {
+      approval.approveDevicePairing.mockReset();
+    });
+    await invoke(opts);
+
+    expect(pairing.getPendingDevicePairing).not.toHaveBeenCalled();
+    expect(registry.checkConnectivity).toHaveBeenCalledOnce();
+    if (approves) {
+      expect(approval.approveDevicePairing).toHaveBeenCalledTimes(2);
+      expect(opts.respond).toHaveBeenCalledWith(
+        true,
+        expect.objectContaining({ requestId: "req-node" }),
+        undefined,
+      );
+      return;
+    }
+    expect(approval.approveDevicePairing).toHaveBeenCalledOnce();
+    expect(opts.respond).toHaveBeenCalledExactlyOnceWith(
+      false,
+      undefined,
+      expect.objectContaining({
+        message: expect.stringMatching(
+          /^(?!.*(?: ip=| conn=| since=))device metadata change not approved.*holder=\[name=node-a .*requested=\[name=node-b /,
+        ),
+        details: expect.objectContaining({ code: "DEVICE_IDENTITY_IN_USE", deviceId: "node-1" }),
+      }),
+    );
   },
 );
 

@@ -27,6 +27,7 @@ import { parseArgs } from "node:util";
 import { writeHeapSnapshot } from "node:v8";
 import type { AgentMessage } from "../../packages/agent-core/src/types.js";
 import { fingerprintMessage } from "../../src/agents/embedded-agent-runner/prompt-cache-history.js";
+import { promptToolCallIdShape } from "../../src/agents/embedded-agent-runner/prompt-cache-observability.js";
 import {
   createToolResultPromptProjectionState,
   recordToolResultPromptProjection,
@@ -170,6 +171,8 @@ async function collect() {
   global.gc!();
 }
 const model = { provider: "openai", id: "fixture-model", api: "openai-responses" as const };
+// Probe fingerprints in the shape the observer caches for this route, not a second shape.
+const toolCallIdShape = promptToolCallIdShape(model.api);
 function createSession(index: number, count: number) {
   const session = {
     entries: Array.from({ length: count }, (_, offset) => ({
@@ -267,13 +270,15 @@ async function warm() {
   const probe = createSession(sessionCount + 1, messageCount);
   hydrate(probe);
   const previous = probe.messages;
-  const fingerprints = previous.map((message) => fingerprintMessage(message));
+  const fingerprints = previous.map((message) =>
+    fingerprintMessage(message, undefined, toolCallIdShape),
+  );
   hydrate(probe);
   probe.messages.forEach((message, index) => {
     if (message !== previous[index]) {
       newWrappers++;
     }
-    if (fingerprintMessage(message) === fingerprints[index]) {
+    if (fingerprintMessage(message, undefined, toolCallIdShape) === fingerprints[index]) {
       messageCacheHits++;
     }
     measuredMessages++;
@@ -413,7 +418,11 @@ const fingerprintDigest = hash(
   JSON.stringify(
     sessions.map(({ messages }) =>
       messages.map((message) => {
-        const { stringBlock: _stringBlock, ...fingerprint } = fingerprintMessage(message);
+        const { stringBlock: _stringBlock, ...fingerprint } = fingerprintMessage(
+          message,
+          undefined,
+          toolCallIdShape,
+        );
         return fingerprint;
       }),
     ),
