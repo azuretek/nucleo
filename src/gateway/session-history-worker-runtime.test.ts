@@ -807,7 +807,7 @@ it("gives joined readers their own waits and marks a read the worker never answe
     expect(queued).toHaveLength(1);
     expect(queued[0]!.prepare()).toMatchObject({ timed: true });
     const startedAt = readSharedClockMs();
-    runWorker.mock.calls[0]![2]({ startedAt, endedAt: readSharedClockMs() });
+    runWorker.mock.calls[0]![3]({ startedAt, endedAt: readSharedClockMs() });
     queued[0]!.result.resolve(page("joined"));
     await Promise.all(joined);
     await waitForDiagnosticEventsDrained();
@@ -831,7 +831,7 @@ it("gives joined readers their own waits and marks a read the worker never answe
     // The first reader isn't traced, so the joining one has to turn the timestamps on.
     expect(queued[1]!.prepare()).toMatchObject({ timed: true });
     const lateStartedAt = readSharedClockMs();
-    runWorker.mock.calls[1]![2]({ startedAt: lateStartedAt, endedAt: readSharedClockMs() });
+    runWorker.mock.calls[1]![3]({ startedAt: lateStartedAt, endedAt: readSharedClockMs() });
     queued[1]!.result.resolve(page("late"));
     expect(await untraced).toEqual(await late);
     await waitForDiagnosticEventsDrained();

@@ -190,6 +190,8 @@ export function resolveEventNotificationIntent(
     );
     const questionText = questions.join("\n").trim();
     const sessionKey = normalizeOptionalString(value.sessionKey);
+    // An ordinary question notice keeps its line above the question at the detailed level.
+    const questionDetail = sanitizeNotificationDetail(questions[0], QUESTION_DETAIL_MAX_LENGTH);
     return {
       category: "agent-question",
       title: "Agent question",
@@ -215,7 +217,12 @@ export function resolveEventNotificationIntent(
               question: questionText.slice(0, NOTIFICATION_SUMMARY_INPUT_MAX_LENGTH),
             },
           }
-        : { detail: sanitizeNotificationDetail(questions[0], QUESTION_DETAIL_MAX_LENGTH) }),
+        : {
+            detail:
+              ordinaryBody && questionDetail
+                ? `${ordinaryBody}\n${questionDetail}`
+                : questionDetail,
+          }),
     };
   }
   if (

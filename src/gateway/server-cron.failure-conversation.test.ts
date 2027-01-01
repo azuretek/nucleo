@@ -178,7 +178,7 @@ describe(
         });
         expect(frame.opts?.notificationFailureConversation).toBeDefined();
         const notice = failureNotice(frame);
-        expect(notice).toMatchObject({ title: "Scheduled task failed" });
+        expect(notice).toMatchObject({ title: "Automation failed" });
         const shown = JSON.stringify([
           notice?.title,
           notice?.identifiedTitle,
