@@ -1,6 +1,6 @@
 import { routeIdFromPath } from "../../app-route-paths.ts";
 
-export const AUTOMATION_ITEM_REF_PATTERN = /^[A-Za-z0-9_-]{22}$/u;
+const AUTOMATION_ITEM_REF_PATTERN = /^[A-Za-z0-9_-]{22}$/u;
 
 export function automationItemRefFromHref(
   href: string,

@@ -9,7 +9,7 @@ import type { RouteId } from "../app-route-paths.ts";
  * (ui/src/e2e/route-call-budgets.e2e.test.ts) loads every route cold and warm
  * against this table and fails on an undeclared or repeated call.
  */
-export type RouteFirstScreenCalls = readonly string[];
+type RouteFirstScreenCalls = readonly string[];
 
 /** Every screen authenticates, observes sessions and reads the shell's own state. */
 const SHELL = [
@@ -172,7 +172,7 @@ export const ROUTE_KNOWN_REPEATED_CALLS: Readonly<Partial<Record<RouteId, readon
 
 export type RouteCallRecord = { method: string; params?: unknown };
 
-export type RouteCallBudgetViolations = {
+type RouteCallBudgetViolations = {
   /** Methods the load called that the route's first screen does not declare. */
   undeclared: string[];
   /** Calls repeated with the same method and parameters, as "method params". */
