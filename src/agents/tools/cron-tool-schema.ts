@@ -476,6 +476,15 @@ function buildCronToolSchema(options?: CronToolSchemaOptions): TSchema {
               "True opens each successful result as a new conversation; false or null turns it off",
           }),
         ),
+        resultAttention: Type.Optional(
+          Type.Union(
+            [Type.Literal("never"), Type.Literal("flagged"), Type.Literal("always"), Type.Null()],
+            {
+              description:
+                "When an unread result waits on a person in Needs you: flagged (default; only a blocked or needs_attention outcome), always, or never; null restores flagged. Other results stay in History",
+            },
+          ),
+        ),
         outliveConversation: Type.Optional(
           Type.Union([Type.Boolean(), Type.Null()], {
             description:

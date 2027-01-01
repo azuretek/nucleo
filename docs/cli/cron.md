@@ -97,6 +97,14 @@ turn it off. `automations show` prints `notify on result: yes` when it is on,
 and `automations get` and `automations list --json` return it as
 `notifyOnResult`.
 
+Use `--result-attention <never|flagged|always>` to choose which results wait
+in [Needs you](/automation/cron-jobs/how-it-works#results-in-needs-you):
+`flagged` (the default) lists a result the run records as blocked or needing
+attention, `always` lists every new result and `never` lists none. History
+lists every result either way. `automations show` prints `result attention:`
+when it is not the default, and `automations get` and `automations list --json`
+return it as `resultAttention`.
+
 Use `--result-conversation` to open each successful run's result as a
 [new conversation](/automation/cron-jobs/how-it-works#result-conversations),
 and `--no-result-conversation` on `automations edit` to turn it off.

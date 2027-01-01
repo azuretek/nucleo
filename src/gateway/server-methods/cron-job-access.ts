@@ -84,6 +84,7 @@ const TRUSTED_LIFECYCLE_PATCH_KEYS: ReadonlySet<string> = new Set([
   "labels",
   "notifyOnResult",
   "outliveConversation",
+  "resultAttention",
   "resultConversation",
   "deleteAfterRun",
   "wakeMode",

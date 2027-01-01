@@ -51,6 +51,7 @@ import {
   GatewayShutdownCleanupRetainedError,
   isGatewayCleanupRetainedError,
 } from "./server-shutdown.js";
+import { waitForInheritedGatewayConnections } from "./server/inherited-listener.js";
 
 const shutdownLog = createSubsystemLogger("gateway/shutdown");
 const GATEWAY_SHUTDOWN_HOOK_TIMEOUT_MS = 1_000;
@@ -116,7 +117,7 @@ async function closeHttpListener(params: {
       }
       reject(err);
     });
-  });
+  }).then(() => waitForInheritedGatewayConnections(server));
   void closePromise.catch(() => undefined);
   const closedWithinGrace = await waitForHttpClose({
     closePromise,

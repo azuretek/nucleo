@@ -94,7 +94,7 @@ const automations = cronListResponseFixture(
           lastRunStatus: "ok",
           lastRunAtMs: now - 600_000,
           lastMeaningfulResult: {
-            outcome: "done",
+            outcome: "needs_attention",
             summary: "One refund is possible",
             atMs: now - 600_000,
           },

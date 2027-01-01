@@ -72,6 +72,8 @@ export const cliProcessTestFiles = [
   "src/daemon/schtasks-process.windows.test.ts",
   // These PostgreSQL conformance files boot real CLI processes under wall-clock guards.
   "src/gateway/server-database-engine-cron.postgres.test.ts",
+  // Hands a real listening socket to source children across server generations.
+  "src/gateway/server/inherited-listener.process.test.ts",
   "src/infra/database-engine/config-preflight.postgres.test.ts",
   "src/infra/sqlite-readonly-worker.compile-cache.process.test.ts",
 ];

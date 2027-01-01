@@ -96,7 +96,7 @@ function showsSystemNotifications(client: GatewayClient): boolean {
  * system notification (it declares `notifications.local`), or as an in-app banner (it reports
  * the session it shows).
  */
-export function isAttentionEventClient(client: GatewayClient): boolean {
+function isAttentionEventClient(client: GatewayClient): boolean {
   return Boolean(
     client.connId &&
     !client.invalidated &&

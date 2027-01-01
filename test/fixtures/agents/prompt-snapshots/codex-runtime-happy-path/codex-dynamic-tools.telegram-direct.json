@@ -1474,6 +1474,26 @@
                   },
                   "type": "object"
                 },
+                "resultAttention": {
+                  "anyOf": [
+                    {
+                      "const": "never",
+                      "type": "string"
+                    },
+                    {
+                      "const": "flagged",
+                      "type": "string"
+                    },
+                    {
+                      "const": "always",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "When an unread result waits on a person in Needs you: flagged (default; only a blocked or needs_attention outcome), always, or never; null restores flagged. Other results stay in History"
+                },
                 "resultConversation": {
                   "anyOf": [
                     {

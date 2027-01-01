@@ -77,6 +77,12 @@ const CronDisplayNameSchema = Type.String({ minLength: 1, maxLength: 200, patter
 export const CRON_LABELS_MAX_COUNT = 32;
 export const CRON_LABEL_KEY_PATTERN = "^[a-z][a-z0-9._-]{0,62}$";
 export const CRON_LABEL_VALUE_MAX_LENGTH = 256;
+export const CronResultAttentionSchema = Type.Union([
+  Type.Literal("never"),
+  Type.Literal("flagged"),
+  Type.Literal("always"),
+]);
+
 export const CronLabelsSchema = Type.Record(
   Type.String({ pattern: CRON_LABEL_KEY_PATTERN }),
   Type.String({ maxLength: CRON_LABEL_VALUE_MAX_LENGTH, pattern: "^[^\\r\\n]*$" }),
@@ -529,6 +535,8 @@ export const CronJobSchema = closedObject({
   resultConversation: Type.Optional(Type.Boolean()),
   /** Archiving or deleting the creating conversation neither disables nor pauses the job. */
   outliveConversation: Type.Optional(Type.Boolean()),
+  /** When an unread result waits on a person: never, flagged (absent; a blocked or needs_attention outcome) or always. */
+  resultAttention: Type.Optional(CronResultAttentionSchema),
   ownerProfileId: Type.Optional(NonEmptyString),
   // Read only: only the Gateway can offer an ownership handoff.
   pendingOwnerProfileId: Type.Optional(NonEmptyString),
@@ -675,6 +683,7 @@ export const CronAddParamsSchema = closedObject({
   notifyOnResult: Type.Optional(Type.Boolean()),
   resultConversation: Type.Optional(Type.Boolean()),
   outliveConversation: Type.Optional(Type.Boolean()),
+  resultAttention: Type.Optional(CronResultAttentionSchema),
   owner: Type.Optional(CronOwnerSchema),
   ...CronCommonOptionalFields,
   schedule: CronScheduleSchema,
@@ -726,6 +735,7 @@ const CronJobPatchSchema = closedObject({
   labels: Type.Optional(Type.Union([CronLabelsSchema, Type.Null()])),
   notifyOnResult: Type.Optional(Type.Union([Type.Boolean(), Type.Null()])),
   outliveConversation: Type.Optional(Type.Union([Type.Boolean(), Type.Null()])),
+  resultAttention: Type.Optional(Type.Union([CronResultAttentionSchema, Type.Null()])),
   resultConversation: Type.Optional(Type.Union([Type.Boolean(), Type.Null()])),
   ...CronCommonOptionalFields,
   schedule: Type.Optional(CronScheduleSchema),

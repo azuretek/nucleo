@@ -105,6 +105,8 @@ export function resolveDefaultFileLogTarget(file: string, root: DefaultFileLogRo
   );
 }
 
+export const FILE_LOG_WORKER_POOL_NAME = "File log";
+
 export type FileLogIORequest =
   | { type: "resolveDefault"; file: string; root: DefaultFileLogRoot }
   | { type: "prepare"; file: string; rolling: boolean }

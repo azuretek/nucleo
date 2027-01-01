@@ -49,7 +49,7 @@ type ItemIndexEntry = {
   opened?: Record<string, { agentId: string; sessionKey: string }>;
 };
 
-export const AUTOMATION_ITEM_REF_PATTERN = /^[A-Za-z0-9_-]{22}$/u;
+const AUTOMATION_ITEM_REF_PATTERN = /^[A-Za-z0-9_-]{22}$/u;
 export const AUTOMATION_ITEM_CREATE_LIMIT = { count: 20, windowMs: 10 * 60_000 } as const;
 const NOT_AVAILABLE = "This item is not available.";
 
@@ -82,7 +82,7 @@ export function newAutomationItemRef(): string {
   return randomBytes(16).toString("base64url");
 }
 
-export function automationItemPath(ref: string, basePath?: string): string {
+function automationItemPath(ref: string, basePath?: string): string {
   return (
     normalizeControlUiBasePath(basePath) + "/chat?" + new URLSearchParams({ item: ref }).toString()
   );

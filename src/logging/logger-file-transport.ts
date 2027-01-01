@@ -7,6 +7,7 @@ import { resolveStateDir } from "../config/state-dir.js";
 import { registerProcessExitCleanup } from "../infra/process-exit-cleanup.js";
 import { resolveGlobalSingleton } from "../shared/global-singleton.js";
 import { createLazyRuntimeNamedExport } from "../shared/lazy-runtime.js";
+import { settlesWithin } from "../shared/settle-within.js";
 import { formatConsoleDiagnosticLine } from "./json-console-line.js";
 import {
   executeFileLogIO,
@@ -35,7 +36,7 @@ async function runFileLogIO<Request extends FileLogIORequest>(
     return (await executeFileLogIO(request)) as FileLogIOResults[Request["type"]];
   }
   const runFileLogIOInWorker = await prepareFileLogWriter();
-  return runFileLogIOInWorker(request, () => fileLogTransport.flush());
+  return runFileLogIOInWorker(request, () => fileLogTransport.flushBeforeClose());
 }
 
 type DefaultFileLogRootPreparation = {
@@ -120,6 +121,7 @@ const DEFAULT_MAX_QUEUED_RECORDS = 4_096;
 const MAX_APPEND_BATCH_BYTES = 64 * 1024;
 // A failing path stays armed until recovery; cap retained paths so target churn cannot leak memory.
 const MAX_TRACKED_APPEND_FAILURE_FILES = 64;
+const CLOSE_FLUSH_TIMEOUT_MS = 2_000;
 
 type FileLogQueueEntry = {
   file: string;
@@ -289,6 +291,7 @@ function prepareWrite(
 
 async function writeEntries(entries: FileLogQueueEntry[]): Promise<void> {
   const cursors = new Map<string, FileCursor>();
+  const unavailableTargets = new Set<FileLogTargetPreparation>();
   for (let index = 0; index < entries.length;) {
     if (processExiting) {
       return;
@@ -297,10 +300,18 @@ async function writeEntries(entries: FileLogQueueEntry[]): Promise<void> {
     if (!entry) {
       return;
     }
+    if (entry.targetPreparation && unavailableTargets.has(entry.targetPreparation)) {
+      entry.payload = "";
+      activeIndex = ++index;
+      continue;
+    }
     let file: string;
     try {
       file = entry.targetPreparation ? await resolveTarget(entry.targetPreparation) : entry.file;
     } catch (error) {
+      if (entry.targetPreparation) {
+        unavailableTargets.add(entry.targetPreparation);
+      }
       warnAboutDroppedRecords(entry, false, error);
       entry.payload = "";
       activeIndex = ++index;
@@ -502,6 +513,16 @@ async function flushFileLogQueue(): Promise<void> {
   }
 }
 
+async function flushFileLogQueueBeforeClose(): Promise<void> {
+  if (await settlesWithin(flushFileLogQueue(), CLOSE_FLUSH_TIMEOUT_MS)) {
+    return;
+  }
+  writeFileTransportWarning(
+    `[openclaw] log file queue still draining after ${CLOSE_FLUSH_TIMEOUT_MS}ms; closing the log writer`,
+    false,
+  );
+}
+
 /** Synchronously rescues pending records for process.exit() and crash-adjacent paths. */
 function drainFileLogQueueSync(): void {
   if (scheduledFlush) {
@@ -547,6 +568,7 @@ export const fileLogTransport = resolveGlobalSingleton(
       drainSync: drainFileLogQueueSync,
       enqueue: enqueueFileLog,
       flush: flushFileLogQueue,
+      flushBeforeClose: flushFileLogQueueBeforeClose,
     };
   },
 );

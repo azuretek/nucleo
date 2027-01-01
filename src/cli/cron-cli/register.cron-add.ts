@@ -17,6 +17,7 @@ import {
   parseCronDeliveryPolicyOptions,
   parseCronFailureAlertOptions,
   parseCronLabelOptions,
+  parseCronResultAttention,
   registerCronMutationOptions,
   resolveCronExecutionPolicyOptions,
 } from "./register.cron-options.js";
@@ -343,6 +344,10 @@ export function registerCronAddCommand(cron: Command) {
             const declarationKey = parseCronStringOption(opts.declarationKey, "--declaration-key");
             const displayName = parseCronStringOption(opts.displayName, "--display-name");
             const labels = parseCronLabelOptions(opts.label);
+            const resultAttention =
+              opts.resultAttention === undefined
+                ? undefined
+                : parseCronResultAttention(opts.resultAttention);
             const pacingMin = parseCronStringOption(opts.pacingMin, "--pacing-min");
             const pacingMax = parseCronStringOption(opts.pacingMax, "--pacing-max");
 
@@ -379,6 +384,7 @@ export function registerCronAddCommand(cron: Command) {
               ...(labels ? { labels } : {}),
               ...(opts.notify === true ? { notifyOnResult: true } : {}),
               ...(opts.outliveConversation === true ? { outliveConversation: true } : {}),
+              ...(resultAttention && resultAttention !== "flagged" ? { resultAttention } : {}),
               ...(opts.resultConversation === true ? { resultConversation: true } : {}),
               ...(failureAlert !== undefined ? { failureAlert } : {}),
               ...(declarationKey && cmd.getOptionValueSource("disabled") !== "cli"
