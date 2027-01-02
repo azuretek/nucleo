@@ -169,11 +169,10 @@ function boundScopesByStoredGrant(
   selectedAuth: GatewayConnectAuthSelection,
 ): string[] | undefined {
   const granted = selectedAuth.storedScopes;
-  if (!requested || !selectedAuth.usingStoredDeviceToken || !granted?.length) {
+  if (!requested || !selectedAuth.usingStoredDeviceToken || !granted) {
     return requested;
   }
-  const bounded = intersectOperatorScopes(requested, granted);
-  return bounded.length > 0 ? bounded : undefined;
+  return intersectOperatorScopes(requested, granted);
 }
 
 export async function buildBrowserGatewayConnectPlan({

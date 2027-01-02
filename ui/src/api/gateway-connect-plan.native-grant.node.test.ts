@@ -101,6 +101,11 @@ describe("native app Control UI on a code-paired device", () => {
     );
   });
 
+  it("does not widen an explicitly empty stored grant", async () => {
+    const plan = await planFor({ stored: { token: "device-token", scopes: [] } });
+    expect(plan.params.scopes).toEqual([]);
+  });
+
   it("asks for the wider set once an approved upgrade widened the stored grant", async () => {
     const plan = await planFor({
       stored: {
