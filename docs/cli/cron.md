@@ -269,7 +269,7 @@ Use `automations add|create --webhook <url>` or `automations edit <job-id> --web
 
 Changing `--to` to another chat or a different explicitly encoded Telegram topic drops the previously stored topic. Setting `--to` on a job that previously used a remembered recipient also drops its stored topic. Equivalent spellings of the same Telegram destination, or a same-chat target without an encoded topic, keep its stored topic. To choose or keep an explicit topic, pass `--thread-id` in the same edit.
 
-`--announce` enables the conversation result and notification flow. `--no-deliver` disables that automatic flow but does not remove the agent's `message` tool when a chat route is available.
+`--announce` enables the conversation result and notification flow. `--no-deliver` disables that automatic flow. The agent keeps its `message` tool, but with no default destination, and it can write only to the destinations named with `--allow-message-target channel:to` (or `channel@account:to`; repeatable, replaces the list). `automations edit <job-id> --clear-allow-message-targets` removes them all. See [Messages from a run without delivery](/automation/cron-jobs/how-it-works#messages-from-a-run-without-delivery).
 
 Reminders created from an active chat preserve the live chat delivery target for announce delivery. Internal session keys may be lowercase. Do not use them as a source of truth for case-sensitive provider IDs such as Matrix room IDs.
 

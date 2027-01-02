@@ -318,6 +318,30 @@ export async function resolveCronDeliveryContext(params: {
   };
 }
 
+// A detached run without delivery still has a result surface when the job opens its
+// result as a conversation or notifies the owner; the reply is that result, not a draft.
+function resolveDetachedNoDeliveryGuidance(params: {
+  result?: { notifiesOwner: boolean; opensConversation: boolean };
+  messageToolAvailable: boolean;
+  messageTargetsAllowed: boolean;
+}): string {
+  const surfaces = [
+    ...(params.result?.opensConversation ? ["opens as its own conversation"] : []),
+    ...(params.result?.notifiesOwner ? ["notifies the owner"] : []),
+  ];
+  if (surfaces.length > 0) {
+    return (
+      `Your final reply is this automation's result: it ${surfaces.join(" and ")}. ` +
+      "End the run with the report as your reply; do not send it with the message tool."
+    );
+  }
+  return `Your final reply is not sent to anyone.${
+    params.messageToolAvailable && params.messageTargetsAllowed
+      ? " Use the message tool only to reach a destination this automation allows."
+      : ""
+  }`;
+}
+
 /** Adds delivery guidance for the run's final tool surface to the prompt. */
 export function finalizeCronPromptForResolvedTools(params: {
   prompt: string;
@@ -327,6 +351,10 @@ export function finalizeCronPromptForResolvedTools(params: {
   resolvedDelivery: SourceDeliveryPlan["target"] & { ok: boolean };
   sourceDelivery: SourceDeliveryPlan;
   messageToolFormatPrompt?: string;
+  /** Where a successful result lands on its own, without any send. */
+  result?: { notifiesOwner: boolean; opensConversation: boolean };
+  /** Whether the job lists destinations a run without delivery may message. */
+  messageTargetsAllowed?: boolean;
 }): string {
   const { sourceDelivery, resolvedDelivery } = params;
   const messageToolAvailable = sourceDelivery.messageTool.enabled && params.messageToolAvailable;
@@ -352,7 +380,11 @@ export function finalizeCronPromptForResolvedTools(params: {
     const guidance =
       params.execution === "conversation"
         ? "Your final reply appears in this conversation. No separate notification is sent."
-        : `Your final reply is not sent to anyone.${messageToolAvailable ? " Use the message tool to reach a person." : ""}`;
+        : resolveDetachedNoDeliveryGuidance({
+            result: params.result,
+            messageToolAvailable,
+            messageTargetsAllowed: params.messageTargetsAllowed === true,
+          });
     promptWithDeliveryGuidance = `${params.prompt}\n\n${guidance}`.trim();
   }
   // The message-tool contract waits for the final tool surface: a runtime without

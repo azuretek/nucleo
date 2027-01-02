@@ -1,0 +1,16 @@
+{
+  "branch": "fix/cron-none-message-allowlist",
+  "carriedSince": "2027-01-01",
+  "pr": 575,
+  "prRepo": "fork",
+  "issue": 538,
+  "runner": "repo",
+  "subject": "keep a scheduled run with delivery mode none from messaging an external chat it was not given",
+  "featureOrFix": "a detached isolated run with delivery mode none and notifyOnResult or resultConversation is told its final reply is the result, which opens its own conversation or notifies the owner, and not to send it with the message tool; without those flags it is never told to use the message tool unless the job lists a destination; the message tool in a mode none run gets no implicit channel, recipient, thread or current channel from the job's stored delivery fields; a new delivery.allowMessageTargets list of { channel, to, accountId } (absent meaning none) travels in the run's message grant, and any send, poll or other write to an external destination not on it is refused before credentials or transport with an error telling the agent to end the run with its reply; reads, announce and webhook delivery are unchanged; the list is plumbed through the job types, normalization, validation, merge and storage, the gateway protocol and automations tool schemas, compact cron.list rows, automations add and edit (--allow-message-target, --clear-allow-message-targets) and automations show",
+  "tests": [
+    "src/cron/isolated-agent/run.no-delivery-message-targets.test.ts",
+    "src/agents/tools/message-tool.scheduled-destinations.test.ts",
+    "src/cron/service/jobs.allow-message-targets.test.ts",
+    "src/cli/cron-cli/allow-message-targets.test.ts"
+  ]
+}

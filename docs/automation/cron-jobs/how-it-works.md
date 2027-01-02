@@ -147,6 +147,26 @@ In the Control UI, the switch is **Open each result as a conversation**, under *
 
 A result conversation can mark lines of its result as links that each open a conversation about one item, such as the products on a shopping list. See [Result item links](/automation/cron-jobs/result-items).
 
+## Messages from a run without delivery
+
+An isolated agent-turn run whose `delivery.mode` is `none` has no chat destination of its own. Its final reply is still its result: with `notifyOnResult` or `resultConversation`, that reply is what the notification and the result conversation carry, and the run is told to end with its report as its reply instead of sending it.
+
+- The `message` tool in such a run has no default destination. A `channel`, `to` or "last" route stored on the job's delivery is not used as one.
+- The run may message only the external chat destinations listed in `delivery.allowMessageTargets`, each `{ channel, to, accountId? }`. Absent, the default, means none. A send, poll, edit or other write to any other external destination is refused before anything is sent, and the error tells the agent to end the run with its reply instead. A listed entry with an `accountId` matches only that account.
+- Reads, such as reading a channel's history, are not restricted.
+- `announce` and `webhook` delivery are unchanged; the list applies only to a run with mode `none`, and `webhook` delivery rejects it.
+- On `cron.update`, `delivery.allowMessageTargets` replaces the whole list, and `null` or an empty list removes it. A `channel` of `last` is rejected because it is not a destination.
+- Compact `cron.list` rows include the list when a job has one, and `openclaw automations show` prints it as `allowed message targets`.
+
+```bash
+openclaw cron add "Weekly check" --cron "0 9 * * 1" --message "Check the backlog" --no-deliver --notify \
+  --allow-message-target telegram:123456789
+openclaw cron edit <job-id> --allow-message-target discord@work:channel:987654321   # replaces the list
+openclaw cron edit <job-id> --clear-allow-message-targets
+```
+
+Each `--allow-message-target` is `channel:to`, or `channel@account:to` to name the account.
+
 ## Promoting a repeated job into an automation
 
 Most automations should start as work the agent already did. When you ask for

@@ -196,6 +196,12 @@ function coerceDelivery(delivery: UnknownRecord) {
       delete next.failureDestination;
     }
   }
+  if (Array.isArray(next.allowMessageTargets)) {
+    // Malformed entries are kept as given so validation names them instead of dropping them.
+    next.allowMessageTargets = next.allowMessageTargets.map((target) =>
+      isRecord(target) ? coerceAllowedMessageTarget(target) : target,
+    );
+  }
   if ("completionDestination" in next && next.completionDestination !== null) {
     // Completion destinations are currently webhook-only, so other shapes are
     // discarded before they can persist as ambiguous config.
@@ -206,6 +212,26 @@ function coerceDelivery(delivery: UnknownRecord) {
       next.completionDestination = completionDestination;
     } else {
       delete next.completionDestination;
+    }
+  }
+  return { ...next };
+}
+
+function coerceAllowedMessageTarget(value: UnknownRecord) {
+  const next = snapshotOwnCronRecord(value);
+  for (const [field, normalize] of [
+    ["channel", normalizeOptionalLowercaseString],
+    ["to", normalizeOptionalString],
+    ["accountId", normalizeOptionalString],
+  ] as const) {
+    if (typeof next[field] !== "string") {
+      continue;
+    }
+    const normalized = normalize(next[field]);
+    if (normalized) {
+      next[field] = normalized;
+    } else if (field === "accountId") {
+      delete next[field];
     }
   }
   return { ...next };

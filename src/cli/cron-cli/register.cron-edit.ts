@@ -15,6 +15,7 @@ import { parseCronCommandArgv } from "./input-options.js";
 import { isUnknownCronGetMethodError, listCronJobsFromGateway } from "./list-jobs.js";
 import { createCronOutputCommand } from "./output-mode.js";
 import {
+  parseCronAllowMessageTargetOptions,
   parseCronDeliveryPolicyOptions,
   parseCronFailureAlertOptions,
   parseCronLabelOptions,
@@ -119,6 +120,11 @@ export function registerCronEditCommand(cron: Command) {
       .option("--clear-to", "Unset the delivery destination", false)
       .option("--clear-thread-id", "Unset the Telegram forum topic thread id", false)
       .option("--clear-account", "Unset the per-job delivery account override", false)
+      .option(
+        "--clear-allow-message-targets",
+        "Remove every chat destination a run without delivery may message",
+        false,
+      )
       .option("--clear-delivery-target", "Remove dynamic owner targeting", false)
       .option("--clear-direct-policy", "Remove the per-job direct-message policy", false)
       .option("--no-best-effort-deliver", "Fail job when delivery fails")
@@ -361,6 +367,7 @@ export function registerCronEditCommand(cron: Command) {
 
           const deliveryPolicy = parseCronDeliveryPolicyOptions(opts);
           const hasDeliveryPolicy = Object.keys(deliveryPolicy).length > 0;
+          const allowMessageTargets = parseCronAllowMessageTargetOptions(opts);
           const hasSystemEventPatch = typeof opts.systemEvent === "string";
           const scriptPath = readNonBlankString(opts.script);
           const commandShell = readNonBlankString(opts.command);
@@ -563,8 +570,17 @@ export function registerCronEditCommand(cron: Command) {
             patch.payload = payload;
           }
 
-          if (hasDeliveryModeFlag || hasDeliveryTarget || hasBestEffort || hasDeliveryPolicy) {
+          if (
+            hasDeliveryModeFlag ||
+            hasDeliveryTarget ||
+            hasBestEffort ||
+            hasDeliveryPolicy ||
+            allowMessageTargets !== undefined
+          ) {
             const delivery: Record<string, unknown> = { ...deliveryPolicy };
+            if (allowMessageTargets !== undefined) {
+              delivery.allowMessageTargets = allowMessageTargets;
+            }
             if (hasDeliveryModeFlag) {
               delivery.mode = hasWebhookDelivery
                 ? "webhook"

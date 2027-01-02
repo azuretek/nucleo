@@ -81,6 +81,18 @@ export type CronDelivery = {
   completionDestination?: CronCompletionDestination;
   /** Separate destination for failure notifications. */
   failureDestination?: CronFailureDestination;
+  /**
+   * External chat destinations a run with mode "none" may still message. Absent means
+   * none: such a run's message-tool writes to any other external destination are refused.
+   */
+  allowMessageTargets?: CronAllowedMessageTarget[];
+};
+
+/** One external chat destination a run without delivery may message. */
+type CronAllowedMessageTarget = {
+  channel: string;
+  to: string;
+  accountId?: string;
 };
 
 /** Webhook completion destination used alongside chat delivery. */
@@ -113,6 +125,8 @@ export type CronDeliveryPatch = Partial<Pick<CronDelivery, "mode" | "bestEffort"
   accountId?: string | null;
   completionDestination?: CronCompletionDestination | null;
   failureDestination?: CronFailureDestinationPatch | null;
+  /** Replaces the whole list; null or an empty list clears it. */
+  allowMessageTargets?: CronAllowedMessageTarget[] | null;
 };
 
 /** Execution outcome, separate from delivery outcome. */

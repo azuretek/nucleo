@@ -37,6 +37,7 @@ import type { VerboseLevel } from "../../auto-reply/thinking.js";
 import { hasCliSessionReuseMetadata } from "../../config/sessions/cli-session-binding.js";
 import { buildGenericCliContextEngineHostSupport } from "../../context-engine/host-compat.js";
 import { registerCronRunExecSource } from "../../infra/cron-run-exec-source.js";
+import { createScheduledMessageDestinationRestriction } from "../../infra/outbound/scheduled-message-destinations.js";
 import { runOutsidePluginRuntimeGenerationScope } from "../../plugins/runtime/generation-scope.js";
 import {
   createUserTurnTranscriptRecorder,
@@ -113,7 +114,16 @@ export function createCronPromptExecutor(
       : undefined;
   const { sourceDelivery, runId, job, agentPayload } = params;
   const scheduledToolPolicy = resolveCronJobToolPolicyContext(job, agentPayload?.toolsAllow);
-  const messageChannel = sourceDelivery.target.channel ?? params.resolvedDelivery.channel;
+  // A run without delivery has no implicit destination: the job's stale channel, "last"
+  // route or recipient never becomes the message tool's default target.
+  const withoutDelivery = sourceDelivery.reason === "cron_none";
+  const implicitRoute: Partial<
+    Pick<typeof params.resolvedDelivery, "channel" | "to" | "threadId">
+  > = withoutDelivery ? {} : params.resolvedDelivery;
+  const messageChannel = sourceDelivery.target.channel ?? implicitRoute.channel;
+  const scheduledDestinations = withoutDelivery
+    ? createScheduledMessageDestinationRestriction(job.delivery?.allowMessageTargets)
+    : undefined;
   if (scheduledToolPolicy?.mode === "account") {
     const callerContext = resolveScheduledToolCallerContext({ scheduledToolPolicy });
     resolveGroupToolPolicy({
@@ -140,6 +150,11 @@ export function createCronPromptExecutor(
       resolvedDelivery: params.resolvedDelivery,
       sourceDelivery,
       messageToolFormatPrompt: params.messageToolFormatPrompt,
+      result: {
+        notifiesOwner: job.notifyOnResult === true,
+        opensConversation: job.resultConversation === true,
+      },
+      messageTargetsAllowed: (scheduledDestinations?.allow.length ?? 0) > 0,
     });
   let pendingUserTurn:
     | {
@@ -221,6 +236,7 @@ export function createCronPromptExecutor(
       toolsAllow: params.agentPayload?.toolsAllow,
       scheduledToolPolicy,
       executionIdentity: params.executionIdentity,
+      ...(scheduledDestinations ? { scheduledDestinations } : {}),
     });
     params.onPromptAdmission(cronAdmission);
     // Sessions this attempt spawns resolve memory through the row's receipt, so
@@ -252,6 +268,11 @@ export function createCronPromptExecutor(
       trigger,
       prompt: promptText,
       messageChannel,
+      resolvedDelivery: {
+        to: implicitRoute.to,
+        threadId: implicitRoute.threadId,
+        accountId: params.resolvedDelivery.accountId,
+      },
     });
     const speedModel =
       resolveSessionSpeedModelRef(
@@ -633,8 +654,8 @@ export function createCronPromptExecutor(
           ...buildCommonRunParams(),
           cleanupBundleMcpOnRunEnd: params.usesDetachedRunSession,
           allowGatewaySubagentBinding: true,
-          messageTo: params.resolvedDelivery.to,
-          messageThreadId: params.resolvedDelivery.threadId,
+          messageTo: implicitRoute.to,
+          messageThreadId: implicitRoute.threadId,
           currentChannelId,
           agentDir: params.agentDir,
           provider: providerOverride,
