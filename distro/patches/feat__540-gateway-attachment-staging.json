@@ -1,7 +1,8 @@
 {
   "branch": "feat/540-gateway-attachment-staging",
   "carriedSince": "2027-01-02",
-  "pr": null,
+  "pr": 597,
+  "prRepo": "fork",
   "issue": 540,
   "runner": "repo",
   "subject": "keep a chat attachment on the Gateway from attach until send, so a reload cannot lose it",
