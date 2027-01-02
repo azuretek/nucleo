@@ -173,6 +173,9 @@ wizard.accessMode wizard.appRecommendations
 
 const ADVANCED_TUNING_PATHS = new Set([
   "bindings.*.addressing",
+  "bindings.*.match.from",
+  "bindings.*.owner",
+  "messages.ownerBindings",
   "agents.entries.*.tools.github.allowInSandbox",
   "agents.entries.*.tools.github.app",
   "session.maintenance.preserveRecent",
