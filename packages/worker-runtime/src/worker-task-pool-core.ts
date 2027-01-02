@@ -160,7 +160,14 @@ export class WorkerTaskPoolCore<Input, Output> {
         options.onRotationComplete?.();
       },
       serviceDeadlines: this.expireTasks,
-      markWorkerRetirement: (worker, reason) => host.workerRetiring(worker, reason),
+      markWorkerRetirement: (worker, reason) => {
+        (globalThis as any).__t462?.(
+          "pool:retire:" + this.poolName + ":" + String(reason) + ":slots=" + this.slots.size,
+          0,
+          true,
+        );
+        return host.workerRetiring(worker, reason);
+      },
       serviceHost: host,
     });
     host.pools.register(this, options.workerUrl);
@@ -431,6 +438,52 @@ export class WorkerTaskPoolCore<Input, Output> {
           return;
         }
         nextTask.computePermit = permit;
+      }
+      const t462 = (globalThis as any).__t462;
+      if (t462) {
+        const at = performance.now();
+        const states = [...this.slots]
+          .slice(0, 6)
+          .map((entry: any) =>
+            entry === slot
+              ? "pick"
+              : entry.task
+                ? "busy:" +
+                  (entry.task.owner ? "owned:" : "") +
+                  String(
+                    entry.task.options?.diagnosticOperation ?? entry.task.diagnosticLabel ?? "?",
+                  ) +
+                  ":" +
+                  Math.round(at - (entry.task.startedAt ?? entry.task.enqueuedAt ?? at)) +
+                  "ms"
+                : entry.retiring
+                  ? "retiring"
+                  : entry.retirementFailed
+                    ? "failed"
+                    : entry.worker
+                      ? "idle"
+                      : "noworker",
+          );
+        t462(
+          "pool:dispatch:" +
+            this.poolName +
+            ":" +
+            (!slot ? "new-slot" : slot.worker ? "reuse" : "slot-no-worker") +
+            ":active=" +
+            this.activeTasks +
+            ":limit=" +
+            workerLimit +
+            ":slots=" +
+            this.slots.size +
+            ":op=" +
+            String((nextTask.options as any).diagnosticOperation ?? "?") +
+            (nextTask.options.pointRead ? ":point" : "") +
+            ":[" +
+            states.join(",") +
+            "]",
+          at - ((nextTask as any).enqueuedAt ?? at),
+          true,
+        );
       }
       if (!slot) {
         slot = { nativeSections: createWorkerNativeSectionState() };
