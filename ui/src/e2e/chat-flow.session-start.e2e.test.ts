@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { defaultControlUiFeatureMethods } from "../test-helpers/control-ui-e2e.ts";
-import { closeChatDetails, openChatTaskProgress } from "./chat-details.test-support.ts";
+import { closeChatDetails, openChatDetails } from "./chat-details.test-support.ts";
 import {
   newChatPage,
   createChatFlowE2eSuite,
@@ -51,11 +51,12 @@ suite.define(() => {
       agentId: "ops",
     });
     expect(await page.getByText(markdown, { exact: true }).isVisible()).toBe(false);
-    const details = await openChatTaskProgress(page);
-    await details
-      .locator(".session-progress-card__markdown")
-      .getByText(markdown, { exact: true })
-      .waitFor();
+    // The global chat is Home, whose Details links to Activity, Now instead of listing
+    // task progress, so the loaded card stays out of Details.
+    const details = await openChatDetails(page);
+    await details.getByRole("link", { name: "See what is running now" }).waitFor();
+    expect(await details.locator("openclaw-chat-details-progress").count()).toBe(0);
+    expect(await details.getByText(markdown, { exact: true }).count()).toBe(0);
     await closeChatDetails(page);
     await expect
       .poll(() => page.locator("[data-chat-model-select]").textContent())
