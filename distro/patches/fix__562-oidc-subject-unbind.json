@@ -1,7 +1,8 @@
 {
   "branch": "fix/562-oidc-subject-unbind",
   "carriedSince": "2027-01-01",
-  "pr": null,
+  "pr": 582,
+  "prRepo": "fork",
   "issue": 562,
   "runner": "repo",
   "subject": "let an administrator release an OpenID Connect subject binding",
