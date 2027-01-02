@@ -1,7 +1,7 @@
 import {
-  onTrustedInternalDiagnosticEvent,
+  registerAccountUsageSink,
+  type AccountUsageSinkEvent,
   type DiagnosticAccountUsagePrivateData,
-  type DiagnosticEventPayload,
 } from "../infra/diagnostic-events.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
 import { AsyncWorkScope } from "../shared/async-work-scope.js";
@@ -19,11 +19,9 @@ const log = createSubsystemLogger("usage/accounts");
 /** Ledger rows older than this are pruned by gateway maintenance. */
 export const ACCOUNT_USAGE_RETENTION_MS = 400 * 24 * 60 * 60 * 1000;
 
-type ModelUsageEvent = Extract<DiagnosticEventPayload, { type: "model.usage" }>;
-
-/** Builds the ledger row for one trusted model.usage event, or nothing when it carries no key. */
+/** Builds the ledger row for one settled model run, or nothing when it carries no key. */
 export function toAccountUsageRecord(
-  event: ModelUsageEvent,
+  event: AccountUsageSinkEvent,
   attribution: DiagnosticAccountUsagePrivateData | undefined,
 ): AccountUsageRecord | undefined {
   const usageKey = attribution?.usageKey.trim();
@@ -82,32 +80,32 @@ export async function pruneAccountUsage(
   });
 }
 
-/** Counts each settled run once against the profile that admitted it. Failures never reach the run. */
+/**
+ * Counts each settled run once against the profile that admitted it, whether or not diagnostics
+ * are enabled. Failures never reach the run.
+ */
 export function registerAccountUsageTracking(
   options: Pick<OpenClawStateDatabaseOptions, "path" | "env"> = {},
 ): () => Promise<void> {
   const context = captureOpenClawStateWorkerContext(options);
   const work = new AsyncWorkScope();
   let closing: Promise<void> | undefined;
-  const unregister = onTrustedInternalDiagnosticEvent(
-    (event, metadata, privateData) => {
-      if (closing || !metadata.trusted || event.type !== "model.usage") {
-        return;
+  const unregister = registerAccountUsageSink((event, attribution) => {
+    if (closing) {
+      return;
+    }
+    const record = toAccountUsageRecord(event, attribution);
+    if (!record) {
+      return;
+    }
+    void work.track(async () => {
+      try {
+        await recordAccountUsage(record, context);
+      } catch (error) {
+        log.warn(`failed to record account usage: ${String(error)}`);
       }
-      const record = toAccountUsageRecord(event, privateData.accountUsage);
-      if (!record) {
-        return;
-      }
-      void work.track(async () => {
-        try {
-          await recordAccountUsage(record, context);
-        } catch (error) {
-          log.warn(`failed to record account usage: ${String(error)}`);
-        }
-      });
-    },
-    { include: ["model.usage"] },
-  );
+    });
+  });
   return () => {
     unregister();
     // Stop acceptance first; closing the scope must not cancel accepted persistence.

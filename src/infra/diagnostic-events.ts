@@ -791,6 +791,15 @@ type DiagnosticSkillUsagePrivateData = Readonly<{ skillFile: string }>;
 /** Who a settled run's usage is charged to, and the key that makes a replay count once. */
 export type DiagnosticAccountUsagePrivateData = Readonly<{ usageKey: string; profileId?: string }>;
 
+/** A settled run's model usage as the account-usage sink receives it, stamped when it settled. */
+export type AccountUsageSinkEvent = Readonly<TrustedModelUsageEventInput & { ts: number }>;
+
+/** Counts an attributed run. Called for every attributed run, whether or not diagnostics are enabled. */
+export type AccountUsageSink = (
+  event: AccountUsageSinkEvent,
+  accountUsage: DiagnosticAccountUsagePrivateData,
+) => void;
+
 export type DiagnosticEventPrivateData = Readonly<{
   /** Raw failure text for trusted diagnostics exporters; never part of the public event payload. */
   errorMessage?: string;
@@ -855,6 +864,7 @@ type DiagnosticEventsGlobalState = {
   trustedListeners: Map<TrustedDiagnosticEventListener, TrustedDiagnosticEventInterest | undefined>;
   toolExecutionListeners: Set<TrustedToolExecutionEventListener>;
   toolExecutionSeq: number;
+  accountUsageSinks: Set<AccountUsageSink>;
   dispatchDepth: number;
   asyncQueue: QueuedDiagnosticEvent[];
   asyncDrainScheduled: boolean;
@@ -884,6 +894,7 @@ const diagnosticEventsState = resolveGlobalSingleton<DiagnosticEventsGlobalState
     trustedListeners: new Map(),
     toolExecutionListeners: new Set<TrustedToolExecutionEventListener>(),
     toolExecutionSeq: 0,
+    accountUsageSinks: new Set<AccountUsageSink>(),
     dispatchDepth: 0,
     asyncQueue: [],
     asyncDrainScheduled: false,
@@ -1293,11 +1304,43 @@ export function emitTrustedModelUsageDiagnosticEvent(
   accountUsage?: DiagnosticAccountUsagePrivateData,
 ) {
   recordDiagnosticModelUsageTimeline(event);
+  if (accountUsage) {
+    // Accounting is not telemetry: usage limits read the ledger, so it must count with diagnostics off.
+    deliverAccountUsage(diagnosticEventsState, event, accountUsage);
+  }
   const hostPluginId = consumeHostPluginUsageDiagnosticEvent(event);
   emitDiagnosticEventWithTrust(event, true, {
     ...(hostPluginId ? { hostPluginId, internal: true } : {}),
     ...(accountUsage ? { privateData: { accountUsage } } : {}),
   });
+}
+
+function deliverAccountUsage(
+  state: DiagnosticEventsGlobalState,
+  event: TrustedModelUsageEventInput,
+  accountUsage: DiagnosticAccountUsagePrivateData,
+): void {
+  if (state.accountUsageSinks.size === 0) {
+    return;
+  }
+  const settled: AccountUsageSinkEvent = Object.freeze({ ...event, ts: Date.now() });
+  for (const sink of state.accountUsageSinks) {
+    try {
+      sink(settled, accountUsage);
+    } catch (err) {
+      const errorMessage = err instanceof Error ? formatErrorStackWithMessage(err) : String(err);
+      console.error(`[diagnostic-events] account usage sink error: ${errorMessage}`);
+    }
+  }
+}
+
+/** Registers the account-usage ledger, which counts each attributed run independent of diagnostics. */
+export function registerAccountUsageSink(sink: AccountUsageSink): () => void {
+  const sinks = diagnosticEventsState.accountUsageSinks;
+  sinks.add(sink);
+  return () => {
+    sinks.delete(sink);
+  };
 }
 
 /** Queues runtime phase observations without changing synchronous startup phases. */
@@ -1514,6 +1557,7 @@ export function resetDiagnosticEventsForTest(): void {
   resetInternalDiagnosticEventListenerPresence();
   state.toolExecutionListeners.clear();
   state.toolExecutionSeq = 0;
+  state.accountUsageSinks.clear();
   state.dispatchDepth = 0;
   state.asyncQueue = [];
   state.asyncDrainScheduled = false;
