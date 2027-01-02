@@ -1,7 +1,8 @@
 {
   "branch": "fix/cron-none-message-allowlist",
   "carriedSince": "2027-01-01",
-  "pr": null,
+  "pr": 575,
+  "prRepo": "fork",
   "issue": 538,
   "runner": "repo",
   "subject": "keep a scheduled run with delivery mode none from messaging an external chat it was not given",
