@@ -328,6 +328,14 @@ function createCronDeliverySchema(): TSchema {
     },
     { additionalProperties: true },
   );
+  const allowedMessageTargetObject = Type.Object(
+    {
+      channel: Type.String({ minLength: 1, description: "Channel id, never last" }),
+      to: Type.String({ minLength: 1, description: "Destination on that channel" }),
+      accountId: Type.Optional(Type.String({ minLength: 1 })),
+    },
+    { additionalProperties: false },
+  );
   const completionDestinationObject = Type.Object(
     {
       mode: Type.Literal("webhook"),
@@ -376,6 +384,12 @@ function createCronDeliverySchema(): TSchema {
         completionDestination: Type.Optional(
           Type.Union([completionDestinationObject, Type.Null()], {
             description: "Completion webhook; requires delivery.mode=announce; null clears.",
+          }),
+        ),
+        allowMessageTargets: Type.Optional(
+          Type.Union([Type.Array(allowedMessageTargetObject), Type.Null()], {
+            description:
+              "mode=none only: external chat destinations the run may message; any other is refused. Replaces the list; null clears.",
           }),
         ),
       },

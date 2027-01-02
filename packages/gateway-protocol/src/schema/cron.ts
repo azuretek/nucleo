@@ -331,9 +331,17 @@ const CronDeliverySharedProperties = {
   failureDestination: Type.Optional(CronFailureDestinationSchema),
 };
 
+/** One external chat destination a run with delivery mode "none" may still message. */
+const CronAllowedMessageTargetSchema = closedObject({
+  channel: NonBlankString,
+  to: NonBlankString,
+  accountId: Type.Optional(NonBlankString),
+});
+
 const CronChatDeliveryProperties = {
   target: Type.Optional(Type.Literal("owner")),
   directPolicy: Type.Optional(Type.Union([Type.Literal("allow"), Type.Literal("block")])),
+  allowMessageTargets: Type.Optional(Type.Array(CronAllowedMessageTargetSchema)),
 };
 
 const CronDeliveryPatchSharedProperties = {
@@ -382,6 +390,9 @@ const CronDeliveryPatchSchema = closedObject({
   ...CronDeliveryPatchSharedProperties,
   completionDestination: Type.Optional(Type.Union([CronCompletionDestinationSchema, Type.Null()])),
   to: Type.Optional(Type.Union([NonBlankString, Type.Null()])),
+  allowMessageTargets: Type.Optional(
+    Type.Union([Type.Array(CronAllowedMessageTargetSchema), Type.Null()]),
+  ),
 });
 
 const CronFailureNotificationDeliverySchema = closedObject({

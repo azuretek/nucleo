@@ -1,3 +1,4 @@
+import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
 /** Validation helpers for cron schedules, targets, payloads, and delivery. */
 import { Value } from "typebox/value";
@@ -344,6 +345,41 @@ export function assertTimeScheduleSatisfiable(job: CronJob, nowMs: number) {
   );
 }
 
+function assertAllowMessageTargets(delivery: NonNullable<CronJob["delivery"]>) {
+  const targets: unknown = delivery.allowMessageTargets;
+  if (targets === undefined) {
+    return;
+  }
+  if (delivery.mode === "webhook") {
+    throw new Error(
+      'cron delivery.allowMessageTargets lists chat destinations; use delivery.mode "none" or "announce"',
+    );
+  }
+  if (!Array.isArray(targets)) {
+    throw new Error(
+      "cron delivery.allowMessageTargets must be a list of { channel, to, accountId }",
+    );
+  }
+  for (const [index, target] of targets.entries()) {
+    const record: Record<string, unknown> = isRecord(target) ? target : {};
+    const channel = typeof record.channel === "string" ? record.channel.trim() : "";
+    const to = typeof record.to === "string" ? record.to.trim() : "";
+    const accountValid =
+      record.accountId === undefined ||
+      (typeof record.accountId === "string" && record.accountId.trim() !== "");
+    if (!channel || !to || !accountValid) {
+      throw new Error(
+        `cron delivery.allowMessageTargets[${index}] needs a non-empty channel and to, and an optional non-empty accountId`,
+      );
+    }
+    if (channel === "last") {
+      throw new Error(
+        `cron delivery.allowMessageTargets[${index}] must name a channel; "last" is not a destination`,
+      );
+    }
+  }
+}
+
 export function assertDeliverySupport(
   job: Pick<CronJob, "sessionTarget" | "payload" | "delivery">,
 ) {
@@ -351,6 +387,7 @@ export function assertDeliverySupport(
   if (!job.delivery) {
     return;
   }
+  assertAllowMessageTargets(job.delivery);
   // No primary delivery and no completion webhook -- nothing to validate.
   if (job.delivery.mode === "none" && !job.delivery.completionDestination) {
     return;

@@ -38,6 +38,15 @@ const CompactCronJobSchema = closedObject({
   outliveConversation: job.outliveConversation,
   resultAttention: job.resultAttention,
   resultConversation: job.resultConversation,
+  allowMessageTargets: Type.Optional(
+    Type.Array(
+      closedObject({
+        channel: Type.String(),
+        to: Type.String(),
+        accountId: Type.Optional(Type.String()),
+      }),
+    ),
+  ),
   owner: job.owner,
   enabled: job.enabled,
   effectiveAgentId: Type.Optional(nullableString),

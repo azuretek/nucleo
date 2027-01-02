@@ -59,6 +59,30 @@ function canKeepRecipientThread(before: string, after: string, channel?: string)
     : before === after;
 }
 
+// The list replaces as a whole; an empty list means none, so it is stored as absent.
+function normalizeAllowMessageTargets(
+  targets: CronDeliveryPatch["allowMessageTargets"],
+): CronDelivery["allowMessageTargets"] {
+  if (!Array.isArray(targets) || targets.length === 0) {
+    return undefined;
+  }
+  return targets.map((target) => {
+    if (typeof target !== "object" || target === null) {
+      // Validation names a malformed entry; merging never drops one.
+      return target;
+    }
+    const accountId = normalizeOptionalString(target.accountId);
+    const normalized: NonNullable<CronDelivery["allowMessageTargets"]>[number] = {
+      channel: normalizeOptionalString(target.channel)?.toLowerCase() ?? target.channel,
+      to: normalizeOptionalString(target.to) ?? target.to,
+    };
+    if (accountId) {
+      normalized.accountId = accountId;
+    }
+    return normalized;
+  });
+}
+
 export function mergeCronDelivery(
   existing: CronDelivery | undefined,
   patch: CronDeliveryPatch,
@@ -76,6 +100,7 @@ export function mergeCronDelivery(
     bestEffort: existing?.bestEffort,
     completionDestination: existing?.completionDestination,
     failureDestination: existing?.failureDestination,
+    allowMessageTargets: existing?.allowMessageTargets,
   };
 
   if (typeof patch.mode === "string") {
@@ -92,6 +117,7 @@ export function mergeCronDelivery(
       next.channel = undefined;
       next.threadId = undefined;
       next.accountId = undefined;
+      next.allowMessageTargets = undefined;
     }
     if (!hasCompletionDestinationPatch && (next.mode === "none" || next.mode === "webhook")) {
       next.completionDestination = undefined;
@@ -137,6 +163,9 @@ export function mergeCronDelivery(
         ...(to ? { to } : {}),
       };
     }
+  }
+  if ("allowMessageTargets" in patch) {
+    next.allowMessageTargets = normalizeAllowMessageTargets(patch.allowMessageTargets);
   }
   if ("failureDestination" in patch) {
     if (patch.failureDestination == null) {
@@ -195,7 +224,8 @@ export function mergeCronDelivery(
     next.accountId === undefined &&
     next.bestEffort === undefined &&
     next.completionDestination === undefined &&
-    next.failureDestination === undefined
+    next.failureDestination === undefined &&
+    next.allowMessageTargets === undefined
   ) {
     // Clearing an absent override must preserve implicit detached-job delivery.
     return undefined;
