@@ -15,6 +15,7 @@ import { isAgentToolRepeatGuardEnabled } from "../../agent-scope.js";
 import { sanitizeCompactionReplayMessages } from "../../compaction-replay.js";
 import { resolveUserTimezone } from "../../date-time.js";
 import { bootstrapHarnessContextEngine } from "../../harness/context-engine-lifecycle.js";
+import { resolveImageSanitizationLimits } from "../../image-sanitization.js";
 import { isLocalBaseUrl } from "../../model-catalog-route.js";
 import { isOptionalTopLevelSettleWake } from "../../reply-completion.js";
 import type { AgentMessage } from "../../runtime/index.js";
@@ -115,6 +116,7 @@ export async function prepareEmbeddedAttemptAgentSession(input: {
       sessionKey: attempt.sessionKey ?? attempt.sandboxSessionKey,
       runId: attempt.runId,
       memoryScribe: attempt.completionCheck?.memoryScribe,
+      imageLimits: resolveImageSanitizationLimits(attempt.config),
     }),
   });
   await resourceLoader.reload();

@@ -80,6 +80,7 @@ import { materializeProviderContext } from "./images.js";
 import { wrapStreamFnWithMessageTransform } from "./message-transform-stream-wrapper.js";
 import { promptImageSessionKey } from "./prompt-image-decisions.js";
 import { wrapStreamFnWithProviderReviewContinuation } from "./provider-review-continuation.js";
+import { wrapStreamFnWithRejectedImageRecovery } from "./rejected-history-images.js";
 import type { EmbeddedRunAttemptParams } from "./types.js";
 
 type EmbeddedAttemptSubscription = ReturnType<typeof subscribeEmbeddedAgentSession>;
@@ -739,6 +740,12 @@ export async function prepareEmbeddedAttemptTransport(input: {
       return baseStreamFn(model, context, requestOptions);
     };
   }
+  session.agent.streamFn = wrapStreamFnWithRejectedImageRecovery({
+    streamFn: session.agent.streamFn,
+    sessionManager: session.sessionManager,
+    sessionKey: attempt.sessionKey,
+    runId: attempt.runId,
+  });
   // Agent turns carry no credential, and provider wrappers classify auth from
   // options.apiKey (for example Anthropic OAuth identity), so attach it outermost.
   session.agent.streamFn = wrapApiKey(session.agent.streamFn);

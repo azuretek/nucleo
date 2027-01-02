@@ -39,3 +39,25 @@ export function parseImageSizeError(raw: string): {
 export function isImageSizeError(errorMessage?: string): boolean {
   return Boolean(errorMessage && parseImageSizeError(errorMessage));
 }
+
+const UNPROCESSABLE_IMAGE_RE = /could not process image|media_processing_failed/i;
+const REQUEST_CONTENT_PATH_RE = /messages\.(\d+)\.content\.(\d+)((?:\.content\.\d+)*)/i;
+
+/** A provider refused an image part it could not decode; the path names that part, when given. */
+export function parseUnprocessableImageError(raw: string): {
+  messageIndex?: number;
+  contentPath: number[];
+} | null {
+  if (!UNPROCESSABLE_IMAGE_RE.test(raw)) {
+    return null;
+  }
+  const match = raw.match(REQUEST_CONTENT_PATH_RE);
+  if (!match) {
+    return { contentPath: [] };
+  }
+  const nested = [...(match[3] ?? "").matchAll(/\d+/g)].map((part) => Number.parseInt(part[0], 10));
+  return {
+    messageIndex: Number.parseInt(match[1]!, 10),
+    contentPath: [Number.parseInt(match[2]!, 10), ...nested],
+  };
+}
