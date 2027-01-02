@@ -177,6 +177,10 @@ describe("startGatewayEarlyRuntime", () => {
         return await run();
       },
     };
+    mocks.refreshSkillsDiscovery.mockImplementationOnce(
+      async (params: { measure: (step: string, run: () => Promise<void>) => Promise<void> }) =>
+        params.measure("scan", async () => {}),
+    );
     const earlyRuntime = await startRuntime({ startupTrace });
     measured.length = 0;
     const maintenance = await earlyRuntime.startMaintenance({});
@@ -185,6 +189,7 @@ describe("startGatewayEarlyRuntime", () => {
       "post-ready.maintenance",
       "post-ready.maintenance.imports",
       "post-ready.maintenance.skills-discovery",
+      "post-ready.maintenance.skills-discovery.scan",
       "post-ready.maintenance.timers",
     ]);
     expect(maintenance).toBe(mocks.startGatewayMaintenanceTimers.mock.results[0]?.value);
@@ -217,6 +222,7 @@ describe("startGatewayEarlyRuntime", () => {
     expect(mocks.refreshSkillsDiscovery).toHaveBeenCalledExactlyOnceWith({
       config,
       pluginMetadataSnapshot: metadata,
+      measure: expect.any(Function),
     });
     expect(mocks.startGatewayDiscovery.mock.invocationCallOrder[0] ?? Infinity).toBeLessThan(
       mocks.setSkillsRemoteRegistry.mock.invocationCallOrder[0] ?? -Infinity,

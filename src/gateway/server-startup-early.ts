@@ -170,6 +170,12 @@ export async function startGatewayEarlyRuntime(params: {
           refreshSkillsDiscovery({
             config: params.getRuntimeConfig(),
             pluginMetadataSnapshot: params.getPluginMetadataSnapshot(),
+            measure: (step, run) =>
+              measureStartup(
+                params.startupTrace,
+                "post-ready.maintenance.skills-discovery." + step,
+                run,
+              ),
           }),
         );
       } catch (error) {

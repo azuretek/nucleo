@@ -290,6 +290,8 @@ export async function readSessionEntrySummariesInWorker(
     restartRecovery?: {
       select: (summary: SessionEntrySummary) => boolean;
       signal: AbortSignal;
+      /** Times the page read once the store reader holds the database. */
+      measureRead?: <T>(read: () => Promise<T>) => Promise<T>;
     };
   },
 ) {
@@ -317,34 +319,37 @@ export async function readSessionEntrySummariesInWorker(
   return withSessionStoreReaderInWorker(
     { ...input, env: scope.env, storePath: scope.storePath ?? input.storePath },
     async (source) => {
-      const { database } = source;
-      const listScope = {
-        agentId: database.agentId,
-        storePath: database.path,
-        env: database.env,
-        projection: "list" as const,
-        cleanup,
-        fields,
-        keySelection,
-        sessionKeys,
-        sessionId: input.sessionId,
-        spawnedBy: input.spawnedBy,
-        includeParticipants: input.includeParticipants,
-        hydrateSkillPromptRefs: false,
-        readConsistency: input.readConsistency,
-        restartRecovery: restartRecovery && (true as const),
-      };
-      const entries: SessionEntrySummary[] = [];
-      for await (const page of readSessionEntryPages(source, listScope, {
-        signal: restartRecovery?.signal,
-      })) {
-        for (const summary of page.entries) {
-          if (!restartRecovery || restartRecovery.select(summary)) {
-            entries.push(summary);
+      const read = async () => {
+        const { database } = source;
+        const listScope = {
+          agentId: database.agentId,
+          storePath: database.path,
+          env: database.env,
+          projection: "list" as const,
+          cleanup,
+          fields,
+          keySelection,
+          sessionKeys,
+          sessionId: input.sessionId,
+          spawnedBy: input.spawnedBy,
+          includeParticipants: input.includeParticipants,
+          hydrateSkillPromptRefs: false,
+          readConsistency: input.readConsistency,
+          restartRecovery: restartRecovery && (true as const),
+        };
+        const entries: SessionEntrySummary[] = [];
+        for await (const page of readSessionEntryPages(source, listScope, {
+          signal: restartRecovery?.signal,
+        })) {
+          for (const summary of page.entries) {
+            if (!restartRecovery || restartRecovery.select(summary)) {
+              entries.push(summary);
+            }
           }
         }
-      }
-      return entries;
+        return entries;
+      };
+      return restartRecovery?.measureRead ? await restartRecovery.measureRead(read) : await read();
     },
     { backing: true, dataOnly: true },
   );

@@ -48,6 +48,8 @@ export type PreparedRestartStore = {
 
 type RestartStorePreparation = Pick<RestartResumeParams, "signal" | "log"> & {
   context: Pick<GatewayRequestContext, "restartResumeWindows">;
+  /** Times each preparation step for the Gateway startup trace. */
+  measure?: <T>(name: string, run: () => Promise<T>) => Promise<T>;
 };
 
 export async function discoverRestartSessionStores(
@@ -85,9 +87,12 @@ async function prepareRestartStore(
   target: RestartStoreTarget,
 ): Promise<PreparedRestartStore | undefined> {
   const { signal, log } = params;
+  const measure = params.measure ?? (<T>(_name: string, run: () => Promise<T>) => run());
   let orphaned: PreparedRestartStore["orphaned"] = [];
   try {
-    orphaned = await listOrphanedSessionPendingInputTargets(target);
+    orphaned = await measure("post-attach.session-resume.prepare.orphaned-inputs", () =>
+      listOrphanedSessionPendingInputTargets(target),
+    );
     signal.throwIfAborted();
   } catch (error) {
     signal.throwIfAborted();
@@ -99,38 +104,42 @@ async function prepareRestartStore(
     selected = await retryAsync(
       async () => {
         const outOfScope = new Set(isRestartResumeEntryOutOfScope({}) ? orphanedKeys : []);
-        const entries = await readSessionEntrySummariesInWorker({
-          ...target,
-          restartRecovery: {
-            signal,
-            select: ({ sessionKey, entry }) => {
-              if (orphanedKeys.has(sessionKey)) {
-                if (isRestartResumeEntryOutOfScope(entry)) {
-                  outOfScope.add(sessionKey);
-                } else {
-                  outOfScope.delete(sessionKey);
+        const entries = await measure("post-attach.session-resume.prepare.entries-read", () =>
+          readSessionEntrySummariesInWorker({
+            ...target,
+            restartRecovery: {
+              signal,
+              measureRead: (read) =>
+                measure("post-attach.session-resume.prepare.entries-read.pages", read),
+              select: ({ sessionKey, entry }) => {
+                if (orphanedKeys.has(sessionKey)) {
+                  if (isRestartResumeEntryOutOfScope(entry)) {
+                    outOfScope.add(sessionKey);
+                  } else {
+                    outOfScope.delete(sessionKey);
+                  }
                 }
-              }
-              if (
-                entry.resumeAfterRestart ||
-                entry.mainRestartRecovery ||
-                (entry.lifecycleRunId && entry.status === undefined)
-              ) {
-                return true;
-              }
-              for (const child of getSubagentRunsForRequesterSession(sessionKey)) {
                 if (
-                  child.requesterSettleWake ||
-                  child.delivery?.status === "pending" ||
-                  child.delivery?.status === "in_progress"
+                  entry.resumeAfterRestart ||
+                  entry.mainRestartRecovery ||
+                  (entry.lifecycleRunId && entry.status === undefined)
                 ) {
                   return true;
                 }
-              }
-              return false;
+                for (const child of getSubagentRunsForRequesterSession(sessionKey)) {
+                  if (
+                    child.requesterSettleWake ||
+                    child.delivery?.status === "pending" ||
+                    child.delivery?.status === "in_progress"
+                  ) {
+                    return true;
+                  }
+                }
+                return false;
+              },
             },
-          },
-        });
+          }),
+        );
         return { entries, outOfScope };
       },
       {

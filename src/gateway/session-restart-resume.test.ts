@@ -1181,5 +1181,8 @@ it("times restart store discovery and preparation for the startup trace", () =>
     expect(measured).toEqual([
       "post-attach.session-resume.discover",
       "post-attach.session-resume.prepare",
+      "post-attach.session-resume.prepare.orphaned-inputs",
+      "post-attach.session-resume.prepare.entries-read",
+      "post-attach.session-resume.prepare.entries-read.pages",
     ]);
   }));
