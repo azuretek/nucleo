@@ -387,3 +387,19 @@
     flex: 1;
   }
 }
+
+.roles-oidc {
+  display: grid;
+  gap: 8px;
+  padding-block: 4px 12px;
+  padding-inline-start: 46px;
+}
+
+.roles-oidc__binding {
+  display: grid;
+  gap: 8px;
+}
+
+.roles-oidc__issuer {
+  overflow-wrap: anywhere;
+}

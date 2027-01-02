@@ -67,6 +67,27 @@ const enRoles = {
     summaryPrivate: "Drafts and incognito sessions stay private",
     peopleHeading: "People with this role",
     peopleEmpty: "Nobody has this role.",
+    oidc: {
+      toggle: "Sign-in accounts",
+      heading: "OpenID Connect accounts bound to {name}",
+      loading: "Loading sign-in accounts…",
+      loadFailed: "Couldn’t load sign-in accounts.",
+      retry: "Retry",
+      none: "No OpenID Connect account is bound yet. Their next sign-in binds one.",
+      bindingDescription: "Subject {subject} · bound {date}",
+      release: "Release",
+      confirmMessage:
+        "Release this account from {name}? Its Control UI sessions end, {name}’s connected clients disconnect, and the next sign-in with {name}’s email binds a new account.",
+      cancel: "Cancel",
+      confirm: "Release account",
+      releasing: "Releasing…",
+      releasedOne:
+        "Released. 1 Control UI session signed out. The next sign-in with {name}’s email binds a new account.",
+      released:
+        "Released. {count} Control UI sessions signed out. The next sign-in with {name}’s email binds a new account.",
+      alreadyGone: "That account was no longer bound; nothing changed.",
+      releaseFailed: "Couldn’t release the account.",
+    },
     sourceAssigned: "Assigned",
     sourceGithubLogin: "GitHub mapping",
     sourceDefault: "Default role",
