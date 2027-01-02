@@ -27,7 +27,10 @@ import {
   BOOTSTRAP_HANDOFF_OPERATOR_SCOPES,
   CONTROL_UI_OWNER_BOOTSTRAP_OPERATOR_SCOPES,
 } from "../../../src/shared/device-bootstrap-profile.js";
-import { roleScopesAllow } from "../../../src/shared/operator-scope-compat.js";
+import {
+  intersectOperatorScopes,
+  roleScopesAllow,
+} from "../../../src/shared/operator-scope-compat.js";
 import {
   LOCAL_NOTIFICATIONS_CAP,
   supportsLocalAttentionNotifications,
@@ -153,6 +156,26 @@ export function selectBrowserGatewayConnectAuth(
   });
 }
 
+/**
+ * Núcleo: a native client descriptor's scopes are the most it asks for. On a
+ * connect that signs in with a stored device token, the device's stored grant
+ * bounds them, so a device paired with a bounded Núcleo app code (no
+ * operator.admin or operator.pairing) is not answered "pairing required" for
+ * asking for access it was never granted. An approved upgrade widens the stored
+ * grant, and with it the request. A shared gateway token is unaffected.
+ */
+function boundScopesByStoredGrant(
+  requested: string[] | undefined,
+  selectedAuth: GatewayConnectAuthSelection,
+): string[] | undefined {
+  const granted = selectedAuth.storedScopes;
+  if (!requested || !selectedAuth.usingStoredDeviceToken || !granted?.length) {
+    return requested;
+  }
+  const bounded = intersectOperatorScopes(requested, granted);
+  return bounded.length > 0 ? bounded : undefined;
+}
+
 export async function buildBrowserGatewayConnectPlan({
   opts,
   connectNonce,
@@ -239,7 +262,7 @@ export async function buildBrowserGatewayConnectPlan({
         ? opts.bootstrapProfile === CONTROL_UI_OWNER_BOOTSTRAP_PROFILE_HINT
           ? [...CONTROL_UI_OWNER_BOOTSTRAP_OPERATOR_SCOPES]
           : [...BOOTSTRAP_HANDOFF_OPERATOR_SCOPES]
-        : opts.scopes,
+        : boundScopesByStoredGrant(opts.scopes, selectedAuth),
       usingStoredDeviceToken: selectedAuth.usingStoredDeviceToken,
       storedScopes: selectedAuth.storedScopes,
       defaultScopes: CONTROL_UI_OPERATOR_SCOPES,
