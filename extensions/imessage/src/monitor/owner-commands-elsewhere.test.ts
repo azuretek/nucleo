@@ -228,6 +228,26 @@ describe("the owner's messages in other chats, routed by owner bindings", () => 
     expect(guardIMessageOwnerCommandReply("", ZILLA)).toBe("");
   });
 
+  it("never re-triggers on a marked reply when the trigger can match anywhere in it", async () => {
+    // A trigger without ^ matches anywhere, so the mark in front does not stop it matching.
+    const anywhere = { mode: "triggers" as const, triggers: ["hey claw"] };
+    const overrides = {
+      cfg: cfg([friendBinding, { ...ownerDefault, addressing: anywhere }]),
+      echoCache: createSentMessageCache(),
+    };
+    const guarded = guardIMessageOwnerCommandReply("ok, hey claw is on it", anywhere);
+    expect(guarded).toBe("» ok, hey claw is on it");
+    // The echo cache has no entry, as after its TTL: the mark alone must keep it from dispatching.
+    const echoed = ownerInGroup({ guid: "GUID-OUT-3", text: guarded });
+    const decision = await decide(echoed, overrides);
+    expect(decision.kind).toBe("drop");
+    expect(decision).toEqual(await decide(echoed, withoutOwnerBindings));
+    // The owner's own command with the same trigger still routes.
+    expect(
+      await decide(ownerInGroup({ text: "hey claw, what is the weather" }), overrides),
+    ).toMatchObject({ kind: "dispatch", ownerCommand: true });
+  });
+
   it("refuses an owner command when the owner's handle is not allowlisted, without pairing", async () => {
     expect(await decide(ownerInDirectChat(), { allowFrom: [FRIEND] })).toEqual({
       kind: "drop",

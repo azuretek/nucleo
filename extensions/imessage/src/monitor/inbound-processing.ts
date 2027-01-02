@@ -876,6 +876,10 @@ async function resolveIMessageOwnerMessageInOtherChat(
   if (!bodyText || resolveIMessageReactionContext(message, bodyText)) {
     return undefined;
   }
+  // A marked reply is never a command, even where an unanchored trigger still matches inside it.
+  if (bodyText.startsWith(OWNER_COMMAND_REPLY_MARK)) {
+    return undefined;
+  }
   const isGroup = Boolean(message.is_group);
   const senderNormalized = normalizeIMessageHandle(message.sender?.trim() ?? "");
   if (!isGroup) {
@@ -1030,9 +1034,12 @@ async function resolveIMessageOwnerMessageInOtherChat(
   };
 }
 
+const OWNER_COMMAND_REPLY_MARK = "» ";
+
 /**
  * A reply to an owner command that would itself match a trigger is marked with "» ", so it can
- * never re-trigger in that chat. Not "> ": the iMessage Markdown formatter strips blockquotes.
+ * never re-trigger in that chat: an owner message starting with the mark is never a command.
+ * Not "> ": the iMessage Markdown formatter strips blockquotes.
  */
 export function guardIMessageOwnerCommandReply(
   text: string,
@@ -1047,7 +1054,7 @@ export function guardIMessageOwnerCommandReply(
     wasMentioned: false,
     mentionRegexes: [],
   });
-  return addressed ? `» ${text}` : text;
+  return addressed ? `${OWNER_COMMAND_REPLY_MARK}${text}` : text;
 }
 
 export async function buildIMessageInboundContext(params: {

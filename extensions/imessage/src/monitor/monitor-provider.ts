@@ -82,6 +82,7 @@ import {
   resolveIMessageAttachmentRoots,
   resolveIMessageRemoteAttachmentRoots,
 } from "../media-contract.js";
+import { holdIMessageOwnerCommandChat } from "../owner-command-chats.js";
 import { imessageRpcSupportsMethod } from "../private-api-status.js";
 import { probeIMessage, probeIMessagePrivateApi } from "../probe.js";
 import { resolveIMessageRemoteHost } from "../remote-host.js";
@@ -1080,82 +1081,105 @@ export async function monitorIMessageProvider(opts: MonitorIMessageOpts): Promis
       sessionKey: decision.route.sessionKey,
     });
 
-    await runChannelInboundEvent({
-      channel: "imessage",
-      accountId: decision.route.accountId,
-      raw: decision,
-      adapter: {
-        ingest: () => ({
-          id: ctxPayload.MessageSid ?? `${ctxPayload.From}:${Date.now()}`,
-          timestamp: typeof ctxPayload.Timestamp === "number" ? ctxPayload.Timestamp : undefined,
-          rawText: ctxPayload.RawBody ?? "",
-          textForAgent: ctxPayload.BodyForAgent,
-          textForCommands: ctxPayload.CommandBody,
-          raw: decision,
-        }),
-        resolveTurn: () => ({
-          cfg,
-          channel: "imessage",
-          accountId: decision.route.accountId,
-          route: {
-            agentId: decision.route.agentId,
-            sessionKey: decision.route.sessionKey,
-          },
-          ctxPayload,
-          // Forward the owning runtime's bound dispatcher into the turn plan; never invoked here.
-          dispatchReplyFromConfig: pluginChannelRuntime?.reply?.dispatchReplyFromConfig,
-          record: {
-            // An owner command in another chat leaves the owner session's last route alone, so
-            // later output from that session never lands in someone else's chat.
-            updateLastRoute:
-              !decision.isGroup && !decision.ownerCommand && updateTarget
-                ? {
-                    sessionKey: inboundLastRouteSessionKey,
-                    channel: "imessage",
-                    to: updateTarget,
-                    accountId: decision.route.accountId,
-                    mainDmOwnerPin:
-                      inboundLastRouteSessionKey === decision.route.mainSessionKey &&
-                      pinnedMainDmOwner &&
-                      decision.senderNormalized
-                        ? {
-                            ownerRecipient: pinnedMainDmOwner,
-                            senderRecipient: decision.senderNormalized,
-                            onSkip: ({ ownerRecipient, senderRecipient }) => {
-                              logVerbose(
-                                `imessage: skip main-session last route for ${senderRecipient} (pinned owner ${ownerRecipient})`,
-                              );
-                            },
-                          }
-                        : undefined,
-                  }
-                : undefined,
-            onRecordError: (err) => {
-              logVerbose(`imessage: failed updating session meta: ${String(err)}`);
+    // While the turn runs, its session's own sends into this chat are refused, so the message
+    // tool cannot reach the chat around the owner reply gate.
+    const releaseOwnerCommandChat =
+      decision.ownerCommand && decision.chatId != null
+        ? holdIMessageOwnerCommandChat(decision.route.sessionKey, {
+            accountId: accountInfo.accountId,
+            chatId: decision.chatId,
+            ...(decision.chatGuid ? { chatGuid: decision.chatGuid } : {}),
+            ...(decision.chatIdentifier ? { chatIdentifier: decision.chatIdentifier } : {}),
+            ...(!decision.isGroup && decision.senderNormalized
+              ? { peerHandle: decision.senderNormalized }
+              : {}),
+          })
+        : undefined;
+    try {
+      await runChannelInboundEvent({
+        channel: "imessage",
+        accountId: decision.route.accountId,
+        raw: decision,
+        adapter: {
+          ingest: () => ({
+            id: ctxPayload.MessageSid ?? `${ctxPayload.From}:${Date.now()}`,
+            timestamp: typeof ctxPayload.Timestamp === "number" ? ctxPayload.Timestamp : undefined,
+            rawText: ctxPayload.RawBody ?? "",
+            textForAgent: ctxPayload.BodyForAgent,
+            textForCommands: ctxPayload.CommandBody,
+            raw: decision,
+          }),
+          resolveTurn: () => ({
+            cfg,
+            channel: "imessage",
+            accountId: decision.route.accountId,
+            route: {
+              agentId: decision.route.agentId,
+              sessionKey: decision.route.sessionKey,
             },
-          },
-          history: {
-            isGroup: decision.isGroup,
-            historyKey: decision.historyKey,
-            historyMap: groupHistories,
-            limit: historyLimit,
-          },
-          delivery,
-          dispatcherOptions: {
-            ...dispatcherOptions,
-            onSettled: () => stopEarlyDirectTyping?.(),
-          },
-          replyOptions: {
-            ...(ingressLifecycle ? bindIngressLifecycleToReplyOptions(ingressLifecycle) : {}),
-            disableBlockStreaming:
-              typeof configuredBlockStreaming === "boolean" ? !configuredBlockStreaming : undefined,
-            onModelSelected,
-            ...directToolTypingOptions,
-          },
-        }),
-        onFinalize: () => stopEarlyDirectTyping?.(),
-      },
-    });
+            ctxPayload,
+            // Forward the owning runtime's bound dispatcher into the turn plan; never invoked here.
+            dispatchReplyFromConfig: pluginChannelRuntime?.reply?.dispatchReplyFromConfig,
+            record: {
+              // An owner command in another chat leaves the owner session's last route alone, so
+              // later output from that session never lands in someone else's chat.
+              updateLastRoute:
+                !decision.isGroup && !decision.ownerCommand && updateTarget
+                  ? {
+                      sessionKey: inboundLastRouteSessionKey,
+                      channel: "imessage",
+                      to: updateTarget,
+                      accountId: decision.route.accountId,
+                      mainDmOwnerPin:
+                        inboundLastRouteSessionKey === decision.route.mainSessionKey &&
+                        pinnedMainDmOwner &&
+                        decision.senderNormalized
+                          ? {
+                              ownerRecipient: pinnedMainDmOwner,
+                              senderRecipient: decision.senderNormalized,
+                              onSkip: ({ ownerRecipient, senderRecipient }) => {
+                                logVerbose(
+                                  `imessage: skip main-session last route for ${senderRecipient} (pinned owner ${ownerRecipient})`,
+                                );
+                              },
+                            }
+                          : undefined,
+                    }
+                  : undefined,
+              onRecordError: (err) => {
+                logVerbose(`imessage: failed updating session meta: ${String(err)}`);
+              },
+            },
+            history: {
+              isGroup: decision.isGroup,
+              historyKey: decision.historyKey,
+              historyMap: groupHistories,
+              limit: historyLimit,
+            },
+            delivery,
+            dispatcherOptions: {
+              ...dispatcherOptions,
+              onSettled: () => stopEarlyDirectTyping?.(),
+            },
+            replyOptions: {
+              ...(ingressLifecycle ? bindIngressLifecycleToReplyOptions(ingressLifecycle) : {}),
+              disableBlockStreaming:
+                typeof configuredBlockStreaming === "boolean"
+                  ? !configuredBlockStreaming
+                  : undefined,
+              onModelSelected,
+              ...directToolTypingOptions,
+              // An owner command's reply is always delivered, so it always passes the owner reply
+              // gate, even where replies are otherwise left to the message tool.
+              ...(decision.ownerCommand ? { sourceReplyDeliveryMode: "automatic" as const } : {}),
+            },
+          }),
+          onFinalize: () => stopEarlyDirectTyping?.(),
+        },
+      });
+    } finally {
+      releaseOwnerCommandChat?.();
+    }
   }
 
   const suppressStaleIngress = (
