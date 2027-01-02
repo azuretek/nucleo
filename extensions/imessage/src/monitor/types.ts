@@ -64,6 +64,8 @@ export type IMessagePayload = {
   chat_guid?: string | null;
   chat_name?: string | null;
   participants?: string[] | null;
+  /** Contact names by participant handle, from the owner's Contacts; only the Cuate transport sets it. */
+  participant_names?: Record<string, string> | null;
   is_group?: boolean | null;
 };
 

@@ -11,6 +11,8 @@ export type CuateChat = {
   isGroup: boolean;
   service: string;
   participants: string[];
+  /** Each participant's contact name as the Mac's Contacts know it; absent or empty when unnamed. */
+  members?: Array<{ handle?: string; name?: string }>;
 };
 
 export type CuateIngressRaw = {
@@ -42,13 +44,29 @@ export function cuateEventChatId(event: string, data: unknown): string | null {
     : null;
 }
 
+// The owner's own contact names for the chat's participants, never set by the participants.
+function participantNames(chat: CuateChat): Record<string, string> | undefined {
+  const inChat = new Set(chat.participants);
+  const names: Record<string, string> = {};
+  for (const member of chat.members ?? []) {
+    const handle = typeof member?.handle === "string" ? member.handle : "";
+    const name = typeof member?.name === "string" ? member.name.trim() : "";
+    if (handle && name && inChat.has(handle)) {
+      names[handle] = name;
+    }
+  }
+  return Object.keys(names).length ? names : undefined;
+}
+
 function chatFields(chat: CuateChat, chatId: number) {
   const directHandle =
     !chat.isGroup && chat.participants.length === 1 ? chat.participants[0] : undefined;
+  const names = participantNames(chat);
   return {
     chat_id: chatId,
     is_group: chat.isGroup,
     participants: chat.participants,
+    ...(names ? { participant_names: names } : {}),
     ...(chat.isGroup ? { chat_name: chat.name } : {}),
     ...(directHandle ? { chat_identifier: directHandle } : {}),
     directHandle,
