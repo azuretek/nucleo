@@ -456,6 +456,17 @@ export async function resolveCanonicalUserProfileForOidcSubject(
   return unwrap(await write("userProfiles.resolveOidcSubject", input, options));
 }
 
+/**
+ * Releases one OpenID Connect subject from its profile; a subject bound to a
+ * different profile is reported as a conflict and left in place.
+ */
+export async function unbindCanonicalUserProfileOidcSubject(
+  input: UserProfileWriteOperations["userProfiles.unbindOidcSubject"]["input"],
+  options: ProfileWriteOptions = {},
+) {
+  return unwrap(await write("userProfiles.unbindOidcSubject", input, options));
+}
+
 /** Ensures an exact OCID profile without email aliases or implicit profile merging. */
 export async function ensureCanonicalUserProfileForOpenClawIdIdentity(
   input: UserProfileWriteOperations["userProfiles.ensureOpenClawId"]["input"],

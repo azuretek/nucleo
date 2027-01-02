@@ -1,8 +1,9 @@
 ---
-summary: "CLI reference for `openclaw users` (profiles, email aliases, and duplicate merges)"
+summary: "CLI reference for `openclaw users` (profiles, email aliases, duplicate merges, and OpenID Connect subjects)"
 read_when:
   - You need to find a durable Gateway profile ID
   - You want to link an email alias or merge duplicate profiles
+  - A person whose OpenID Connect account was recreated is refused at sign-in
 title: "Users"
 ---
 
@@ -78,3 +79,19 @@ follow the survivor under the existing merge rules. History keeps its original
 attribution; previously captured authority for the retired profile does not
 transfer. See [Merging duplicate profiles](/concepts/user-model#merging-duplicate-profiles)
 for transfer rules and personal `USER.md` handling.
+
+## Release an OpenID Connect subject
+
+```bash
+openclaw users oidc-subjects <profile-id>
+openclaw users unbind-oidc <profile-id> --issuer https://accounts.example.com --subject <sub>
+```
+
+Both require `operator.admin`. `oidc-subjects` calls `users.listOidcSubjects` and
+prints each binding's issuer, subject, and when it was bound. `unbind-oidc` calls
+`users.unbindOidcSubject` to release one binding, as when a person's provider
+account was recreated and their sign-ins are refused because the new account has
+a new subject. It signs out the released subject's Control UI sessions and
+disconnects the profile's clients. The next sign-in with the profile's email binds
+the new subject. A subject bound to a different profile is refused and left in
+place. See [OpenID Connect subject bindings](/concepts/user-model#openid-connect-subject-bindings).

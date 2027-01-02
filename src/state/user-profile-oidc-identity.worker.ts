@@ -15,6 +15,7 @@ import {
   runUserProfileWriteTransaction,
   type UserProfileMutationOptions,
 } from "./user-profile-mutation.js";
+import { OIDC_IDENTITY_PROVIDER_PREFIX } from "./user-profile-oidc-identity.read.worker.js";
 import {
   requireResolvedUserProfileMetadataById,
   selectUserProfileEmailAlias,
@@ -31,7 +32,7 @@ import type { UserProfile } from "./user-profiles.types.js";
  * the provider-login namespace that undotted provider rows project into.
  */
 function controlUiOidcIdentityProvider(issuer: string): string {
-  return "oidc.issuer:" + issuer;
+  return OIDC_IDENTITY_PROVIDER_PREFIX + issuer;
 }
 
 export type OidcSubjectProfileInput = {
@@ -154,5 +155,66 @@ export function resolveProfileForOidcSubject(
     },
     options,
     { operationLabel: "user-profiles.oidc-subject" },
+  );
+}
+
+export type OidcSubjectUnbindInput = { profileId: string; issuer: string; subject: string };
+
+/**
+ * `removed`: the binding belonged to the profile and is gone. `absent`: no
+ * profile holds that subject at the issuer. `conflict`: another profile holds
+ * it, so a stale request cannot release someone else's binding; nothing changes.
+ */
+export type OidcSubjectUnbindResult =
+  | { kind: "removed"; profileId: string }
+  | { kind: "absent" }
+  | { kind: "conflict" };
+
+/**
+ * Release one OpenID Connect subject from the profile it is bound to, so the
+ * next sign-in with that profile's email binds a new subject through the
+ * normal first-sign-in path. Nothing is re-bound here.
+ */
+export function unbindProfileOidcSubject(
+  input: OidcSubjectUnbindInput,
+  options: UserProfileMutationOptions,
+): OidcSubjectUnbindResult {
+  const provider = controlUiOidcIdentityProvider(input.issuer);
+  ensureUserProfilesSchema(options);
+  return runUserProfileWriteTransaction(
+    ({ db }) => {
+      const profile = requireResolvedUserProfileMetadataById(db, input.profileId);
+      const binding = executeSqliteQueryTakeFirstSync(
+        db,
+        userProfilesDb(db)
+          .selectFrom("user_profile_identities")
+          .select("profile_id")
+          .where("provider", "=", provider)
+          .where("subject", "=", input.subject),
+      );
+      if (!binding) {
+        return { kind: "absent" };
+      }
+      if (requireResolvedUserProfileMetadataById(db, binding.profile_id).id !== profile.id) {
+        return { kind: "conflict" };
+      }
+      options.mutation?.before(db, profile.id);
+      executeSqliteQuerySync(
+        db,
+        userProfilesDb(db)
+          .deleteFrom("user_profile_identities")
+          .where("provider", "=", provider)
+          .where("subject", "=", input.subject),
+      );
+      options.mutation?.authority(profile.id);
+      options.mutation?.identity(profile.id);
+      publishUserProfileAuthorityChange(db, profile.id);
+      publishUserProfileIdentityChange(db, profile.id);
+      options.mutation?.publish(profile.id);
+      publishUserProfilesChange(db, profile.id);
+      return { kind: "removed", profileId: profile.id };
+    },
+    options,
+    { operationLabel: "user-profiles.oidc-subject-unbind" },
   );
 }

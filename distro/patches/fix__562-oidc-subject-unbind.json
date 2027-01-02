@@ -1,0 +1,23 @@
+{
+  "branch": "fix/562-oidc-subject-unbind",
+  "carriedSince": "2027-01-01",
+  "pr": null,
+  "issue": 562,
+  "runner": "repo",
+  "subject": "let an administrator release an OpenID Connect subject binding",
+  "featureOrFix": "an administrator can list a profile's OpenID Connect subject bindings with users.listOidcSubjects and release one with users.unbindOidcSubject (profileId, issuer, subject), both operator.admin, or from the CLI with openclaw users oidc-subjects and unbind-oidc, so a person whose provider account was recreated with the same email and a new subject can sign in to their own profile again: the next sign-in binds the new subject through the normal first-sign-in path and nothing re-binds automatically; a subject bound to a different profile is refused and nothing changes; releasing a binding signs out the released subject's Control UI sessions, and with them any person token paired beside them, and disconnects the profile's clients; a caller without operator.admin is refused",
+  "tests": [
+    "src/gateway/server-methods.oidc-subjects.test.ts",
+    "src/cli/users-cli.test.ts"
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "release an OpenID Connect subject binding after a provider account is recreated",
+    "order": 94,
+    "after": [
+      "feat/440-control-ui-oidc",
+      "feat/518-oidc-group-roles",
+      "fix/541-oidc-subject-binding"
+    ]
+  }
+}
