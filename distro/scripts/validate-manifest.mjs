@@ -15,7 +15,12 @@ import { checkPlan } from "./image-extensions.mjs";
 import { PATCH_DIR, patchFileName, readPatchFiles } from "./manifest.mjs";
 import { checkPatchesDoc } from "./patches-doc.mjs";
 
-const m = JSON.parse(readFileSync("nucleo.json", "utf8"));
+// Every file is read from the distro/ this script lives in, never from the current directory, so the
+// check gives one answer whether it runs from distro/, as CI does, or from the repository root.
+const scriptsDir = dirname(fileURLToPath(import.meta.url));
+const distroDir = join(scriptsDir, "..");
+
+const m = JSON.parse(readFileSync(join(distroDir, "nucleo.json"), "utf8"));
 const problems = [];
 const need = (cond, msg) => {
   if (!cond) problems.push(msg);
@@ -100,7 +105,7 @@ need(
 );
 let patchFiles = [];
 try {
-  patchFiles = readPatchFiles(PATCH_DIR);
+  patchFiles = readPatchFiles(join(distroDir, PATCH_DIR));
 } catch (error) {
   problems.push(PATCH_DIR + "/ holds a file that is not JSON: " + error.message);
 }
@@ -112,13 +117,9 @@ need(
 
 // ★ Our own scripts are code, and a syntax error in one of them is invisible to a text scan.
 // This check is why a broken nucleo.mjs can never reach a host again.
-for (const f of readdirSync(join(dirname(fileURLToPath(import.meta.url))))) {
+for (const f of readdirSync(scriptsDir)) {
   if (!f.endsWith(".mjs")) continue;
-  const r = spawnSync(
-    process.execPath,
-    ["--check", join(dirname(fileURLToPath(import.meta.url)), f)],
-    { encoding: "utf8" },
-  );
+  const r = spawnSync(process.execPath, ["--check", join(scriptsDir, f)], { encoding: "utf8" });
   need(
     r.status === 0,
     "scripts/" + f + " does not parse: " + String(r.stderr || "").split("\n")[0],
@@ -248,7 +249,7 @@ for (const [i, r] of (m.retired || []).entries()) {
 }
 
 if (!problems.length) {
-  for (const p of checkPatchesDoc(".", { ...m, patches: patchFiles })) problems.push(p);
+  for (const p of checkPatchesDoc(distroDir, { ...m, patches: patchFiles })) problems.push(p);
 }
 
 // The CI lint and tests jobs are built from these lists, so one that drops or repeats work fails here.
@@ -260,7 +261,7 @@ for (const p of checkParts("tests", m.testParts)) problems.push(`testParts: ${p}
 // went unshipped through 0.0.1-dev.193 (azuretek/nucleo#394).
 // It reads the source tree around this manifest, so a copy of distro/ on its own, which the manifest
 // tests validate, says it was not checked; in the tree a failure to read the diff is a failure.
-const sourceRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const sourceRoot = join(distroDir, "..");
 if (existsSync(join(sourceRoot, "extensions")) && existsSync(join(sourceRoot, "package.json"))) {
   try {
     for (const p of await checkPlan({ root: sourceRoot, manifest: m })) problems.push(p);
