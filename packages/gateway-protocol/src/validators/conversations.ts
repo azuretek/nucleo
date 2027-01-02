@@ -146,6 +146,22 @@ export const validateUsersListChannelIdentitiesResult = createProtocolValidator(
   S.UsersListChannelIdentitiesResultSchema,
   Checks.isUsersListChannelIdentitiesResult,
 );
+export const validateUsersListOidcSubjectsParams = createProtocolValidator(
+  S.UsersListOidcSubjectsParamsSchema,
+  Checks.isUsersListOidcSubjectsParams,
+);
+export const validateUsersListOidcSubjectsResult = createProtocolValidator(
+  S.UsersListOidcSubjectsResultSchema,
+  Checks.isUsersListOidcSubjectsResult,
+);
+export const validateUsersUnbindOidcSubjectParams = createProtocolValidator(
+  S.UsersUnbindOidcSubjectParamsSchema,
+  Checks.isUsersUnbindOidcSubjectParams,
+);
+export const validateUsersUnbindOidcSubjectResult = createProtocolValidator(
+  S.UsersUnbindOidcSubjectResultSchema,
+  Checks.isUsersUnbindOidcSubjectResult,
+);
 export const validateUsersSetDisplayNameParams = createProtocolValidator(
   S.UsersSetDisplayNameParamsSchema,
   Checks.isUsersSetDisplayNameParams,

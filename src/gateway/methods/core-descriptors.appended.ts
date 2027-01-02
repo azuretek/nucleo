@@ -57,4 +57,7 @@ export const CORE_GATEWAY_METHOD_SPECS_APPENDED = [
   ["chat.staging.begin", "chat", "operator.write", "2026.12", OWN_SESSION_WRITE],
   ["chat.staging.status", "chat", "operator.write", "2026.12", OWN_SESSION_WRITE],
   ["chat.staging.delete", "chat", "operator.write", "2026.12", OWN_SESSION_WRITE],
+  ["usage.accounts", "usage", "operator.read", "2026.12"],
+  ["users.listOidcSubjects", "users", "operator.admin", "2026.12", PROFILE_DEPENDENT],
+  ["users.unbindOidcSubject", "users", "operator.admin", "2026.12", PROFILE_DEPENDENT],
 ] as const satisfies readonly CoreGatewayMethodSpecRow[];

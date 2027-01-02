@@ -130,7 +130,7 @@ it("L6/Y1/Y2: Gateway usage protects read skills, and post-turn cleanup is daily
     return file;
   }
   let timers:
-    | { stopPeriodicTasks: () => Promise<void>; skillUsageCleanup: () => Promise<void> }
+    | { stopPeriodicTasks: () => Promise<void>; usageTrackingCleanup: () => Promise<void> }
     | undefined;
   const start = () =>
     startGatewayMaintenanceTimers({
@@ -218,7 +218,7 @@ it("L6/Y1/Y2: Gateway usage protects read skills, and post-turn cleanup is daily
     );
     await nextTurn();
     // Disposal must flush accepted usage before the RPC reads the database.
-    await timers.skillUsageCleanup();
+    await timers.usageTrackingCleanup();
     expect(await dispatch(config, "skills.workshop.list", { agentId })).toMatchObject({
       mode: "auto",
       skills: expect.arrayContaining([
@@ -268,7 +268,7 @@ it("L6/Y1/Y2: Gateway usage protects read skills, and post-turn cleanup is daily
   } finally {
     await workshop?.stop();
     await timers?.stopPeriodicTasks();
-    await timers?.skillUsageCleanup();
+    await timers?.usageTrackingCleanup();
     await closeSkillsWatchers(true);
     vi.useRealTimers();
     await state.cleanup();
@@ -310,7 +310,7 @@ it.each([
     skills: { load: { watch: false } },
   };
   let timers:
-    | { stopPeriodicTasks: () => Promise<void>; skillUsageCleanup: () => Promise<void> }
+    | { stopPeriodicTasks: () => Promise<void>; usageTrackingCleanup: () => Promise<void> }
     | undefined;
   let workshop: Awaited<ReturnType<typeof startWorkshopService>> | undefined;
   try {
@@ -368,7 +368,7 @@ it.each([
   } finally {
     await workshop?.stop();
     await timers?.stopPeriodicTasks();
-    await timers?.skillUsageCleanup();
+    await timers?.usageTrackingCleanup();
     vi.useRealTimers();
     await state.cleanup();
   }
@@ -415,7 +415,7 @@ it("Y3: daily maintenance diets one oversized learned skill as a restorable cura
   });
   const requests: string[] = [];
   let timers:
-    | { stopPeriodicTasks: () => Promise<void>; skillUsageCleanup: () => Promise<void> }
+    | { stopPeriodicTasks: () => Promise<void>; usageTrackingCleanup: () => Promise<void> }
     | undefined;
   let workshop: Awaited<ReturnType<typeof startWorkshopService>> | undefined;
   try {
@@ -520,7 +520,7 @@ it("Y3: daily maintenance diets one oversized learned skill as a restorable cura
   } finally {
     await workshop?.stop();
     await timers?.stopPeriodicTasks();
-    await timers?.skillUsageCleanup();
+    await timers?.usageTrackingCleanup();
     await closeSkillsWatchers(true);
     await state.cleanup();
   }

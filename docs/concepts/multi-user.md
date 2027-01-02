@@ -135,6 +135,14 @@ When a linked person creates a session, OpenClaw captures their default as that 
 
 This is account-selection convenience inside one trust domain, not isolation from administrators or code running as the Gateway OS user. On a compatible downgrade, older builds do not discover personal credentials as shared defaults. Personal account selection is unavailable until a supporting version is restored.
 
+## Usage by person
+
+Each settled model run is recorded once in the Gateway state database against the profile that started it, with its provider, model, tokens and cost. This covers chat replies, internal runs, isolated completions, cron runs and plugin completions. A cron run is charged to the job's owner. A run no signed-in person started, such as every run on a single-operator install, is recorded as unattributed. A repeated record of the same run counts once, the counts survive a Gateway restart, and Gateway maintenance prunes rows older than 400 days. Recording rides the diagnostic events, so with `diagnostics.enabled: false` nothing is recorded.
+
+Read the totals with [`usage.accounts`](/gateway/protocol/rpc-system-and-channels#models-and-usage). You see only your own usage, and an administrator sees everyone's. This is counting only: nothing is limited yet.
+
+Like account selection, this is bookkeeping inside one trust domain, not isolation from administrators or code running as the Gateway OS user.
+
 ## Finding sessions by owner
 
 The sidebar's session filter menu gains an **Owners** section when ownership is visible:

@@ -445,6 +445,28 @@ export async function ensureCanonicalUserProfileForTailscaleIdentity(
   return unwrap(await write("userProfiles.ensureTailscale", identity, options));
 }
 
+/**
+ * Resolves an OpenID Connect sign-in by issuer and subject, binding the subject to the
+ * profile its email names on first sign-in; refusals carry their reason and write nothing.
+ */
+export async function resolveCanonicalUserProfileForOidcSubject(
+  input: UserProfileWriteOperations["userProfiles.resolveOidcSubject"]["input"],
+  options: ProfileWriteOptions = {},
+) {
+  return unwrap(await write("userProfiles.resolveOidcSubject", input, options));
+}
+
+/**
+ * Releases one OpenID Connect subject from its profile; a subject bound to a
+ * different profile is reported as a conflict and left in place.
+ */
+export async function unbindCanonicalUserProfileOidcSubject(
+  input: UserProfileWriteOperations["userProfiles.unbindOidcSubject"]["input"],
+  options: ProfileWriteOptions = {},
+) {
+  return unwrap(await write("userProfiles.unbindOidcSubject", input, options));
+}
+
 /** Ensures an exact OCID profile without email aliases or implicit profile merging. */
 export async function ensureCanonicalUserProfileForOpenClawIdIdentity(
   input: UserProfileWriteOperations["userProfiles.ensureOpenClawId"]["input"],

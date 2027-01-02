@@ -516,6 +516,18 @@
       "file": "fragment-skill_workshop_activity.postgres.sql"
     },
     {
+      "id": "account_usage_runs",
+      "tables": [
+        "account_usage_runs"
+      ],
+      "indexes": [
+        "idx_account_usage_runs_profile_time"
+      ],
+      "dependencies": [],
+      "activation": "version-additive",
+      "file": "fragment-account_usage_runs.postgres.sql"
+    },
+    {
       "id": "worker_environment_ssh_fallback_ports",
       "tables": [
         "worker_environment_ssh_fallback_ports"

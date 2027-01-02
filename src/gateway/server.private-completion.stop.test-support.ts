@@ -370,7 +370,7 @@ export function registerPrivateCompletionStopTests(getFixture: () => PrivateComp
         }
       } finally {
         await timers.stopPeriodicTasks();
-        await timers.skillUsageCleanup();
+        await timers.usageTrackingCleanup();
         now.mockRestore();
         releaseTerminalWrite.resolve();
         release.resolve();

@@ -1,0 +1,22 @@
+{
+  "branch": "feat/419-usage-ledger",
+  "carriedSince": "2027-01-01",
+  "pr": 574,
+  "prRepo": "fork",
+  "issue": 419,
+  "runner": "repo",
+  "subject": "count each person's model usage in a per-profile ledger",
+  "featureOrFix": "every settled model run (reply, ingress, internal runs including forks and memory flush, isolated completions, btw, cron and plugin completions) is recorded once in account_usage_runs under its own usage key, charged to the admitted operator profile, with a cron run charged to the job's owner and a run with no profile kept as unattributed; a replayed event counts once, rows survive a reopen of the state database, and maintenance prunes rows older than 400 days; usage.accounts returns per profile and provider run counts, token sums, cost and pricedRuns over an inclusive date range, pins a caller without operator.admin to their own profile and refuses another profile, the unattributed bucket or a caller with no profile before the ledger is read, while an admin reads everyone, one profile or the unattributed bucket; nothing is limited",
+  "tests": [
+    "src/state/account-usage.test.ts",
+    "src/state/account-usage-attribution.test.ts",
+    "src/gateway/server-methods/usage-accounts.test.ts",
+    "test/e2e/qa-lab/runtime/account-usage-acceptance.e2e.test.ts"
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "feature issue first: upstream main admits runs under an operator profile but reports usage only per session (sessions.usage, filtered to what the caller may see) and per provider account (usage.account reads the provider's own quota), with no total of what each person used; propose the per-profile account_usage_runs ledger and a read method, counting only with no limits, in a feature issue, naming the method so it does not read as a plural of usage.account, then the PR once the design is agreed",
+    "order": 94,
+    "after": []
+  }
+}

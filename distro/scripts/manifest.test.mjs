@@ -92,6 +92,20 @@ test("the shipped manifest and patch files validate", () => {
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
+// CI runs the check from distro/, and a person runs it from the repository root the way every other
+// script is run, so both have to read the same files and give the same answer (azuretek/nucleo#584).
+test("the manifest check gives the same answer from the repository root as from distro/", () => {
+  const script = path.join(distro, "scripts", "validate-manifest.mjs");
+  const from = (cwd) =>
+    spawnSync(process.execPath, [script], { cwd, encoding: "utf8", timeout: 60_000 });
+  const inDistro = from(distro);
+  const atRoot = from(path.join(distro, ".."));
+  assert.equal(inDistro.status, 0, inDistro.stdout + inDistro.stderr);
+  assert.equal(atRoot.status, 0, atRoot.stdout + atRoot.stderr);
+  assert.match(atRoot.stdout, /manifest ok/);
+  assert.equal(atRoot.stdout, inDistro.stdout);
+});
+
 test("the generated table names where each patch stands upstream", () => {
   const text = patchesDoc.renderTables({
     patches: [

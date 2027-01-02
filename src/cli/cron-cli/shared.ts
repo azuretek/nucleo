@@ -658,6 +658,19 @@ export function printCronShow(
   if (job.resultConversation) {
     runtime.log("result conversation: yes");
   }
+  const allowMessageTargets = job.delivery?.allowMessageTargets;
+  if (allowMessageTargets?.length) {
+    runtime.log(
+      `allowed message targets: ${showValue(
+        allowMessageTargets
+          .map(
+            (target) =>
+              `${target.channel}${target.accountId ? `@${target.accountId}` : ""}:${target.to}`,
+          )
+          .join(", "),
+      )}`,
+    );
+  }
   runtime.log(`owner agent: ${showValue(job.owner?.agentId)}`);
   runtime.log(`owner session: ${showValue(job.owner?.sessionKey)}`);
   runtime.log(`enabled: ${job.enabled ? "yes" : "no"}`);

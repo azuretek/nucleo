@@ -1,0 +1,23 @@
+{
+  "branch": "fix/541-oidc-subject-binding",
+  "carriedSince": "2027-01-01",
+  "pr": 563,
+  "prRepo": "fork",
+  "issue": 541,
+  "runner": "repo",
+  "subject": "bind the OpenID Connect subject to the gateway profile",
+  "featureOrFix": "an OpenID Connect sign-in resolves its profile by issuer and subject instead of by email: the first sign-in binds the subject in user_profile_identities, under a dotted oidc.issuer:<issuer> provider that stays out of the provider-login alias namespace, to the profile its verified email names, or with createProfiles to a profile created in the same transaction; a later sign-in follows the subject whatever email the token carries; an unbound subject whose email names a profile already bound to another subject at that issuer is refused as subject_mismatch, and a bound subject whose email now names a different profile is refused as email_mismatch, each logged and neither writing anything; a returning or refused sign-in reads a snapshot and takes no writer admission; without gateway.auth.oidc nothing is read or written differently, and a profile's GitHub and other identities are untouched",
+  "tests": [
+    "src/gateway/control-ui-oidc-person.test.ts",
+    "src/gateway/control-ui-oidc-http.test.ts"
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "resolve OpenID Connect sign-ins by issuer and subject rather than email",
+    "order": 93,
+    "after": [
+      "feat/440-control-ui-oidc",
+      "feat/518-oidc-group-roles"
+    ]
+  }
+}

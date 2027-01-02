@@ -85,6 +85,9 @@ function compactCronListJob(job: CronJob): CronCompactJob {
     ...(job.outliveConversation ? { outliveConversation: true } : {}),
     ...(job.resultAttention ? { resultAttention: job.resultAttention } : {}),
     ...(job.resultConversation ? { resultConversation: true } : {}),
+    ...(job.delivery?.allowMessageTargets?.length
+      ? { allowMessageTargets: structuredClone(job.delivery.allowMessageTargets) }
+      : {}),
     ...(job.cyberAccessProgram !== undefined ? { cyberAccessProgram: job.cyberAccessProgram } : {}),
     owner: job.owner,
     enabled: job.enabled,

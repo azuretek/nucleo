@@ -27,6 +27,8 @@ import {
   validateUsersLinkChannelIdentityParams,
   validateUsersListChannelIdentitiesParams,
   validateUsersUnlinkChannelIdentityParams,
+  validateUsersListOidcSubjectsParams,
+  validateUsersUnbindOidcSubjectParams,
   validateUsersGitHubStatusParams,
   validateUsersGitHubAuthorizeStartParams,
   validateUsersGitHubAuthorizePollParams,
@@ -58,14 +60,17 @@ import {
   projectUserProfileDisplay,
   readResidentUserProfileRevision,
 } from "../../state/user-profile-list.js";
+import { listCanonicalUserProfileOidcSubjects } from "../../state/user-profile-oidc-identity.js";
 import {
   linkCanonicalUserProfileEmail,
   mergeCanonicalUserProfiles,
   setCanonicalUserProfileAvatar,
   setCanonicalUserProfileDisplayName,
+  unbindCanonicalUserProfileOidcSubject,
 } from "../../state/user-profile-writes.js";
 import { UserProfileMergeError, UserProfileOwnerError } from "../../state/user-profiles-schema.js";
 import { UserProfileNotFoundError } from "../../state/user-profiles.js";
+import { revokeControlUiOidcSessionsForSubject } from "../control-ui-oidc-session.js";
 import type { PersonalGitHubAction } from "../github-personal-oauth.js";
 import type { ModelAccountConnectAction } from "../model-account-authority.js";
 import {
@@ -308,6 +313,49 @@ export const usersHandlers: GatewayRequestHandlers = {
       const links = await listCanonicalUserChannelIdentities(params.profileId);
       assertCurrent();
       respond(true, { links });
+    },
+    identityError,
+  ),
+  "users.listOidcSubjects": defineValidatedGatewayMethod(
+    "users.listOidcSubjects",
+    validateUsersListOidcSubjectsParams,
+    async (options) => {
+      const { params, respond } = options;
+      const assertCurrent = await prepareUserProfileAdministration(options);
+      const bindings = await listCanonicalUserProfileOidcSubjects(params.profileId);
+      assertCurrent();
+      respond(true, { bindings });
+    },
+    identityError,
+  ),
+  // Releasing a binding lets the next sign-in with the profile's email bind a new
+  // subject, as after a provider account is recreated. The released subject's
+  // Control UI sessions end, and with them any person token paired beside them.
+  "users.unbindOidcSubject": defineValidatedGatewayMethod(
+    "users.unbindOidcSubject",
+    validateUsersUnbindOidcSubjectParams,
+    async (options) => {
+      const { context, params, respond } = options;
+      const assertCurrent = await prepareUserProfileAdministration(options);
+      const result = await unbindCanonicalUserProfileOidcSubject(
+        { profileId: params.profileId, issuer: params.issuer, subject: params.subject },
+        { assertCurrent },
+      );
+      if (result.kind === "conflict") {
+        respondError(
+          respond,
+          ErrorCodes.INVALID_REQUEST,
+          "That OpenID Connect subject is bound to a different profile; nothing was removed.",
+        );
+        return;
+      }
+      if (result.kind === "absent") {
+        respond(true, { removed: false, revokedSessions: 0 });
+        return;
+      }
+      const revokedSessions = revokeControlUiOidcSessionsForSubject(params.issuer, params.subject);
+      context.disconnectClientsForUserProfile?.(result.profileId);
+      respond(true, { removed: true, revokedSessions });
     },
     identityError,
   ),

@@ -25,6 +25,7 @@ import {
 } from "../gateway/message-action-turn-capability.js";
 import type { GatewayContextResolver } from "../gateway/server-methods/types.js";
 import { drainAgentRunTerminalWrites } from "../infra/agent-run-terminal-writes.js";
+import type { ScheduledMessageDestinationRestriction } from "../infra/outbound/scheduled-message-destinations.js";
 import {
   bindGatewayContextResolver,
   getPluginRuntimeGatewayRequestScope,
@@ -58,6 +59,8 @@ export function prepareCronRunAdmission(params: {
   resolveGatewayContext?: GatewayContextResolver;
   /** Minted from the run's admitted occurrence; bound to the admitted run and released with it. */
   scheduledExecution: MintedScheduledExecution;
+  /** A run without delivery: its message grant writes only to these destinations. */
+  scheduledDestinations?: ScheduledMessageDestinationRestriction;
 }) {
   const { runId, scheduledToolPolicy } = params;
   const { result } = params.scheduledExecution;
@@ -154,6 +157,9 @@ export function prepareCronRunAdmission(params: {
                 ...(params.channelRequester ? { channelRequester: params.channelRequester } : {}),
               },
             }
+          : {}),
+        ...(params.scheduledDestinations
+          ? { scheduledDestinations: params.scheduledDestinations }
           : {}),
         expiresWithRun: true,
       })

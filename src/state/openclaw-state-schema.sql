@@ -128,6 +128,24 @@ CREATE TABLE IF NOT EXISTS skill_workshop_activity (
   PRIMARY KEY (agent_id, skill_name)
 ) STRICT;
 
+-- Per-person model usage: one row per settled run or completion, absent until first use.
+CREATE TABLE IF NOT EXISTS account_usage_runs (
+  usage_key TEXT NOT NULL PRIMARY KEY CHECK (length(usage_key) > 0),
+  profile_id TEXT,
+  agent_id TEXT,
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  input_tokens INTEGER NOT NULL CHECK (input_tokens >= 0),
+  output_tokens INTEGER NOT NULL CHECK (output_tokens >= 0),
+  cache_read_tokens INTEGER NOT NULL CHECK (cache_read_tokens >= 0),
+  cache_write_tokens INTEGER NOT NULL CHECK (cache_write_tokens >= 0),
+  cost_micros INTEGER CHECK (cost_micros IS NULL OR cost_micros >= 0),
+  recorded_at_ms INTEGER NOT NULL
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS idx_account_usage_runs_profile_time
+  ON account_usage_runs(profile_id, recorded_at_ms);
+
 CREATE TABLE IF NOT EXISTS audit_events (
   sequence INTEGER PRIMARY KEY AUTOINCREMENT,
   event_id TEXT NOT NULL UNIQUE,

@@ -122,6 +122,7 @@ export async function finalizePluginLlmCompletion(params: {
   cfg: OpenClawConfig;
   assertCurrent: () => void;
   hostPluginId?: string;
+  accountProfileId?: string;
   suppressUsage?: boolean;
   rawUsage: unknown;
   result: Omit<LlmCompleteResult, "usage">;
@@ -130,6 +131,7 @@ export async function finalizePluginLlmCompletion(params: {
     cfg: params.cfg,
     assertCurrent: params.assertCurrent,
     hostPluginId: params.hostPluginId,
+    accountProfileId: params.accountProfileId,
     suppressUsage: params.suppressUsage,
     rawUsage: params.rawUsage,
     estimate: params.result.execution.mode === "direct-provider" ? "direct" : "aggregate",
@@ -282,6 +284,7 @@ export function createRuntimeLlm(
           cfg,
           assertCurrent,
           hostPluginId: pluginPolicyId,
+          accountProfileId: operatorAuthority?.profileId,
           rawUsage: result.usage,
           result: {
             text: result.text,
@@ -425,6 +428,7 @@ export function createRuntimeLlm(
                 cfg,
                 assertCurrent: assertPreparedCurrent,
                 hostPluginId: pluginPolicyId,
+                accountProfileId: operatorAuthority?.profileId,
                 // Provider failures resolve as messages; only visible successful output owns usage.
                 suppressUsage:
                   !text.trim() || !["stop", "length", "toolUse"].includes(result.stopReason),

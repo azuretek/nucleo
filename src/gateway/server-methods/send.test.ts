@@ -310,7 +310,7 @@ function dedupeRouteFixture() {
     },
     close: async () => {
       await maintenance.stopPeriodicTasks();
-      await maintenance.skillUsageCleanup();
+      await maintenance.usageTrackingCleanup();
       vi.useRealTimers();
     },
   };

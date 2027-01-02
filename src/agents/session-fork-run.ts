@@ -807,6 +807,7 @@ async function runSessionForkInner(params: SessionForkRunParams, abortSignal: Ab
       sessionKey: forkSession.sessionKey,
       provider: params.model.provider,
       model: params.model.model,
+      runId,
     });
     return result;
   } finally {

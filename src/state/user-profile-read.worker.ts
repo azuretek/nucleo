@@ -17,6 +17,7 @@ import {
   readUserProfileSnapshotCommand,
   selectUserProfileIdentityInDatabase,
 } from "./user-profile-identity.read.js";
+import { listProfileOidcSubjectsInDatabase } from "./user-profile-oidc-identity.read.worker.js";
 import {
   inspectProfileAvatarInDatabase,
   readUserProfileAvatarCommand,
@@ -53,6 +54,13 @@ export function readUserProfileCommand(
         type: command.type,
         result: readUserChannelIdentityResult(() =>
           listUserChannelIdentitiesInDatabase(db, command.profileId),
+        ),
+      };
+    case "userProfiles.oidcSubject.list":
+      return {
+        type: command.type,
+        result: readUserChannelIdentityResult(() =>
+          listProfileOidcSubjectsInDatabase(db, command.profileId),
         ),
       };
     case "userProfiles.channelIdentity.resolve":

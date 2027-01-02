@@ -1,7 +1,6 @@
 import { publishAgentDeletionWorkAdmission } from "../sessions/session-agent-work-admission.js";
 import { isSessionStoreTopologyChange, sessionChanges } from "../sessions/session-row-changes.js";
 import { listPendingAgentDeletionJournalsAsync } from "../state/agent-deletion-journal.js";
-import { deleteGatewayAgent } from "./server-methods/agents-delete.js";
 import type { GatewayRequestContext } from "./server-methods/types.js";
 
 async function restorePendingDeletionFences() {
@@ -39,6 +38,10 @@ export async function resumeAgentDeletions(
       `Template ${agentId} removal remains pending; retry its Template removal plan.`,
     );
   }
+  if (entries.length === 0) {
+    return;
+  }
+  const { deleteGatewayAgent } = await import("./server-methods/agents-delete.js");
   for (const journal of entries) {
     if (signal?.aborted) {
       return;
