@@ -1,0 +1,23 @@
+{
+  "branch": "fix/nucleo-links-only",
+  "carriedSince": "2026-12-22",
+  "pr": null,
+  "issue": 256,
+  "runner": "repo",
+  "subject": "send every Control UI link to Núcleo, never to OpenClaw",
+  "featureOrFix": "every link the Control UI, the public session page and the PR attribution footer show goes to a Núcleo resource: docs links, every in-app Learn more included, open the same page in this repository's docs folder, support opens this repository's issue forms, Suggest a feature its feature request form and the changelog its releases, update failure reports are filed on this repository, GitHub links go to azuretek/nucleo, Apps offers the Núcleo client for iPhone and the desktop, PR attribution reads Made with Núcleo and links here, and the public session page links here and to the getting-started page; anything Núcleo does not have (OpenClaw's website, forum, Discord and X, its app store listings and the community invite card) is removed rather than pointed elsewhere, and a test fails on any OpenClaw link outside the allowed services and on any docs link whose file or heading is not in docs/",
+  "tests": [
+    "ui/src/lib/nucleo-links.test.ts",
+    "ui/src/pages/about/view.test.tsx",
+    "ui/src/pages/apps/view.test.tsx",
+    "ui/src/pages/config/updates.test.ts",
+    "src/gateway/github-publication-attribution.test.ts",
+    "src/gateway/control-ui-public-session-render.test.ts",
+    "src/infra/github-issue.test.ts",
+    "ui/src/e2e/feedback-links.e2e.test.ts"
+  ],
+  "upstream": {
+    "disposition": "distro-only",
+    "reason": "points OpenClaw's links at Núcleo's own docs, support and apps; upstream's links are correct for upstream"
+  }
+}
