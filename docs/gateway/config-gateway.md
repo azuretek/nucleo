@@ -76,6 +76,7 @@ For the full key index and the other top-level config domains, see [Configuratio
     },
     uploads: {
       enabled: true, // set false to reject client file/image uploads
+      // stagingMaxMb: 200, // most one user may hold in attachment staging at once
     },
     cliAgents: {
       enabled: true, // show create-capable CLI session targets in the model picker
@@ -331,6 +332,24 @@ the Control UI controls is not the enforcement boundary. Rejections return
 `FORBIDDEN` with detail code `UPLOADS_DISABLED` (OpenAI-compatible HTTP APIs return
 status `403` and error code `UPLOADS_DISABLED`). Tool-invocation endpoints retain
 their existing blocked-tool envelope with the same disabled-upload message.
+
+### Attachment staging limit
+
+A file attached in chat is staged on the Gateway until its message is sent, the
+attachment is removed, or it goes unused for 24 hours. `gateway.uploads.stagingMaxMb`
+bounds how much one user may hold in staging at once:
+
+```json5
+{
+  gateway: {
+    uploads: { stagingMaxMb: 500 },
+  },
+}
+```
+
+The default is `200`. A file that would pass the limit is refused when it is
+attached, before any of it is uploaded. Changes hot-apply without restarting the
+Gateway.
 
 The switch covers chat and new-session attachments, companion attachments,
 terminal uploads, inline user/agent avatars, skill archive and folder uploads,

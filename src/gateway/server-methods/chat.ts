@@ -9,7 +9,10 @@ import {
 import { acquireSessionActorStorage } from "../../config/sessions/session-actor-storage-acquisition.js";
 import { runWithSessionActorStorage } from "../../config/sessions/session-actor-storage-binding.js";
 import { isIncognitoSessionKey } from "../../routing/session-key.js";
-import { chatVideoUploadLimit } from "../chat-attachment-policy.js";
+import {
+  chatVideoUploadLimit,
+  resolveChatAttachmentStagingCapBytes,
+} from "../chat-attachment-policy.js";
 import { chatFailedTurnHandlers } from "./chat-failed-turn.js";
 import { chatHistoryHandlers } from "./chat-history-handler.js";
 import { injectGatewayAssistantMessage } from "./chat-inject.js";
@@ -20,6 +23,13 @@ import { chatPredictionHandlers } from "./chat-prediction-handler.js";
 import { chatSteerNowHandlers } from "./chat-steer-now-handler.js";
 import type { GatewayRequestHandlerOptions, GatewayRequestHandlers } from "./types.js";
 import { assertValidParams } from "./validation.js";
+
+const isStagingSessionKey = (value: unknown): value is string =>
+  typeof value === "string" && value.trim().length > 0 && value.length <= 512;
+const isStagedIdList = (value: unknown): value is string[] =>
+  Array.isArray(value) &&
+  value.length <= 64 &&
+  value.every((id) => typeof id === "string" && id.length > 0 && id.length <= 64);
 
 export const chatHandlers: GatewayRequestHandlers = {
   ...chatHistoryHandlers,
@@ -44,16 +54,14 @@ export const chatHandlers: GatewayRequestHandlers = {
       return;
     }
     const { reserveChatVideo } = await import("../chat-video-upload.js");
+    const config = context.getRuntimeConfig();
     try {
       respond(
         true,
-        reserveChatVideo(
-          client,
-          { sessionKey, agentId, idempotencyKey },
-          size,
-          chatVideoUploadLimit(context.getRuntimeConfig()),
-          index,
-        ),
+        await reserveChatVideo(client, { sessionKey, agentId, idempotencyKey }, size, index, {
+          maxFileBytes: chatVideoUploadLimit(config),
+          capBytes: resolveChatAttachmentStagingCapBytes(config),
+        }),
       );
     } catch (error) {
       respond(
@@ -65,6 +73,79 @@ export const chatHandlers: GatewayRequestHandlers = {
         ),
       );
     }
+  },
+  "chat.staging.begin": async ({ params, client, context, respond }) => {
+    const { sessionKey, agentId, size, contentType, fileName } = params;
+    if (
+      !isStagingSessionKey(sessionKey) ||
+      (agentId !== undefined && typeof agentId !== "string") ||
+      typeof size !== "number" ||
+      (contentType !== undefined &&
+        (typeof contentType !== "string" || contentType.length > 255)) ||
+      (fileName !== undefined && (typeof fileName !== "string" || fileName.length > 255))
+    ) {
+      respond(false, undefined, errorShape(ErrorCodes.INVALID_REQUEST, "Invalid staging request."));
+      return;
+    }
+    const staging = await import("../chat-attachment-staging.js");
+    try {
+      respond(
+        true,
+        await staging.beginChatAttachmentStaging(
+          staging.resolveChatAttachmentStagingTarget(client, { sessionKey, agentId }),
+          { size, contentType: contentType ?? "", fileName: fileName ?? "" },
+          {
+            maxFileBytes: chatVideoUploadLimit(context.getRuntimeConfig()),
+            capBytes: resolveChatAttachmentStagingCapBytes(context.getRuntimeConfig()),
+          },
+        ),
+      );
+    } catch (error) {
+      respond(
+        false,
+        undefined,
+        errorShape(
+          ErrorCodes.INVALID_REQUEST,
+          error instanceof Error ? error.message : "Attachment staging unavailable.",
+        ),
+      );
+    }
+  },
+  "chat.staging.status": async ({ params, client, respond }) => {
+    const { sessionKey, agentId, ids } = params;
+    if (
+      !isStagingSessionKey(sessionKey) ||
+      !isStagedIdList(ids) ||
+      (agentId !== undefined && typeof agentId !== "string")
+    ) {
+      respond(false, undefined, errorShape(ErrorCodes.INVALID_REQUEST, "Invalid staging request."));
+      return;
+    }
+    const staging = await import("../chat-attachment-staging.js");
+    respond(
+      true,
+      await staging.readChatAttachmentStagingStatus(
+        staging.resolveChatAttachmentStagingTarget(client, { sessionKey, agentId }),
+        ids,
+      ),
+    );
+  },
+  "chat.staging.delete": async ({ params, client, respond }) => {
+    const { sessionKey, agentId, ids } = params;
+    if (
+      !isStagingSessionKey(sessionKey) ||
+      !isStagedIdList(ids) ||
+      (agentId !== undefined && typeof agentId !== "string")
+    ) {
+      respond(false, undefined, errorShape(ErrorCodes.INVALID_REQUEST, "Invalid staging request."));
+      return;
+    }
+    const staging = await import("../chat-attachment-staging.js");
+    await staging.deleteChatAttachmentStaging(
+      staging.resolveChatAttachmentStagingTarget(client, { sessionKey, agentId }),
+      ids,
+    );
+    respond(true, { ok: true });
   },
   ...chatMessageGetHandlers,
   ...chatPredictionHandlers,

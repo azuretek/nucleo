@@ -393,6 +393,9 @@ export function requiresSessionParticipation(
       "chat.send",
       "chat.abort",
       "chat.videoUpload",
+      "chat.staging.begin",
+      "chat.staging.status",
+      "chat.staging.delete",
       "session.typing",
       "session.suggestions.add",
     ].includes(method)

@@ -312,6 +312,8 @@ export async function parseMessageWithAttachments(
     log?: AttachmentLog;
     supportsImages?: boolean | (() => Promise<boolean>);
     claimVideo?: (id: string) => Promise<SavedMedia & { contentType: string }>;
+    /** Claims a file staged at attach time; only an admitted chat.send supplies it. */
+    claimStaged?: (id: string) => Promise<SavedMedia & { contentType: string; fileName: string }>;
     supportsInlineImages?: boolean;
     acceptNonImage?: boolean | { allowedMimes: ReadonlySet<string>; maxBytes: number };
     /** Ephemeral image-only callers keep bounded image bytes in their request, not the media store. */
@@ -383,6 +385,37 @@ export async function parseMessageWithAttachments(
           label: att.fileName ?? "Video",
           sourceIndex: idx,
         });
+        updatedMessage += "\n[media attached: " + mediaRef + "]";
+        continue;
+      }
+      if (att.stagedId !== undefined) {
+        if (!opts?.claimStaged) {
+          throw new Error("This entry point cannot accept a staged attachment.");
+        }
+        const saved = await opts.claimStaged(att.stagedId);
+        savedMediaIds.push(saved.id);
+        const stagedMime = normalizeMimeType(saved.contentType) ?? saved.contentType;
+        const stagedIsImage = stagedMime.startsWith("image/");
+        if (stagedIsImage && saved.size > MAX_IMAGE_BYTES) {
+          throw new Error(
+            `attachment ${saved.fileName || "image"}: image exceeds size limit (${saved.size} > ${MAX_IMAGE_BYTES} bytes)`,
+          );
+        }
+        const mediaRef = `media://inbound/${saved.id}`;
+        offloadedRefs.push({
+          id: saved.id,
+          path: saved.path,
+          mediaRef,
+          kind: kindFromMime(stagedMime) ?? "unknown",
+          mimeType: stagedMime,
+          sizeBytes: saved.size,
+          label: att.fileName ?? (saved.fileName || "Attachment"),
+          sourceIndex: idx,
+          ...(att.origin === "paste" || att.origin === "file" ? { origin: att.origin } : {}),
+        });
+        if (stagedIsImage) {
+          imageOrder.push("offloaded");
+        }
         updatedMessage += "\n[media attached: " + mediaRef + "]";
         continue;
       }

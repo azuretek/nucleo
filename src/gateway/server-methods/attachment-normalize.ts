@@ -44,6 +44,7 @@ export function normalizeRpcAttachmentsToChatAttachments(
 
         return {
           ...(typeof a?.videoUploadId === "string" ? { videoUploadId: a.videoUploadId } : {}),
+          ...(typeof a?.stagedId === "string" ? { stagedId: a.stagedId } : {}),
           type: typeof a?.type === "string" ? a.type : undefined,
           mimeType: typeof a?.mimeType === "string" ? a.mimeType : sourceMimeType,
           fileName: typeof a?.fileName === "string" ? a.fileName : undefined,
@@ -55,6 +56,8 @@ export function normalizeRpcAttachmentsToChatAttachments(
           ...(height !== undefined ? { height } : {}),
         };
       })
-      .filter((a) => a.content !== undefined || a.videoUploadId !== undefined) ?? []
+      .filter(
+        (a) => a.content !== undefined || a.videoUploadId !== undefined || a.stagedId !== undefined,
+      ) ?? []
   );
 }

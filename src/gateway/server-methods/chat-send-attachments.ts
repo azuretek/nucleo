@@ -92,13 +92,23 @@ export async function prepareChatSendAttachments(params: {
             });
             return imageSupport.value;
           };
+          const claimStagedAttachment = async (id: string) => {
+            const staging = await import("../chat-attachment-staging.js");
+            return staging.claimChatAttachmentStaging(
+              {
+                ...staging.resolveChatAttachmentStagingTarget(params.client, {
+                  sessionKey: request.p.sessionKey,
+                  agentId: request.p.agentId,
+                }),
+                idempotencyKey: request.p.idempotencyKey,
+              },
+              id,
+            );
+          };
           const parsed = await parseMessageWithAttachments(inboundMessage, normalizedAttachments, {
-            claimVideo: async (id) =>
-              (await import("../chat-video-upload.js")).claimChatVideo(
-                params.client,
-                request.p,
-                id,
-              ),
+            // chat.videoUpload reserves through staging, so a videoUploadId is claimed the same way.
+            claimVideo: claimStagedAttachment,
+            claimStaged: claimStagedAttachment,
             maxBytes: resolveChatAttachmentMaxBytes(cfg),
             log: context.logGateway,
             supportsImages: imageSupport.value ?? resolveSupportsImages,

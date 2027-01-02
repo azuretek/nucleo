@@ -31,6 +31,7 @@ export type RemoteControlUiHttpRoute =
   | "resource"
   | "assistant-media"
   | "video-upload"
+  | "attachment-upload"
   | "outgoing-media"
   | "artifact"
   | "board"
@@ -81,6 +82,9 @@ export function resolveRemoteControlUiHttpRoute(
   }
   if (req.method === "PUT" && relative === "/api/chat/video-upload" && !url.search) {
     return "video-upload";
+  }
+  if (req.method === "PUT" && relative === "/api/chat/attachment-upload" && !url.search) {
+    return "attachment-upload";
   }
   if (!read) {
     return undefined;

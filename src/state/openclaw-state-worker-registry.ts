@@ -88,6 +88,10 @@ const loaders = {
     ),
   projects: () =>
     import("../projects/project-registry.worker.js").then((m) => m.projectRegistryOperations),
+  chatAttachmentStaging: () =>
+    import("../gateway/chat-attachment-staging.worker.js").then(
+      (m) => m.chatAttachmentStagingOperations,
+    ),
   operatorApprovals: () =>
     import("../gateway/operator-approval-store.worker.js").then(
       (m) => m.operatorApprovalOperations,

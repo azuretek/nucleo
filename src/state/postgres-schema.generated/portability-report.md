@@ -13,11 +13,11 @@
 
 | Database | Object        | Total | Translated | Reported |
 | -------- | ------------- | ----: | ---------: | -------: |
-| state    | table         |   139 |        139 |        0 |
-| state    | column        |  1448 |       1446 |        2 |
-| state    | index         |   297 |        297 |        0 |
+| state    | table         |   140 |        140 |        0 |
+| state    | column        |  1461 |       1459 |        2 |
+| state    | index         |   300 |        300 |        0 |
 | state    | foreignKey    |    33 |         33 |        0 |
-| state    | check         |   306 |        306 |        0 |
+| state    | check         |   312 |        312 |        0 |
 | state    | trigger       |     0 |          0 |        0 |
 | state    | virtualTable  |     0 |          0 |        0 |
 | state    | internalTable |     1 |          0 |        1 |

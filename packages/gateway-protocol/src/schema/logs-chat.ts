@@ -418,6 +418,8 @@ export const ChatAttachmentSchema = Type.Object(
     origin: Type.Optional(stringLiteralUnion(["paste", "file"])),
     // Only an admitted chat.send can claim a video staged on this connection.
     videoUploadId: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+    // A file staged through chat.staging.begin; an admitted chat.send claims it once.
+    stagedId: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
     // Runtime normalization also accepts ArrayBuffer views from native/browser callers.
     content: Type.Optional(Type.Unknown()),
     sizeBytes: Type.Optional(Type.Number()),

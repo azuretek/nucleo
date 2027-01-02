@@ -50,6 +50,7 @@ export const GATEWAY_FIELD_LABELS: Record<string, string> = {
     "Dangerously Allow Host-Header Origin Fallback",
   "gateway.uploads": "File and Image Uploads",
   "gateway.uploads.enabled": "Uploads Enabled",
+  "gateway.uploads.stagingMaxMb": "Attachment Staging Limit (MB)",
   "gateway.sessionControl": "Session Control Opt-ins",
   "gateway.sessionControl.publicationWriteEnabled": "Publication Writes Enabled",
   "gateway.sessionControl.publicationReadEnabled": "Publication Reads Enabled",
