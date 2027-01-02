@@ -1,0 +1,20 @@
+{
+  "branch": "fix/577-point-read-warm-wait",
+  "carriedSince": "2027-01-02",
+  "pr": 590,
+  "prRepo": "fork",
+  "issue": 577,
+  "runner": "repo",
+  "subject": "serve an overlapping point read on a warm worker instead of a cold reserve",
+  "featureOrFix": "a point read that arrives while a pool's only served dedicated worker is busy waits up to 25 ms for that worker before opening the reserve point-read worker, so a short task no longer makes the point read pay a full worker cold start (about 270 ms on a built gateway); behind a task that runs longer than the wait, the reserve worker opens as before, so a point read still never queues behind a long bulk task; a busy worker that has not served a task yet, and lanes served by the shared worker host, open the reserve at once as before",
+  "tests": [
+    "packages/worker-runtime/src/worker-task-pool.point-read-wait.test.ts",
+    "packages/worker-runtime/src/worker-task-pool.memory-budget.test.ts",
+    "src/infra/worker-task-pool.preparation.test.ts"
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "a point read overlapping a short task waits on a cold reserve worker",
+    "order": 95
+  }
+}

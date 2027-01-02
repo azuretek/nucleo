@@ -68,6 +68,7 @@ import {
 // Reusable workers must not retain the first submitting caller's async scope.
 const runInWorkerPoolContext = AsyncLocalStorage.snapshot();
 const memoryPressure = channel("openclaw.memory.critical");
+export const POINT_READ_WARM_WAIT_MS = 25;
 
 type WorkerReply<Output> = { status: "ok"; value: Output } | { status: "failed"; error: string };
 /** Bounded execution workers; each worker accepts one task at a time. */
@@ -124,6 +125,7 @@ export class WorkerTaskPoolCore<Input, Output> {
   private readonly computeCapacity: WorkerComputeCapacity | undefined;
   private readonly resumeCompute = () => this.dispatch();
   private closedError?: Error;
+  private warmWaitTimer?: NodeJS.Timeout;
   private nextTaskId = 0;
   private readonly retireIdleOnPressure = (critical: unknown) =>
     this.retirement.retireIdle(this.resourceClosures, critical === true);
@@ -346,6 +348,8 @@ export class WorkerTaskPoolCore<Input, Output> {
   ): Promise<void> {
     this.closedError ??= error;
     this.admission.close();
+    clearTimeout(this.warmWaitTimer);
+    this.warmWaitTimer = undefined;
     memoryPressure.unsubscribe(this.retireIdleOnPressure);
     this.computeCapacity?.remove(this.resumeCompute);
     for (const task of this.queue.splice(0)) {
@@ -414,6 +418,9 @@ export class WorkerTaskPoolCore<Input, Output> {
           }
           return;
         }
+        if (nextTask.options.pointRead && this.awaitServedWorker(nextTask)) {
+          return;
+        }
       }
       if (this.computeCapacity && !nextTask.options.pointRead) {
         const permit = this.computeCapacity.acquire(this.resumeCompute, () => {
@@ -480,6 +487,33 @@ export class WorkerTaskPoolCore<Input, Output> {
         );
       });
     }
+  }
+
+  private awaitServedWorker(task: Task<Input, Output>): boolean {
+    const served = [...this.slots].some(
+      (entry) =>
+        entry.served &&
+        entry.task &&
+        entry.worker &&
+        !entry.retiring &&
+        !entry.retirementFailed &&
+        !this.host.isSharedWorker?.(entry.worker),
+    );
+    if (!served) {
+      return false;
+    }
+    const now = performance.now();
+    task.warmWaitStartedAt ??= now;
+    const remaining = POINT_READ_WARM_WAIT_MS - (now - task.warmWaitStartedAt);
+    if (remaining <= 0) {
+      return false;
+    }
+    this.warmWaitTimer ??= setTimeout(() => {
+      this.warmWaitTimer = undefined;
+      this.dispatch();
+    }, remaining);
+    this.warmWaitTimer.unref?.();
+    return true;
   }
 
   // Worker listeners outlive tasks; their creation scope must not retain an async task frame.
@@ -760,6 +794,9 @@ export class WorkerTaskPoolCore<Input, Output> {
       value,
       { budget: this.memory.budget, retire },
     );
+    if (slot && !error) {
+      slot.served = true;
+    }
     if (task.owner) {
       if (!error) {
         // SAFETY: A validated successful reply supplies Output; custody remains held separately.

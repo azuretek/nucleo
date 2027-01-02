@@ -168,6 +168,7 @@ export type Task<Input, Output> = Omit<PromiseWithResolvers<Output>, "resolve"> 
   hostWaitMs: number;
   hostWaitStartedAt?: number;
   memoryWaitStartedAt?: number;
+  warmWaitStartedAt?: number;
 };
 export type Slot<Input, Output> = {
   nativeSections: WorkerNativeSectionState;
@@ -176,6 +177,7 @@ export type Slot<Input, Output> = {
   /** Undefined until a host-declared task-protocol Worker begins construction. */
   ready?: boolean;
   creating?: boolean;
+  served?: true;
   releaseResources?: () => Promise<void>;
   task?: Task<Input, Output>;
   idleTimer?: NodeJS.Timeout;
