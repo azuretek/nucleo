@@ -1,7 +1,12 @@
+import { isRecord } from "@openclaw/normalization-core/record-coerce";
 import { action, createMemo, createOptimistic, createSignal, onSettled } from "solid-js";
 import {
   GATEWAY_OWNER_PROFILE_ID,
+  type UserOidcSubjectBinding,
   type UserProfile,
+  type UsersListOidcSubjectsResult,
+  type UsersUnbindOidcSubjectParams,
+  type UsersUnbindOidcSubjectResult,
 } from "../../../../packages/gateway-protocol/src/schema/users.js";
 import { resolveEditableSnapshotConfig } from "../../lib/config/config-state-model.ts";
 import { SettingsDrafts } from "../../lib/config/settings-drafts.ts";
@@ -151,6 +156,40 @@ export function useRoles() {
       const id = gateway.snapshot?.selfUser?.id;
       const row = directory.read().result?.profiles.find((profile) => profile.id === id);
       return row?.mergedInto ?? id ?? null;
+    },
+    /** OpenID Connect sign-in is configured, so a profile can hold provider subject bindings. */
+    oidcConfigured: () => {
+      const auth = config()?.gateway;
+      return isRecord(auth) && isRecord(auth.auth) && isRecord(auth.auth.oidc);
+    },
+    canReleaseOidc: () =>
+      canCallGatewayMethod(gateway.snapshot, "users.unbindOidcSubject", "operator.admin"),
+    /** A profile's bindings, or null when the connection changed while reading. */
+    async listOidcSubjects(profileId: string): Promise<readonly UserOidcSubjectBinding[] | null> {
+      const scope = gateway.capture();
+      const client = gateway.client;
+      if (!scope || !client) {
+        return null;
+      }
+      const result = await client.request<UsersListOidcSubjectsResult>("users.listOidcSubjects", {
+        profileId,
+      });
+      return gateway.isCurrent(scope) ? result.bindings : null;
+    },
+    /** Releases one binding; null when the connection changed before the answer arrived. */
+    async releaseOidcSubject(
+      params: UsersUnbindOidcSubjectParams,
+    ): Promise<UsersUnbindOidcSubjectResult | null> {
+      const scope = gateway.capture();
+      const client = gateway.client;
+      if (!scope || !client) {
+        return null;
+      }
+      const result = await client.request<UsersUnbindOidcSubjectResult>(
+        "users.unbindOidcSubject",
+        params,
+      );
+      return gateway.isCurrent(scope) ? result : null;
     },
     clearMessages: () => writer.update({ error: null, notice: null }),
     /** Runs `task` once the connection is replaced, e.g. after assigning yourself a role. */

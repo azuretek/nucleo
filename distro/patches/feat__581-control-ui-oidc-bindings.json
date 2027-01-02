@@ -1,0 +1,22 @@
+{
+  "branch": "feat/581-control-ui-oidc-bindings",
+  "carriedSince": "2027-01-02",
+  "pr": null,
+  "prRepo": "fork",
+  "issue": 581,
+  "runner": "repo",
+  "subject": "show and release a person's OpenID Connect accounts in the Control UI",
+  "featureOrFix": "with gateway.auth.oidc configured, each person in a role's People list under Settings > Team > Roles has a Sign-in accounts button that reads their OpenID Connect bindings through users.listOidcSubjects when opened and lists each binding's issuer, subject and when it was bound; an administrator's Release asks for confirmation naming what happens (the account's Control UI sessions end, the person's clients disconnect, the next sign-in with their email binds a new account), calls users.unbindOidcSubject, shows how many sessions were signed out and reads the list again; a subject bound to a different profile is refused by the Gateway, the refusal is shown on the row and the binding stays listed; without gateway.auth.oidc the button is absent, and a caller without operator.admin sees no Roles page and no release action",
+  "tests": ["ui/src/e2e/roles-settings.e2e.test.ts"],
+  "upstream": {
+    "disposition": "file",
+    "reason": "show and release OpenID Connect subject bindings in the Control UI",
+    "order": 95,
+    "after": [
+      "feat/440-control-ui-oidc",
+      "feat/518-oidc-group-roles",
+      "fix/541-oidc-subject-binding",
+      "fix/562-oidc-subject-unbind"
+    ]
+  }
+}

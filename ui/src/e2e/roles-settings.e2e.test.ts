@@ -91,11 +91,18 @@ async function openRoles(
     config?: ReturnType<typeof rolesConfig>;
     selfProfileId?: string;
     usersList?: unknown;
+    responses?: Record<string, unknown>;
   } = {},
 ) {
   const config = options.config ?? rolesConfig();
   const gateway = await installMockGateway(page, {
-    featureMethods: ["config.patch", "users.setRole", "users.list"],
+    featureMethods: [
+      "config.patch",
+      "users.setRole",
+      "users.list",
+      "users.listOidcSubjects",
+      "users.unbindOidcSubject",
+    ],
     ...(scopes ? { operatorScopes: scopes } : {}),
     ...(options.selfProfileId
       ? { presenceUsers: [{ id: options.selfProfileId, self: true }] }
@@ -108,6 +115,7 @@ async function openRoles(
       },
       "users.list": options.usersList ?? { profiles: PROFILES },
       "config.patch": { ok: true, config, hash: "roles-hash-2" },
+      ...options.responses,
     },
   });
   await page.goto(suite.server.baseUrl + "settings/roles" + search);
@@ -123,7 +131,114 @@ async function proof(page: Page, name: string) {
   }
 }
 
+const ISSUER = "https://accounts.example.test";
+
+function oidcConfig() {
+  return {
+    gateway: {
+      ...rolesConfig().gateway,
+      auth: { oidc: { issuer: ISSUER, clientId: "control-ui-client" } },
+    },
+  };
+}
+
+// Maya Chen is the only person with the collaborator role.
+async function openMayaSignIn(page: Page, responses: Record<string, unknown>) {
+  const gateway = await openRoles(page, undefined, "?role=collaborator", {
+    config: oidcConfig(),
+    responses: {
+      "users.listOidcSubjects": {
+        bindings: [{ issuer: ISSUER, subject: "sub-old", boundAt: Date.UTC(2026, 11, 1) }],
+      },
+      ...responses,
+    },
+  });
+  const row = page.locator(".roles-person-row").filter({ hasText: "Maya Chen" });
+  await row.getByRole("button", { name: "Sign-in accounts", exact: true }).click();
+  const accounts = page.getByRole("group", { name: "OpenID Connect accounts bound to Maya Chen" });
+  await expect.poll(() => accounts.textContent()).toContain("Subject sub-old");
+  return { gateway, accounts };
+}
+
 suite.define(() => {
+  it("shows a person's OpenID Connect account and releases it after confirmation", async () => {
+    await suite.withPage(pageOptions, async ({ page }) => {
+      const { gateway, accounts } = await openMayaSignIn(page, {
+        "users.unbindOidcSubject": { removed: true, revokedSessions: 2 },
+      });
+      expect(await accounts.textContent()).toContain(ISSUER);
+      expect((await gateway.getRequests("users.listOidcSubjects")).map((r) => r.params)).toEqual([
+        { profileId: "p-maya" },
+      ]);
+      await proof(page, "roles-oidc-account");
+      await accounts.getByRole("button", { name: "Release", exact: true }).click();
+      await expect
+        .poll(() => accounts.textContent())
+        .toContain("next sign-in with Maya Chen’s email binds a new account");
+      expect(await gateway.getRequests("users.unbindOidcSubject")).toEqual([]);
+      await proof(page, "roles-oidc-confirm");
+      await accounts.getByRole("button", { name: "Release account", exact: true }).click();
+      await expect
+        .poll(() => accounts.textContent())
+        .toContain("Released. 2 Control UI sessions signed out.");
+      expect((await gateway.getRequests("users.unbindOidcSubject")).map((r) => r.params)).toEqual([
+        { profileId: "p-maya", issuer: ISSUER, subject: "sub-old" },
+      ]);
+      // The list is read again, so what is shown is the Gateway's state after the release.
+      await expect
+        .poll(async () => (await gateway.getRequests("users.listOidcSubjects")).length)
+        .toBe(2);
+      await proof(page, "roles-oidc-released");
+    });
+  });
+
+  it("shows the refusal for an account bound to another profile and keeps it listed", async () => {
+    await suite.withPage(pageOptions, async ({ page }) => {
+      const { gateway, accounts } = await openMayaSignIn(page, {
+        "users.unbindOidcSubject": {
+          __mockError: {
+            code: "INVALID_REQUEST",
+            message:
+              "That OpenID Connect subject is bound to a different profile; nothing was removed.",
+          },
+        },
+      });
+      await accounts.getByRole("button", { name: "Release", exact: true }).click();
+      await accounts.getByRole("button", { name: "Release account", exact: true }).click();
+      await expect
+        .poll(() => accounts.textContent())
+        .toContain("bound to a different profile; nothing was removed.");
+      expect(await accounts.textContent()).toContain("Couldn’t release the account.");
+      expect(await accounts.textContent()).toContain("Subject sub-old");
+      expect(await gateway.getRequests("users.unbindOidcSubject")).toHaveLength(1);
+      await proof(page, "roles-oidc-refused");
+    });
+  });
+
+  it("offers sign-in accounts only with OpenID Connect, and never to a non-administrator", async () => {
+    await suite.withPage(pageOptions, async ({ page }) => {
+      await openRoles(page, undefined, "?role=collaborator");
+      await expect.poll(() => page.getByText("Maya Chen").count()).toBeGreaterThan(0);
+      expect(await page.getByRole("button", { name: "Sign-in accounts" }).count()).toBe(0);
+    });
+    await suite.withPage(pageOptions, async ({ page }) => {
+      const gateway = await openRoles(
+        page,
+        ["operator.read", "operator.write"],
+        "?role=collaborator",
+        { config: oidcConfig() },
+      );
+      await expect
+        .poll(() =>
+          page.getByText("Only administrators can manage roles.", { exact: false }).count(),
+        )
+        .toBe(1);
+      expect(await page.getByRole("button", { name: "Sign-in accounts" }).count()).toBe(0);
+      expect(await page.getByRole("button", { name: "Release" }).count()).toBe(0);
+      expect(await gateway.getRequests("users.listOidcSubjects")).toEqual([]);
+    });
+  });
+
   it("lists roles under Settings → Team with the people who have each role", async () => {
     await suite.withPage(pageOptions, async ({ page }) => {
       await openRoles(page);

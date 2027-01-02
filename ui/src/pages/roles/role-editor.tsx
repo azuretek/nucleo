@@ -29,7 +29,7 @@ import {
   type RoleDefinition,
   type SessionsOthers,
 } from "./role-catalog.ts";
-import { RolePerson } from "./role-person.tsx";
+import { RolePersonRow } from "./role-oidc-bindings.tsx";
 import { PERMISSION_KEYS, RoleSummary } from "./role-summary.tsx";
 import type { RolesState } from "./use-roles.ts";
 
@@ -210,7 +210,7 @@ export function RoleEditor(props: {
           fallback={<SettingsEmpty message={t("rolesPage.peopleEmpty")} />}
         >
           <For each={people()}>
-            {(profile) => <SettingsRow info title={<RolePerson profile={profile} />} />}
+            {(profile) => <RolePersonRow roles={props.roles} profile={profile} />}
           </For>
         </Show>
       </SettingsSection>

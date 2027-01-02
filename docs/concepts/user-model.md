@@ -505,6 +505,8 @@ Both require `operator.admin`. Each binding lists its `issuer`, `subject` and `b
 
 Releasing a subject that is not bound succeeds with `removed: false`. From the CLI, use [`openclaw users oidc-subjects` and `openclaw users unbind-oidc`](/cli/users#release-an-openid-connect-subject).
 
+In the Control UI, an administrator opens **Settings → Team → Roles**, opens the person's role, and selects **Sign-in accounts** on their row. It lists each bound account's issuer, subject and when it was bound, and **Release** asks for confirmation before it releases the account. A refusal, such as a subject bound to a different profile, is shown on the row, and nothing changes. The button appears only when `gateway.auth.oidc` is configured.
+
 ## GitHub connections
 
 Open **Settings → Profile → GitHub accounts** to connect **My GitHub** without changing the **Shared agent account**, which every agent without its own account uses. An agent's account, own or shared, serves its commands, its authenticated dashboard data, and **Publish PR** unless you choose My GitHub. The page lists My GitHub, the shared agent account, and every agent with the account it uses and whether that is the shared account or its own. Viewing these connections does not require selecting an agent or configuring a default agent. Connecting a credential does not change your verified GitHub sign-in identity, display name, avatar, Git co-author credit preference, or OpenClaw permissions.
