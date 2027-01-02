@@ -59,7 +59,9 @@ type CronAnnounceResult =
 
 /** Sends the configured notification through the outbound conversation owner. */
 export function cronResultOutput(job: Pick<CronJob, "payload">): CronResultOutput | undefined {
-  return job.payload.kind === "command" || job.payload.kind === "script"
+  return job.payload.kind === "command" ||
+    job.payload.kind === "script" ||
+    job.payload.kind === "agentTurn"
     ? job.payload.kind
     : undefined;
 }

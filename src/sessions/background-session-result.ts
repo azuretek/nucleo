@@ -32,7 +32,7 @@ import { captureSessionTarget, runSessionMutation } from "./session-controller.l
 
 type BackgroundSessionResultCommit = { ok: true } | { ok: false; reason: string };
 
-export type CronResultOutput = "command" | "script";
+export type CronResultOutput = "command" | "script" | "agentTurn";
 
 /** Identifies which background producer wrote a result row. */
 export type BackgroundSessionResultProvenance =
