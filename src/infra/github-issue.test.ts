@@ -114,6 +114,7 @@ const malformedUrls = [
   "javascript:alert(1)",
   "https://github.com.evil.example/azuretek/nucleo/issues/123",
   "https://github.com/azuretek/nucleo/issues/123?token=secret",
+  "https://github.com/openclaw/openclaw/issues/123",
 ];
 it.each([
   ["HTTP rejection", cliOutput(rejected, 1), undefined, fallback("transport-unavailable")],

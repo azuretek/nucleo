@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-/** Prepares and submits bounded issue content to openclaw/openclaw. */
+/** Prepares and submits bounded issue content to Núcleo's GitHub repository. */
 import { createHash } from "node:crypto";
 import { NUCLEO_REPO_SLUG, NUCLEO_REPO_URL } from "../shared/nucleo-links.js";
 import { truncateUtf8Prefix } from "../utils/utf8-truncate.js";
@@ -60,6 +60,7 @@ export type GithubIssueSubmitHooks = GithubIssueReconcileHooks & {
 // Reports go to Núcleo, whose users file them; never to OpenClaw's tracker.
 const GITHUB_REPOSITORY = `github.com/${NUCLEO_REPO_SLUG}`;
 const GITHUB_REPOSITORY_ISSUES_API = `repos/${NUCLEO_REPO_SLUG}/issues`;
+const GITHUB_ISSUE_PATH_PREFIX = `/${NUCLEO_REPO_SLUG}/issues/`;
 const GITHUB_ISSUE_CREATE_TIMEOUT_MS = 30_000;
 const GITHUB_OUTPUT_MAX_BYTES = 1024 * 1024;
 const GITHUB_ISSUE_BODY_MAX_BYTES = 20_000;
@@ -132,7 +133,8 @@ function createdIssueUrl(value: unknown): string | undefined {
       url.origin === "https://github.com" &&
       !url.search &&
       !url.hash &&
-      /^\/openclaw\/openclaw\/issues\/\d+$/u.test(url.pathname)
+      url.pathname.startsWith(GITHUB_ISSUE_PATH_PREFIX) &&
+      /^\d+$/u.test(url.pathname.slice(GITHUB_ISSUE_PATH_PREFIX.length))
     ) {
       return url.toString();
     }
