@@ -62,6 +62,7 @@ import { createRequesterDescendantReader } from "./subagent-announce.requester-s
 import { buildRequesterSettleWakeMessage } from "./subagent-announce.requester-settle-message.js";
 import { createRequesterSettleReceiptAdmission } from "./subagent-announce.requester-settle-receipt.js";
 import {
+  personAwaitsSettleWakeReply,
   readSharedBatchState,
   createRequesterSettleBatchCompletion,
   needsRequesterSettleFindings,
@@ -599,6 +600,9 @@ async function maybeWakeRequesterAfterAllChildrenSettledBound(
             directOrigin,
             sourceSessionKey: batchSessionKeys[0],
             settleWakeSourceSessionKeys: batchSessionKeys,
+            ...(personAwaitsSettleWakeReply([state])
+              ? { settleWakePersonAwaitsReply: true as const }
+              : {}),
             sourceTool: "subagent_settle",
             targetRequesterSessionKey: requesterSessionKey,
             requesterIsSubagent: requesterDepth >= 1,

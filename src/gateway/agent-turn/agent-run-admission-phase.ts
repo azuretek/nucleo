@@ -343,6 +343,7 @@ export async function prepareAgentRunDispatch(
             sessionKey: params.resolvedSessionKey,
             entry: params.sessionEntry,
             inputProvenance: params.inputProvenance,
+            personAwaitsReply: params.settleWakeReplay?.personAwaitsReply === true,
           }))
           ? { hiddenHelper: true }
           : {}),
