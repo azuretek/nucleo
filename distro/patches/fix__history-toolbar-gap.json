@@ -1,0 +1,16 @@
+{
+  "branch": "fix/history-toolbar-gap",
+  "carriedSince": "2026-12-25",
+  "pr": null,
+  "issue": 307,
+  "runner": "repo",
+  "subject": "remove the empty band above the History pulse card",
+  "featureOrFix": "on Activity's History tab the pulse card sits directly under the filter toolbar at every width, as it already did on phones: the feedback row keeps its box outside the scroll content but holds no gap open, floating over the top of the results when an error or the Retry status has something to say, so the results still never shift, and the results column no longer adds top padding",
+  "tests": [
+    "ui/src/e2e/activity-history.e2e.test.ts"
+  ],
+  "upstream": {
+    "disposition": "distro-only",
+    "reason": "upstream v2026.12.24 moves the feedback slot into the toolbar, which removes the band itself, so this retires with that re-pin instead of going upstream"
+  }
+}

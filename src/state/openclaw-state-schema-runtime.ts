@@ -64,6 +64,10 @@ export function getOpenClawStateRuntimeSchema(
     const plainStart = schema.indexOf(`CREATE INDEX IF NOT EXISTS ${indexName}`);
     const uniqueStart = schema.indexOf(`CREATE UNIQUE INDEX IF NOT EXISTS ${indexName}`);
     const start = plainStart >= 0 ? plainStart : uniqueStart;
+    // Historical source layouts can predate today's optional indexes, like their tables.
+    if (!isCurrentSchema && start < 0) {
+      continue;
+    }
     const end = start >= 0 ? schema.indexOf(";", start) : -1;
     if (start < 0 || end < 0) {
       throw new Error(`lazy additive state schema index is missing for ${indexName}`);
@@ -80,10 +84,24 @@ export function withLegacyWorkshopActivity(schema: string): string {
   return schema.replace(`${activityTable}\n\n`, "");
 }
 
+const ACCOUNT_USAGE_INDEX_SQL =
+  "CREATE INDEX IF NOT EXISTS idx_account_usage_runs_profile_time\n  ON account_usage_runs(profile_id, recorded_at_ms);";
+
+/** The account usage ledger was added during v42; installed readers hash the exact earlier SQL. */
+export function withLegacyAccountUsage(schema: string): string {
+  const usageTable = extractSqliteTableSchema(schema, "account_usage_runs");
+  const block = `-- Per-person model usage: one row per settled run or completion, absent until first use.\n${usageTable}\n\n${ACCOUNT_USAGE_INDEX_SQL}\n\n`;
+  if (!schema.includes(block)) {
+    throw new Error("Canonical account usage schema block is missing.");
+  }
+  return schema.replace(block, "");
+}
+
 /** Keep runtime predecessor admission and generated catalog inputs on the same transform chain. */
 export function getOpenClawStatePredecessorSchema(version: number): string {
   let schema = OPENCLAW_STATE_SCHEMA_SQL;
   for (const [introduced, transform] of [
+    [42, withLegacyAccountUsage],
     [42, withLegacyWorkshopActivity],
     [42, withLegacyWorkerLossRecovery],
     [41, withLegacyApprovalProfile],

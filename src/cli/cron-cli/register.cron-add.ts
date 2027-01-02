@@ -14,6 +14,7 @@ import { parseCronCommandArgv } from "./input-options.js";
 import { listCronJobsFromGateway } from "./list-jobs.js";
 import { createCronOutputCommand } from "./output-mode.js";
 import {
+  parseCronAllowMessageTargetOptions,
   parseCronDeliveryPolicyOptions,
   parseCronFailureAlertOptions,
   parseCronLabelOptions,
@@ -114,6 +115,7 @@ export function registerCronAddCommand(cron: Command) {
           try {
             const executionPolicy = await resolveCronExecutionPolicyOptions(opts);
             const deliveryPolicy = parseCronDeliveryPolicyOptions(opts);
+            const allowMessageTargets = parseCronAllowMessageTargetOptions(opts);
             for (const [flag, cwd] of [
               ["--command-cwd", opts.commandCwd],
               ["--on-exit-cwd", opts.onExitCwd],
@@ -328,6 +330,12 @@ export function registerCronAddCommand(cron: Command) {
                   : "announce"
                 : undefined;
 
+            if (allowMessageTargets && (deliveryMode === undefined || deliveryMode === "webhook")) {
+              throw new CronCliError(
+                "--allow-message-target requires chat delivery: an agentTurn job, or a non-main command or script job, without --webhook.",
+              );
+            }
+
             const optionName = normalizeOptionalString(opts.name);
             const positionalName = hasScheduleFlag ? normalizeOptionalString(nameArg) : undefined;
             if (optionName && positionalName && optionName !== positionalName) {
@@ -421,6 +429,7 @@ export function registerCronAddCommand(cron: Command) {
                     threadId: hasWebhook ? undefined : threadId,
                     accountId: hasWebhook ? undefined : accountId,
                     bestEffort: opts.bestEffortDeliver ? true : undefined,
+                    ...(allowMessageTargets ? { allowMessageTargets } : {}),
                   }
                 : undefined,
             };

@@ -88,7 +88,7 @@ it("reclaims the installation's abandoned snapshots after startup reconnects", a
         expect(fs.existsSync(other.directory)).toBe(true);
       } finally {
         await timers.stopPeriodicTasks();
-        await timers.skillUsageCleanup();
+        await timers.usageTrackingCleanup();
         await scheduler.stop();
       }
     },

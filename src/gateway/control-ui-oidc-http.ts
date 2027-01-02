@@ -2,12 +2,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { resolveGatewayPublicOrigin } from "../config/gateway-public-origin.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
-import { resolveDatabasePath } from "../state/openclaw-state-db.paths.js";
-import {
-  prepareUserProfileCatalog,
-  readResidentUserProfileForEmail,
-} from "../state/user-profile-list.js";
-import { ensureCanonicalUserProfileForEmail } from "../state/user-profile-writes.js";
+import { resolveCanonicalUserProfileForOidcSubject } from "../state/user-profile-writes.js";
+import { describeControlUiOidcRolesClaim } from "./control-ui-oidc-groups.js";
 import { resolveControlUiOidcRoutePaths } from "./control-ui-oidc-routes.js";
 import {
   CONTROL_UI_OIDC_SESSION_MAX_MS,
@@ -41,40 +37,48 @@ const log = createSubsystemLogger("gateway/control-ui-oidc");
 export const CONTROL_UI_OIDC_STATE_COOKIE = "openclaw_oidc_state";
 export type ControlUiOidcPersonCheck =
   | { ok: true; profileId: string; role: string }
-  | { ok: false; reason: "no_profile" | "no_role" };
+  | { ok: false; reason: "no_profile" | "no_role" | "subject_mismatch" | "email_mismatch" };
 
 /**
- * Map a verified email to its existing profile and gateway.roles role, the way
- * the trusted-proxy identity path does. With no profile for the email, the
- * person is refused unless gateway.auth.oidc.createProfiles allows creating one.
+ * Map a verified identity to its profile and gateway.roles role. The profile is
+ * found by the issuer and subject; the email is used only to find the profile a
+ * first sign-in binds the subject to, so a reassigned address never reaches the
+ * previous owner's profile and a changed address keeps its own. An unbound
+ * subject whose email names no profile is refused unless
+ * gateway.auth.oidc.createProfiles allows creating one, and the two conflicts
+ * (`subject_mismatch`, `email_mismatch`) are refused without re-binding.
  * Without gateway.roles.default there is no role to grant, so everyone is refused.
+ * `groups` are this sign-in's roles-claim values; they decide the role in place
+ * of any earlier sign-in's, so the role checked here is the one the session gets.
  */
 export async function checkControlUiOidcPerson(params: {
+  issuer: string;
+  subject: string;
   email: string;
   config: OpenClawConfig;
+  groups?: readonly string[];
 }): Promise<ControlUiOidcPersonCheck> {
   const { config } = params;
   if (!isNamedOperatorRoleEnforcementEnabled(config)) {
     return { ok: false, reason: "no_role" };
   }
-  const catalog = await prepareUserProfileCatalog();
-  let profile: { id: string; role?: string | null; githubLogin?: string | null } | undefined;
-  try {
-    profile = readResidentUserProfileForEmail(params.email, resolveDatabasePath());
-  } finally {
-    catalog.release();
+  const resolved = await resolveCanonicalUserProfileForOidcSubject({
+    issuer: params.issuer,
+    subject: params.subject,
+    email: params.email,
+    createProfile: config.gateway?.auth?.oidc?.createProfiles === true,
+  });
+  if (!resolved.ok) {
+    return { ok: false, reason: resolved.reason };
   }
-  if (!profile) {
-    if (config.gateway?.auth?.oidc?.createProfiles !== true) {
-      return { ok: false, reason: "no_profile" };
-    }
-    profile = await ensureCanonicalUserProfileForEmail(params.email);
-  }
+  const { profile } = resolved;
   const { effectiveRole } = resolveOperatorRoleSelection(
     profile.id,
     profile.role ?? null,
     config,
-    profile.githubLogin ?? null,
+    null,
+    undefined,
+    params.groups === undefined ? undefined : { oidcGroups: params.groups },
   );
   if (!effectiveRole) {
     return { ok: false, reason: "no_role" };
@@ -140,7 +144,12 @@ function resolveProvider(config: OpenClawConfig): ControlUiOidcProviderConfig | 
   if (!oidc || !clientSecret) {
     return undefined;
   }
-  return { issuer: oidc.issuer, clientId: oidc.clientId, clientSecret };
+  return {
+    issuer: oidc.issuer,
+    clientId: oidc.clientId,
+    clientSecret,
+    ...(oidc.rolesClaim === undefined ? {} : { rolesClaim: oidc.rolesClaim }),
+  };
 }
 
 /**
@@ -289,11 +298,31 @@ export async function handleControlUiOidcHttpRequest(
     log.info("sign-in refused: " + reason);
     return respondText(res, 403, "Sign-in refused: " + reason, { "set-cookie": [clearState] });
   }
+  // A configured claim that is missing or malformed counts as no groups, so the
+  // next rule decides. The log names the claim and the reason, never its values.
+  let groups: readonly string[] | undefined;
+  if (identity.rolesClaim) {
+    if (identity.rolesClaim.ok) {
+      groups = identity.rolesClaim.values;
+    } else {
+      groups = [];
+      log.info(
+        "roles claim " +
+          JSON.stringify(describeControlUiOidcRolesClaim(provider.rolesClaim ?? "")) +
+          " " +
+          identity.rolesClaim.reason +
+          " in ID token; resolving the role without groups",
+      );
+    }
+  }
   let person: ControlUiOidcPersonCheck;
   try {
     person = await (options.checkPerson ?? checkControlUiOidcPerson)({
+      issuer: identity.issuer,
+      subject: identity.subject,
       email: identity.email,
       config: options.config,
+      ...(groups === undefined ? {} : { groups }),
     });
   } catch (error) {
     log.warn("profile resolution failed: " + String(error));
@@ -312,6 +341,8 @@ export async function handleControlUiOidcHttpRequest(
     clientId: provider.clientId,
     subject: identity.subject,
     email: identity.email,
+    profileId: person.profileId,
+    ...(groups === undefined ? {} : { groups }),
   });
   return respondRedirect(res, 302, identity.returnTo, [
     clearState,

@@ -546,6 +546,7 @@ export function createGatewaySubagentRuntime(
                 assertOperatorModelAllowed(execution.operatorAuthority, result);
               },
               hostPluginId: pluginId,
+              accountProfileId: execution.operatorAuthority?.profileId,
               rawUsage: result.usage,
               result: {
                 text: result.text,

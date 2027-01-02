@@ -34,6 +34,7 @@ import {
 } from "../process/gateway-work-admission.js";
 import { listRpcSourceEntries } from "../sessions/session-controller.rpc-sources.js";
 import { registerSkillUsageTracking } from "../skills/runtime/skill-usage.js";
+import { pruneAccountUsage, registerAccountUsageTracking } from "../state/account-usage.js";
 import { pruneExpiredArtifactDownloads } from "./artifact-download-grants.js";
 import {
   captureThawRestartTargets,
@@ -138,7 +139,7 @@ export function startGatewayMaintenanceTimers(params: {
   stopPeriodicTasks: () => Promise<void>;
   startMediaCleanup: () => void;
   stopMediaCleanup: () => Promise<MediaCleanupStopResult>;
-  skillUsageCleanup: () => Promise<void>;
+  usageTrackingCleanup: () => Promise<void>;
 } {
   const matchesGateway = captureGatewayScopeMatcher(params.resolveGatewayContext);
   const restartDrainSignal = getGatewayRestartDrainSignal();
@@ -441,7 +442,28 @@ export function startGatewayMaintenanceTimers(params: {
     },
   });
 
-  const skillUsageCleanup = registerSkillUsageTracking();
+  const skillUsageTracking = registerSkillUsageTracking();
+  const accountUsageTracking = registerAccountUsageTracking();
+  const usageTrackingCleanup = async () => {
+    await Promise.all([skillUsageTracking(), accountUsageTracking()]);
+  };
+
+  scheduleMedia("account-usage-retention", async () => {
+    try {
+      if (mediaScheduler.signal.aborted || isGatewayWorkAdmissionClosed()) {
+        return;
+      }
+      await runWithGatewayDetachedWorkAdmission(
+        () => pruneAccountUsage(mediaScheduler.now()),
+        "runtime:account-usage-retention",
+        mediaScheduler.signal,
+      );
+    } catch (error) {
+      if (!mediaScheduler.signal.aborted) {
+        params.logHealth.error(`account usage retention failed: ${formatError(error)}`);
+      }
+    }
+  });
 
   scheduleMedia("tool-usage-retention", async () => {
     try {
@@ -683,6 +705,6 @@ export function startGatewayMaintenanceTimers(params: {
     stopPeriodicTasks,
     startMediaCleanup,
     stopMediaCleanup,
-    skillUsageCleanup,
+    usageTrackingCleanup,
   };
 }

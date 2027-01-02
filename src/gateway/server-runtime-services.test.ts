@@ -618,7 +618,7 @@ describe("server-runtime-services", () => {
     expect(hoisted.drainPendingDeliveries).toHaveBeenCalledOnce();
   });
 
-  it.each(["stopPeriodicTasks", "skillUsageCleanup"] as const)(
+  it.each(["stopPeriodicTasks", "usageTrackingCleanup"] as const)(
     "joins %s before reporting another maintenance owner's cleanup failure",
     async (heldOwner) => {
       vi.useFakeTimers();
@@ -627,7 +627,7 @@ describe("server-runtime-services", () => {
       const earlyFailure = new Error("first owner failed");
       const lateFailure = new Error("held owner failed");
       const failingOwner =
-        heldOwner === "stopPeriodicTasks" ? "skillUsageCleanup" : "stopPeriodicTasks";
+        heldOwner === "stopPeriodicTasks" ? "usageTrackingCleanup" : "stopPeriodicTasks";
       maintenance[heldOwner].mockReturnValue(held.promise);
       maintenance[failingOwner].mockRejectedValue(earlyFailure);
       const settled = vi.fn();

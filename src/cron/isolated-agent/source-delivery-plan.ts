@@ -13,14 +13,17 @@ export function resolveCronSourceDeliveryPlan(params: {
   return {
     owner: announce ? "direct_fallback" : "none",
     reason: announce ? "cron_announce" : webhook ? "cron_webhook" : "cron_none",
-    target: webhook
-      ? {}
-      : {
-          channel: params.resolvedDelivery.channel,
-          to: params.resolvedDelivery.to,
-          accountId: params.resolvedDelivery.accountId,
-          threadId: params.resolvedDelivery.threadId,
-        },
+    // A run with no delivery has no implicit destination: the job's stale channel,
+    // "last" route or recipient must never become the message tool's default target.
+    target:
+      webhook || !announce
+        ? {}
+        : {
+            channel: params.resolvedDelivery.channel,
+            to: params.resolvedDelivery.to,
+            accountId: params.resolvedDelivery.accountId,
+            threadId: params.resolvedDelivery.threadId,
+          },
     normalFinal: announce ? "visible" : "private",
     sourceReplyDeliveryMode: undefined,
     messageTool: {

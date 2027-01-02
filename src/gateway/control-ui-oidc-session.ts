@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { IncomingMessage } from "node:http";
+import { setLiveControlUiOidcGroups } from "./control-ui-oidc-groups.js";
 
 /**
  * Gateway-issued sessions for people who signed in to the Control UI through
@@ -23,6 +24,13 @@ export type ControlUiOidcSession = {
   clientId: string;
   subject: string;
   email: string;
+  /** Profile the sign-in resolved to; set when the session can carry claim groups. */
+  profileId?: string;
+  /**
+   * Values of gateway.auth.oidc.rolesClaim read from this sign-in's ID token;
+   * undefined when no roles claim is configured.
+   */
+  groups?: readonly string[];
   createdAt: number;
   expiresAt: number;
 };
@@ -33,10 +41,50 @@ function digest(token: string): string {
   return createHash("sha256").update(token).digest("base64url");
 }
 
+function isLive(key: string, session: ControlUiOidcSession): boolean {
+  return sessions.get(key) === session && session.expiresAt > Date.now();
+}
+
+/**
+ * Point the profile's claim groups at its most recent live session that carried
+ * any, or clear them when none is left. Map iteration follows insertion order,
+ * so the last match is the newest sign-in.
+ */
+function reindexProfileGroups(profileId: string): void {
+  let latest: [string, ControlUiOidcSession] | undefined;
+  for (const entry of sessions) {
+    const [key, session] = entry;
+    if (session.profileId === profileId && session.groups !== undefined && isLive(key, session)) {
+      latest = entry;
+    }
+  }
+  if (!latest) {
+    setLiveControlUiOidcGroups(profileId, undefined);
+    return;
+  }
+  const [key, session] = latest;
+  setLiveControlUiOidcGroups(profileId, {
+    groups: session.groups ?? [],
+    isLive: () => isLive(key, session),
+  });
+}
+
+function deleteSession(key: string): ControlUiOidcSession | undefined {
+  const session = sessions.get(key);
+  if (!session) {
+    return undefined;
+  }
+  sessions.delete(key);
+  if (session.profileId && session.groups !== undefined) {
+    reindexProfileGroups(session.profileId);
+  }
+  return session;
+}
+
 function prune(now: number): void {
   for (const [key, session] of sessions) {
     if (session.expiresAt <= now) {
-      sessions.delete(key);
+      deleteSession(key);
     }
   }
   // Oldest first: Map iteration follows insertion order.
@@ -45,17 +93,33 @@ function prune(now: number): void {
     if (oldest === undefined) {
       break;
     }
-    sessions.delete(oldest);
+    deleteSession(oldest);
   }
 }
 
 export function resetControlUiOidcSessionsForTest(): void {
+  const profiles = new Set<string>();
+  for (const session of sessions.values()) {
+    if (session.profileId) {
+      profiles.add(session.profileId);
+    }
+  }
   sessions.clear();
+  for (const profileId of profiles) {
+    setLiveControlUiOidcGroups(profileId, undefined);
+  }
 }
 
-/** Issue a session for a verified identity; returns the token for the cookie. */
+/**
+ * Issue a session for a verified identity; returns the token for the cookie.
+ * With groups, they become the profile's claim groups until a newer sign-in
+ * replaces them or this session ends.
+ */
 export function issueControlUiOidcSession(
-  identity: Pick<ControlUiOidcSession, "issuer" | "clientId" | "subject" | "email">,
+  identity: Pick<
+    ControlUiOidcSession,
+    "issuer" | "clientId" | "subject" | "email" | "profileId" | "groups"
+  >,
   now = Date.now(),
 ): { token: string; session: ControlUiOidcSession } {
   prune(now);
@@ -65,10 +129,21 @@ export function issueControlUiOidcSession(
     clientId: identity.clientId,
     subject: identity.subject,
     email: identity.email,
+    ...(identity.profileId ? { profileId: identity.profileId } : {}),
+    ...(identity.profileId && identity.groups
+      ? { groups: Object.freeze([...identity.groups]) }
+      : {}),
     createdAt: now,
     expiresAt: now + Math.min(CONTROL_UI_OIDC_SESSION_IDLE_MS, CONTROL_UI_OIDC_SESSION_MAX_MS),
   };
-  sessions.set(digest(token), session);
+  const key = digest(token);
+  sessions.set(key, session);
+  if (session.profileId && session.groups) {
+    setLiveControlUiOidcGroups(session.profileId, {
+      groups: session.groups,
+      isLive: () => isLive(key, session),
+    });
+  }
   return { token, session };
 }
 
@@ -91,11 +166,11 @@ export function resolveControlUiOidcSession(
     return undefined;
   }
   if (session.expiresAt <= now) {
-    sessions.delete(key);
+    deleteSession(key);
     return undefined;
   }
   if (session.issuer !== provider.issuer || session.clientId !== provider.clientId) {
-    sessions.delete(key);
+    deleteSession(key);
     return undefined;
   }
   session.expiresAt = Math.min(
@@ -107,7 +182,7 @@ export function resolveControlUiOidcSession(
 
 /** Revoke one session; returns whether it existed. */
 export function revokeControlUiOidcSession(token: string | undefined): boolean {
-  return token ? sessions.delete(digest(token)) : false;
+  return token ? deleteSession(digest(token)) !== undefined : false;
 }
 
 /** Revoke every session for one provider subject, such as after the account is removed. */
@@ -115,7 +190,7 @@ export function revokeControlUiOidcSessionsForSubject(issuer: string, subject: s
   let revoked = 0;
   for (const [key, session] of sessions) {
     if (session.issuer === issuer && session.subject === subject) {
-      sessions.delete(key);
+      deleteSession(key);
       revoked += 1;
     }
   }

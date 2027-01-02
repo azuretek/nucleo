@@ -10,6 +10,7 @@ import {
 } from "../config/sessions/session-source-authority.js";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import { pruneMapToMaxSize } from "../infra/map-size.js";
+import type { ScheduledMessageDestinationRestriction } from "../infra/outbound/scheduled-message-destinations.js";
 import { normalizeAgentId } from "../routing/session-key.js";
 import {
   readUserTurnPromptReactionSource,
@@ -76,6 +77,11 @@ export type MessageActionAuthorization = {
   scheduled?: ScheduledMessageActionAuthority;
   /** @internal Restricts writes independently of scheduled authorization. */
   deliveryAttempt?: MessageActionDeliveryAttempt;
+  /**
+   * @internal A scheduled run without delivery writes only to these destinations. It is
+   * independent of `scheduled`, which exists only for jobs with a scheduled tool policy.
+   */
+  scheduledDestinations?: ScheduledMessageDestinationRestriction;
   /** @internal Redeemed only by the host; never serialized or passed to plugins. */
   assertDashboardReadCurrent?: () => void;
 };
@@ -305,6 +311,9 @@ export function mintMessageActionTurnCapability(params: MessageActionTurnInput):
       },
     };
   }
+  if (params.scheduledDestinations) {
+    capability.scheduledDestinations = params.scheduledDestinations;
+  }
   const assertDashboardReadCurrent = params.assertDashboardReadCurrent;
   if (assertDashboardReadCurrent) {
     capability.assertDashboardReadCurrent = () => {
@@ -439,6 +448,7 @@ export function resolveMessageActionTurnAuthorization(
         channelReadSource: capability.channelReadSource,
         scheduled: capability.scheduled,
         deliveryAttempt: capability.deliveryAttempt,
+        scheduledDestinations: capability.scheduledDestinations,
         assertDashboardReadCurrent: capability.assertDashboardReadCurrent,
       }
     : undefined;

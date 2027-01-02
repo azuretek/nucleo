@@ -355,6 +355,10 @@ export const validateSessionsUsageParams = createProtocolValidator(
   S.SessionsUsageParamsSchema,
   Checks.isSessionsUsageParams,
 );
+export const validateUsageAccountsParams = createProtocolValidator(
+  S.UsageAccountsParamsSchema,
+  Checks.isUsageAccountsParams,
+);
 export const validateSessionDiscussionInfoParams = createProtocolValidator(
   S.SessionDiscussionInfoParamsSchema,
   Checks.isSessionDiscussionInfoParams,

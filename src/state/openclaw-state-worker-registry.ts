@@ -127,6 +127,7 @@ const loaders = {
   acpReplay: () => import("../acp/event-ledger.worker.js").then((m) => m.acpReplayOperations),
   acp: () =>
     import("../acp/runtime/session-meta-write.worker.js").then((m) => m.acpSessionOperations),
+  accountUsage: () => import("./account-usage.worker.js").then((m) => m.accountUsageOperations),
   skillLibrary: () =>
     import("../skills/library/store.worker.js").then((m) => m.skillLibraryOperations),
   skillUploads: () =>

@@ -72,6 +72,8 @@ export type CronCompactJob = Pick<
     lastRunAtMs: number | null;
     lastRunStatus: NonNullable<CronJob["state"]["lastRunStatus"]> | null;
     lastRunError: string | null;
+    /** Chat destinations a run without delivery may message; present only when listed. */
+    allowMessageTargets?: Array<{ channel: string; to: string; accountId?: string }>;
   };
 export type CronListParams = Static<typeof CronListParamsSchema>;
 export type CronStatusParams = Static<typeof CronStatusParamsSchema>;
