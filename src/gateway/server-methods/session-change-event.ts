@@ -149,6 +149,13 @@ function isSettlementCurrent(context: SessionChangeContext, change: SessionChang
   return Boolean(row && getSessionRowProjection(context)?.isCurrent(row));
 }
 
+// The notice that displaces a kept settlement carries the window's catalog change, so the
+// settlement published ahead of it does not repeat that invalidation.
+function withoutCatalogChange(change: SessionChange): SessionChange {
+  const { catalogChanged, ...payload } = change.payload;
+  return catalogChanged ? { ...change, payload } : change;
+}
+
 // Reading or publishing the kept settlement can fail without costing the notice that displaced
 // it: the settlement is dropped, and that notice still goes out, or its invalidation.
 function publishSettlement(
@@ -561,7 +568,7 @@ export function emitSessionsChanged(
       // Keep the settlement until a notice that makes clients reread actually goes out;
       // a row-only notice published alone would hide it. One whose row a committed reset,
       // delete or replacement renewed is not kept.
-      pending.settlement = pending.latest;
+      pending.settlement = withoutCatalogChange(pending.latest);
     }
     // Notifications are best effort: rapid delete/recreate cycles coalesce to the latest row.
     const settledQuery =
