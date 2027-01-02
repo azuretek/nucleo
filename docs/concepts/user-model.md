@@ -486,6 +486,25 @@ assignee is a responsibility-metadata issue, not a permission denial: report it
 separately and continue independently authorized work in a prepared workspace.
 Unlinking takes effect on subsequent turns without a restart.
 
+## OpenID Connect subject bindings
+
+With Control UI sign-in through OpenID Connect (`gateway.auth.oidc`), a person's first sign-in binds the provider's issuer and subject (`sub`) to the profile their verified email names, and later sign-ins follow that subject rather than the email. A new subject whose email names an already bound profile is refused, so an address the provider hands to someone new cannot open the previous owner's profile.
+
+The same refusal applies when the provider account is deleted and recreated for the same person, because the recreated account arrives with a new subject. An administrator releases the old binding so the person's next sign-in binds the new subject:
+
+| Method                    | Parameters                       | Result                       |
+| ------------------------- | -------------------------------- | ---------------------------- |
+| `users.listOidcSubjects`  | `profileId`                      | `bindings` for that profile  |
+| `users.unbindOidcSubject` | `profileId`, `issuer`, `subject` | `removed`, `revokedSessions` |
+
+Both require `operator.admin`. Each binding lists its `issuer`, `subject` and `boundAt` (milliseconds since the epoch). Releasing a binding:
+
+- checks the expected profile, so a stale request cannot release someone else's binding. A subject bound to a different profile is refused and nothing changes;
+- ends the released subject's Control UI sessions at once, along with any person token paired beside them, and disconnects the profile's clients so they reconnect with their current credentials;
+- binds nothing itself. The next sign-in with the profile's email binds its subject through the normal first sign-in.
+
+Releasing a subject that is not bound succeeds with `removed: false`. From the CLI, use [`openclaw users oidc-subjects` and `openclaw users unbind-oidc`](/cli/users#release-an-openid-connect-subject).
+
 ## GitHub connections
 
 Open **Settings → Profile → GitHub accounts** to connect **My GitHub** without changing the **Shared agent account**, which every agent without its own account uses. An agent's account, own or shared, serves its commands, its authenticated dashboard data, and **Publish PR** unless you choose My GitHub. The page lists My GitHub, the shared agent account, and every agent with the account it uses and whether that is the shared account or its own. Viewing these connections does not require selecting an agent or configuring a default agent. Connecting a credential does not change your verified GitHub sign-in identity, display name, avatar, Git co-author credit preference, or OpenClaw permissions.

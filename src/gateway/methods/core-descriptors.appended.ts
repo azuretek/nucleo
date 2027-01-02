@@ -55,4 +55,6 @@ export const CORE_GATEWAY_METHOD_SPECS_APPENDED = [
   ["cron.items.open", "cron-items", "operator.write", "2026.12"],
   ["cron.items.list", "cron-items", "operator.read", "2026.12"],
   ["usage.accounts", "usage", "operator.read", "2026.12"],
+  ["users.listOidcSubjects", "users", "operator.admin", "2026.12", PROFILE_DEPENDENT],
+  ["users.unbindOidcSubject", "users", "operator.admin", "2026.12", PROFILE_DEPENDENT],
 ] as const satisfies readonly CoreGatewayMethodSpecRow[];

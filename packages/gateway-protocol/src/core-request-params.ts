@@ -110,6 +110,8 @@ export type GatewayCoreRequestParams = {
   "users.merge": UsersSchema.UsersMergeParams;
   "users.unlinkChannelIdentity": UsersSchema.UsersUnlinkChannelIdentityParams;
   "users.listChannelIdentities": UsersSchema.UsersListChannelIdentitiesParams;
+  "users.listOidcSubjects": UsersSchema.UsersListOidcSubjectsParams;
+  "users.unbindOidcSubject": UsersSchema.UsersUnbindOidcSubjectParams;
   "users.unlinkAuthProfile": UsersSchema.UsersUnlinkAuthProfileParams;
   "users.channelIdentity": Static<typeof UsersSchema.UsersChannelIdentityParamsSchema>;
   "users.github.status": Static<typeof UsersSchema.UsersGitHubStatusParamsSchema>;

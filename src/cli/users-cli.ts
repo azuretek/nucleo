@@ -5,7 +5,12 @@ import { getAsyncWorkSignal } from "../shared/async-work-scope.js";
 import { callGatewayFromCli, type GatewayRpcOpts } from "./gateway-rpc.js";
 import { applyParentDefaultHelpAction } from "./program/parent-default-help.js";
 
-type UsersCliOpts = GatewayRpcOpts & { to?: string; into?: string };
+type UsersCliOpts = GatewayRpcOpts & {
+  to?: string;
+  into?: string;
+  issuer?: string;
+  subject?: string;
+};
 
 const DEFAULT_USERS_TIMEOUT_MS = 10_000;
 
@@ -34,6 +39,30 @@ function writeUsersList(result: unknown, json: boolean): void {
   for (const profile of profiles) {
     process.stdout.write(
       `${sanitizeTerminalText(profile.id ?? "")}\t${sanitizeTerminalText(profile.displayName ?? "")}\t${sanitizeTerminalText((profile.emails ?? []).join(","))}\n`,
+    );
+  }
+}
+
+function writeJson(result: unknown): void {
+  process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+}
+
+function writeOidcSubjects(result: unknown): void {
+  const bindings = isRecord(result) && Array.isArray(result.bindings) ? result.bindings : [];
+  if (bindings.length === 0) {
+    process.stdout.write("No OpenID Connect subjects are bound to this profile.\n");
+    return;
+  }
+  for (const binding of bindings) {
+    if (!isRecord(binding)) {
+      continue;
+    }
+    const issuer = typeof binding.issuer === "string" ? binding.issuer : "";
+    const subject = typeof binding.subject === "string" ? binding.subject : "";
+    const boundAt =
+      typeof binding.boundAt === "number" ? new Date(binding.boundAt).toISOString() : "";
+    process.stdout.write(
+      `${sanitizeTerminalText(issuer)}\t${sanitizeTerminalText(subject)}\t${boundAt}\n`,
     );
   }
 }
@@ -106,6 +135,54 @@ export function registerUsersCli(program: Command) {
           `Survivor: ${sanitizeTerminalText(result.profile.id)}\n` +
             `Retired profile: ${sanitizeTerminalText(sourceProfileId)}\n` +
             "History keeps its original attribution; logins, links, and accounts follow the survivor.\n",
+        );
+      }),
+  );
+
+  addUsersGatewayOptions(
+    users
+      .command("oidc-subjects <profileId>")
+      .description("List the OpenID Connect subjects bound to a user profile")
+      .action(async (profileId: string, opts: UsersCliOpts) => {
+        const result = await callGatewayFromCli(
+          "users.listOidcSubjects",
+          opts,
+          { profileId },
+          { scopes: ["operator.admin"] },
+        );
+        if (opts.json === true) {
+          writeJson(result);
+          return;
+        }
+        writeOidcSubjects(result);
+      }),
+  );
+
+  addUsersGatewayOptions(
+    users
+      .command("unbind-oidc <profileId>")
+      .description("Release a user profile's OpenID Connect subject so a new one can bind")
+      .requiredOption("--issuer <url>", "Issuer URL of the binding")
+      .requiredOption("--subject <sub>", "Bound subject, as listed by oidc-subjects")
+      .action(async (profileId: string, opts: UsersCliOpts) => {
+        const result = await callGatewayFromCli(
+          "users.unbindOidcSubject",
+          opts,
+          { profileId, issuer: opts.issuer, subject: opts.subject },
+          { scopes: ["operator.admin"] },
+        );
+        if (opts.json === true) {
+          writeJson(result);
+          return;
+        }
+        if (!isRecord(result) || result.removed !== true) {
+          process.stdout.write("No binding for that subject; nothing was removed.\n");
+          return;
+        }
+        const revoked = typeof result.revokedSessions === "number" ? result.revokedSessions : 0;
+        process.stdout.write(
+          `Released the subject from ${sanitizeTerminalText(profileId)}; ${revoked} Control UI session${revoked === 1 ? "" : "s"} signed out.\n` +
+            "The next sign-in with this profile's email binds its new subject.\n",
         );
       }),
   );

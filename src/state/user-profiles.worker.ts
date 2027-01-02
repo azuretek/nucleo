@@ -31,7 +31,9 @@ import {
 import { runUserProfileWriteTransaction } from "./user-profile-mutation.js";
 import {
   resolveProfileForOidcSubject,
+  unbindProfileOidcSubject,
   type OidcSubjectProfileInput,
+  type OidcSubjectUnbindInput,
 } from "./user-profile-oidc-identity.worker.js";
 import {
   openClawIdProfileProvider,
@@ -195,6 +197,10 @@ const userProfileWriteOperations = {
   "userProfiles.resolveOidcSubject": createUserProfileWriteOperation(
     "userProfiles.resolveOidcSubject",
     (input: OidcSubjectProfileInput, owned) => resolveProfileForOidcSubject(input, owned),
+  ),
+  "userProfiles.unbindOidcSubject": createUserProfileWriteOperation(
+    "userProfiles.unbindOidcSubject",
+    (input: OidcSubjectUnbindInput, owned) => unbindProfileOidcSubject(input, owned),
   ),
   "userProfiles.ensureOpenClawId": createUserProfileWriteOperation(
     "userProfiles.ensureOpenClawId",

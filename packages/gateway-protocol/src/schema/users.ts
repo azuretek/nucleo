@@ -183,6 +183,35 @@ export const UsersListChannelIdentitiesResultSchema = closedObject({
   links: Type.Array(UserChannelIdentityLinkSchema),
 });
 
+// OpenID Connect Core 1.0, section 2: a subject is at most 255 ASCII characters.
+const OidcIssuerSchema = Type.String({ minLength: 1, maxLength: 2048, pattern: "^\\S+$" });
+const OidcSubjectSchema = Type.String({
+  minLength: 1,
+  maxLength: 255,
+  pattern: "^\\S(?:.*\\S)?$",
+});
+export const UserOidcSubjectBindingSchema = closedObject({
+  issuer: OidcIssuerSchema,
+  subject: OidcSubjectSchema,
+  /** Milliseconds since the epoch when the first sign-in bound the subject. */
+  boundAt: Type.Integer({ minimum: 0 }),
+});
+export const UsersListOidcSubjectsParamsSchema = closedObject({
+  profileId: UserProfileIdSchema,
+});
+export const UsersListOidcSubjectsResultSchema = closedObject({
+  bindings: Type.Array(UserOidcSubjectBindingSchema),
+});
+export const UsersUnbindOidcSubjectParamsSchema = closedObject({
+  profileId: UserProfileIdSchema,
+  issuer: OidcIssuerSchema,
+  subject: OidcSubjectSchema,
+});
+export const UsersUnbindOidcSubjectResultSchema = closedObject({
+  removed: Type.Boolean(),
+  revokedSessions: Type.Integer({ minimum: 0 }),
+});
+
 export const UsersSetDisplayNameParamsSchema = closedObject({
   profileId: UserProfileIdSchema,
   displayName: Type.Union([UserProfileDisplayNameSchema, Type.Null()]),
@@ -378,6 +407,11 @@ export type UsersListChannelIdentitiesParams = Static<
 export type UsersListChannelIdentitiesResult = Static<
   typeof UsersListChannelIdentitiesResultSchema
 >;
+export type UserOidcSubjectBinding = Static<typeof UserOidcSubjectBindingSchema>;
+export type UsersListOidcSubjectsParams = Static<typeof UsersListOidcSubjectsParamsSchema>;
+export type UsersListOidcSubjectsResult = Static<typeof UsersListOidcSubjectsResultSchema>;
+export type UsersUnbindOidcSubjectParams = Static<typeof UsersUnbindOidcSubjectParamsSchema>;
+export type UsersUnbindOidcSubjectResult = Static<typeof UsersUnbindOidcSubjectResultSchema>;
 export type UsersSetDisplayNameParams = Static<typeof UsersSetDisplayNameParamsSchema>;
 export type UsersSetDisplayNameResult = Static<typeof UsersSetDisplayNameResultSchema>;
 export type UsersSetRoleParams = Static<typeof UsersSetRoleParamsSchema>;
