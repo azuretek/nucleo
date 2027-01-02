@@ -1,0 +1,13 @@
+{
+  "branch": "feat/owner-audience-names",
+  "carriedSince": "2027-01-01",
+  "pr": null,
+  "issue": 555,
+  "runner": "repo",
+  "subject": "name the participants of an owner command's chat from the owner's contacts in the audience notice",
+  "featureOrFix": "on the Cuate transport each chat's members' contact names map into participant_names, keyed by handle, for participants of that chat only and only when named; the owner-message audience notice then shows \"Name (handle)\" for a named participant and the handle otherwise, with the name flattened to one line without brackets or control characters and capped at 60 characters; imsg rows and chats without names are unchanged",
+  "tests": [
+    "extensions/imessage/src/cuate/map.member-names.test.ts",
+    "extensions/imessage/src/monitor/owner-commands-elsewhere.test.ts"
+  ]
+}

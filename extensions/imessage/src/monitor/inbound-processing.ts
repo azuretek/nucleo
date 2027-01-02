@@ -1101,7 +1101,23 @@ export async function buildIMessageInboundContext(params: {
   // An owner command in another chat carries nothing the other participants set or wrote: no
   // group name or member list, no history and no quoted message, as the watcher it replaces.
   const ownerHandle = decision.ownerCommand ? decision.ownerHandle : undefined;
-  // Who will read the reply, written by the gateway: handles, since the row carries no names.
+  // Who will read the reply, written by the gateway: the owner's contact name where the transport
+  // knows one, flattened to one short line since it enters trusted context, else the handle.
+  const contactNames = new Map(
+    Object.entries(params.message.participant_names ?? {}).map(([handle, name]) => [
+      normalizeIMessageHandle(handle),
+      truncateUtf16Safe(
+        Array.from(name, (ch) => {
+          const code = ch.codePointAt(0) ?? 0;
+          return code < 0x20 || code === 0x7f || ch === "[" || ch === "]" ? " " : ch;
+        })
+          .join("")
+          .replace(/\s+/g, " ")
+          .trim(),
+        60,
+      ),
+    ]),
+  );
   const ownerAudienceNotice =
     ownerHandle && decision.route.owner
       ? buildOwnerAudienceNotice({
@@ -1113,7 +1129,7 @@ export async function buildIMessageInboundContext(params: {
           )
             .map((id) => normalizeIMessageHandle(id))
             .filter((id) => id && id !== ownerHandle)
-            .map((id) => ({ id })),
+            .map((id) => (contactNames.get(id) ? { id, name: contactNames.get(id) } : { id })),
           policy: decision.route.owner,
         })
       : undefined;
