@@ -31,6 +31,7 @@ export type AgentTurnStartOwner = {
 /** A live frozen settle cohort may identify an already accepted legacy source. */
 export type RequesterSettleWakeReplay = {
   sourceSessionKeys: readonly string[];
+  personAwaitsReply?: true;
   assertCurrent: () => void;
 };
 

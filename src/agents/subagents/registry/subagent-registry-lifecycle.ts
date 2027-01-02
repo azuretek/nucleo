@@ -584,6 +584,7 @@ export class SubagentLifecycleController {
       requesterAgentId?: string;
       requesterTurnRunId: string;
       requesterYielded: boolean;
+      personAwaitsReply?: boolean;
       acceptedSessionSpawns: readonly AcceptedSessionSpawn[];
       progressPresentation?: ProgressContinuationState;
       assertCurrent?: () => void;

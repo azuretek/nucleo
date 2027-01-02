@@ -5,11 +5,16 @@
   "prRepo": "upstream",
   "issue": 411,
   "subject": "keep a helper silent on every turn its agent drives, not only its first",
-  "featureOrFix": "a turn in a helper an agent spawned that only coordinates with other agents (sessions_send from its parent, a queued continuation, a wake when its own helpers settle, a background command it ran finishing) sends no Agent finished, decided from the session's spawn lineage and the turn's input provenance at both places a run is registered; a message a person writes into the helper still notifies, and questions and approvals are unchanged; a plugin install or MCP sign-in card continuation and an approved command's follow-up still notify; a helper started as its own chat still notifies when its parent writes to it. Closes the gap upstream's openclaw/openclaw#233220 leaves",
+  "featureOrFix": "a turn in a helper an agent spawned that only coordinates with other agents (sessions_send from its parent, a queued continuation, a wake when its own helpers settle, a background command it ran finishing) sends no Agent finished, decided from the session's spawn lineage and the turn's input provenance at both places a run is registered; a message a person writes into the helper still notifies, and questions and approvals are unchanged; a plugin install or MCP sign-in card continuation and an approved command's follow-up still notify; a wake when its own helpers settle still notifies when the turn it resumes yielded on a person's request, recorded at the yield, and a yield saved before that was recorded keeps its alert; a helper started as its own chat still notifies when its parent writes to it. Closes the gap upstream's openclaw/openclaw#233220 leaves",
   "tests": [
     "src/gateway/server.agent.gateway-server-agent-a.test.ts",
     "src/gateway/notification-delivery.test.ts",
-    "src/auto-reply/reply/agent-runner-execution-session-events.test.ts"
+    "src/auto-reply/reply/agent-runner-execution-session-events.test.ts",
+    "src/auto-reply/reply/waiting-status.delivery.test.ts",
+    "src/agents/embedded-agent-runner/requester-run-settlement.test.ts",
+    "src/agents/subagents/announce/subagent-announce.requester-settle-state.test.ts",
+    "src/agents/subagents/announce/subagent-announce.requester-settle-dispatch.test.ts",
+    "src/agents/subagents/registry/subagent-registry-requester-yield.test.ts"
   ],
   "upstream": {
     "disposition": "file",

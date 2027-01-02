@@ -1,6 +1,7 @@
 import type { AcceptedSessionSpawn } from "../../agents/accepted-session-spawn.js";
 import { adoptMediaGenerationProgressDraft } from "../../agents/media-generation-activity.js";
 import { isRequiredReplyExpectation, type ReplyCompletion } from "../../agents/reply-completion.js";
+import { personAwaitsRunReply } from "../../agents/subagents/hidden-helper-turn.js";
 import {
   assertSubagentRegistryWriteSourceCurrent,
   SubagentRegistryWriteError,
@@ -146,6 +147,7 @@ export async function prepareWaitingStatusContinuation(params: {
     }
   };
   assertRequesterCurrent();
+  const personAwaitsReply = personAwaitsRunReply(runId);
   let settlementPromise: Promise<void> | undefined;
   const settlement: PendingContinuationSettlement = {
     settle: (statusDelivered) =>
@@ -160,6 +162,7 @@ export async function prepareWaitingStatusContinuation(params: {
             requesterSessionKey,
             requesterAgentId: followupRun.run.agentId,
             requesterTurnRunId: runId,
+            personAwaitsReply,
             acceptedSessionSpawns,
             requesterYielded:
               statusDelivered && resolveReplyOperationAbortReason(replyOperation) === undefined,

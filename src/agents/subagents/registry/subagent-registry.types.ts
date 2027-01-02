@@ -131,6 +131,9 @@ export type RequesterSettleWakeState = {
    * as a private turn; replay keeps that policy.
    */
   yieldedFinalDeliverable?: true;
+  /** A person is owed the yielded turn's reply (true) or only an agent is (false); a batch saved
+   * before this was recorded has neither and keeps its alert. */
+  personAwaitsReply?: boolean;
   /** Monotonic process generation protecting a newer yield from stale completion. */
   rearmGeneration?: number;
   /** Reference to the conversation receipt for this presentation, not completion credit. */

@@ -365,6 +365,78 @@ describe("gateway server agent", () => {
     },
   );
 
+  test.for([
+    { name: "a person's request it yielded on", person: true, alert: "agent-finished" },
+    { name: "its parent's request it yielded on", person: false, alert: "none" },
+  ])(
+    "completion alert for a helper's settle wake that answers $name: $alert",
+    async ({ person, alert }) => {
+      await prepareGatewayReplyRuntimeForTest();
+      const label = "settle-answers-" + (person ? "person" : "parent");
+      const sessionKey = "agent:main:subagent:" + label;
+      const childSessionKey = sessionKey + "-child";
+      const runId = "announce:requester-settle:main:" + sessionKey + ":" + label + ":yield-1";
+      await setTestSessionStore({
+        [sessionKey]: {
+          ...sessionEntry("sess-" + label),
+          spawnedBy: "agent:main:main",
+          completionOwnerSessionKey: "agent:main:main",
+          spawnDepth: 1,
+        },
+      });
+      let category = "run not started";
+      agentCommandMock.mockImplementationOnce(async () => {
+        const intent = resolveEventNotificationIntent(
+          "chat",
+          {
+            state: "final",
+            runId,
+            sessionKey,
+            message: {
+              role: "assistant",
+              content: [{ type: "text", text: "Here is the answer." }],
+            },
+          },
+          {
+            agentId: "main",
+            sessionKeys: [sessionKey],
+            notificationRun: captureNotificationRunFacts(runId),
+          },
+        );
+        category = intent?.category ?? "none";
+        return { payloads: [], meta: { durationMs: 0, terminalReply: { disposition: "empty" } } };
+      });
+      const { kernel } = gatewaySuite;
+      await kernel.connectionWork.track(() =>
+        dispatchGatewayMethodInProcess(
+          "agent",
+          {
+            sessionKey,
+            message: "Your helpers finished.",
+            idempotencyKey: runId,
+            deliver: false,
+            inputProvenance: {
+              kind: "inter_session",
+              sourceChannel: INTERNAL_PROVENANCE_SOURCE_CHANNEL,
+              sourceTool: "subagent_settle",
+              sourceSessionKey: childSessionKey,
+            },
+          },
+          {
+            resolveGatewayContext: kernel.gatewayRequestContext.resolveGatewayContext,
+            settleWakeReplay: {
+              sourceSessionKeys: [childSessionKey],
+              assertCurrent: () => undefined,
+              ...(person ? { personAwaitsReply: true as const } : {}),
+            },
+          },
+        ),
+      );
+      await waitForAgentCommandCall(runId);
+      expect(category).toBe(alert);
+    },
+  );
+
   test("agent rejects an ownerless bare key before session preparation", async () => {
     await setExplicitOwnership();
     await rejectedAgent(

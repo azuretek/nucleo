@@ -958,3 +958,20 @@ describe("listUnsettledRequesterChildrenInRuns", () => {
     ]);
   });
 });
+
+describe("a yielded turn a person is owed", () => {
+  it.each([true, false])("records personAwaitsReply=%s on the settle wake", async (person) => {
+    const entry = makeRun(`run-person-${String(person)}`);
+    const runs = runMap(entry);
+    expect(await settleRuns([entry], { runs, personAwaitsReply: person })).toBe(true);
+    const owed = person;
+    expect(runs.get(entry.runId)?.requesterSettleWake).toMatchObject({
+      requesterYieldBatch: true,
+      requesterRunId: REQUESTER_TURN,
+    });
+    expect(runs.get(entry.runId)?.requesterSettleWake?.personAwaitsReply).toBe(owed);
+    expect(
+      loadSubagentRegistryFromSqlite().get(entry.runId)?.requesterSettleWake?.personAwaitsReply,
+    ).toBe(owed);
+  });
+});

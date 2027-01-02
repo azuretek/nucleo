@@ -73,6 +73,7 @@ export type SubagentAnnounceDirectParams = {
   oneShotSourceRevision?: string;
   sourceTool?: string;
   settleWakeSourceSessionKeys?: readonly string[];
+  settleWakePersonAwaitsReply?: true;
   isSourceSessionEffectsAllowed?: () => boolean;
   sourceReceiptAdmission?: GatewayToolCallerReceiptAdmission;
   /** Reconcile an already-admitted public settle turn; never dispatch or send. */

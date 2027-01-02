@@ -385,6 +385,7 @@ export async function settleRequesterTurnAfterSessionSpawns(params: {
   requesterAgentId?: string;
   requesterTurnRunId: string;
   requesterYielded: boolean;
+  personAwaitsReply?: boolean;
   acceptedSessionSpawns: readonly AcceptedSessionSpawn[];
   progressPresentation?: ProgressContinuationState;
   runs: Map<string, SubagentRunRecord>;
@@ -564,6 +565,9 @@ export async function settleRequesterTurnAfterSessionSpawns(params: {
             // Written only by builds that let a yielded requester answer; released
             // markerless private batches keep their admitted private policy.
             yieldedFinalDeliverable: true,
+            ...(params.personAwaitsReply !== undefined
+              ? { personAwaitsReply: params.personAwaitsReply }
+              : {}),
             ...(completionEnded ? { afterRequesterYield: true } : {}),
             rearmGeneration,
             progressOperationId,
