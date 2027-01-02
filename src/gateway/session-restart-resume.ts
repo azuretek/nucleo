@@ -394,14 +394,21 @@ function createPreparedRestartRecovery(
 
 /** Recover markers and unfinished predecessor runs without reviving older orphans. */
 export async function resumeMarkedSessions(
-  params: RestartResumeParams & { onPrepared?: () => void | Promise<void> },
+  params: RestartResumeParams & {
+    onPrepared?: () => void | Promise<void>;
+    /** Times discovery and preparation for the Gateway startup trace. */
+    measure?: <T>(name: string, run: () => Promise<T>) => Promise<T>;
+  },
 ): Promise<void> {
+  const measure = params.measure ?? (<T>(_name: string, run: () => Promise<T>) => run());
   const owner = params.context.agentDatabaseStartup;
   const recovery = getRestartRecovery(params.context);
   const prepared = new Map<string, PreparedRestartStore[]>();
   const byAgent = new Map<string, RestartStoreTarget[]>();
   try {
-    const targets = await discoverRestartSessionStores(params);
+    const targets = await measure("post-attach.session-resume.discover", () =>
+      discoverRestartSessionStores(params),
+    );
     for (const refusal of listAgentDatabaseAdmissionRefusals()) {
       params.log.warn(
         `Agent ${refusal.agentId} resume deferred: agent database unavailable (${refusal.code})`,
@@ -415,7 +422,9 @@ export async function resumeMarkedSessions(
     for (const [agentId, stores] of byAgent) {
       params.signal.throwIfAborted();
       if (!recovery.agents.has(agentId) && !owner?.isAgentInputRecoveryPending(agentId)) {
-        const batch = await prepareRestartStores(params, stores);
+        const batch = await measure("post-attach.session-resume.prepare", () =>
+          prepareRestartStores(params, stores),
+        );
         if (batch) {
           prepared.set(agentId, batch);
         }

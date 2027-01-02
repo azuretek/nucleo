@@ -167,6 +167,29 @@ describe("startGatewayEarlyRuntime", () => {
     },
   );
 
+  it("times each post-ready maintenance step inside its startup span", async () => {
+    const measured: string[] = [];
+    const startupTrace = {
+      detail: () => {},
+      mark: () => {},
+      measure: async <T>(name: string, run: () => T | Promise<T>) => {
+        measured.push(name);
+        return await run();
+      },
+    };
+    const earlyRuntime = await startRuntime({ startupTrace });
+    measured.length = 0;
+    const maintenance = await earlyRuntime.startMaintenance({});
+
+    expect(measured).toEqual([
+      "post-ready.maintenance",
+      "post-ready.maintenance.imports",
+      "post-ready.maintenance.skills-discovery",
+      "post-ready.maintenance.timers",
+    ]);
+    expect(maintenance).toBe(mocks.startGatewayMaintenanceTimers.mock.results[0]?.value);
+  });
+
   it("registers skills changes before readiness and joins discovery during maintenance", async () => {
     const config = { skills: { load: { watch: false } } };
     let metadata = createEmptyPluginMetadataSnapshot("/initial");
