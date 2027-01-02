@@ -108,13 +108,13 @@ export function readAccountUsageInDatabase(
     .select((eb) => [
       "profile_id",
       "provider",
-      eb.fn.countAll<number>().as("runs"),
-      eb.fn.count<number>("cost_micros").as("priced_runs"),
-      eb.fn.sum<number>("input_tokens").as("input_tokens"),
-      eb.fn.sum<number>("output_tokens").as("output_tokens"),
-      eb.fn.sum<number>("cache_read_tokens").as("cache_read_tokens"),
-      eb.fn.sum<number>("cache_write_tokens").as("cache_write_tokens"),
-      eb.fn.sum<number | null>("cost_micros").as("cost_micros"),
+      eb.fn.countAll<number | string>().as("runs"),
+      eb.fn.count<number | string>("cost_micros").as("priced_runs"),
+      eb.fn.sum<number | string | null>("input_tokens").as("input_tokens"),
+      eb.fn.sum<number | string | null>("output_tokens").as("output_tokens"),
+      eb.fn.sum<number | string | null>("cache_read_tokens").as("cache_read_tokens"),
+      eb.fn.sum<number | string | null>("cache_write_tokens").as("cache_write_tokens"),
+      eb.fn.sum<number | string | null>("cost_micros").as("cost_micros"),
     ])
     .where("recorded_at_ms", ">=", query.startMs)
     .where("recorded_at_ms", "<=", query.endMs);

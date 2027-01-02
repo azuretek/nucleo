@@ -1,7 +1,8 @@
 {
   "branch": "feat/419-usage-ledger",
   "carriedSince": "2027-01-01",
-  "pr": null,
+  "pr": 574,
+  "prRepo": "fork",
   "issue": 419,
   "runner": "repo",
   "subject": "count each person's model usage in a per-profile ledger",

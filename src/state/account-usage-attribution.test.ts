@@ -89,7 +89,7 @@ describe("model usage emitters", () => {
       if (UNKEYED_MODEL_USAGE_EMIT.test(content)) {
         unkeyed.push(relativePath);
       }
-      if (/emitTrustedModelUsageDiagnosticEvent\(/.test(content)) {
+      if (content.includes("emitTrustedModelUsageDiagnosticEvent(")) {
         keyed.push(relativePath);
       }
     }
