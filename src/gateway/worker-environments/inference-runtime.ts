@@ -347,6 +347,8 @@ export const executePreparedWorkerInference = async (
       const costUsd = hasRecordedUsageCost(usage.cost)
         ? usage.cost?.total
         : estimateUsageCost({ usage, cost: costConfig });
+      // Per call and unkeyed on purpose: the worker turn folds these tokens into its run result,
+      // and the run's settlement is what the usage ledger counts.
       emitTrustedDiagnosticEvent({
         type: "model.usage",
         trace: freezeDiagnosticTraceContext(trace),

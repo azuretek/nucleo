@@ -104,6 +104,14 @@ function createStartupPhaseTrace(intervalMs = 15_000) {
       }, intervalMs);
       ticker.unref();
     },
+    gateway(message: string) {
+      const durationMs = Number(/^startup trace: \S+ ([\d.]+)ms /.exec(message)?.[1] ?? 0);
+      if (pending?.phase === "gateway-ready-log" || durationMs >= 250) {
+        console.warn(
+          `[catalog-startup] +${Math.round(performance.now() - startedAt)}ms gateway ${message.split(" rssMb=")[0]}`,
+        );
+      }
+    },
     markFailed() {
       failed ??= current();
     },
@@ -141,6 +149,7 @@ it(
         OPENCLAW_DISABLE_BUNDLED_PLUGINS: undefined,
         OPENCLAW_SKIP_PROVIDERS: process.env.OPENCLAW_SKIP_PROVIDERS,
         VITEST: process.env.VITEST,
+        OPENCLAW_GATEWAY_STARTUP_TRACE: "1",
       });
       let server: Awaited<ReturnType<typeof startGatewayServer>> | undefined;
       try {
@@ -159,6 +168,9 @@ it(
         using readyLog = vi.spyOn(gatewayKernelLogs.log, "info");
         readyLog.mockImplementation((message, meta) => {
           info(message, meta);
+          if (message.startsWith("startup phase: ") || message.startsWith("startup trace: ")) {
+            trace.gateway(message);
+          }
           if (message === "gateway ready") {
             ready.resolve();
           }

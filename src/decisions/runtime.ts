@@ -306,6 +306,9 @@ async function evaluateVersion(
       usageFacts: {
         cfg: config,
         hostPluginId: consumerId,
+        ...(capturedOperator?.authority?.profileId
+          ? { accountProfileId: capturedOperator.authority.profileId }
+          : {}),
         target: {
           provider: selected.provider,
           model: splitTrailingAuthProfile(selected.model).model,

@@ -6,7 +6,7 @@ export type DecisionEvaluation<T extends Outcome = Outcome> = {
   outcome: T;
   usageFacts?: Pick<
     Parameters<typeof finalizePluginModelUsage>[0],
-    "cfg" | "hostPluginId" | "target" | "preparedBilling"
+    "cfg" | "hostPluginId" | "accountProfileId" | "target" | "preparedBilling"
   >;
 };
 

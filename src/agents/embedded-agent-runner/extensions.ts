@@ -7,10 +7,12 @@ import {
   peekAdjustedParamsForToolCall,
 } from "../agent-tools.before-tool-call.js";
 import { createAgentToolResultMiddlewareApplier } from "../harness/tool-result-middleware.js";
+import type { ImageSanitizationLimits } from "../image-sanitization.js";
 import type { MemoryScribeWork } from "../knowledge-memory-scribe.js";
 import type { AgentToolResult } from "../runtime/index.js";
 import type { ToolResultEvent } from "../sessions/extensions/types.js";
 import type { ExtensionFactory, SessionManager } from "../sessions/index.js";
+import { sanitizeContentBlocksImages } from "../tool-images.js";
 import { isToolResultError } from "../tool-result-error.js";
 import { resolveProviderRefusal } from "./run/provider-refusal.js";
 import { recordEmbeddedToolReceipt } from "./tool-send-receipts.js";
@@ -23,6 +25,7 @@ export function buildEmbeddedExtensionFactories(params: {
   sessionKey?: string;
   runId?: string;
   memoryScribe?: MemoryScribeWork;
+  imageLimits?: ImageSanitizationLimits;
 }): ExtensionFactory[] {
   const factories: ExtensionFactory[] = [];
   const { agentId, sessionKey, runId, sessionManager } = params;
@@ -110,7 +113,16 @@ export function buildEmbeddedExtensionFactories(params: {
         isError: event.isError,
         result: current,
       });
-      const result = update ?? current;
+      const returned = update ?? current;
+      // Any tool may return image bytes; only a decodable image within limits enters the history.
+      const imageContent = returned.content.some((block) => block.type === "image")
+        ? await sanitizeContentBlocksImages(returned.content, `tool:${event.toolName}`, {
+            ...params.imageLimits,
+            verifyDecodability: true,
+          })
+        : returned.content;
+      const imagesChanged = imageContent.some((block, index) => block !== returned.content[index]);
+      const result = imagesChanged ? { ...returned, content: imageContent } : returned;
       const isAcceptedSessionSpawn =
         event.toolName === "sessions_spawn" && normalizeAcceptedSessionSpawnResult(result) !== null;
       const hasError = event.isError === true || inputHadErrorStatus || isToolResultError(result);
@@ -124,7 +136,7 @@ export function buildEmbeddedExtensionFactories(params: {
         });
       }
       // No middleware ran, so classification alone must not rewrite the tool's outcome.
-      if (update === undefined && isError === event.isError) {
+      if (update === undefined && !imagesChanged && isError === event.isError) {
         return undefined;
       }
       return {

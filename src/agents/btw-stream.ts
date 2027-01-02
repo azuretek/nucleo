@@ -3,7 +3,10 @@ import {
   buildReplyUsageState,
   recordReplyUsageState,
 } from "../auto-reply/reply/reply-usage-state.js";
-import { emitTrustedDiagnosticEvent, isDiagnosticsEnabled } from "../infra/diagnostic-events.js";
+import {
+  emitTrustedModelUsageDiagnosticEvent,
+  isDiagnosticsEnabled,
+} from "../infra/diagnostic-events.js";
 import { streamWithPayloadPatch } from "../llm/providers/stream-wrappers/stream-payload-utils.js";
 import type { AssistantMessageEvent, Message, Model } from "../llm/types.js";
 import { createSubsystemLogger } from "../logging/subsystem.js";
@@ -82,17 +85,23 @@ export async function recordBtwUsage(
   // Delivery hooks use the reply correlation ID, not the side run's authority ID.
   recordReplyUsageState(params.opts?.runId, usageState);
   if (isDiagnosticsEnabled(params.cfg)) {
-    emitTrustedDiagnosticEvent({
-      type: "model.usage",
-      sessionKey: params.sessionKey,
-      sessionId,
-      channel: params.messageChannel,
-      agentId,
-      provider: runtimeModel.provider,
-      model: runtimeModel.id,
-      usage: toDiagnosticUsage(usage),
-      costUsd: usageState.turnUsd,
-    });
+    const profileId = params.operatorAuthority?.profileId;
+    emitTrustedModelUsageDiagnosticEvent(
+      {
+        type: "model.usage",
+        sessionKey: params.sessionKey,
+        sessionId,
+        channel: params.messageChannel,
+        agentId,
+        provider: runtimeModel.provider,
+        model: runtimeModel.id,
+        usage: toDiagnosticUsage(usage),
+        costUsd: usageState.turnUsd,
+      },
+      params.authorityRunId
+        ? { usageKey: params.authorityRunId, ...(profileId ? { profileId } : {}) }
+        : undefined,
+    );
   }
 }
 

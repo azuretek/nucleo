@@ -1,5 +1,8 @@
 import type { OpenClawConfig } from "../config/types.openclaw.js";
-import { emitTrustedDiagnosticEvent, isDiagnosticsEnabled } from "../infra/diagnostic-events.js";
+import {
+  emitTrustedModelUsageDiagnosticEvent,
+  isDiagnosticsEnabled,
+} from "../infra/diagnostic-events.js";
 import {
   createChildDiagnosticTraceContext,
   freezeDiagnosticTraceContext,
@@ -20,6 +23,10 @@ export async function emitInternalRunUsageDiagnostic(
     sessionKey: string;
     provider?: string;
     model?: string;
+    /** The internal run's own id; the usage ledger counts it once under this key. */
+    runId?: string;
+    /** The profile whose turn caused this run, when one did. */
+    profileId?: string;
   },
 ): Promise<void> {
   if (!isDiagnosticsEnabled(params.config)) {
@@ -32,36 +39,41 @@ export async function emitInternalRunUsageDiagnostic(
   }
   const provider = meta?.provider ?? params.provider;
   const model = meta?.model ?? params.model;
-  emitTrustedDiagnosticEvent({
-    type: "model.usage",
-    ...(result.diagnosticTrace
-      ? {
-          trace: freezeDiagnosticTraceContext(
-            createChildDiagnosticTraceContext(result.diagnosticTrace),
-          ),
-        }
-      : {}),
-    agentId: params.agentId,
-    sessionId: params.sessionId,
-    sessionKey: params.sessionKey,
-    provider,
-    model,
-    usage: toDiagnosticUsage(usage),
-    lastCallUsage: meta?.lastCallUsage,
-    context: {
-      limit: meta?.contextTokens,
-      ...(meta?.promptTokens !== undefined ? { used: meta.promptTokens } : {}),
+  emitTrustedModelUsageDiagnosticEvent(
+    {
+      type: "model.usage",
+      ...(result.diagnosticTrace
+        ? {
+            trace: freezeDiagnosticTraceContext(
+              createChildDiagnosticTraceContext(result.diagnosticTrace),
+            ),
+          }
+        : {}),
+      agentId: params.agentId,
+      sessionId: params.sessionId,
+      sessionKey: params.sessionKey,
+      provider,
+      model,
+      usage: toDiagnosticUsage(usage),
+      lastCallUsage: meta?.lastCallUsage,
+      context: {
+        limit: meta?.contextTokens,
+        ...(meta?.promptTokens !== undefined ? { used: meta.promptTokens } : {}),
+      },
+      costUsd: await estimateAggregateUsageCostAsync({
+        usage,
+        prepareCost: () =>
+          resolveModelCostConfig({
+            provider,
+            model,
+            config: params.config,
+            agentDir: params.agentDir,
+          }),
+      }),
+      durationMs: result.meta?.durationMs,
     },
-    costUsd: await estimateAggregateUsageCostAsync({
-      usage,
-      prepareCost: () =>
-        resolveModelCostConfig({
-          provider,
-          model,
-          config: params.config,
-          agentDir: params.agentDir,
-        }),
-    }),
-    durationMs: result.meta?.durationMs,
-  });
+    params.runId
+      ? { usageKey: params.runId, ...(params.profileId ? { profileId: params.profileId } : {}) }
+      : undefined,
+  );
 }

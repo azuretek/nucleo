@@ -30,7 +30,7 @@ async function createScenario() {
     },
     [Symbol.asyncDispose]: async () => {
       await timers?.stopPeriodicTasks();
-      await timers?.skillUsageCleanup();
+      await timers?.usageTrackingCleanup();
     },
   };
 }

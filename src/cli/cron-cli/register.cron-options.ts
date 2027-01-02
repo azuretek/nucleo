@@ -141,6 +141,11 @@ export function registerCronMutationOptions(command: Command, mode: "add" | "edi
     .option("--thread-id <id>", "Telegram forum topic thread id")
     .option("--account <id>", "Channel account id for delivery (multi-account setups)")
     .option(
+      "--allow-message-target <channel:to>",
+      "Chat destination a run without delivery may message, as channel:to or channel@account:to (repeatable); replaces the list",
+      collectOption,
+    )
+    .option(
       "--best-effort-deliver",
       create
         ? "Do not fail the job if delivery fails"
@@ -349,6 +354,41 @@ export async function resolveCronExecutionPolicyOptions(
     patch.activeHours = activeHours;
   }
   return patch;
+}
+
+/** Reads repeatable --allow-message-target values, or the edit-only clear flag. */
+export function parseCronAllowMessageTargetOptions(
+  opts: Record<string, unknown>,
+): CronDeliveryPatch["allowMessageTargets"] | undefined {
+  const values = Array.isArray(opts.allowMessageTarget) ? opts.allowMessageTarget : [];
+  if (opts.clearAllowMessageTargets) {
+    if (values.length > 0) {
+      throw new CronCliError(
+        "Use --allow-message-target or --clear-allow-message-targets, not both",
+      );
+    }
+    return null;
+  }
+  if (values.length === 0) {
+    return undefined;
+  }
+  return values.map((value) => {
+    const text = typeof value === "string" ? value.trim() : "";
+    const separator = text.indexOf(":");
+    const route = separator > 0 ? text.slice(0, separator) : "";
+    const to = separator > 0 ? text.slice(separator + 1).trim() : "";
+    const at = route.indexOf("@");
+    const channel = normalizeOptionalLowercaseString(at >= 0 ? route.slice(0, at) : route);
+    const accountId = at >= 0 ? normalizeOptionalString(route.slice(at + 1)) : undefined;
+    if (!channel || !to || (at >= 0 && !accountId)) {
+      throw new CronCliError("--allow-message-target must be channel:to or channel@account:to");
+    }
+    const target: NonNullable<CronDeliveryPatch["allowMessageTargets"]>[number] = { channel, to };
+    if (accountId) {
+      target.accountId = accountId;
+    }
+    return target;
+  });
 }
 
 export function parseCronDeliveryPolicyOptions(

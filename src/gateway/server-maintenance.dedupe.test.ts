@@ -58,7 +58,7 @@ async function stopMaintenanceTimers(
   timers: ReturnType<typeof import("./server-maintenance.js").startGatewayMaintenanceTimers>,
 ) {
   await timers.stopPeriodicTasks();
-  await timers.skillUsageCleanup();
+  await timers.usageTrackingCleanup();
 }
 
 describe("gateway dedupe maintenance", () => {

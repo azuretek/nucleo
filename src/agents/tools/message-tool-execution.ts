@@ -28,6 +28,7 @@ import { projectGatewayQueuedDeliveryResult } from "../../infra/outbound/message
 import { hasAcceptedMessageActionResult } from "../../infra/outbound/message-action-result-acceptance.js";
 import { getToolResult, runMessageAction } from "../../infra/outbound/message-action-runner.js";
 import { enforceMessageActionAllowlist } from "../../infra/outbound/outbound-policy.js";
+import { assertScheduledMessageDestinationAllowed } from "../../infra/outbound/scheduled-message-destinations.js";
 import { isDeliveredCurrentSourceReplyAsync } from "../../infra/outbound/source-reply-mirror.js";
 import { readBooleanParam } from "../../plugin-sdk/boolean-param.js";
 import { stringifyRouteThreadId } from "../../plugin-sdk/channel-route.js";
@@ -500,6 +501,17 @@ function* createMessageToolSteps(
         scope.accountId = explicitAccountId;
         params.accountId = explicitAccountId;
       }
+      // A scheduled run without delivery reaches only its listed destinations; refuse
+      // before credentials resolve or any transport runs.
+      decisions.runBoundary(() =>
+        assertScheduledMessageDestinationAllowed({
+          restriction: messageActionAuthorization.scheduledDestinations,
+          action,
+          channel: scope.channel,
+          params,
+          accountId: explicitAccountId ?? scheduledAccountId ?? agentAccountId,
+        }),
+      );
       const scopedTargets = getScopedChannelsCommandSecretTargets({
         config: rawConfig,
         channel: broadcastAccountPlan ? undefined : scope.channel,

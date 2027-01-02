@@ -1,0 +1,19 @@
+{
+  "branch": "fix/image-history-unprocessable",
+  "carriedSince": "2027-01-01",
+  "pr": 568,
+  "prRepo": "fork",
+  "issue": 565,
+  "runner": "repo",
+  "subject": "keep a session working when the provider cannot process an image in its history",
+  "featureOrFix": "a tool result image that is not a decodable image is replaced by a text note, and one over the configured limits is downscaled, before the result enters the history; when the provider still refuses an image in the history as one it could not process, the refused part alone is replaced by a text placeholder naming its file when known, the request is retried once, the refusal is logged and recorded in the transcript as a rejected-image entry, and later requests of the run and of later attempts send the placeholder instead",
+  "tests": [
+    "src/agents/embedded-agent-runner/run/attempt-stream-settle.rejected-image.test.ts",
+    "src/agents/embedded-agent-runner.extensions.tool-images.test.ts"
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "an image the provider cannot process breaks an upstream session the same way",
+    "order": 93
+  }
+}

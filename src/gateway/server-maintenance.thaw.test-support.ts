@@ -82,7 +82,7 @@ export async function createChannelThawScenario(
       failedStops.clear();
       monitor?.shutdown();
       await timers.stopPeriodicTasks();
-      await timers.skillUsageCleanup();
+      await timers.usageTrackingCleanup();
       await manager.stopChannel("discord");
       await scheduler.stop();
     },

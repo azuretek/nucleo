@@ -233,7 +233,7 @@ it.for([
       execCompletion?.resolve({ status: "cancelled", executionStarted: false, delivered: false });
       await execCompletion?.promise;
       await timers.stopPeriodicTasks();
-      await timers.skillUsageCleanup();
+      await timers.usageTrackingCleanup();
       retained?.release();
       subagentRuns.delete("completed-original-task");
       subagentRuns.delete("synthetic-grandchild");
