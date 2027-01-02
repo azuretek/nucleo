@@ -9,5 +9,9 @@
   "tests": [
     "extensions/imessage/src/cuate/map.member-names.test.ts",
     "extensions/imessage/src/monitor/owner-commands-elsewhere.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "distro-only",
+    "reason": "the names come only from the Cuate transport chat members, and that transport stays here; upstream imsg rows carry no contact names, so it travels with the Cuate transport if that is ever offered as a plugin"
+  }
 }
