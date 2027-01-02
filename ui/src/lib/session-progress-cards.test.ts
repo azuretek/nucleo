@@ -135,6 +135,35 @@ describe("session progress card lifetimes", () => {
   });
 });
 
+describe("session progress card scheduled reads", () => {
+  it("sends a watched read only when its scheduler runs it", async () => {
+    const { gateway, request } = createGateway();
+    request.mockResolvedValue({ card: null });
+    const store = sessionProgressCardsForGateway(gateway);
+    const owner = {};
+    const scheduled: Array<() => Promise<unknown>> = [];
+    store.watch(owner, [target], { scheduleAutomaticRead: (read) => scheduled.push(read) });
+    onTestFinished(() => store.unwatch(owner));
+    expect(request).not.toHaveBeenCalled();
+    expect(scheduled).toHaveLength(1);
+    await scheduled[0]!();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith("progressCard.get", expect.anything());
+  });
+
+  it("skips a scheduled read whose watch ended before it ran", async () => {
+    const { gateway, request } = createGateway();
+    request.mockResolvedValue({ card: null });
+    const store = sessionProgressCardsForGateway(gateway);
+    const owner = {};
+    const scheduled: Array<() => Promise<unknown>> = [];
+    store.watch(owner, [target], { scheduleAutomaticRead: (read) => scheduled.push(read) });
+    store.unwatch(owner);
+    await scheduled[0]!();
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
 describe("session progress card read recovery", () => {
   it("publishes admitted read completion without starting another request", async () => {
     const { gateway, request } = createGateway();

@@ -58,6 +58,11 @@ type SessionProgressCardLoadError = "access-denied" | "unavailable";
 type ProgressCardWatchOptions = {
   /** Gates automatic reads only; inactive watches still retain and invalidate their cache. */
   admitAutomaticRead?: () => boolean;
+  /**
+   * Runs the watch's automatic reads when the caller says so, for a screen that can draw
+   * from a saved card first. The store still skips a read whose watch has since ended.
+   */
+  scheduleAutomaticRead?: (read: () => Promise<unknown>) => void;
 };
 
 export type SessionProgressCardStore = {
@@ -528,9 +533,18 @@ export function sessionProgressCardsForGateway(
     cancelInactiveReadRetries();
     attach();
     for (const target of retained) {
-      if (options?.admitAutomaticRead?.() !== false) {
-        void load(target).catch(() => undefined);
+      if (options?.admitAutomaticRead?.() === false) {
+        continue;
       }
+      const schedule = options?.scheduleAutomaticRead;
+      if (!schedule) {
+        void load(target).catch(() => undefined);
+        continue;
+      }
+      const { key } = resolveTarget(target);
+      schedule(() =>
+        watchedTargets(true).has(key) ? load(target).catch(() => undefined) : Promise.resolve(),
+      );
     }
   };
   const store: SessionProgressCardStore = {

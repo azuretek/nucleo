@@ -311,8 +311,21 @@ export class SessionDataOwner implements SessionCatalogDataOwner {
       return;
     }
     // Discovery can advance without changing displayed rows; admit it before the frame gate.
+    // The route draws without its lineage, so the lineage read waits for the route's first
+    // screen, and reads the route when it runs so a queued read never loads a route left behind.
+    // The queue holds only the start: the walk runs outside it, so a pending walk keeps no slot
+    // and a later pass can still start the fresh walk that a retired one needs.
     if (isSessionRouteId(this.inputs.activeRouteId)) {
-      void this.loadActiveSessionLineage(this.inputs.getRouteSessionKey());
+      void this.context.connectionBootstrap.run(
+        `session-lineage:${this.inputs.getRouteSessionKey()}`,
+        () => {
+          if (isSessionRouteId(this.inputs.activeRouteId)) {
+            void this.loadActiveSessionLineage(this.inputs.getRouteSessionKey());
+          }
+          return Promise.resolve();
+        },
+        { afterFirstScreen: true },
+      );
     }
     scheduleSidebarChildSessions(this, () => this.inputs.childSessionParents());
   }
