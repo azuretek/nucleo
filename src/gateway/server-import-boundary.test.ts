@@ -31,6 +31,7 @@ const graph = createRuntimeImportGraph(
     "src/gateway/config-get-response.ts",
     "src/gateway/method-scopes.ts",
     "src/gateway/server-cron.ts",
+    "src/gateway/server-agent-deletion-recovery.ts",
     "src/gateway/worker-environments/worker-exec-approval.ts",
     "src/gateway/server-close.runtime.ts",
     "src/gateway/server-methods/sessions-create.ts",
@@ -272,6 +273,10 @@ console.log("prewarm-cold-selection-ok");`,
     ["src/daemon/service-command.ts", "src/daemon/launchd-runtime.ts"],
     ["src/daemon/service-command.ts", "src/daemon/schtasks-layout.ts"],
     ["src/config/legacy-workboard-database.ts", "src/infra/database-engine/open.ts"],
+    [
+      "src/gateway/server-agent-deletion-recovery.ts",
+      "src/gateway/server-methods/agents-delete.ts",
+    ],
   ])("loads %s without the demand-only %s", (entry, deferred) => {
     expect(collectStaticValueImports(entry)).not.toContain(path.normalize(deferred));
   });
