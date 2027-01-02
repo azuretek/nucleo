@@ -59,6 +59,12 @@ vi.mock("../config/sessions/tool-usage.js", () => ({
   pruneRegisteredAgentToolUsage: async () => {},
 }));
 
+// mock-isolation: Telemetry timers own no ledger work; retention has its database-boundary proof.
+vi.mock("../state/account-usage.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../state/account-usage.js")>()),
+  pruneAccountUsage: async () => 0,
+}));
+
 // mock-isolation: Worker-free timers reject accidental default manifest database sweeps.
 vi.mock("./worker-environments/local-workspace-gc.js", () => ({
   sweepLocalWorkspaceManifests: () => forbiddenDefaultAdapter("workspace manifest GC"),
@@ -122,7 +128,7 @@ async function stopMaintenanceTimers(
 ): Promise<void> {
   const stopping = timers.stopPeriodicTasks();
   await (failure ? expect(stopping).rejects.toMatchObject({ errors: [failure] }) : stopping);
-  await timers.skillUsageCleanup();
+  await timers.usageTrackingCleanup();
 }
 
 describe("gateway telemetry maintenance", () => {

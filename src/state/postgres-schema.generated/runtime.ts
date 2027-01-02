@@ -758,6 +758,14 @@ export const statePostgresRuntime = {
         sql: '-- Generated runtime DDL; the owner supplies search_path and the transaction.\n\nCREATE TABLE "skill_workshop_activity" (\n  "agent_id" text COLLATE "C" NOT NULL,\n  "skill_name" text COLLATE "C" NOT NULL,\n  "changed_at_ms" bigint NOT NULL,\n  PRIMARY KEY ("agent_id", "skill_name")\n);\n',
       },
       {
+        id: "account_usage_runs",
+        tables: ["account_usage_runs"],
+        indexes: ["idx_account_usage_runs_profile_time"],
+        dependencies: [],
+        activation: "version-additive",
+        sql: '-- Generated runtime DDL; the owner supplies search_path and the transaction.\n\nCREATE TABLE "account_usage_runs" (\n  "usage_key" text COLLATE "C" NOT NULL,\n  "profile_id" text COLLATE "C",\n  "agent_id" text COLLATE "C",\n  "provider" text COLLATE "C" NOT NULL,\n  "model" text COLLATE "C" NOT NULL,\n  "input_tokens" bigint NOT NULL,\n  "output_tokens" bigint NOT NULL,\n  "cache_read_tokens" bigint NOT NULL,\n  "cache_write_tokens" bigint NOT NULL,\n  "cost_micros" bigint,\n  "recorded_at_ms" bigint NOT NULL,\n  PRIMARY KEY ("usage_key"),\n  CHECK ((char_length("usage_key") > 0)),\n  CHECK (("input_tokens" >= 0)),\n  CHECK (("output_tokens" >= 0)),\n  CHECK (("cache_read_tokens" >= 0)),\n  CHECK (("cache_write_tokens" >= 0)),\n  CHECK ("cost_micros" IS NULL OR ("cost_micros" >= 0))\n);\n\nCREATE INDEX "idx_account_usage_runs_profile_time" ON "account_usage_runs" (("profile_id") ASC NULLS FIRST, ("recorded_at_ms") ASC);\n',
+      },
+      {
         id: "worker_environment_ssh_fallback_ports",
         tables: ["worker_environment_ssh_fallback_ports"],
         indexes: [],
@@ -793,6 +801,158 @@ export const statePostgresRuntime = {
 
   get expectedCatalog() {
     const value = [
+      {
+        table: "account_usage_runs",
+        kind: "table",
+        value: null,
+      },
+      {
+        table: "account_usage_runs",
+        kind: "column",
+        value: {
+          name: "usage_key",
+          type: "text",
+          nullable: false,
+          identity: false,
+          default: null,
+          position: 1,
+        },
+      },
+      {
+        table: "account_usage_runs",
+        kind: "column",
+        value: {
+          name: "profile_id",
+          type: "text",
+          nullable: true,
+          identity: false,
+          default: null,
+          position: 2,
+        },
+      },
+      {
+        table: "account_usage_runs",
+        kind: "column",
+        value: {
+          name: "agent_id",
+          type: "text",
+          nullable: true,
+          identity: false,
+          default: null,
+          position: 3,
+        },
+      },
+      {
+        table: "account_usage_runs",
+        kind: "column",
+        value: {
+          name: "provider",
+          type: "text",
+          nullable: false,
+          identity: false,
+          default: null,
+          position: 4,
+        },
+      },
+      {
+        table: "account_usage_runs",
+        kind: "column",
+        value: {
+          name: "model",
+          type: "text",
+          nullable: false,
+          identity: false,
+          default: null,
+          position: 5,
+        },
+      },
+      {
+        table: "account_usage_runs",
+        kind: "column",
+        value: {
+          name: "input_tokens",
+          type: "bigint",
+          nullable: false,
+          identity: false,
+          default: null,
+          position: 6,
+        },
+      },
+      {
+        table: "account_usage_runs",
+        kind: "column",
+        value: {
+          name: "output_tokens",
+          type: "bigint",
+          nullable: false,
+          identity: false,
+          default: null,
+          position: 7,
+        },
+      },
+      {
+        table: "account_usage_runs",
+        kind: "column",
+        value: {
+          name: "cache_read_tokens",
+          type: "bigint",
+          nullable: false,
+          identity: false,
+          default: null,
+          position: 8,
+        },
+      },
+      {
+        table: "account_usage_runs",
+        kind: "column",
+        value: {
+          name: "cache_write_tokens",
+          type: "bigint",
+          nullable: false,
+          identity: false,
+          default: null,
+          position: 9,
+        },
+      },
+      {
+        table: "account_usage_runs",
+        kind: "column",
+        value: {
+          name: "cost_micros",
+          type: "bigint",
+          nullable: true,
+          identity: false,
+          default: null,
+          position: 10,
+        },
+      },
+      {
+        table: "account_usage_runs",
+        kind: "column",
+        value: {
+          name: "recorded_at_ms",
+          type: "bigint",
+          nullable: false,
+          identity: false,
+          default: null,
+          position: 11,
+        },
+      },
+      {
+        table: "account_usage_runs",
+        kind: "primaryKey",
+        value: ["usage_key"],
+      },
+      {
+        table: "account_usage_runs",
+        kind: "indexes",
+        value: 2,
+      },
+      {
+        table: "account_usage_runs",
+        kind: "checks",
+        value: 6,
+      },
       {
         table: "acp_replay_events",
         kind: "table",

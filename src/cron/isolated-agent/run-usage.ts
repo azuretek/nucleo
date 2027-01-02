@@ -8,7 +8,10 @@ import {
   toNormalizedUsage,
 } from "../../agents/embedded-agent-runner/usage-accumulator.js";
 import { deriveContextPromptTokens, hasBillableUsage } from "../../agents/usage.js";
-import { emitTrustedDiagnosticEvent, isDiagnosticsEnabled } from "../../infra/diagnostic-events.js";
+import {
+  emitTrustedModelUsageDiagnosticEvent,
+  isDiagnosticsEnabled,
+} from "../../infra/diagnostic-events.js";
 import {
   createChildDiagnosticTraceContext,
   freezeDiagnosticTraceContext,
@@ -136,30 +139,38 @@ export async function recordCronRunUsage(params: {
         allowAsyncLoad: false,
       }).contextTokens ??
       DEFAULT_CONTEXT_TOKENS;
-    emitTrustedDiagnosticEvent({
-      type: "model.usage",
-      ...(result.diagnosticTrace
-        ? {
-            trace: freezeDiagnosticTraceContext(
-              createChildDiagnosticTraceContext(result.diagnosticTrace),
-            ),
-          }
-        : {}),
-      sessionKey: prepared.runSessionKey,
-      sessionId: prepared.currentRunSessionId(),
-      channel: "cron",
-      agentId: prepared.agentId,
-      provider,
-      model,
-      usage: { input, output, cacheRead, cacheWrite, promptTokens, total },
-      lastCallUsage: meta?.lastCallUsage,
-      context: {
-        limit: contextTokens,
-        ...(contextUsedTokens !== undefined ? { used: contextUsedTokens } : {}),
+    // The job's admitted owner pays, then its creator; each continuation prompt counts once.
+    const payingProfileId = prepared.operatorAuthority?.profileId;
+    emitTrustedModelUsageDiagnosticEvent(
+      {
+        type: "model.usage",
+        ...(result.diagnosticTrace
+          ? {
+              trace: freezeDiagnosticTraceContext(
+                createChildDiagnosticTraceContext(result.diagnosticTrace),
+              ),
+            }
+          : {}),
+        sessionKey: prepared.runSessionKey,
+        sessionId: prepared.currentRunSessionId(),
+        channel: "cron",
+        agentId: prepared.agentId,
+        provider,
+        model,
+        usage: { input, output, cacheRead, cacheWrite, promptTokens, total },
+        lastCallUsage: meta?.lastCallUsage,
+        context: {
+          limit: contextTokens,
+          ...(contextUsedTokens !== undefined ? { used: contextUsedTokens } : {}),
+        },
+        ...(costUsd !== undefined ? { costUsd } : {}),
+        durationMs: run.runEndedAt - run.runStartedAt,
       },
-      ...(costUsd !== undefined ? { costUsd } : {}),
-      durationMs: run.runEndedAt - run.runStartedAt,
-    });
+      {
+        usageKey: `cron:${prepared.runSessionId}:${runs.indexOf(run)}`,
+        ...(payingProfileId ? { profileId: payingProfileId } : {}),
+      },
+    );
   }
   if (hasSessionUsage) {
     // Missing prices stay unknown; repricing the sum with the final model would misbill earlier prompts.

@@ -33,6 +33,7 @@ const {
   cleanupManagedOutgoingMediaRecordsMock,
   startDevicePairSetupMaintenanceMock,
   pruneToolUsageMock,
+  pruneAccountUsageMock,
 } = vi.hoisted(() => ({
   cleanOldMediaMock: vi.fn(async () => {}),
   pruneOutboundMediaMock: vi.fn(async () => {}),
@@ -40,6 +41,7 @@ const {
   cleanupManagedOutgoingMediaRecordsMock: vi.fn(async () => {}),
   startDevicePairSetupMaintenanceMock: vi.fn(async () => 0),
   pruneToolUsageMock: vi.fn(async (_input: { now: number; assertCurrent: () => void }) => {}),
+  pruneAccountUsageMock: vi.fn(async (_nowMs: number) => 0),
 }));
 
 // mock-isolation: In-memory maintenance timers must not start the device expiry worker.
@@ -65,6 +67,12 @@ vi.mock("./managed-image-attachments.js", () => ({
 // mock-isolation: The scheduler owns cadence and cancellation; worker retention has its database-boundary proof.
 vi.mock("../config/sessions/tool-usage.js", () => ({
   pruneRegisteredAgentToolUsage: pruneToolUsageMock,
+}));
+
+// mock-isolation: The scheduler owns cadence and cancellation; ledger retention has its database-boundary proof.
+vi.mock("../state/account-usage.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../state/account-usage.js")>()),
+  pruneAccountUsage: pruneAccountUsageMock,
 }));
 
 const MEDIA_CLEANUP_TTL_MS = 24 * 60 * 60_000;
@@ -180,7 +188,7 @@ async function stopMaintenanceTimers(
   timers: ReturnType<typeof import("./server-maintenance.js").startGatewayMaintenanceTimers>,
 ) {
   await timers.stopPeriodicTasks();
-  await timers.skillUsageCleanup();
+  await timers.usageTrackingCleanup();
 }
 
 describe("startGatewayMaintenanceTimers", () => {

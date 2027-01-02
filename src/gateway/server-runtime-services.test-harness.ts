@@ -157,7 +157,7 @@ export function createMaintenanceHandles() {
     stopPeriodicTasks: vi.fn(async () => {}),
     startMediaCleanup: vi.fn(async () => undefined),
     stopMediaCleanup: vi.fn(async () => "drained" as const),
-    skillUsageCleanup: vi.fn(async () => {}),
+    usageTrackingCleanup: vi.fn(async () => {}),
   };
 }
 

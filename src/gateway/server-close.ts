@@ -423,7 +423,7 @@ async function closeGatewayResources(
     });
     await shutdownStep("artifact-downloads", clearArtifactDownloads);
     await shutdownStep("periodic-maintenance", () => params.maintenance?.stopPeriodicTasks());
-    await shutdownStep("skill-usage", () => params.maintenance?.skillUsageCleanup());
+    await shutdownStep("usage-tracking", () => params.maintenance?.usageTrackingCleanup());
     try {
       mediaCleanupStopResult = await measureCloseStep("media-cleanup", () =>
         params.stopMediaCleanup(),

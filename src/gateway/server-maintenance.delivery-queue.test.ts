@@ -46,7 +46,7 @@ function startMaintenance() {
 
 async function stopMaintenanceTimers(timers: ReturnType<typeof startMaintenance>) {
   await timers.stopPeriodicTasks();
-  await timers.skillUsageCleanup();
+  await timers.usageTrackingCleanup();
 }
 
 function expectCleanupCalls(count: number) {

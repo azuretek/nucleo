@@ -251,6 +251,9 @@ async function runIsolatedCompletionOwned(
         model: input.model,
         purpose: input.purpose,
         completionId,
+        ...(input.operatorAuthority?.profileId
+          ? { profileId: input.operatorAuthority.profileId }
+          : {}),
         sessionId: input.sessionId,
         sessionKey: input.sessionKey,
       };
