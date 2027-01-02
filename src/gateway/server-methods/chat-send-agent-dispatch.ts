@@ -829,7 +829,7 @@ export function startChatDispatch(params: StartChatDispatchParams): Promise<void
       emitSessionsChanged(
         context,
         { sessionKey, agentId, reason: "agent.input.settled" },
-        { accessChanged: false, rowScope: "runtime" },
+        { accessChanged: false, rowScope: "runtime", turnStorePath: storePath },
       );
       if (userTurnRecorder.isBlocked() && attachments.offloadedRefs.length > 0) {
         // A blocked turn persists only the redacted block reason — no media
