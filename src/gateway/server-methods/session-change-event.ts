@@ -491,6 +491,7 @@ export function emitSessionsChanged(
     preparedPublication?: boolean;
     sessionRows?: SessionRowReadView;
     catalogOnly?: boolean;
+    turnStorePath?: string;
   } = {},
 ): void {
   // Catalog absorption changes no session facts. Rename/delete callers retain
@@ -565,7 +566,13 @@ export function emitSessionsChanged(
     // Notifications are best effort: rapid delete/recreate cycles coalesce to the latest row.
     const settledQuery =
       payload.reason === "agent.input.settled" ? snapshotTarget(payload, scope) : undefined;
-    const row = settledQuery ? getSessionRowProjection(context)?.capture(settledQuery) : undefined;
+    const row = settledQuery
+      ? getSessionRowProjection(context)?.capture(
+          options.turnStorePath
+            ? { ...settledQuery, storePath: options.turnStorePath }
+            : settledQuery,
+        )
+      : undefined;
     pending.latest = {
       payload: latestPayload,
       scope,

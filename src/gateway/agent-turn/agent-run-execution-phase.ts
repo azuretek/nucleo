@@ -204,7 +204,11 @@ async function executeAgentRun(
             agentId: params.activeSessionAgentId,
             reason: "agent.input.settled",
           },
-          { accessChanged: false, rowScope: "runtime" },
+          {
+            accessChanged: false,
+            rowScope: "runtime",
+            turnStorePath: prepared.lifecycleStorePath,
+          },
         );
       }
     };
