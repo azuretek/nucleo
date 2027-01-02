@@ -15,7 +15,8 @@
     "ui/src/pages/chat/components/chat-details-home.test.tsx",
     "src/gateway/server-methods/cron.list-compact.test.ts",
     "ui/src/e2e/activity-watching.e2e.test.ts",
-    "ui/src/e2e/activity-needs-you-now.e2e.test.ts"
+    "ui/src/e2e/activity-needs-you-now.e2e.test.ts",
+    "ui/src/e2e/chat-flow.session-start.e2e.test.ts"
   ],
   "upstream": {
     "disposition": "file",
