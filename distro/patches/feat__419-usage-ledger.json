@@ -10,7 +10,8 @@
   "tests": [
     "src/state/account-usage.test.ts",
     "src/state/account-usage-attribution.test.ts",
-    "src/gateway/server-methods/usage-accounts.test.ts"
+    "src/gateway/server-methods/usage-accounts.test.ts",
+    "test/e2e/qa-lab/runtime/account-usage-acceptance.e2e.test.ts"
   ],
   "upstream": {
     "disposition": "file",
