@@ -279,6 +279,8 @@ describe("Control UI OIDC routes", () => {
   it.each<ControlUiOidcPersonCheck & { ok: false }>([
     { ok: false, reason: "no_profile" },
     { ok: false, reason: "no_role" },
+    { ok: false, reason: "subject_mismatch" },
+    { ok: false, reason: "email_mismatch" },
   ])("refuses a verified person with $reason and issues no session", async (refusal) => {
     const cfg = config();
     const started = await start(cfg);
@@ -290,6 +292,22 @@ describe("Control UI OIDC routes", () => {
     expect(response.status).toBe(403);
     expect(response.body).toContain(refusal.reason);
     expect(cookieValue(response, CONTROL_UI_OIDC_SESSION_COOKIE)).toBeUndefined();
+  });
+
+  it("resolves the person by the verified token's issuer and subject", async () => {
+    const cfg = config();
+    const started = await start(cfg);
+    const seen: unknown[] = [];
+    const response = await callback(
+      cfg,
+      { ...started, cookie: CONTROL_UI_OIDC_STATE_COOKIE + "=" + started.state },
+      async ({ issuer: checkedIssuer, subject, email }) => {
+        seen.push({ issuer: checkedIssuer, subject, email });
+        return { ok: true, profileId: "profile-avery", role: "member" };
+      },
+    );
+    expect(response.status).toBe(302);
+    expect(seen).toEqual([{ issuer, subject: "subject-123", email: "avery@example.test" }]);
   });
 
   it("signs out a same-origin POST, revoking the session", async () => {
