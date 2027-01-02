@@ -1,7 +1,8 @@
 {
   "branch": "fix/577-point-read-warm-wait",
   "carriedSince": "2027-01-02",
-  "pr": null,
+  "pr": 590,
+  "prRepo": "fork",
   "issue": 577,
   "runner": "repo",
   "subject": "serve an overlapping point read on a warm worker instead of a cold reserve",
