@@ -477,6 +477,16 @@ export function startGatewayMaintenanceTimers(params: {
     }
   });
 
+  // Staged chat attachments unused for 24 hours go with their bytes; an hourly pass bounds the
+  // overshoot to an hour.
+  schedulePeriodic("chat-attachment-staging", 60 * 60_000, async () => {
+    try {
+      await (await import("./chat-attachment-staging.js")).sweepChatAttachmentStaging();
+    } catch (error) {
+      params.logHealth.error(`chat attachment staging sweep failed: ${formatError(error)}`);
+    }
+  });
+
   schedulePeriodic("dedupe", 60_000, async () => {
     const AGENT_RUN_SEQ_MAX = 10_000;
     const now = scheduler.now();

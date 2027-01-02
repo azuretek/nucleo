@@ -1,0 +1,20 @@
+{
+  "branch": "feat/540-gateway-attachment-staging",
+  "carriedSince": "2027-01-02",
+  "pr": null,
+  "issue": 540,
+  "runner": "repo",
+  "subject": "keep a chat attachment on the Gateway from attach until send, so a reload cannot lose it",
+  "featureOrFix": "chat.staging.begin reserves a staged file bound to the signed-in owner, agent and session and returns an id and a one-use upload ticket for PUT /api/chat/attachment-upload; the index lives in Gateway state and the bytes in the durable media store, so a staged file survives a reload, a new connection and a Gateway restart, while an incognito session stages in memory only; chat.send takes { stagedId } attachments and claims them at admission, so a send from a new connection after a reload delivers the message and its file exactly once, and a resend under the same idempotencyKey, after a restart included, gets the same message back rather than a second copy; a file claimed by another message is refused; chat.staging.status reports ready, expired or missing and refreshes the file's last use; chat.staging.delete removes the record and its bytes; an upload that fails or lapses releases its reservation at once; an hourly sweep expires files unused for 24 hours and deletes their bytes; begin refuses a file that would take an owner past gateway.uploads.stagingMaxMb (default 200 MB, applied without a restart); chat.videoUpload and videoUploadId keep working as aliases over staging",
+  "tests": [
+    "src/gateway/chat-attachment-staging.https.e2e.test.ts",
+    "src/gateway/chat-video-upload.https.e2e.test.ts",
+    "src/gateway/chat-attachment-policy.test.ts"
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "feature issue first: upstream's chat.videoUpload slots live in memory, bound to one connection, so a staged file is lost on reload; propose durable principal and session bound staging with chat.send by staged id, as a Gateway protocol change, then the PR once the design is agreed",
+    "order": 95,
+    "after": []
+  }
+}

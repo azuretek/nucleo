@@ -30,6 +30,14 @@ export function resolveChatAttachmentMaxBytes(cfg: OpenClawConfig): number {
   return Math.min(Number.MAX_SAFE_INTEGER, Math.max(1, Math.floor(mb * 1024 * 1024)));
 }
 
+const DEFAULT_CHAT_ATTACHMENT_STAGING_MAX_MB = 200;
+
+/** What one principal may hold in attachment staging at once (`gateway.uploads.stagingMaxMb`). */
+export function resolveChatAttachmentStagingCapBytes(cfg: OpenClawConfig): number {
+  const mb = cfg.gateway?.uploads?.stagingMaxMb ?? DEFAULT_CHAT_ATTACHMENT_STAGING_MAX_MB;
+  return Math.min(Number.MAX_SAFE_INTEGER, Math.max(1, Math.floor(mb * 1024 * 1024)));
+}
+
 /**
  * Connection-wide decoded-size ceilings; MIME and count limits depend on the
  * entrypoint and model. Images must also fit the agent-hydration cap.

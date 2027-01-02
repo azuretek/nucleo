@@ -461,8 +461,16 @@ export function createGatewayHttpRequestHandler(
       addAdmittedStage(
         scopedRequestPath === "/api/chat/video-upload" ||
           scopedRequestPath === `${controlUiRouteBasePath}/api/chat/video-upload`,
-        async () => (await import("./chat-video-upload.js")).receiveChatVideo(req, res, clients),
+        async () =>
+          (await import("./chat-attachment-staging.js")).receiveChatAttachmentStaging(req, res),
         "video-upload",
+      );
+      addAdmittedStage(
+        scopedRequestPath === "/api/chat/attachment-upload" ||
+          scopedRequestPath === `${controlUiRouteBasePath}/api/chat/attachment-upload`,
+        async () =>
+          (await import("./chat-attachment-staging.js")).receiveChatAttachmentStaging(req, res),
+        "attachment-upload",
       );
       addAdmittedStage(
         scopedRequestPath.startsWith(ARTIFACT_DOWNLOAD_PATH) ||

@@ -124,6 +124,8 @@ export const CORE_FIELD_HELP: Record<string, string> = {
     "Client file and image upload policy for the Gateway and web app. Downloads and agent-generated media remain available.",
   "gateway.uploads.enabled":
     "Allows client file and image uploads (default: true). Set false to reject attachments, workspace/terminal uploads, avatar uploads, and archive imports at the Gateway, including direct API requests. Changes apply without restarting. This is not a sandbox or a restriction on channel media, agent tools, or operator shell access.",
+  "gateway.uploads.stagingMaxMb":
+    "Most one user may hold in Gateway attachment staging at once, in megabytes (default: 200). A file attached in chat is staged on the Gateway until its message is sent, the attachment is removed, or it goes unused for 24 hours. A file that would pass the limit is refused when it is attached. Changes apply without restarting.",
   "gateway.openclawId":
     "Experimental OpenClaw ID remote access (Labs). When enabled, the Gateway supervises a tunnel child that accepts iroh connections from admitted devices and proxies them to this Gateway. Off by default; while off the Gateway starts no child process, opens no tunnel sockets, and contacts no OpenClaw ID, Discovery or relay service.",
   "gateway.openclawId.enabled":

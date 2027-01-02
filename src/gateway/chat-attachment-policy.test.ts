@@ -5,6 +5,7 @@ import type { OpenClawConfig } from "../config/types.openclaw.js";
 import {
   resolveChatAttachmentMaxBytes,
   resolveChatAttachmentPolicy,
+  resolveChatAttachmentStagingCapBytes,
 } from "./chat-attachment-policy.js";
 
 const MB = 1024 * 1024;
@@ -21,6 +22,24 @@ describe("resolveChatAttachmentMaxBytes", () => {
 // Frame budget mirrored from the policy module: base64 expands 4/3 and the
 // JSON envelope needs slack, so the advertised ceiling must fit one WS frame.
 const MAX_ADVERTISED_BYTES = Math.floor(((25 * MB - 256 * 1024) * 3) / 4);
+
+describe("resolveChatAttachmentStagingCapBytes", () => {
+  const cfgWithStagingMaxMb = (value: number): OpenClawConfig => ({
+    gateway: { uploads: { stagingMaxMb: value } },
+  });
+
+  it("defaults to 200 MB and follows gateway.uploads.stagingMaxMb", () => {
+    expect(resolveChatAttachmentStagingCapBytes({})).toBe(200 * MB);
+    expect(resolveChatAttachmentStagingCapBytes(cfgWithStagingMaxMb(50))).toBe(50 * MB);
+  });
+
+  it("keeps a tiny or enormous limit representable", () => {
+    expect(resolveChatAttachmentStagingCapBytes(cfgWithStagingMaxMb(1e-9))).toBe(1);
+    expect(resolveChatAttachmentStagingCapBytes(cfgWithStagingMaxMb(1e308))).toBe(
+      Number.MAX_SAFE_INTEGER,
+    );
+  });
+});
 
 describe("resolveChatAttachmentPolicy", () => {
   it("clamps the advertised ceiling to what one WS frame can carry as base64", () => {

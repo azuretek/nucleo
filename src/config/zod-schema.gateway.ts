@@ -284,6 +284,8 @@ const GatewayConfigObjectSchema = z
       .strictObject({
         /** Allow client file/image uploads to the Gateway (default true). Hot-applies. */
         enabled: z.boolean().optional(),
+        /** Most one user may hold in attachment staging at once, in MB (default 200). Hot-applies. */
+        stagingMaxMb: z.number().positive().optional(),
       })
       .optional(),
     cliAgents: z

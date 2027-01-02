@@ -151,6 +151,19 @@
       "file": "fragment-github_publication_session_lifecycles.postgres.sql"
     },
     {
+      "id": "chat_attachment_staging",
+      "tables": [
+        "chat_attachment_staging"
+      ],
+      "indexes": [
+        "idx_chat_attachment_staging_owner",
+        "idx_chat_attachment_staging_touched"
+      ],
+      "dependencies": [],
+      "activation": "first-use",
+      "file": "fragment-chat_attachment_staging.postgres.sql"
+    },
+    {
       "id": "github_personal_publication_requests",
       "tables": [
         "github_personal_publication_requests"

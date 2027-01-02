@@ -77,6 +77,30 @@ CREATE TABLE IF NOT EXISTS skill_library_uploads (
 ) STRICT;
 -- End profile-owned skill library.
 
+-- Chat attachment staging: files uploaded at attach time and claimed by one chat.send.
+-- Bytes live in the durable media store; this row is the index and custody record.
+CREATE TABLE IF NOT EXISTS chat_attachment_staging (
+  staged_id TEXT NOT NULL PRIMARY KEY CHECK (length(staged_id) > 0),
+  owner TEXT NOT NULL CHECK (length(owner) > 0),
+  agent_id TEXT NOT NULL CHECK (length(agent_id) > 0),
+  session_key TEXT NOT NULL CHECK (length(session_key) > 0),
+  size_bytes INTEGER NOT NULL CHECK (size_bytes > 0),
+  content_type TEXT NOT NULL,
+  file_name TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('uploading', 'ready', 'claimed', 'expired')),
+  media_id TEXT,
+  media_path TEXT,
+  claimed_by TEXT,
+  created_at_ms INTEGER NOT NULL,
+  touched_at_ms INTEGER NOT NULL
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS idx_chat_attachment_staging_owner
+  ON chat_attachment_staging(owner, state);
+
+CREATE INDEX IF NOT EXISTS idx_chat_attachment_staging_touched
+  ON chat_attachment_staging(state, touched_at_ms);
+
 CREATE TABLE IF NOT EXISTS skill_workshop_changes (
   cursor_id INTEGER NOT NULL,
   change_id TEXT NOT NULL PRIMARY KEY,
