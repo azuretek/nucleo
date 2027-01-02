@@ -149,6 +149,30 @@ function isSettlementCurrent(context: SessionChangeContext, change: SessionChang
   return Boolean(row && getSessionRowProjection(context)?.isCurrent(row));
 }
 
+// Reading or publishing the kept settlement can fail without costing the notice that displaced
+// it: the settlement is dropped, and that notice still goes out, or its invalidation.
+function publishSettlement(
+  context: SessionChangeContext,
+  settlement: SessionChange,
+  read: SessionRowReadView | undefined,
+) {
+  try {
+    if (isSettlementCurrent(context, settlement) && holdsSettledRow(settlement, read)) {
+      broadcastSessionsChanged(
+        context,
+        settlement.payload,
+        settlement.scope,
+        "snapshot-or-invalidate",
+        read,
+      );
+    }
+  } catch (error) {
+    log.warn("Session settlement publication failed", {
+      error: formatErrorMessageWithCode(error),
+    });
+  }
+}
+
 function resolveSessionDrain(
   context: SessionChangeContext,
   payload: SessionChangedPayload,
@@ -355,18 +379,8 @@ async function publishSessionChange(
   const broadcast = (read?: SessionRowReadView) => {
     publicationStarted = true;
     // The kept settlement and the notice that displaced it share one prepared row view.
-    if (
-      settlement &&
-      isSettlementCurrent(context, settlement) &&
-      holdsSettledRow(settlement, read)
-    ) {
-      broadcastSessionsChanged(
-        context,
-        settlement.payload,
-        settlement.scope,
-        "snapshot-or-invalidate",
-        read,
-      );
+    if (settlement) {
+      publishSettlement(context, settlement, read);
     }
     broadcastSessionsChanged(context, payload, scope, "snapshot-or-invalidate", read);
   };
