@@ -494,6 +494,9 @@ export async function prepareGatewayReplyRuntimeForTest(options?: {
     catalogMode: agentDiscoveryMock.enabled ? "live" : "static",
     allowGatewaySubagentBinding: true,
   });
+  const { prewarmGatewayFirstRequestForTest } =
+    await import("./test-helpers.first-request-prewarm.js");
+  await prewarmGatewayFirstRequestForTest(config);
   gatewayReplyRuntimePrepared = true;
 }
 
