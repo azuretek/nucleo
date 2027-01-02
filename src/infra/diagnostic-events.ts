@@ -764,6 +764,7 @@ type TrustedToolExecutionEventInput = Extract<
   { type: TrustedToolExecutionEvent["type"] }
 >;
 type TrustedSkillUsedEventInput = Extract<DiagnosticEventInput, { type: "skill.used" }>;
+type TrustedModelUsageEventInput = Extract<DiagnosticEventInput, { type: "model.usage" }>;
 
 type DiagnosticDispatchInput = DiagnosticEventInput | Omit<DiagnosticSecurityEvent, "seq" | "ts">;
 
@@ -787,11 +788,15 @@ type DiagnosticToolCallContent = Readonly<{ toolInput?: unknown; toolOutput?: un
 
 type DiagnosticSkillUsagePrivateData = Readonly<{ skillFile: string }>;
 
+/** Who a settled run's usage is charged to, and the key that makes a replay count once. */
+export type DiagnosticAccountUsagePrivateData = Readonly<{ usageKey: string; profileId?: string }>;
+
 export type DiagnosticEventPrivateData = Readonly<{
   /** Raw failure text for trusted diagnostics exporters; never part of the public event payload. */
   errorMessage?: string;
   modelContent?: DiagnosticModelCallContent;
   skillUsage?: DiagnosticSkillUsagePrivateData;
+  accountUsage?: DiagnosticAccountUsagePrivateData;
   toolContent?: DiagnosticToolCallContent;
   // Content gated by captureContent policy; routed privately so it never reaches untrusted onDiagnosticEvent listeners.
   messageContent?: { userPrompt?: string; finalResponse?: string };
@@ -1276,6 +1281,22 @@ export function emitTrustedDiagnosticEvent(event: DiagnosticEventInput) {
     ...(toolExecutionLiveness ? { toolExecutionLiveness } : {}),
     ...(hostPluginId ? { hostPluginId, internal: true } : {}),
     ...(coreSemanticRunProgress ? { coreSemanticRunProgress } : {}),
+  });
+}
+
+/**
+ * Emits a settled run's model usage. The account attribution travels as private data, so the
+ * usage ledger can charge the admitted profile while public listeners never see either id.
+ */
+export function emitTrustedModelUsageDiagnosticEvent(
+  event: TrustedModelUsageEventInput,
+  accountUsage?: DiagnosticAccountUsagePrivateData,
+) {
+  recordDiagnosticModelUsageTimeline(event);
+  const hostPluginId = consumeHostPluginUsageDiagnosticEvent(event);
+  emitDiagnosticEventWithTrust(event, true, {
+    ...(hostPluginId ? { hostPluginId, internal: true } : {}),
+    ...(accountUsage ? { privateData: { accountUsage } } : {}),
   });
 }
 

@@ -418,6 +418,10 @@ export async function runMemoryFlushIfNeeded(
       sessionKey: memorySession.sessionKey,
       provider: flushExecution.provider,
       model: flushExecution.model,
+      runId: flushRunId,
+      ...(params.followupRun.operatorAuthority?.profileId
+        ? { profileId: params.followupRun.operatorAuthority.profileId }
+        : {}),
     });
     deferredLifecycle.signal.throwIfAborted();
     if (visibleErrorPayloads.length > 0) {

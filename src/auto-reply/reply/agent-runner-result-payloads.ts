@@ -24,7 +24,10 @@ import {
 } from "../../agents/usage.js";
 import { normalizeChatType } from "../../channels/chat-type.js";
 import { emitAgentEvent } from "../../infra/agent-events.js";
-import { emitTrustedDiagnosticEvent, isDiagnosticsEnabled } from "../../infra/diagnostic-events.js";
+import {
+  emitTrustedModelUsageDiagnosticEvent,
+  isDiagnosticsEnabled,
+} from "../../infra/diagnostic-events.js";
 import {
   createChildDiagnosticTraceContext,
   freezeDiagnosticTraceContext,
@@ -528,30 +531,36 @@ export async function prepareReplyAgentPayloads(state: {
       usage: diagnosticUsage,
       prepareCost: async () => (await accounting.preparePricing()).resolve(providerUsed, modelUsed),
     });
-    emitTrustedDiagnosticEvent({
-      type: "model.usage",
-      ...(runResult.diagnosticTrace
-        ? {
-            trace: freezeDiagnosticTraceContext(
-              createChildDiagnosticTraceContext(runResult.diagnosticTrace),
-            ),
-          }
-        : {}),
-      sessionKey,
-      sessionId: followupRun.run.sessionId,
-      channel: replyToChannel,
-      agentId: followupRun.run.agentId,
-      provider: providerUsed,
-      model: modelUsed,
-      usage: toDiagnosticUsage(diagnosticUsage),
-      lastCallUsage: runResult.meta?.agentMeta?.lastCallUsage,
-      context: {
-        limit: contextTokensUsed,
-        ...(contextUsedTokens !== undefined ? { used: contextUsedTokens } : {}),
+    const payingProfileId = followupRun.operatorAuthority?.profileId;
+    emitTrustedModelUsageDiagnosticEvent(
+      {
+        type: "model.usage",
+        ...(runResult.diagnosticTrace
+          ? {
+              trace: freezeDiagnosticTraceContext(
+                createChildDiagnosticTraceContext(runResult.diagnosticTrace),
+              ),
+            }
+          : {}),
+        sessionKey,
+        sessionId: followupRun.run.sessionId,
+        channel: replyToChannel,
+        agentId: followupRun.run.agentId,
+        provider: providerUsed,
+        model: modelUsed,
+        usage: toDiagnosticUsage(diagnosticUsage),
+        lastCallUsage: runResult.meta?.agentMeta?.lastCallUsage,
+        context: {
+          limit: contextTokensUsed,
+          ...(contextUsedTokens !== undefined ? { used: contextUsedTokens } : {}),
+        },
+        costUsd,
+        durationMs: Date.now() - runStartedAt,
       },
-      costUsd,
-      durationMs: Date.now() - runStartedAt,
-    });
+      runId
+        ? { usageKey: runId, ...(payingProfileId ? { profileId: payingProfileId } : {}) }
+        : undefined,
+    );
   }
 
   // Dispatch installs onRawLlmResponse only when output capture is enabled.

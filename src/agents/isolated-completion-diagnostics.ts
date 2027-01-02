@@ -3,7 +3,7 @@ import { performance } from "node:perf_hooks";
 import type { OpenClawConfig } from "../config/types.openclaw.js";
 import {
   createQueuedDiagnosticPhaseEmitter,
-  emitTrustedDiagnosticEvent,
+  emitTrustedModelUsageDiagnosticEvent,
   isDiagnosticsEnabled,
 } from "../infra/diagnostic-events.js";
 import { resolveModelCostConfig } from "../model-catalog/usage-pricing.js";
@@ -23,6 +23,8 @@ type CompletionUsageOwner = {
   agentDir: string;
   purpose?: IsolatedCompletionPurpose;
   completionId: string;
+  /** The admitted person the completion is charged to, when one reached it. */
+  profileId?: string;
   sessionId?: string;
   sessionKey?: string;
   runtimeKind: "cli" | "harness";
@@ -46,34 +48,41 @@ async function emitIsolatedCompletionUsage(
   const available = hasObservedModelUsage(usage) && usage.usageReport?.state !== "unavailable";
   const provider = result?.provider ?? params.provider;
   const model = result?.model ?? params.model;
-  emitTrustedDiagnosticEvent({
-    type: "model.usage",
-    agentId: params.agentId,
-    provider,
-    model,
-    purpose: params.purpose ?? "isolated-completion",
-    runtimeKind: params.runtimeKind,
-    completionId: params.completionId,
-    attemptId: params.attemptId,
-    sessionId: params.sessionId,
-    sessionKey: params.sessionKey,
-    usageReport: available ? usage.usageReport : { state: "unavailable" },
-    usage: available ? toDiagnosticUsage(usage) : {},
-    ...(available
-      ? {
-          costUsd: await estimateAggregateUsageCostAsync({
-            usage,
-            prepareCost: () =>
-              resolveModelCostConfig({
-                provider,
-                model,
-                config,
-                agentDir: params.agentDir,
-              }).catch(() => undefined),
-          }),
-        }
-      : {}),
-  });
+  // Charged to the admitted person when one reached the completion, otherwise unattributed.
+  emitTrustedModelUsageDiagnosticEvent(
+    {
+      type: "model.usage",
+      agentId: params.agentId,
+      provider,
+      model,
+      purpose: params.purpose ?? "isolated-completion",
+      runtimeKind: params.runtimeKind,
+      completionId: params.completionId,
+      attemptId: params.attemptId,
+      sessionId: params.sessionId,
+      sessionKey: params.sessionKey,
+      usageReport: available ? usage.usageReport : { state: "unavailable" },
+      usage: available ? toDiagnosticUsage(usage) : {},
+      ...(available
+        ? {
+            costUsd: await estimateAggregateUsageCostAsync({
+              usage,
+              prepareCost: () =>
+                resolveModelCostConfig({
+                  provider,
+                  model,
+                  config,
+                  agentDir: params.agentDir,
+                }).catch(() => undefined),
+            }),
+          }
+        : {}),
+    },
+    {
+      usageKey: `completion:${params.completionId}:${params.attemptId}`,
+      ...(params.profileId ? { profileId: params.profileId } : {}),
+    },
+  );
 }
 
 /** Account for a dispatched attempt even when its result is rejected or its caller has retired. */

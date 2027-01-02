@@ -1,9 +1,13 @@
+import { randomUUID } from "node:crypto";
 import { asNonNegativeFiniteNumber } from "@openclaw/normalization-core";
 import { asOptionalRecord } from "@openclaw/normalization-core/record-coerce";
 import { hasRecordedUsageCost, normalizeUsage, type UsageLike } from "../../agents/usage.js";
 import type { OpenClawConfig } from "../../config/types.openclaw.js";
 import type { PreparedDecisionBillingFacts } from "../../decisions/host-billing.js";
-import { emitTrustedDiagnosticEvent, isDiagnosticsEnabled } from "../../infra/diagnostic-events.js";
+import {
+  emitTrustedModelUsageDiagnosticEvent,
+  isDiagnosticsEnabled,
+} from "../../infra/diagnostic-events.js";
 import { markHostPluginUsageDiagnosticEvent } from "../../infra/diagnostic-plugin-usage-provenance.js";
 import { resolveModelCostConfig } from "../../model-catalog/usage-pricing.js";
 import { estimateAggregateUsageCostAsync, estimateUsageCost } from "../../utils/usage-format.js";
@@ -32,6 +36,8 @@ function readExplicitCostUsd(raw: unknown): number | undefined {
 type PluginModelUsageParams = {
   cfg: OpenClawConfig;
   hostPluginId?: string;
+  /** The admitted person this completion is charged to in the usage ledger. */
+  accountProfileId?: string;
   suppressUsage?: boolean;
   rawUsage: unknown;
   /** Prepared route facts, never an ID-only lookup after request normalization. */
@@ -86,7 +92,7 @@ export function finalizePluginModelUsage(
       explicitCostUsd !== undefined ||
       (params.estimate === "none" && normalized !== undefined);
     if (params.suppressUsage !== true && isDiagnosticsEnabled(params.cfg) && hasObservedUsage) {
-      emitTrustedDiagnosticEvent(
+      emitTrustedModelUsageDiagnosticEvent(
         markHostPluginUsageDiagnosticEvent(
           {
             type: "model.usage",
@@ -108,6 +114,10 @@ export function finalizePluginModelUsage(
           },
           params.hostPluginId,
         ),
+        {
+          usageKey: `plugin:${randomUUID()}`,
+          ...(params.accountProfileId ? { profileId: params.accountProfileId } : {}),
+        },
       );
     }
     return usage;

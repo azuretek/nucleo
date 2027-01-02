@@ -633,6 +633,48 @@ export const SessionsUsageParamsSchema = closedObject({
   includeContextWeight: Type.Optional(Type.Boolean()),
 });
 
+const UsageDateString = Type.String({ pattern: "^\\d{4}-\\d{2}-\\d{2}$" });
+const UsageCount = Type.Integer({ minimum: 0 });
+
+/** Per-person totals from the usage ledger; a caller without operator.admin reads only their own. */
+export const UsageAccountsParamsSchema = closedObject({
+  startDate: Type.Optional(UsageDateString),
+  endDate: Type.Optional(UsageDateString),
+  /** How start/end dates are interpreted. Defaults to UTC when omitted. */
+  mode: Type.Optional(stringLiteralUnion(["utc", "gateway", "specific"])),
+  /** Preset range when explicit start/end dates are omitted; the default is 30 days. */
+  range: Type.Optional(stringLiteralUnion(["7d", "30d", "90d", "1y", "all"])),
+  /** IANA time zone for `specific`. */
+  timeZone: Type.Optional(NonEmptyString),
+  /** One profile; `null` is the unattributed bucket. Omitted: the caller's own, or everyone's for an admin. */
+  profileId: Type.Optional(Type.Union([NonEmptyString, Type.Null()])),
+});
+
+/** One profile's counted runs on one provider. */
+export const UsageAccountTotalSchema = closedObject({
+  /** `null` is the unattributed bucket: system runs and senders not linked to a profile. */
+  profileId: Type.Union([NonEmptyString, Type.Null()]),
+  provider: Type.String(),
+  runs: UsageCount,
+  /** Runs that carried a price; fewer than `runs` makes `costMicros` a lower bound. */
+  pricedRuns: UsageCount,
+  inputTokens: UsageCount,
+  outputTokens: UsageCount,
+  cacheReadTokens: UsageCount,
+  cacheWriteTokens: UsageCount,
+  /** Millionths of a US dollar over the priced runs; `null` when none carried a price. */
+  costMicros: Type.Union([UsageCount, Type.Null()]),
+});
+
+export const UsageAccountsResultSchema = closedObject({
+  startMs: Type.Integer(),
+  endMs: Type.Integer(),
+  accounts: Type.Array(UsageAccountTotalSchema),
+});
+
+export type UsageAccountsParams = Static<typeof UsageAccountsParamsSchema>;
+export type UsageAccountsResult = Static<typeof UsageAccountsResultSchema>;
+
 // Wire types derive directly from local schema consts so public d.ts graphs never
 // pull in the ProtocolSchemas registry.
 export type SessionsCleanupParams = Static<typeof SessionsCleanupParamsSchema>;
