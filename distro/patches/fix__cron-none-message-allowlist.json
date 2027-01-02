@@ -12,5 +12,14 @@
     "src/agents/tools/message-tool.scheduled-destinations.test.ts",
     "src/cron/service/jobs.allow-message-targets.test.ts",
     "src/cli/cron-cli/allow-message-targets.test.ts"
-  ]
+  ],
+  "upstream": {
+    "disposition": "file",
+    "reason": "feature issue first: upstream main still tells a mode none run to use the message tool to reach a person and seeds its message tool with the job's stored delivery channel and to, with nothing limiting where it can send; propose delivery.allowMessageTargets in a feature issue, then the PR without the Núcleo wording, once the result notification and result conversation patches it words its guidance around have merged",
+    "order": 54,
+    "after": [
+      "feat/automation-result-notifications",
+      "feat/automation-result-conversations"
+    ]
+  }
 }
