@@ -1,7 +1,7 @@
 {
   "branch": "feat/581-control-ui-oidc-bindings",
   "carriedSince": "2027-01-02",
-  "pr": null,
+  "pr": 595,
   "prRepo": "fork",
   "issue": 581,
   "runner": "repo",
