@@ -1157,3 +1157,37 @@ it.for([
       }
     }),
 );
+
+it("times restart store discovery and preparation for the startup trace", () =>
+  withOpenClawTestState({ scenario: "minimal" }, async () => {
+    const cfg = { agents: { entries: { main: {} } } };
+    setRuntimeConfigSnapshot(cfg);
+    const target = {
+      agentId: "main",
+      sessionKey: "agent:main:traced-resume",
+      sessionId: "traced-resume",
+    };
+    replaceSessionEntrySync(target, { sessionId: target.sessionId, updatedAt: Date.now() });
+    const measured: string[] = [];
+    await resumeMarkedSessions({
+      context: createContext([], () => cfg),
+      signal: new AbortController().signal,
+      log: { warn() {} },
+      measure: async (name, run) => {
+        measured.push(name);
+        return await run();
+      },
+    });
+    expect(measured).toEqual([
+      "post-attach.session-resume.discover",
+      "post-attach.session-resume.prepare",
+      "post-attach.session-resume.prepare.orphaned-inputs",
+      "post-attach.session-resume.prepare.orphaned-inputs.capture-target",
+      "post-attach.session-resume.prepare.orphaned-inputs.sqlite-scope",
+      "post-attach.session-resume.prepare.orphaned-inputs.resolve",
+      "post-attach.session-resume.prepare.orphaned-inputs.worker-read",
+      "post-attach.session-resume.prepare.orphaned-inputs.worker-read.query",
+      "post-attach.session-resume.prepare.entries-read",
+      "post-attach.session-resume.prepare.entries-read.pages",
+    ]);
+  }));

@@ -156,37 +156,49 @@ export async function startGatewayEarlyRuntime(params: {
       return null;
     }
     return await measureStartup(params.startupTrace, "post-ready.maintenance", async () => {
-      const [{ refreshSkillsDiscovery }, { startGatewayMaintenanceTimers }] = await Promise.all([
-        import("../skills/runtime/refresh.js"),
-        import("./server-maintenance.js"),
-      ]);
+      const [{ refreshSkillsDiscovery }, { startGatewayMaintenanceTimers }] = await measureStartup(
+        params.startupTrace,
+        "post-ready.maintenance.imports",
+        () =>
+          Promise.all([import("../skills/runtime/refresh.js"), import("./server-maintenance.js")]),
+      );
       if (params.isClosing()) {
         return null;
       }
       try {
-        await refreshSkillsDiscovery({
-          config: params.getRuntimeConfig(),
-          pluginMetadataSnapshot: params.getPluginMetadataSnapshot(),
-        });
+        await measureStartup(params.startupTrace, "post-ready.maintenance.skills-discovery", () =>
+          refreshSkillsDiscovery({
+            config: params.getRuntimeConfig(),
+            pluginMetadataSnapshot: params.getPluginMetadataSnapshot(),
+            measure: (step, run) =>
+              measureStartup(
+                params.startupTrace,
+                "post-ready.maintenance.skills-discovery." + step,
+                run,
+              ),
+          }),
+        );
       } catch (error) {
         params.log.warn(`failed to refresh skills during startup: ${String(error)}`);
       }
       if (params.isClosing()) {
         return null;
       }
-      return withPluginRuntimeGatewayContextResolver(
-        resolveGatewayContext,
-        () =>
-          startGatewayMaintenanceTimers({
-            ...params.maintenance,
-            resolveGatewayContext,
-            scheduler: params.scheduler,
-            broadcast: params.broadcast,
-            activeWorkInspectors,
-            isNixMode,
-            getRuntimeConfig: params.getRuntimeConfig,
-          }),
-        { inheritRequestScope: false },
+      return measureStartup(params.startupTrace, "post-ready.maintenance.timers", () =>
+        withPluginRuntimeGatewayContextResolver(
+          resolveGatewayContext,
+          () =>
+            startGatewayMaintenanceTimers({
+              ...params.maintenance,
+              resolveGatewayContext,
+              scheduler: params.scheduler,
+              broadcast: params.broadcast,
+              activeWorkInspectors,
+              isNixMode,
+              getRuntimeConfig: params.getRuntimeConfig,
+            }),
+          { inheritRequestScope: false },
+        ),
       );
     });
   };

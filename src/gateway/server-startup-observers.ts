@@ -91,6 +91,7 @@ export async function runGatewayStartupObservers(params: {
           signal: params.signal,
           log: params.log,
           onPrepared: unlock,
+          measure: (name, run) => measureStartup(params.startupTrace, name, run),
         });
       } catch (error) {
         params.signal.throwIfAborted();

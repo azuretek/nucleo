@@ -546,8 +546,11 @@ export async function refreshSkillsDiscovery(
     config?: OpenClawConfig;
     pluginMetadataSnapshot?: PluginMetadataSnapshot;
     reason?: "manual" | "workshop" | "config-change";
+    /** Times each discovery step; the caller names the span. */
+    measure?: <T>(step: string, run: () => Promise<T>) => Promise<T>;
   } = {},
 ): Promise<void> {
+  const measure = params.measure ?? (<T>(_step: string, run: () => Promise<T>) => run());
   if (params.reason === "config-change") {
     await resetSkillsDiscoverySources(false);
   }
@@ -555,22 +558,26 @@ export async function refreshSkillsDiscovery(
     source.dirty = true;
   }
   if (params.config) {
-    const { listAgentIds, resolveAgentWorkspaceDir } =
-      await import("../../agents/agent-scope-config.js");
+    const { listAgentIds, resolveAgentWorkspaceDir } = await measure(
+      "agent-scope-import",
+      () => import("../../agents/agent-scope-config.js"),
+    );
     const agentIds = listAgentIds(params.config);
     // Register each bounded batch before dispatch; roots are selected once per source.
     for (let offset = 0; offset < agentIds.length; offset += MAX_SOURCES) {
-      const registrations = await Promise.all(
-        agentIds.slice(offset, offset + MAX_SOURCES).map((agentId) =>
-          registerSkillsWatcher({
-            workspaceDir: resolveAgentWorkspaceDir(params.config!, agentId),
-            config: params.config,
-            pluginMetadataSnapshot: params.pluginMetadataSnapshot,
-            agentId,
-          }),
+      const registrations = await measure("register", () =>
+        Promise.all(
+          agentIds.slice(offset, offset + MAX_SOURCES).map((agentId) =>
+            registerSkillsWatcher({
+              workspaceDir: resolveAgentWorkspaceDir(params.config!, agentId),
+              config: params.config,
+              pluginMetadataSnapshot: params.pluginMetadataSnapshot,
+              agentId,
+            }),
+          ),
         ),
       );
-      await scanDirtySources();
+      await measure("scan", () => scanDirtySources());
       registrations.forEach(readRegisteredSource);
     }
   } else {
@@ -580,7 +587,7 @@ export async function refreshSkillsDiscovery(
         pluginMetadataSnapshot: params.pluginMetadataSnapshot,
       });
     }
-    await scanDirtySources();
+    await measure("scan", () => scanDirtySources());
   }
   bumpSkillsSnapshotVersion({
     workspaceDir: params.workspaceDir,

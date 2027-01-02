@@ -202,27 +202,38 @@ export async function dismissRetiredSessionPendingInputs(
 
 export async function listOrphanedSessionPendingInputTargets(
   scope: Omit<WithdrawalScope, "sessionKey" | "sessionId">,
+  /** Times each discovery step for the Gateway startup trace. */
+  measure?: <T>(step: string, run: () => Promise<T>) => Promise<T>,
 ) {
+  const step = measure ?? (<T>(_step: string, run: () => Promise<T>) => run());
   const captured = {
     ...scope,
     sessionKey: "",
     env: captureSessionTranscriptStorageEnvironment(scope.env ?? process.env),
   };
-  const target = await captureSessionStoreReadTarget(
-    captured,
-    "Orphaned input discovery changed its captured database owner",
+  const target = await step("capture-target", async () =>
+    captureSessionStoreReadTarget(
+      captured,
+      "Orphaned input discovery changed its captured database owner",
+    ),
   );
-  const resolved = await prepareSqliteScope(captured);
-  const { options, identity, source, assertReadCurrent } = await target.resolve(resolved);
+  const resolved = await step("sqlite-scope", async () => prepareSqliteScope(captured));
+  const { options, identity, source, assertReadCurrent } = await step("resolve", async () =>
+    target.resolve(resolved),
+  );
   if (!identity.key.startsWith("file:")) {
     return [];
   }
-  const targets = await withSessionHistoryWorkerDatabase(options, (owner) =>
-    owner.readPendingInputOrphans({
-      env: captured.env,
-      source,
-      lifecycleGeneration: getAgentEventLifecycleGeneration(),
-    }),
+  const targets = await step("worker-read", () =>
+    withSessionHistoryWorkerDatabase(options, (owner) =>
+      step("worker-read.query", async () =>
+        owner.readPendingInputOrphans({
+          env: captured.env,
+          source,
+          lifecycleGeneration: getAgentEventLifecycleGeneration(),
+        }),
+      ),
+    ),
   );
   assertReadCurrent();
   return targets;
