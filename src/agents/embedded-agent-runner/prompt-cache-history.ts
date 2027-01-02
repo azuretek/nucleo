@@ -40,7 +40,7 @@ type RecordFingerprint =
 // Primitive revisions avoid rehashing retained text; nested values remain mutable.
 const recordFingerprints = new WeakMap<object, RecordFingerprint>();
 const immutableValueFingerprints = new WeakMap<object, string>();
-export const messageFingerprints = new WeakMap<Message, PromptHistoryFingerprint>();
+const messageFingerprints = new WeakMap<Message, PromptHistoryFingerprint>();
 
 /** How a route's requests carry stored tool-call ids. */
 export type PromptToolCallIdShape = "stored" | "openai-responses";
