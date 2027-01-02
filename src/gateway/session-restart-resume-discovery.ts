@@ -91,7 +91,9 @@ async function prepareRestartStore(
   let orphaned: PreparedRestartStore["orphaned"] = [];
   try {
     orphaned = await measure("post-attach.session-resume.prepare.orphaned-inputs", () =>
-      listOrphanedSessionPendingInputTargets(target),
+      listOrphanedSessionPendingInputTargets(target, (step, run) =>
+        measure(`post-attach.session-resume.prepare.orphaned-inputs.${step}`, run),
+      ),
     );
     signal.throwIfAborted();
   } catch (error) {

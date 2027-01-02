@@ -1182,6 +1182,11 @@ it("times restart store discovery and preparation for the startup trace", () =>
       "post-attach.session-resume.discover",
       "post-attach.session-resume.prepare",
       "post-attach.session-resume.prepare.orphaned-inputs",
+      "post-attach.session-resume.prepare.orphaned-inputs.capture-target",
+      "post-attach.session-resume.prepare.orphaned-inputs.sqlite-scope",
+      "post-attach.session-resume.prepare.orphaned-inputs.resolve",
+      "post-attach.session-resume.prepare.orphaned-inputs.worker-read",
+      "post-attach.session-resume.prepare.orphaned-inputs.worker-read.query",
       "post-attach.session-resume.prepare.entries-read",
       "post-attach.session-resume.prepare.entries-read.pages",
     ]);
