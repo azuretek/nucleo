@@ -1,0 +1,12 @@
+{
+  "branch": "fix/native-ui-scope-ceiling",
+  "carriedSince": "2027-01-01",
+  "pr": null,
+  "issue": 564,
+  "runner": "repo",
+  "subject": "a native app's Control UI asks for no more than its paired device holds when it signs in with the device token",
+  "featureOrFix": "on a connect that signs in with a stored device token, the Control UI bounds a native client descriptor's requested scopes by the stored grant, so a device paired with a Núcleo app code (the bounded control-ui profile, no operator.admin or operator.pairing) signs in on every connect after the code is redeemed instead of being answered pairing required, the page hides admin surfaces and offers Request admin as for any bounded operator, an approved upgrade widens the stored grant and with it the request, and a connect with the shared gateway token still asks for the full descriptor",
+  "tests": [
+    "ui/src/api/gateway-connect-plan.native-grant.node.test.ts"
+  ]
+}
