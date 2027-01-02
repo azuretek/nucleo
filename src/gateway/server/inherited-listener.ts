@@ -1,6 +1,7 @@
 // Process-lifetime owner of a gateway listening socket inherited from a supervisor.
 import type { Server as HttpServer } from "node:http";
-import net, { type Socket } from "node:net";
+import net, { type AddressInfo, type Socket } from "node:net";
+import { isLoopbackAddress, isLoopbackHost } from "../net.js";
 
 /** Names the descriptor of a listening socket the gateway serves on instead of binding its port. */
 export const GATEWAY_LISTEN_FD_ENV = "OPENCLAW_GATEWAY_LISTEN_FD";
@@ -40,7 +41,7 @@ const DEFAULT_INHERITED_LISTENER_HOLD: InheritedListenerHold = {
 
 type InheritedListener = {
   server: net.Server;
-  ready: Promise<number>;
+  ready: Promise<AddressInfo>;
   hold: InheritedListenerHold;
   target?: HttpServer;
   /** Connections waiting for the next generation, each with the timer that closes it. */
@@ -80,7 +81,7 @@ function openInheritedListener(fd: number, hold: InheritedListenerHold): Inherit
     server,
     hold,
     queued: new Map(),
-    ready: new Promise<number>((resolve, reject) => {
+    ready: new Promise<AddressInfo>((resolve, reject) => {
       const onError = (error: Error) => {
         server.off("listening", onListening);
         inheritedListeners.delete(fd);
@@ -95,7 +96,7 @@ function openInheritedListener(fd: number, hold: InheritedListenerHold): Inherit
           reject(new Error(`inherited descriptor ${fd} is not a TCP listening socket`));
           return;
         }
-        resolve(address.port);
+        resolve(address);
       };
       server.once("error", onError);
       server.once("listening", onListening);
@@ -129,20 +130,46 @@ function openInheritedListener(fd: number, hold: InheritedListenerHold): Inherit
   return listener;
 }
 
+const WILDCARD_HOSTS = new Set(["0.0.0.0", "::"]);
+
+/**
+ * Whether a socket listening on `address` exposes no more than the configured bind host. Every
+ * startup check that depends on exposure (auth on a non-loopback bind, Control UI origins)
+ * reads the configured host, so a socket on a wider address would skip them.
+ */
+function inheritedAddressMatchesHost(address: string, host: string): boolean {
+  const listening = address.startsWith("::ffff:") ? address.slice("::ffff:".length) : address;
+  if (listening === host) {
+    return true;
+  }
+  if (isLoopbackHost(host)) {
+    return isLoopbackAddress(listening);
+  }
+  // Both wildcards expose every interface, and a supervisor's port-only socket is often `::`.
+  return WILDCARD_HOSTS.has(host) && WILDCARD_HOSTS.has(listening);
+}
+
 /** Serve an HTTP server generation on an inherited listening socket that outlives it. */
 export async function attachInheritedGatewayListener(params: {
   httpServer: HttpServer;
   fd: number;
+  /** The configured bind host; the socket must listen on it, or on loopback for a loopback host. */
+  host: string;
   port: number;
   /** Applies when the descriptor is first served; later generations share that holder. */
   hold?: InheritedListenerHold;
 }): Promise<void> {
-  const { httpServer, fd, port, hold = DEFAULT_INHERITED_LISTENER_HOLD } = params;
+  const { httpServer, fd, host, port, hold = DEFAULT_INHERITED_LISTENER_HOLD } = params;
   const listener = openInheritedListener(fd, hold);
-  const inheritedPort = await listener.ready;
-  if (inheritedPort !== port) {
+  const inherited = await listener.ready;
+  if (inherited.port !== port) {
     throw new Error(
-      `inherited socket on descriptor ${fd} listens on port ${inheritedPort}, not the configured port ${port}`,
+      `inherited socket on descriptor ${fd} listens on port ${inherited.port}, not the configured port ${port}`,
+    );
+  }
+  if (!inheritedAddressMatchesHost(inherited.address, host)) {
+    throw new Error(
+      `inherited socket on descriptor ${fd} listens on ${inherited.address}, not the configured host ${host}`,
     );
   }
   // A newer generation supersedes any server that did not close; the socket itself stays open.
